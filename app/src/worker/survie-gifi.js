@@ -17,9 +17,6 @@
 //   (son code répond « supprime », l'appli le retire alors de sa liste), mais rien n'est
 //   effacé : son entrée passe dans registre.supprimes, ses mondes restent dans R2, et
 //   /admin/restaurer le remet tel quel, avec le même code.
-// - Sons of the Forest : le personnage d'un joueur qui rejoint la partie sans l'héberger reste
-//   sur son PC. Son appli l'envoie (/personnages, hors des générations : pas besoin du verrou)
-//   pour que l'onglet Joueurs le montre ; le Coordinateur garde le plus récent de chacun.
 //
 // - Qui peut entrer (12/12/2026, sans demande depuis le 21/12) : le plugin Cloudex de l'hôte demande,
 //   pour chaque connexion Java, si ce pseudo peut entrer depuis cette IP (/direct/entree). Un pseudo
@@ -150,10 +147,10 @@ async function manquants(seau, prefixe, hashes) {
   return absents;
 }
 
-// Même règle que SynchroServeur.AUnMonde de l'appli : un dossier « world » (Minecraft), la
-// sauvegarde d'une partie de Sons of the Forest ou le Level.sav d'un monde Palworld.
+// Même règle que SynchroServeur.AUnMonde de l'appli : un dossier « world » (Minecraft)
+// ou le Level.sav d'un monde Palworld.
 function aUnMonde(fichiers) {
-  return Object.keys(fichiers || {}).some((k) => /^world\//i.test(k) || /^monde\/SaveData\.zip$/i.test(k) || /^Level\.sav$/i.test(k));
+  return Object.keys(fichiers || {}).some((k) => /^world\//i.test(k) || /^Level\.sav$/i.test(k));
 }
 
 function hashesDe(manifeste) {
@@ -385,16 +382,28 @@ const refusConflit = (e) => { if (e instanceof ConflitRegistre) return json({ er
 // Hors des routes d'admin : rien de noté cette fois, l'appli le redit à la prochaine mise en ligne.
 const sansConflit = (promesse, defaut) => promesse.catch((e) => { if (e instanceof ConflitRegistre) return defaut; throw e; });
 
+// Un serveur d'un jeu que Cloudex ne fait plus tourner compte comme supprimé : son code répond
+// « supprime », ses mondes restent dans R2. Sinon les applis le prendraient pour un Minecraft.
+// Même date à chaque lecture : deux écritures en même temps doivent donner la même entrée (fusion3).
+function sansJeuxRetires(registre) {
+  for (const [id, s] of Object.entries(registre.serveurs || {})) {
+    if (!s.jeu || JEUX.includes(s.jeu)) continue;
+    (registre.supprimes || (registre.supprimes = {}))[id] = { ...s, supprime: s.maj || s.cree || 0 };
+    delete registre.serveurs[id];
+  }
+  return registre;
+}
+
 // frais : relu dans R2, et rendu en copie privée (celui qui la change sans l'écrire ne salit pas
 // le cache des autres requêtes).
 async function lireRegistre(env, frais) {
   if (frais || !registreEnCache || Date.now() - registreLu > 30000) {
     const o = await env.SEAU.get(REGISTRE);
     const texte = o ? await o.text() : null;
-    registreEnCache = texte ? JSON.parse(texte) : { serveurs: {} };
+    registreEnCache = sansJeuxRetires(texte ? JSON.parse(texte) : { serveurs: {} });
     registreLu = Date.now();
     if (frais) {
-      const prive = texte ? JSON.parse(texte) : { serveurs: {} };
+      const prive = sansJeuxRetires(texte ? JSON.parse(texte) : { serveurs: {} });
       origineDe.set(prive, { etag: o ? o.etag : null, texte });
       return prive;
     }
@@ -498,8 +507,7 @@ function nouveauCode() {
 }
 
 // Ce que l'appli reçoit d'un serveur dont elle a le code.
-// jeu : « minecraft » (le serveur Paper), « sotf » (une partie de Sons of the Forest) ou
-// « palworld » (le serveur dédié officiel de Palworld).
+// jeu : « minecraft » (le serveur Paper) ou « palworld » (le serveur dédié officiel de Palworld).
 // relais : son emplacement (placeDe), s'il a une adresse ; le nom et « hote: null » restent pour les applis d'avant.
 // palworld : identifiant du monde (le nom de son dossier pour le serveur dédié, le même sur tous
 // les PC : la carte découverte de chaque joueur y est rangée) et mot de passe du jeu.
@@ -553,7 +561,7 @@ function placeLibre(registre) {
 
 const portValide = (p) => Number.isInteger(p) && p >= 1 && p <= 65535;
 
-const JEUX = ["minecraft", "sotf", "palworld"];
+const JEUX = ["minecraft", "palworld"];
 
 // Palworld : l'identifiant du monde est le nom de son dossier (32 chiffres hexadécimaux, en
 // majuscules comme le serveur les écrit). Le mot de passe se tape en jeu, PS5 comprise.
@@ -1307,6 +1315,7 @@ async function routesAdmin(req, env, url) {
     const corps = await req.json().catch(() => ({}));
     const supprimes = registre.supprimes || {};
     if (!idValide(corps.id) || !supprimes[corps.id] || registre.serveurs[corps.id]) return json({ erreur: "absent" }, 404);
+    if (supprimes[corps.id].jeu && !JEUX.includes(supprimes[corps.id].jeu)) return json({ erreur: "jeu" }, 409);
     const { supprime, relaisAvant, ...s } = supprimes[corps.id];
     if (relaisAvant && !s.relais && !Object.values({ ...supprimes, ...registre.serveurs }).some((x) => x.relais === relaisAvant)) s.relais = relaisAvant;
     registre.serveurs[corps.id] = { ...s, maj: Date.now() };
@@ -1414,7 +1423,6 @@ async function vuePublique(env, id, s) {
   return {
     id, nom: s.nom, jeu: s.jeu || "minecraft", genre: v.genre,
     maintenant: v.maintenant, generation: v.generation, majMonde: v.majMonde, parQui: texteCourt(v.parQui, 40),
-    majPersonnages: v.majPersonnages || 0,
     hebergeur: h ? {
       pseudo: texteCourt(h.pseudo, 40), depuis: nombreOuNull(h.depuis), etat: texteCourt(h.etat, 20),
       muet: Number.isFinite(h.signal) && v.maintenant - h.signal > HOTE_MUET,
@@ -1691,32 +1699,6 @@ async function mondePvp(env, id, fichiers) {
   return resultat;
 }
 
-// Partie de Sons of the Forest : ceux dont le personnage est dans le dossier du serveur (ils l'ont
-// hébergée), ceux qui l'ont rejointe sans l'héberger (/personnages), l'hôte de la dernière sauvegarde.
-async function partieSotf(env, id, fichiers) {
-  const partie = fichiers["partie.json"] ? await jsonDuMonde(env, id, fichiers["partie.json"].h) : null;
-  const stub = env.COORD.get(env.COORD.idFromName(id));
-  const venus = await stub.fetch(new Request("https://coordinateur/personnages", { headers: { "x-salon": id } })).then((r) => r.json()).catch(() => ({}));
-  const joueurs = {};
-  const ajouter = (pseudo, date, hote) => {
-    if (typeof pseudo !== "string" || !pseudo.trim()) return;
-    const k = pseudo.trim().toLowerCase();
-    const j = joueurs[k] || (joueurs[k] = { nom: pseudo.trim().slice(0, 40), derniere: null, hote: false });
-    if (Number.isFinite(date) && date > (j.derniere || 0)) j.derniere = date;
-    if (hote) j.hote = true;
-  };
-  for (const chemin of Object.keys(fichiers)) {
-    const m = /^personnages\/([^/]+)\.zip$/i.exec(chemin);
-    if (m) ajouter(m[1], null, false);
-  }
-  for (const p of venus.personnages || []) ajouter(p.pseudo, p.date, false);
-  if (partie && partie.hote) ajouter(partie.hote, Date.parse(partie.date), true);
-  return {
-    joueurs: Object.values(joueurs).sort((x, y) => (y.derniere || 0) - (x.derniere || 0)),
-    partie: partie ? { nom: texteCourt(partie.nom, 80), hote: texteCourt(partie.hote, 40), date: Date.parse(partie.date) || null } : null,
-  };
-}
-
 // Fiche d'un joueur de Palworld (route /public/joueur) : ses pals comme en jeu, son inventaire et ses
 // points de statut. Rien que des chiffres et des identifiants du jeu, recopiés champ par champ.
 const nombreCourt = (v) => (Number.isFinite(v) ? v : 0);
@@ -1823,7 +1805,7 @@ async function joueursPublics(env, id, s) {
   const stub = env.COORD.get(env.COORD.idFromName(id));
   const v = await stub.fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": id } })).then((r) => r.json());
   const jeu = s.jeu || "minecraft";
-  const cle = "https://cache.survie-gifi/public/joueurs/v6/" + id + "/" + v.generation + "-" + (v.majPersonnages || 0);
+  const cle = "https://cache.survie-gifi/public/joueurs/v7/" + id + "/" + v.generation;
   const cache = typeof caches !== "undefined" ? caches.default : null;
   if (cache) {
     const deja = await cache.match(cle);
@@ -1832,8 +1814,7 @@ async function joueursPublics(env, id, s) {
   const lire = async () => {
     let resultat = { generation: v.generation, jeu, joueurs: [] };
     const m = v.generation ? await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json") : null;
-    if (m) Object.assign(resultat, jeu === "sotf" ? await partieSotf(env, id, m.fichiers || {})
-      : jeu === "palworld" ? await mondePalworld(env, id, m.fichiers || {}) : genreDe(m.fichiers) === "pvp" ? await mondePvp(env, id, m.fichiers) : await mondeMinecraft(env, id, m.fichiers || {}));
+    if (m) Object.assign(resultat, jeu === "palworld" ? await mondePalworld(env, id, m.fichiers || {}) : genreDe(m.fichiers) === "pvp" ? await mondePvp(env, id, m.fichiers) : await mondeMinecraft(env, id, m.fichiers || {}));
     const doute = (v.generation && !m) || resultat.erreur || resultat.partiel;
     if (cache) await cache.put(cle, new Response(JSON.stringify(resultat), { headers: { "cache-control": "max-age=" + (doute ? GARDE_DOUTE : GARDE_LECTURE) } }));
     return resultat;
@@ -3016,7 +2997,7 @@ async function menageServeur(env, salon, joursVersions) {
   const seau = env.SEAU, paliers = CHOIX_JOURS.filter((j) => j <= joursVersions), maintenant = Date.now();
   let gardes = [], palierDe = () => -1, toutLu = true;   // -1 : dans le monde actuel
   // Repère pris avant de lire les générations : la génération courante et la date des
-  // personnages (Sons of the Forest, gardés par le Coordinateur, hors des générations). Si l'un
+  // personnages (serveurs d'un jeu retiré : gardés par le Coordinateur, hors des générations). Si l'un
   // des deux a bougé quand vient l'effacement, le Coordinateur le refuse. Illisible : on ne
   // touche à rien de ce serveur.
   let stub = null, repere = null, personnages = [];
@@ -3217,7 +3198,6 @@ export class Coordinateur {
       coupure: s.coupure || null,
       // Dernier serveur éteint proprement : par qui, quand, pourquoi (/liberer).
       arret: s.arret || null,
-      majPersonnages: s.majPersonnages || 0,
       mods: vueMods(s.mods),
       genre: s.genre || undefined,   // « pvp » : la page du site n'est pas celle d'une survie (genreDe)
       acces: this.vueAcces(s),
@@ -3814,26 +3794,10 @@ export class Coordinateur {
         return this.publier(s, salon, corps);
       }
 
-      // Sons of the Forest : le personnage de ceux qui rejoignent la partie sans l'héberger, envoyé
-      // par leur appli après chaque sauvegarde ({ pseudo, h : sha256 du zip déjà dans R2, date :
-      // heure de la sauvegarde }). Un par joueur, le plus récent ; pas besoin du verrou.
-      case "/personnages": {
-        if (req.method === "GET") return json({ personnages: Object.values(s.personnages || {}), majPersonnages: s.majPersonnages || 0, generation: s.generation });
-        const pseudo = texte(corps.pseudo, 40).trim();
-        const date = Number(corps.date);
-        if (!pseudo || !/^[0-9a-f]{64}$/.test(corps.h || "") || !Number.isFinite(date) || date <= 0 || date > t + 86400000)
-          return json({ ok: false, erreur: "personnage" }, 400);
-        if (!(await this.env.SEAU.head(salon + "/objets/" + corps.h))) return json({ ok: false, manquants: [corps.h] }, 409);
-        const cle = pseudo.toLowerCase();
-        const liste = s.personnages || (s.personnages = {});
-        const avant = liste[cle];
-        if (avant && avant.date >= date) return json({ ok: true, garde: false });
-        if (!avant && Object.keys(liste).length >= 50) return json({ ok: false, erreur: "trop" }, 409);
-        liste[cle] = { pseudo, h: corps.h, date, recu: t };
-        s.majPersonnages = t;
-        await this.sauver();
-        return json({ ok: true, garde: true, majPersonnages: t });
-      }
+      // Personnages envoyés par les joueurs d'un jeu retiré : plus rien n'en écrit, mais le ménage
+      // les lit pour ne pas effacer ceux d'une partie gardée.
+      case "/personnages":
+        return json({ personnages: Object.values(s.personnages || {}), majPersonnages: s.majPersonnages || 0, generation: s.generation });
 
       case "/mondes": {
         // « par » : qui l'a envoyée (métadonnée posée depuis le 11/12/2026, absente avant).

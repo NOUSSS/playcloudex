@@ -90,7 +90,7 @@ namespace SurvieGifi
         string RefusMods()
         {
             if (apercu) return "pas dans l'aperçu";
-            if (actuel == null || EstSotf || EstPalworld) return "ce serveur n'a pas de mods";
+            if (actuel == null || EstPalworld) return "ce serveur n'a pas de mods";
             return null;
         }
 

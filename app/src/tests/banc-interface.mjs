@@ -49,8 +49,8 @@ async function ouvrir(requete, largeur = 1000, hauteur = 820, site = "absent", h
   for (const fin = Date.now() + 60000; horloge && Date.now() < fin && !(await page.$('#cadre[data-integre="attente"]'));) await page.clock.runFor(20);
   await page.waitForSelector("#cadre[data-vue]");
   // Serveur absent du site : on rend la page une fois le premier état reçu (un serveur affiché porte
-  // data-jeu, l'accueil cache le cadre) et l'écran de l'appli revenu. Sans page (accueil, Sons of the
-  // Forest), l'attribut data-integre n'est jamais posé : rien à attendre.
+  // data-jeu, l'accueil cache le cadre) et l'écran de l'appli revenu. Sans page (accueil),
+  // l'attribut data-integre n'est jamais posé : rien à attendre.
   if (site === "absent")
     await page.waitForFunction(() => { const c = document.getElementById("cadre"); return (c.hidden || c.dataset.jeu) && !c.hasAttribute("data-integre"); });
   // Les actions envoyées à l'hôte, pour les relire.
@@ -165,7 +165,7 @@ try {
     await page.close();
 
     page = await ouvrir("?s=test");
-    await page.evaluate(() => window.hoteFactice.poster({ type: "serveurSupprime", id: "foret", nom: "La forêt" }));
+    await page.evaluate(() => window.hoteFactice.poster({ type: "serveurSupprime", id: "palworld", nom: "Palworld" }));
     await page.waitForSelector("#modal:not([hidden])");
     await lienDuSite(page, "creatif");
     verifier("fenêtre : « Serveur supprimé » reste quand un autre serveur s'affiche", await ouvert(page, "modal"));
@@ -516,38 +516,6 @@ try {
             () => verifier("démarrage : la feuille de polices arrivée en retard est appliquée", false));
     await page.close();
   }
-  // ---- Onglet Joueurs : Sons of the Forest seulement, les joueurs de Minecraft sont sur le site ----
-  if (tour()) {
-    const page = await ouvrir("?s=foret");
-    const erreurs = [];
-    page.on("pageerror", (e) => erreurs.push(String(e)));
-    await page.click("#btnGerer");
-    await page.click("#ongletJoueurs");
-    const t = Date.now();
-    const objet = (id, nom, cat, n, plus) => Object.assign({ id, nom, cat, n, icone: null }, plus || {});
-    await page.evaluate((m) => window.hoteFactice.poster(m), { type: "joueurs", serveur: "foret", donnees: { jeu: "sotf", lu: t, source: "cloud", majMonde: t, parQui: "Tom",
-      partie: { jours: 12, saison: "Été" },
-      joueurs: [
-        { uuid: "a1", nom: "Tom", hote: true, derniere: t, pos: [10, 20, 30], force: 3, forceProgres: 0.4, vie: 80, vieMax: 100, faim: 50, soif: 60, repos: 70, endurance: 90, maladie: 0,
-          rapide: [objet(1, "Hache", "armes", 1), null], tenu: objet(2, "Lance", "armes", 1), mains: [], armure: [objet(3, "Armure d’os", "vetements", 1, { points: 30, max: 40, slot: 0 })], vetements: [],
-          inventaire: [objet(4, "Baies", "soins", 12), objet(5, "Corde", "materiaux", 3)], fabriques: [objet(6, "Flèche", "armes", 5)] },
-        { uuid: "b2", nom: "Léa", derniere: t - 86400000, vie: 100, faim: 100, soif: 100, repos: 100, endurance: 100, inventaire: [] },
-      ] } });
-    await page.waitForSelector("#jrFiche .fiche-haut");
-    const lu = () => page.evaluate(() => ({ cartes: document.querySelectorAll("#jrListe .jr-carte").length, lignes: document.querySelectorAll("#jrFiche .ligne-sotf").length,
-      jauges: document.querySelectorAll("#jrFiche .jauges-sotf .barre").length, silhouette: !!document.querySelector("#jrFiche .case.silhouette svg"),
-      nom: (document.querySelector("#jrFiche h3") || {}).textContent || "", texte: document.getElementById("jrFiche").textContent }));
-    const tom = await lu();
-    verifier("Sons of the Forest : la fiche d'un personnage se dessine",
-      tom.cartes === 3 && tom.lignes === 3 && tom.jauges === 5 && tom.silhouette && tom.nom.startsWith("Tom") && !erreurs.length, JSON.stringify(tom).slice(0, 200) + " " + erreurs.join(" | "));
-    await page.locator("#jrListe .jr-carte", { hasText: "Léa" }).click();
-    const lea = await lu();
-    verifier("Sons of the Forest : on passe d'un personnage à l'autre", lea.nom === "Léa" && lea.texte.includes("Inventaire vide.") && !erreurs.length, lea.nom + " " + erreurs.join(" | "));
-    await page.locator("#jrListe .jr-carte", { hasText: "La partie" }).click();
-    const partie = await lu();
-    verifier("Sons of the Forest : « La partie » s'ouvre", partie.texte.length > 0 && !erreurs.length, erreurs.join(" | "));
-    await page.close();
-  }
   if (tour()) {
     const page = await ouvrir("");
     await page.evaluate(() => { window.open = () => null; });   // le lien ne doit pas partir sur internet
@@ -728,13 +696,6 @@ try {
       aussitot === ORIGINE_SITE + "/creatif?appli" && retour2 === PAGE_TEST && page.pagesDuSite.filter((u) => u === PAGE_TEST).length === 1,
       aussitot + " " + retour2 + " " + page.pagesDuSite.join());
     await page.close();
-
-    // Sons of the Forest : pas de page sur le site, donc jamais d'attente (même site muet).
-    page = await ouvrir("?s=foret", 1000, 820, "muet");
-    await attendre(page, '#cadre[data-jeu="sotf"]');
-    e = await ecran(page);
-    verifier("page du site : Sons of the Forest n'en a pas, l'écran de l'appli reste", e.integre === null && e.appli === "visible" && e.adresse === null, JSON.stringify(e));
-    await page.close();
   }
   // ---- La vraie page du site dans l'appli : « Gérer » reste à sa place, la tuile dit l'état de ce PC ----
   if (tour()) {
@@ -797,7 +758,7 @@ try {
     await page.waitForFunction(() => /7 jours/.test((document.getElementById("btnJours") || {}).textContent));
     const envois = await actions(page, "stockageJours");
     const v = await page.evaluate(() => ({ lignes: document.querySelectorAll("#stoServeurs td:first-child").length, texte: document.querySelector(".stockage").innerText, deborde: document.documentElement.scrollWidth > innerWidth }));
-    verifier("stockage : moins de jours, confirmé d'abord, puis tout suit", avant === 0 && envois.length === 1 && envois[0].jours === 7 && v.lignes === 6 && !v.deborde && !/undefined|null|NaN/.test(v.texte), JSON.stringify([avant, envois, v]));
+    verifier("stockage : moins de jours, confirmé d'abord, puis tout suit", avant === 0 && envois.length === 1 && envois[0].jours === 7 && v.lignes === 5 && !v.deborde && !/undefined|null|NaN/.test(v.texte), JSON.stringify([avant, envois, v]));
     await page.close();
     page = await ouvrir("?s=test");
     await page.click("#btnCompte");

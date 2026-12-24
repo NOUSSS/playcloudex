@@ -166,7 +166,7 @@ namespace SurvieGifi
         DateTime boxQuand;
 
         // Ce serveur a une adresse : ses ports s'ouvrent sur la box de celui qui héberge.
-        bool AvecAdresse { get { return actuel != null && actuel.Joignable && !actuel.Sotf && !options.SansAdresse; } }
+        bool AvecAdresse { get { return actuel != null && actuel.Joignable && !options.SansAdresse; } }
 
         int PortEmplacement(string sorte)
         {

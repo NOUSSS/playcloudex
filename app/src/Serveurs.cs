@@ -20,15 +20,16 @@ namespace SurvieGifi
         // Il a une adresse : celui qui héberge y reçoit les joueurs chez lui (Direct.cs). Sinon, il n'est
         // joignable que depuis le PC qui héberge. Clé « relais » de serveurs.json, son nom d'origine.
         public bool Joignable;
-        public string Jeu;    // « sotf » : une partie de Sons of the Forest (voir Sotf.cs), « palworld » (Palworld.cs) ; sinon Minecraft
+        public string Jeu;    // « palworld » (Palworld.cs) ; sinon Minecraft
         // Palworld : identifiant du monde (nom de son dossier pour le serveur dédié, le même sur tous
         // les PC) et mot de passe du jeu, que les joueurs tapent en entrant.
         public string Monde, MotDePasse;
         // Joueurs Bedrock, choisi sur le site : faux retire Geyser et Floodgate au démarrage, vrai les met, null laisse comme c'est.
         public bool? Bedrock;
 
-        public bool Sotf { get { return Jeu == "sotf"; } }
         public bool Palworld { get { return Jeu == "palworld"; } }
+        // Un jeu que Cloudex ne fait plus tourner : jamais dans la liste, sinon il serait lancé comme un Minecraft.
+        public bool JeuConnu { get { return Jeu == null || Jeu == "minecraft" || Palworld; } }
 
         public static InfosServeur Depuis(Dictionary<string, object> d)
         {
@@ -110,7 +111,9 @@ namespace SurvieGifi
                     foreach (var e in (System.Collections.IEnumerable)valeur)
                     {
                         var s = e as Dictionary<string, object>;
-                        if (s != null && Json.Texte(s, "id") != null && Json.Texte(s, "code") != null) Liste.Add(InfosServeur.Depuis(s));
+                        if (s == null || Json.Texte(s, "id") == null || Json.Texte(s, "code") == null) continue;
+                        var infos = InfosServeur.Depuis(s);
+                        if (infos.JeuConnu) Liste.Add(infos);
                     }
             }
             catch { }
@@ -148,7 +151,7 @@ namespace SurvieGifi
     // cloud), app\serveurs\<id> (état propre à ce PC) et sauvegardes\<id>.
     class ServeurLocal
     {
-        public string Id, Dossier, Sauvegardes, Index, Manifeste, EtatLocal, Envoi, Ports, ResteAllume, SotfInstallee, PersonnageEnvoye;
+        public string Id, Dossier, Sauvegardes, Index, Manifeste, EtatLocal, Envoi, Ports, ResteAllume;
 
         public static ServeurLocal Pour(string id)
         {
@@ -163,9 +166,7 @@ namespace SurvieGifi
                 EtatLocal = Path.Combine(etat, "etat.json"),
                 Envoi = Path.Combine(etat, "envoi"),
                 Ports = Path.Combine(etat, "relais.json"),   // ses deux ports (java, bedrock), donnés par le Worker
-                ResteAllume = Path.Combine(etat, "reste-allume.txt"),   // là : pas d'arrêt automatique du serveur vide sur ce PC
-                SotfInstallee = Path.Combine(etat, "sotf-installee.json"),   // Sons of the Forest, voir PartieSotf
-                PersonnageEnvoye = Path.Combine(etat, "personnage-envoye.json")   // Sons of the Forest, voir EnvoiPersonnages
+                ResteAllume = Path.Combine(etat, "reste-allume.txt")   // là : pas d'arrêt automatique du serveur vide sur ce PC
             };
             // Ancien rangement pas encore déplacé (voir Migration) : on travaille dessus tel quel.
             if (Migration.AncienRangement(id))

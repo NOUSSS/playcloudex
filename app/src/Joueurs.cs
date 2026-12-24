@@ -1,9 +1,8 @@
 // Ce qui reste de l'ancien onglet « Joueurs » de Minecraft (retiré de l'appli : les fiches des
 // joueurs sont sur le site, lues par le Worker) et qui sert encore ailleurs :
-// - Val : petites lectures de nombres et de listes dans du JSON (JoueursSotf.cs, Cloudex.cs) ;
+// - Val : petites lectures de nombres et de listes dans du JSON (Creation.cs, Mods.cs, Reglages.cs…) ;
 // - FichesJoueurs.LecteurCloud et Menage : lire un fichier d'une génération du cloud en le gardant
-//   dans app\cache d'après son sha256 (réglages du serveur dans Cloudex.cs, parties de Sons of the
-//   Forest dans JoueursSotf.cs).
+//   dans app\cache d'après son sha256 (réglages du serveur dans Reglages.cs).
 
 using System;
 using System.Collections;
@@ -54,31 +53,12 @@ namespace SurvieGifi
             object v;
             return d != null && d.TryGetValue(cle, out v) ? Liste(v) : new List<object>();
         }
-
-        public static double[] Reels(object v)
-        {
-            return Liste(v).Select(x => Reel(x)).ToArray();
-        }
-
-        // « minecraft:stone » → « stone »
-        public static string Court(string id)
-        {
-            if (id == null) return null;
-            int i = id.IndexOf(':');
-            return i >= 0 ? id.Substring(i + 1) : id;
-        }
-
-        public static string Complet(string id)
-        {
-            if (string.IsNullOrEmpty(id)) return id;
-            return id.Contains(":") ? id : "minecraft:" + id;
-        }
     }
 
     static class FichesJoueurs
     {
         // Un fichier d'une génération du cloud (null : absent), gardé dans « cache » d'après son
-        // sha256 ; « utilises » note ceux qui servent encore. Aussi pour Sons of the Forest (FichesSotf).
+        // sha256 ; « utilises » note ceux qui servent encore.
         public static Func<string, byte[]> LecteurCloud(Manifeste m, Arbre arbre, string cache, HashSet<string> utilises)
         {
             return rel =>

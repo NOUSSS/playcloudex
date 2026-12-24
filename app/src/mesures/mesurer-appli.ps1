@@ -74,7 +74,7 @@ function Sorte($x, $appli) {
         }
         return 'WebView2 : navigateur'
     }
-    if ($n -match '^(java|javaw|palserver|sonsoftheforestds)') { return 'serveur de jeu' }
+    if ($n -match '^(java|javaw|palserver)') { return 'serveur de jeu' }
     if ($n -match '^(conhost|cmd)\.exe$') { return 'console' }
     return 'autre : ' + $x.Name
 }

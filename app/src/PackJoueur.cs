@@ -286,7 +286,7 @@ namespace SurvieGifi
         // Le pack du serveur affiché, d'après le cloud : null s'il n'en a pas.
         Dictionary<string, object> PackDuCloud()
         {
-            var m = actuel == null || EstPalworld || EstSotf || apercu ? null : Json.Dico(distant, "mods");
+            var m = actuel == null || EstPalworld || apercu ? null : Json.Dico(distant, "mods");
             return m != null && Json.Nombre(m, "pack") > 0 ? m : null;
         }
 

@@ -1129,12 +1129,10 @@ namespace SurvieGifi
             return Arbre.Analyser((fait, total) => Progression("Vérification des fichiers du serveur…", fait, total), hacher);
         }
 
-        // Un dossier « world » (Minecraft), la sauvegarde d'une partie de Sons of the Forest ou le
-        // Level.sav d'un monde Palworld.
+        // Un dossier « world » (Minecraft) ou le Level.sav d'un monde Palworld.
         public static bool AUnMonde(Dictionary<string, Fichier> fichiers)
         {
             return fichiers.Keys.Any(k => k.StartsWith("world/", StringComparison.OrdinalIgnoreCase)
-                || k.Equals("monde/SaveData.zip", StringComparison.OrdinalIgnoreCase)
                 || k.Equals("Level.sav", StringComparison.OrdinalIgnoreCase));
         }
 

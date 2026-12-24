@@ -128,7 +128,7 @@ namespace SurvieGifi
 
         void ExigerMinecraft()
         {
-            if (EstSotf || EstPalworld) throw new OrdreRefuse("Pas pour ce jeu.");
+            if (EstPalworld) throw new OrdreRefuse("Pas pour ce jeu.");
         }
 
         async Task<Dictionary<string, object>> OrdreReglagesLire(Dictionary<string, object> a)

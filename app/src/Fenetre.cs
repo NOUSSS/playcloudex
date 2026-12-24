@@ -382,7 +382,7 @@ namespace SurvieGifi
                 {
                     string texte = FenetreSite.Court("Cloudex" + (actuel == null ? "" : " : " + actuel.Nom + (etat == Etat.EnLigne ? " est en ligne" : "")));
                     if (horloge.Text != texte) horloge.Text = texte;
-                    menuGarder.Visible = etat == Etat.EnLigne && !EstSotf;
+                    menuGarder.Visible = etat == Etat.EnLigne;
                     bool reste = menuGarder.Visible && ResteAllume;
                     if (menuGarder.Checked != reste) menuGarder.Checked = reste;
                 }
@@ -495,8 +495,7 @@ namespace SurvieGifi
             if (annulCreation != null) annulCreation.Cancel();
             fermetureDemandee = true;
             if (reglagesEnCours || retourEnCours) { EnvoyerEtat(); return; }   // quelques secondes, puis FinMajPlugins ferme
-            if (EstSotf && etat == Etat.EnLigne) TerminerSotf();
-            else if (etat == Etat.Demarrage || etat == Etat.EnLigne) { var t = Arreter(null, true); }
+            if (etat == Etat.Demarrage || etat == Etat.EnLigne) { var t = Arreter(null, true); }
             else if (apercu || etat == Etat.Arrete || etat == Etat.Synchro) { fermetureForcee = true; Close(); }
         }
 

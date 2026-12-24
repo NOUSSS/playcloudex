@@ -37,7 +37,7 @@ static class EssaiLienCloudex
         // Ce que donne « "exe" "%1" » quand le lien contient un guillemet : cloudex://serveur/lagon" --publier-appli "
         Cas("lien suivi de --publier-appli : l'option tombe", lu(new[] { exe, lien, "--publier-appli", "" }) == exe + " | " + lien);
         Cas("lien suivi de --creer et --auto : les options tombent", lu(new[] { exe, lien, "--creer=x:26.2", "--auto" }) == exe + " | " + lien);
-        Cas("option placée avant le lien : elle tombe aussi", lu(new[] { exe, "--sotf-saves=C:\\x", lien }) == exe + " | " + lien);
+        Cas("option placée avant le lien : elle tombe aussi", lu(new[] { exe, "--serveur=test", lien }) == exe + " | " + lien);
         Cas("la casse du schéma ne compte pas", lu(new[] { exe, "CLOUDEX://serveur/lagon", "--auto" }) == exe + " | CLOUDEX://serveur/lagon");
         Cas("--redemarrage (ajouté par l'appli après une mise à jour) est gardé", lu(new[] { exe, lien, "--auto", "--redemarrage" }) == exe + " | " + lien + " | --redemarrage");
         Cas("un lien mal formé reste un lien : pas d'option non plus", lu(new[] { exe, "cloudex:n'importe quoi", "--auto" }) == exe + " | cloudex:n'importe quoi");
@@ -66,7 +66,7 @@ static class EssaiLienCloudex
         var options = type.Assembly.GetType("SurvieGifi.Options");
         Func<string[], bool> essai = a => (bool)options.GetField("Test").GetValue(Activator.CreateInstance(options, new object[] { a }));
         Cas("lancement normal : l'appli prend les liens du site", !essai(new[] { exe }) && !essai(new[] { exe, lien }));
-        Cas("lancement d'essai : elle les laisse à l'appli installée", essai(new[] { exe, "--auto" }) && essai(new[] { exe, "--sotf-saves=/tmp/saves" }));
+        Cas("lancement d'essai : elle les laisse à l'appli installée", essai(new[] { exe, "--auto" }) && essai(new[] { exe, "--synchro-seule" }));
 
         Console.WriteLine();
         Console.WriteLine(ok + " réussis, " + ko + " en échec");

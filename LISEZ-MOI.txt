@@ -1,5 +1,5 @@
-CLOUDEX (Minecraft, Sons of the Forest)
-=======================================
+CLOUDEX (Minecraft, Palworld)
+=============================
 
 Un serveur n'est pas sur un seul PC : n'importe qui ayant l'appli peut
 l'héberger sur le sien, un seul à la fois. Le monde est rangé dans le cloud
@@ -32,8 +32,7 @@ INSTALLER
    l'admin. Un code = un serveur.
 4. L'appli prend ton pseudo dans ton launcher Minecraft, et te le demande
    si elle ne le trouve pas. Il se change dans "Mon compte". Garde toujours
-   le même : c'est aussi lui qui retrouve ton personnage dans Sons of the
-   Forest.
+   le même.
 5. La première fois, l'appli peut télécharger ce qui lui manque (Java),
    environ 200 Mo. Ensuite, elle se met à jour toute seule : à
    chaque ouverture, puis toutes les 30 minutes tant que tu n'héberges rien
@@ -150,47 +149,6 @@ Quand plus personne n'est connecté pendant 10 minutes, le serveur
 s'arrête tout seul (monde enregistré et envoyé au cloud, place rendue),
 même si tu n'es plus devant ton PC. L'appli prévient 2 minutes avant :
 "Laisser tourner" repousse l'arrêt.
-
-
-SONS OF THE FOREST
-------------------
-Un "serveur" de la liste peut aussi être une partie de Sons of the Forest
-(son code d'accès l'ajoute comme les autres). Pas d'adresse : celui qui
-héberge lance la partie dans le jeu, les autres la rejoignent par le menu
-du jeu. L'appli fait voyager la partie et les personnages :
-  - "Partie chez Untel" : dans le jeu, Multijoueur → Rejoindre, sa partie.
-    Reste là quand il sauvegarde : ton jeu garde ton personnage sur ton PC.
-  - "Libre" : clique sur "Héberger chez moi". L'appli met la dernière
-    version de la partie dans tes sauvegardes du jeu, avec TON personnage
-    (inventaire, vie, position). Dans le jeu : Multijoueur → Héberger →
-    Continuer, puis la partie tout en haut de la liste.
-  - Pendant la partie, chaque sauvegarde faite dans le jeu part au cloud
-    (au plus tard 2 minutes après).
-  - Pour finir : sauvegarde, puis quitte le jeu. L'appli envoie la partie
-    et libère la place toute seule : laisse-la ouverte jusque-là.
-Pour héberger, il faut avoir rejoint la partie au moins une fois chez
-quelqu'un, pendant qu'il sauvegardait : c'est ce qui crée ton personnage.
-
-Nouvelle partie (personne ne l'a encore hébergée, l'appli l'indique) :
-celui qui commence :
-  1. Dans le jeu : Multijoueur → Héberger → Nouvelle partie. Les potes
-     peuvent déjà le rejoindre. Joue jusqu'à pouvoir sauvegarder, puis
-     sauvegarde une fois.
-  2. Dans l'appli : "Héberger chez moi". Elle met dans le cloud sa partie
-     multijoueur la plus récente (jamais celle d'un autre serveur de
-     l'appli) : s'il en a une autre plus récente, qu'il sauvegarde d'abord
-     la nouvelle.
-  3. Ensuite, tout se passe comme d'habitude.
-
-Le bouton "Lancer le jeu" apparaît une fois que l'appli a vu le jeu tourner.
-L'onglet "Joueurs" montre le personnage de chacun (inventaire, armure,
-vie, faim, soif, position) et le jour de la partie, d'après la dernière
-sauvegarde envoyée. Quand tu rejoins la partie chez un pote, ton personnage
-y apparaît après chaque sauvegarde, si l'appli est ouverte sur ton PC (sinon
-dès que tu la rouvres).
-Dans "Charger le jeu", l'appli ne garde que les 3 dernières sauvegardes de
-la partie (le cloud a plus récent). Une partie que tu as
-jouée sans l'appli n'est jamais effacée, et tes autres parties non plus.
 
 
 SI ÇA COUPE

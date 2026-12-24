@@ -15,7 +15,7 @@ Héberger, c’est avoir la clé. L’appli est un tableau à clés accroché da
 
 Tout le reste est un outil sobre et dense, à la manière d’une appli Windows soignée : Segoe UI Variable, boutons de 32 px au rayon de 4 px, lignes séparées par des filets plutôt que des cartes empilées, une seule action principale par écran, dans la couleur du porte-clés du serveur affiché. L’appli refuse le lanceur gris à accent bleu, les cartes empilées et le thème qui change avec le jeu : le jeu d’un serveur se montre par son image, ses objets, ses lieux et ses personnages, jamais en repeignant l’appli.
 
-Le jeu entre tel qu’il est là où il est montré : l’inventaire de Minecraft est dessiné comme en jeu (panneau gris clair, cases creusées, police pixel, infobulle violette), la carte et les personnages de Sons of the Forest sont ceux du jeu. Ces vues gardent leurs propres couleurs ; elles ne débordent jamais sur le cadre de l’appli.
+Le jeu entre tel qu’il est là où il est montré : l’inventaire de Minecraft est dessiné comme en jeu (panneau gris clair, cases creusées, police pixel, infobulle violette). Cette vue, sur la page du serveur, garde ses propres couleurs ; elles ne débordent jamais sur le cadre de l’appli.
 
 **Key Characteristics:**
 - Mur gris chaud sombre, un seul thème (`color-scheme: dark`), aucune variante par jeu.
@@ -53,7 +53,7 @@ Un mur gris chaud à cinq tons, du texte blanc cassé à trois niveaux, sept cou
 - **Console** (console) et **Info** (info) : texte du serveur dans la console ; le bleu des bulles de Minecraft.
 
 ### Couleurs du jeu
-- **Panneau et case de Minecraft** (#c6c6c6, #8b8b8b, dans `site/serveur.html`) : l’inventaire dessiné comme en jeu, avec ses biseaux blancs et gris foncé. Les couleurs de rareté et de texte de l’infobulle `.bulle.mc` (#ffff55, #55ffff, #ff55ff, #aaaaaa…) sont celles du jeu et ne servent nulle part ailleurs. Les teintes des jauges, de la silhouette et de la carte de Sons of the Forest restent dans ses vues.
+- **Panneau et case de Minecraft** (#c6c6c6, #8b8b8b, dans `site/serveur.html`) : l’inventaire dessiné comme en jeu, avec ses biseaux blancs et gris foncé. Les couleurs de rareté et de texte de l’infobulle `.bulle.mc` (#ffff55, #55ffff, #ff55ff, #aaaaaa…) sont celles du jeu et ne servent nulle part ailleurs.
 
 ### Named Rules
 **The Une Clé, Une Couleur Rule.** Une seule couleur saturée par écran dans le cadre de l’appli : celle du porte-clés du serveur affiché. Elle marque l’action principale et ce qui est choisi, jamais une décoration. Les autres couleurs de clé n’apparaissent que dans leurs porte-clés de la liste.
@@ -92,7 +92,7 @@ Un mur gris chaud à cinq tons, du texte blanc cassé à trois niveaux, sept cou
 
 Deux colonnes sur toute la hauteur : le rail des serveurs à gauche (72 px, une clé par serveur) et la zone du serveur à droite. Le rail garde en bas « + » (ajouter un serveur) et, pour l’admin, « Créer un serveur ».
 
-La zone du serveur suit le moment. **Scène** (libre, chez un autre, préparation, envoi) : une colonne centrée, la clé en grand (56 × 88 px, contour 1,4 px quand elle est au tableau), le ruban du nom, une phrase en 18 px 600 (« Personne n’héberge », « Chez Tom, 2 joueurs »), une ligne d’aide, ce qui compte (demandes, joueurs, adresse), la barre de progression (380 px) et une seule action de 48 px. **Poste** (le serveur Minecraft tourne ici) : en-tête (ruban, clé, ligne d’état ; « Passer la main » et « Arrêter » calés à droite), puis la console à gauche et une colonne de 300 px à droite sur le tableau (demandes, joueurs en ligne, adresse). « Page du serveur » et « Gérer » restent en haut à droite. L’adresse se montre une à la fois, avec le choix Java / Bedrock / Consoles. « Gérer » ouvre une feuille plein écran (Sauvegardes, Qui peut entrer, Réglages en rangs à filets ; Joueurs pour Sons of the Forest) ; un point ambre sur « Gérer » et sur « Réglages » signale des plugins en retard. Les serveurs sont un rail de 72 px : une clé par serveur, son nom et son état sur un ruban au survol, un point ambre quand quelque chose attend.
+La zone du serveur suit le moment. **Scène** (libre, chez un autre, préparation, envoi) : une colonne centrée, la clé en grand (56 × 88 px, contour 1,4 px quand elle est au tableau), le ruban du nom, une phrase en 18 px 600 (« Personne n’héberge », « Chez Tom, 2 joueurs »), une ligne d’aide, ce qui compte (demandes, joueurs, adresse), la barre de progression (380 px) et une seule action de 48 px. **Poste** (le serveur Minecraft tourne ici) : en-tête (ruban, clé, ligne d’état ; « Passer la main » et « Arrêter » calés à droite), puis la console à gauche et une colonne de 300 px à droite sur le tableau (demandes, joueurs en ligne, adresse). « Page du serveur » et « Gérer » restent en haut à droite. L’adresse se montre une à la fois, avec le choix Java / Bedrock / Consoles. « Gérer » ouvre une feuille plein écran (Sauvegardes, Qui peut entrer, Réglages en rangs à filets) ; un point ambre sur « Gérer » et sur « Réglages » signale des plugins en retard. Les serveurs sont un rail de 72 px : une clé par serveur, son nom et son état sur un ruban au survol, un point ambre quand quelque chose attend.
 
 **Tout en un.** Dès que la page publique du serveur répond, elle remplace la zone du serveur, rail compris à gauche : sa barre du haut porte l’état et les boutons de l’appli, ses demandes et alertes passent sous la bannière, la console est ancrée en bas quand le serveur tourne ici. La scène et le poste décrits ci-dessus restent l’écran de repli (page injoignable, serveur absent du site). Les règles de la page sont dans `site/DESIGN.md`.
 
@@ -152,7 +152,7 @@ Le porte-clés orange de l’appli, penché de 12°, dont le trou est devenu la 
 Ruban noir, lettres blanc cassé en Archivo large 800, 4 × 12 px de marge (2 × 8 px en petit), coins vifs, coupée par des points de suspension si elle déborde. Quand son texte change, elle est réimprimée : elle sort de la pince de gauche à droite (`clip-path`, 0,32 s).
 
 ### Rangs
-Les informations se lisent en rangs séparés par des filets de 2 px, sans fond : les sauvegardes (heure, auteur, bouton à droite) ; les joueurs connectés, à la suite sur une ligne (tête de 24 px, nom souligné au survol, plateforme en petit) ; les étapes de Sons of the Forest, numérotées dans un rond, cochées en vert quand c’est fait.
+Les informations se lisent en rangs séparés par des filets de 2 px, sans fond : les sauvegardes (heure, auteur, bouton à droite) ; les joueurs connectés, à la suite sur une ligne (tête de 24 px, nom souligné au survol, plateforme en petit).
 
 ### Réglages du serveur
 En haut, la ligne du serveur telle que Minecraft la dessine (police, positions et images relevées sur le vrai client, jamais de mémoire). Dessous, des tuiles fond tableau, filet de 2 px, coins de 8 px. Chaque réglage de la partie a l’image d’un objet du jeu (`app/ui/minecraft/`), chaque plugin son logo officiel (`app/ui/plugins/`). Rien ne part avant « Enregistrer » : une barre en bas liste les changements (avant → après, une croix chacun), ceux qui demandent un redémarrage d’abord ; quitter sans choisir la fait rougir et trembler.
@@ -167,13 +167,7 @@ Texte 600, 28 px de haut, 10 px de marge, séparés de 4 px. Jamais de soulignem
 Fond puits, filet, coins de 4 px, mono 12/20, défilement libre, texte sélectionnable. Horodatage éteint, messages de l’appli en texte principal, commande tapée dans la couleur de clé, avertissements ambre, erreurs rouges. La ligne de commande dessous : un champ mono et « Envoyer ».
 
 ### Fenêtres
-Fond tableau, filet, coins de 8 px, ombre de flottement, 24 px de marge, 460 px de large (640 px pour la création), titre de 18 px, boutons calés à droite. Elles entrent en montant de 6 px (0,2 s). La création d’un serveur range ses réglages en groupes séparés par des filets (repliables), choisit le jeu par trois tuiles à image (Minecraft, Palworld, Sons of the Forest) dont la retenue prend un contour couleur de clé, puis suit ses étapes (point, roue, coche verte, échec en rouge) et finit sur le code à copier.
-
-### Onglet Joueurs
-Dans l’appli, cet onglet n’existe que pour Sons of the Forest (feuille « Gérer ») : liste des joueurs à gauche (tête de 32 px, pastille verte en ligne, ligne actuelle sur fond choisi), fiche à droite (personnage, état, inventaire), infobulle de l’interface. La fiche d’un joueur de Minecraft ou de Palworld vit sur la page du serveur (règles dans `site/DESIGN.md`).
-
-### Vues Sons of the Forest
-Même cadre que Minecraft, mêmes composants ; seuls changent l’image du jeu (sapins dans la brume), les étapes « Pour jouer » à la place des accès, et dans l’onglet Joueurs : silhouette du personnage en SVG avec armure par emplacement, inventaire en cases de l’interface (puits, 40 px), jauges à barres arrondies, « La partie » (capture, compagnons, avancement) et la carte de l’île, déplaçable, dont le fond est désaturé.
+Fond tableau, filet, coins de 8 px, ombre de flottement, 24 px de marge, 460 px de large (640 px pour la création), titre de 18 px, boutons calés à droite. Elles entrent en montant de 6 px (0,2 s). La création d’un serveur range ses réglages en groupes séparés par des filets (repliables), choisit le jeu par deux tuiles à image (Minecraft, Palworld) dont la retenue prend un contour couleur de clé, puis suit ses étapes (point, roue, coche verte, échec en rouge) et finit sur le code à copier.
 
 ## Do's and Don'ts
 

@@ -4,13 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cloudex</title>
-<!-- Archivo large : les étiquettes Dymo ; Pixelify Sans : l'infobulle des objets de Minecraft,
-     comme en jeu. Sans internet, l'interface retombe sur Segoe UI.
+<!-- Archivo large : les étiquettes Dymo. Sans internet, l'interface retombe sur Segoe UI.
      media="print" puis "all" une fois chargée : la feuille de Google ne retient ni l'affichage ni
      le script de la page (donc pas le démarrage de l'appli) quand internet est lent. -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,800&family=Pixelify+Sans:wght@400;600&display=swap">
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,800&display=swap">
 <style>
   /* Le tableau à clés : chaque serveur a son porte-clés (une couleur), plein quand quelqu'un a la
      clé (il héberge), en contour quand elle est au tableau. Le nom du serveur affiché et celui qui
@@ -47,7 +46,6 @@
     --ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
     --dymo: "Archivo", "Segoe UI", sans-serif;
     --mono: "Cascadia Mono", Consolas, monospace;
-    --pixel: "Pixelify Sans", "Segoe UI", sans-serif;
     --t1: 12px;
     --t2: 14px;
     --t3: 18px;
@@ -319,8 +317,6 @@
   .point { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--attente); }
 
   .app { position: relative; min-width: 0; min-height: 0; overflow-y: auto; }
-  #cadre[data-jeu="sotf"] .mc-seul, #cadre:not([data-jeu="sotf"]) .sotf-seul,
-  #feuille[data-jeu="sotf"] .mc-seul, #feuille:not([data-jeu="sotf"]) .sotf-seul { display: none !important; }
   /* Palworld : comme un serveur (console, joueurs, passer la main), sans ce qui est propre à Minecraft. */
   #cadre[data-jeu="palworld"] .pas-pal, #cadre:not([data-jeu="palworld"]) .pal-seul,
   #feuille[data-jeu="palworld"] .pas-pal, #feuille:not([data-jeu="palworld"]) .pal-seul { display: none !important; }
@@ -365,7 +361,6 @@
   #cadre[data-vue="scene"] .actions { order: 7; justify-content: center; }
   #cadre[data-vue="scene"] .actions .bouton { height: 48px; padding: 0 28px; font-size: 16px; }
   #cadre[data-vue="scene"] .actions .bouton .spin { width: 16px; height: 16px; }
-  #cadre[data-vue="scene"] #secSotf { order: 8; width: min(520px, 100%); text-align: left; }
   .cle.grande { order: 1; width: 56px; height: 88px; }
   .cle.grande.libre { stroke-width: 1.4px; }
   #cadre[data-vue="poste"] .cle.grande { display: none; }
@@ -589,15 +584,6 @@
 
   .rouge, .bouton.rouge { color: var(--erreur); }
 
-  /* Sons of the Forest : les étapes pour jouer, cochées quand c'est fait. */
-  .etapes-jeu { counter-reset: etape; border-bottom: 1px solid var(--filet); }
-  .etapes-jeu li { counter-increment: etape; display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; padding: 12px 0; border-top: 1px solid var(--filet); }
-  .etapes-jeu li::before { content: counter(etape); width: 20px; height: 20px; display: grid; place-items: center; border: 1px solid var(--bord); border-radius: 50%;
-    font-size: var(--t1); font-weight: 600; line-height: 1; color: var(--texte-2); }
-  .etapes-jeu li.fait { color: var(--texte-2); }
-  .etapes-jeu li.fait::before { content: ""; border-color: var(--ok); background: var(--ok) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='m2.5 6.2 2.3 2.3 4.7-5' fill='none' stroke='%23141210' stroke-width='1.8'/%3E%3C/svg%3E") no-repeat center; }
-  .etapes-jeu .note { display: block; margin-top: 4px; font-size: var(--t1); line-height: 16px; color: var(--texte-2); }
-
   /* Console : elle prend la hauteur qui reste, cinq lignes au moins. */
   .console { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
   .log { flex: 1; min-height: 120px; padding: 12px 16px; overflow: auto; background: var(--puits); border: 2px solid var(--filet); border-radius: var(--r);
@@ -611,7 +597,7 @@
   .cmd { display: flex; gap: 8px; }
   .cmd .champ { font: var(--t1) var(--mono); }
 
-  /* ---------- toast, infobulle, fenêtres ---------- */
+  /* ---------- toast, fenêtres ---------- */
   .toast { position: fixed; z-index: 40; left: 50%; bottom: 24px; max-width: calc(100% - 32px); padding: 8px 16px; background: var(--choisi); border: 1px solid var(--bord);
     border-radius: var(--r); box-shadow: var(--ombre); opacity: 0; transform: translate(-50%, 8px); pointer-events: none; transition: opacity .16s, transform .24s var(--sortie); }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
@@ -665,8 +651,7 @@
   /* ---------- création d'un serveur (admin) ---------- */
   .dialog.large { width: min(640px, 100%); }
   #creaForm { display: flex; flex-direction: column; gap: 16px; }
-  #creaForm.jeu-sotf .crea-mc, #creaForm:not(.jeu-sotf) .crea-sotf,
-  #creaForm.jeu-palworld .crea-mc, #creaForm:not(.jeu-palworld) .crea-pal, #creaForm.jeu-sotf .crea-net { display: none !important; }
+  #creaForm.jeu-palworld .crea-mc, #creaForm:not(.jeu-palworld) .crea-pal { display: none !important; }
   /* Monde importé : nom, version et adresse suffisent, le reste vient du monde. */
   #creaForm.importe .neuf, #creaForm.importe .choix-jeu, #creaForm.importe .intro { display: none !important; }
   .monde-importe { display: flex; align-items: center; gap: 12px; padding: 12px; border: 2px solid var(--filet); border-radius: var(--r); }
@@ -690,7 +675,7 @@
   .mondes-pc li.vide { color: var(--texte-2); }
   .mondes-pc .attente { height: 12px; width: 60%; border-radius: 3px; background: var(--survol); }
 
-  .choix-jeu { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .choix-jeu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .choix-jeu label { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 0 12px; align-items: center; padding: 12px;
     border: 1px solid var(--filet); border-radius: var(--r); cursor: pointer; transition: background-color .12s, border-color .12s; }
   .choix-jeu label:hover { background: var(--survol); }
@@ -711,7 +696,7 @@
   .groupe .corps { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
   .grille { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
   .grille .plein { grid-column: 1 / -1; }
-  #creaForm.jeu-sotf #champId, #creaForm.jeu-palworld #champId { grid-column: auto; }
+  #creaForm.jeu-palworld #champId { grid-column: auto; }
   .coches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
   .champ-form { display: flex; flex-direction: column; gap: 4px; font-size: var(--t1); line-height: 16px; font-weight: 500; color: var(--texte-2); }
   .champ-form .champ { font-weight: 400; }   /* ce qu'on tape reste en 400 */
@@ -795,32 +780,8 @@
   .val small { margin-left: auto; }
   .val:hover { border-color: var(--texte-2); }
 
-  /* ---------- onglet Joueurs ---------- */
-  .vue-joueurs { display: flex; flex-direction: column; gap: 16px; }
-  .jr-haut { display: flex; align-items: flex-start; gap: 16px; }
-  /* Lecture en cours : la barre prend la place de la phrase sur la source, dans la même case, pour
-     que les fiches en dessous ne descendent pas pendant une relecture. */
-  .jr-etat { flex: 1; min-width: 0; display: grid; }
-  .jr-etat > * { grid-area: 1 / 1; }
-  .jr-etat > .prog { margin: 0; padding-top: 6px; }
-  .jr-etat:has(> .prog:not([hidden])) > .source { visibility: hidden; }
-  .jr-haut .source { padding-top: 6px; font-size: var(--t1); line-height: 16px; font-weight: 500; color: var(--texte-2); }
-  .vue-joueurs > .alerte, .vue-joueurs > .vide { margin: 0; }
-  .vide { color: var(--texte-2); }
-  .jr-corps { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 24px; align-items: start; }
-  .jr-liste { display: flex; flex-direction: column; gap: 4px; }
-  .jr-carte { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; border: 0; border-radius: var(--r); background: none; text-align: left; transition: background-color .12s; }
-  .jr-carte:hover { background: var(--survol); }
-  .jr-carte.actif { background: var(--choisi); }
-  .jr-carte .tete { position: relative; width: 32px; height: 32px; flex: none; }
-  .jr-carte .tete img, .jr-carte .tete > span, .jr-carte .tete svg { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 2px; image-rendering: pixelated; color: #fff; font-weight: 600; }
-  .jr-carte .tete i { position: absolute; right: -3px; bottom: -3px; width: 10px; height: 10px; background: var(--ok); border: 2px solid var(--mur); border-radius: 50%; }
-  .jr-carte .txt { min-width: 0; display: flex; flex-direction: column; }
-  .jr-carte .nom { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .jr-carte .sous { font-size: var(--t1); line-height: 16px; color: var(--texte-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .jr-carte .sous.en-ligne { color: var(--ok); }
-
   /* ---------- onglet Sauvegardes ---------- */
+  .vide { color: var(--texte-2); }
   .vue-sauv { display: flex; flex-direction: column; gap: 16px; }
   .vue-sauv > .alerte, .vue-sauv > .vide { margin: 0; }
   .sv-liste { display: flex; flex-direction: column; }
@@ -835,107 +796,6 @@
   .sv-ligne .qui { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--texte-2); }
   .sv-ligne.actuelle .heure { color: var(--cle); }
   .sv-taille { font-size: var(--t1); line-height: 16px; font-weight: 500; color: var(--texte-3); }
-
-  .fiche { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
-  .fiche-haut { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px; }
-  .fiche-haut > .case { flex: none; display: grid; place-items: center; padding: 12px 16px; background: var(--puits); border: 1px solid var(--filet); border-radius: var(--r); }
-  .fiche-haut .corps { width: 64px; height: 128px; display: block; image-rendering: pixelated; }
-  .fiche-haut .case > span { width: 64px; height: 64px; display: grid; place-items: center; border-radius: 2px; color: #fff; font-size: var(--t4); font-weight: 600; }
-  .fiche-infos { flex: 1; min-width: 240px; display: flex; flex-direction: column; gap: 8px; }
-  .fiche-infos h3 { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: var(--t3); line-height: 24px; font-weight: 600; overflow-wrap: anywhere; }
-  .etiquette { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border: 1px solid var(--bord); border-radius: 3px; font-size: var(--t1); font-weight: 500; line-height: 18px; color: var(--texte-2); }
-  .statut { font-size: var(--t1); line-height: 16px; color: var(--texte-2); }
-  .statut b { color: var(--ok); }
-  .lieux { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 4px 16px; font-size: var(--t1); line-height: 16px; }
-  .lieux .k { color: var(--texte-2); }
-  .lieux button { padding: 0; border: 0; background: none; font: var(--t1)/16px var(--mono); text-align: left; text-decoration: underline dotted transparent;
-    text-underline-offset: 3px; transition: text-decoration-color .12s; }
-  .lieux button:hover { text-decoration-color: var(--texte-2); }
-  .panneau { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px; }
-  .bloc { display: flex; flex-direction: column; gap: 8px; }
-  .bloc.large { width: 100%; }
-  .bloc > h4 { font-size: var(--t1); line-height: 16px; font-weight: 600; color: var(--texte-2); }
-  .bloc > h4 span { margin-left: 8px; color: var(--texte); }
-
-  /* Cases d'objets (Sons of the Forest). */
-  .grille-inv { display: grid; grid-template-columns: repeat(9, 40px); gap: 4px; }
-  .slot-inv { position: relative; width: 40px; height: 40px; display: grid; place-items: center; background: var(--puits); border: 1px solid var(--filet); border-radius: var(--r); }
-  .slot-inv.choisi { border-color: var(--texte); }
-  .slot-inv .objet { position: relative; width: 32px; height: 32px; }
-  .slot-inv .objet img { width: 32px; height: 32px; display: block; }
-  .slot-inv .sans { width: 32px; height: 32px; display: grid; place-items: center; overflow: hidden; background: var(--choisi); border-radius: 2px; font-size: var(--t1); font-weight: 600; }
-  .slot-inv .fond { width: 32px; height: 32px; image-rendering: pixelated; opacity: .3; }
-  .slot-inv .n { position: absolute; right: 1px; bottom: -1px; font: 700 13px var(--ui); color: #fff; text-shadow: 2px 2px 0 #3f3f3f; pointer-events: none; }
-  .slot-inv .usure { position: absolute; left: 6px; bottom: 4px; width: 26px; height: 4px; background: #000; }
-  .slot-inv .usure i { display: block; height: 2px; }
-  /* Objet enchanté : le reflet violet qui glisse, découpé à la forme de l'icône. */
-  .reflet { position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(-45deg, rgba(160, 90, 255, 0) 0 10px, rgba(185, 120, 255, .55) 16px, rgba(160, 90, 255, 0) 22px 32px);
-    background-size: 64px 64px; mix-blend-mode: screen; -webkit-mask-size: 100% 100%; animation: reflet 2.6s linear infinite; }
-  @keyframes reflet { from { background-position: 0 0; } to { background-position: -64px -64px; } }
-
-
-  /* Infobulle : à l'interface, ou comme en jeu sur ce qui vient de Minecraft (.mc). */
-  .bulle { position: fixed; z-index: 50; max-width: 340px; padding: 8px 12px; background: var(--choisi); border: 1px solid var(--bord); border-radius: var(--r);
-    box-shadow: var(--ombre); font-size: var(--t1); line-height: 16px; pointer-events: none; }
-  .bulle .b-titre { font-size: var(--t2); line-height: 20px; font-weight: 600; }
-  .bulle .c-gris, .bulle .c-id { color: var(--texte-2); }
-  .bulle .c-bleu { color: var(--info); }
-  .bulle.mc { padding: 5px 8px 6px; background: rgba(16, 0, 16, .95); border: 2px solid #100010; border-radius: 0; box-shadow: inset 0 0 0 2px #2d0b5e; color: #fff; font: 13.5px/1.35 var(--ui); }
-  .bulle.mc .b-titre { margin-bottom: 1px; font: 15px/1.3 var(--pixel); }
-  .bulle.mc .c-uncommon { color: #ffff55; } .bulle.mc .c-rare { color: #55ffff; } .bulle.mc .c-epic { color: #ff55ff; }
-  .bulle.mc .c-gris { color: #aaaaaa; } .bulle.mc .c-bleu { color: #5555ff; } .bulle.mc .c-violet { color: #aa00aa; font-style: italic; }
-  .bulle.mc .c-rouge { color: #ff5555; } .bulle.mc .c-vert { color: #55ff55; } .bulle.mc .c-mauve { color: #aa00aa; } .bulle.mc .c-id { color: #555555; font-size: 13px; }
-  .bulle .mini { display: grid; grid-template-columns: repeat(9, 22px); gap: 1px; margin: 4px 0 2px; }
-  .bulle .mini span { position: relative; width: 22px; height: 22px; display: grid; place-items: center; background: #2a2328; }
-  .bulle .mini img { width: 18px; height: 18px; }
-  .bulle .mini small { position: absolute; right: 0; bottom: -2px; font: 600 10px var(--ui); color: #fff; text-shadow: 1px 1px 0 #3f3f3f; }
-
-  /* Sons of the Forest : jauges, objets par catégorie, personnage, partie, carte de l'île. */
-  .jauges-sotf { width: max-content; max-width: 100%; display: grid; grid-template-columns: auto minmax(120px, 220px) auto; align-items: center; gap: 6px 12px; }
-  .jauges-sotf .k { font-size: var(--t1); line-height: 16px; color: var(--texte-2); }
-  .jauges-sotf .barre { height: 8px; overflow: hidden; background: var(--puits); border-radius: 4px; }
-  .jauges-sotf .barre i { display: block; height: 100%; border-radius: 4px; }
-  .jauges-sotf small { font-variant-numeric: tabular-nums; }
-  .lieux small { color: var(--texte-2); }
-  .liste-sotf { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 16px; }
-  .ligne-sotf { min-width: 0; display: flex; align-items: center; gap: 8px; font-size: var(--t1); }
-  .ligne-sotf .nom { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ligne-sotf b { color: var(--texte-2); }
-  .fiche-haut > .case.silhouette { padding: 8px 12px; }
-  .perso { display: block; overflow: visible; }
-  .perso .corps { stroke: rgba(244, 241, 234, .3); stroke-width: 1; }
-  .perso .plaque { stroke: rgba(0, 0, 0, .55); stroke-width: 1; cursor: default; }
-  .perso .plaque line { stroke: rgba(0, 0, 0, .35); }
-  .perso .plaque:hover rect { stroke: var(--texte); stroke-width: 1.4; }
-  .perso .plaque.abimee rect { stroke-dasharray: 3 2; }
-  .perso .en-main image { filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .8)); }
-  .perso .en-main .sans-icone { fill: rgba(0, 0, 0, .7); stroke: var(--bord); }
-  .perso .en-main text { fill: var(--texte); font: 600 10px var(--ui); }
-  .partie-haut { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px; }
-  .partie-haut .capture { width: min(100%, 360px); aspect-ratio: 16 / 9; object-fit: cover; border: 1px solid var(--filet); border-radius: var(--r); }
-  .compagnons { width: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 24px; }
-  .compagnon { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--filet); }
-  .compagnon > h4 { display: flex; align-items: center; gap: 8px; font-size: var(--t2); line-height: 20px; font-weight: 600; }
-  .compagnon .etiquette.mort { color: var(--erreur); border-color: currentColor; }
-  .compagnon .details { font-size: var(--t1); line-height: 16px; color: var(--texte-2); }
-  .zone-carte { width: min(100%, 640px); }
-  .carte-sotf { position: relative; aspect-ratio: 1; overflow: hidden; background: #3f5e88; border: 1px solid var(--filet); border-radius: var(--r); cursor: grab; touch-action: none; user-select: none; }
-  .carte-sotf.glisse { cursor: grabbing; }
-  .carte-sotf.attente { display: grid; place-items: center; padding: 24px; cursor: default; text-align: center; color: var(--texte); font-size: var(--t1); }
-  .carte-sotf .plan { position: absolute; inset: 0; transform-origin: 0 0; --inverse: 1; }
-  .carte-sotf .fond { width: 100%; height: 100%; display: block; filter: saturate(.6) brightness(.78); pointer-events: none; -webkit-user-drag: none; }
-  .carte-sotf .repere { position: absolute; display: grid; place-items: center; transform: translate(-50%, -50%) scale(var(--inverse)); }
-  .carte-sotf .joueur, .carte-sotf .pnj { width: 22px; height: 22px; z-index: 2; border: 2px solid #121110; border-radius: 50%; color: #fff; font-size: var(--t1); font-weight: 600;
-    box-shadow: 0 0 0 1.5px var(--texte), 0 3px 8px rgba(0, 0, 0, .7); }
-  .carte-sotf .pnj { z-index: 1; background: var(--texte); color: #121110; box-shadow: 0 0 0 1.5px #121110, 0 3px 8px rgba(0, 0, 0, .7); }
-  .carte-sotf .joueur small { position: absolute; top: 24px; padding: 0 6px; background: rgba(18, 17, 16, .85); border-radius: 2px; color: var(--texte); font-weight: 600; white-space: nowrap; }
-  .carte-sotf .construction { width: 7px; height: 7px; background: #c48a4c; border: 1px solid #1a120b; }
-  .legende-carte { margin-top: 8px; font-size: var(--t1); line-height: 16px; color: var(--texte-2); }
-  .avancement { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px 24px; }
-  .etapes-sotf { display: flex; flex-direction: column; gap: 4px; font-size: var(--t1); line-height: 16px; color: var(--texte-3); }
-  .etapes-sotf li::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 10px 2px 4px; border-radius: 50%; background: var(--bord); }
-  .etapes-sotf li.fait { color: var(--texte); }
-  .etapes-sotf li.fait::before { background: var(--ok); }
 
   /* ---------- fenêtre étroite (560 px au plus petit) ---------- */
   @media (max-width: 760px) {
@@ -953,16 +813,12 @@
     .feuille-tete { flex-wrap: wrap; gap: 12px; }
     .feuille-tete .onglets { order: 3; flex: 1 1 100%; }
     .feuille-corps { padding: 16px; }
-    .jr-corps { grid-template-columns: minmax(0, 1fr); }
-    .jr-liste { flex-direction: row; flex-wrap: wrap; }
-    .jr-carte { width: auto; max-width: 220px; }
     .grille, .coches, .choix-jeu { grid-template-columns: minmax(0, 1fr); }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
     .bouton .spin, .etapes .marque .spin { animation: none !important; }
   }
-  svg.suite { width: 14px; height: 14px; vertical-align: -2px; margin: 0 2px; }
 </style>
 </head>
 <body>
@@ -987,9 +843,6 @@
     <symbol id="i-croix" viewBox="0 0 12 12"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="m2.5 2.5 7 7m0-7-7 7"/></symbol>
     <symbol id="i-box" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16.5h.01M11 16.5h.01M17 13V9M8.5 6.5a5 5 0 0 1 7 0M6 3.8a8.6 8.6 0 0 1 12 0"/></g></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
-    <!-- Sons of the Forest : sapins dans la brume (vignette du jeu). -->
-    <linearGradient id="ciel-foret" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5d6d72"/><stop offset=".8" stop-color="#1a2124"/></linearGradient>
-    <linearGradient id="brume-foret" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fb2b8" stop-opacity="0"/><stop offset="1" stop-color="#9fb2b8" stop-opacity=".35"/></linearGradient>
     <linearGradient id="ciel-pal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cc4e8"/><stop offset="1" stop-color="#3d8f6a"/></linearGradient>
     <symbol id="i-sphere" viewBox="0 0 32 32">
       <rect width="32" height="32" fill="url(#ciel-pal)"/>
@@ -997,12 +850,6 @@
       <path fill="#f2f4f5" d="M5 16a11 11 0 0 0 22 0Z"/>
       <path fill="none" stroke="#14191b" stroke-width="2.5" d="M5.2 16h21.6M16 5a11 11 0 1 1 0 22a11 11 0 1 1 0-22Z"/>
       <circle cx="16" cy="16" r="3.6" fill="#f2f4f5" stroke="#14191b" stroke-width="2.5"/>
-    </symbol>
-    <symbol id="i-foret" viewBox="0 0 32 32">
-      <rect width="32" height="32" fill="url(#ciel-foret)"/>
-      <path fill="#2b3539" d="M8 9l3 6h-1.2l3 6h-1.6l2.6 5H3.2l2.6-5H4.2l3-6H6ZM17.5 12l2.3 4.6h-1l2.4 4.8h-1.3l2.1 4.6h-9l2.1-4.6h-1.3l2.4-4.8h-1ZM27 8l3 6h-1.2l3 6h-1.6l2.6 6H21.2l2.6-6h-1.6l3-6H24Z"/>
-      <rect y="17" width="32" height="10" fill="url(#brume-foret)"/>
-      <path fill="#050607" d="M13 5l4 6h-1.6l4.2 6h-2.4l4.4 6.6h-7.5V28h-2.2v-4.4H4.4L8.8 17H6.4l4.2-6H9ZM5 13l2.7 4.4h-1l2.7 4.6H5.7V28H4.3v-6H.6l2.7-4.6h-1ZM25.5 11l3.2 5.2h-1.3l3.6 6.2h-4.7V28h-1.6v-5.6H20l3.6-6.2h-1.3ZM0 26.5Q16 24.5 32 26.5V32H0Z"/>
     </symbol>
   </defs>
 </svg>
@@ -1076,7 +923,7 @@
 
 <main class="app" id="app">
   <div class="outils">
-    <button id="btnPageServeur" class="lien mc-seul" hidden>Page du serveur<svg class="fleche" aria-hidden="true"><use href="#i-sortie"/></svg></button>
+    <button id="btnPageServeur" class="lien" hidden>Page du serveur<svg class="fleche" aria-hidden="true"><use href="#i-sortie"/></svg></button>
     <button id="btnGerer" class="bouton petit gerer"><svg class="ico" aria-hidden="true"><use href="#i-reglages"/></svg><span id="titreGerer">Gérer</span></button>
   </div>
 
@@ -1091,13 +938,12 @@
         <p class="dymo petit" id="cleServeur"></p>
       </div>
       <p class="etat">
-        <span id="etatTexte">Arrêté</span><span id="blocDuree" hidden> depuis <span id="statDuree"></span></span><span id="blocJoueurs" class="mc-seul"> · <span id="statJoueurs">0 / 20 joueurs</span></span><span id="blocAdresse" class="mc-seul" hidden> · adresse <span id="statAdresse">—</span></span>
+        <span id="etatTexte">Arrêté</span><span id="blocDuree" hidden> depuis <span id="statDuree"></span></span><span id="blocJoueurs"> · <span id="statJoueurs">0 / 20 joueurs</span></span><span id="blocAdresse" hidden> · adresse <span id="statAdresse">—</span></span>
       </p>
       <p class="detail" id="detail"></p>
     </div>
     <div class="actions">
-      <button id="btnLancerJeu" class="bouton sotf-seul" hidden>Lancer le jeu</button>
-      <button id="btnPasser" class="bouton mc-seul" hidden>Passer la main</button>
+      <button id="btnPasser" class="bouton" hidden>Passer la main</button>
       <button id="btnPrincipal" class="bouton principal"><svg class="spin" aria-hidden="true"><use href="#i-spin"/></svg><span id="btnTexte">Héberger chez moi</span></button>
     </div>
   </header>
@@ -1112,7 +958,7 @@
       <h2 id="titreConsole" hidden>Console</h2>
       <div class="console">
         <div class="log" id="log" role="log" aria-live="off"></div>
-        <form class="cmd mc-seul" id="formCmd" autocomplete="off">
+        <form class="cmd" id="formCmd" autocomplete="off">
           <input class="champ" id="cmd" aria-label="Commande du serveur" placeholder="say salut, op Kenzo92, whitelist add Pseudo…" disabled>
           <button class="bouton" id="btnEnvoyer" disabled>Envoyer</button>
         </form>
@@ -1122,13 +968,13 @@
     <aside class="poste-cote">
       <div class="bandeaux" id="bandeaux"></div>
 
-      <section class="mc-seul" id="secJoueurs">
+      <section id="secJoueurs">
         <h2 class="lib-cote" id="titreJoueurs">En ligne</h2>
         <ul class="liste-joueurs" id="chips"></ul>
       </section>
 
       <!-- Une adresse à la fois (Java, Bedrock ou consoles) ; un clic sur elle la copie. -->
-      <section class="mc-seul pas-pal" id="secAcces">
+      <section class="pas-pal" id="secAcces">
         <div class="tete-adresse">
           <h2 class="lib-cote">Adresse</h2>
           <div class="choix" id="choixAdresse" role="group" aria-label="Façon de jouer">
@@ -1178,10 +1024,6 @@
             <small>Mot de passe, demandé en entrant</small>
           </div>
         </div>
-      </section>
-
-      <section class="sotf-seul" id="secSotf">
-        <ol class="etapes-jeu" id="etapesSotf"></ol>
       </section>
     </aside>
   </div>
@@ -1259,33 +1101,13 @@
   <header class="feuille-tete">
     <span class="dymo petit" id="feuilleNom"></span>
     <nav class="onglets" role="tablist" aria-label="Gérer">
-      <button class="onglet mc-seul" id="ongletSauvegardes" role="tab" aria-selected="false">Sauvegardes</button>
-      <button class="onglet sotf-seul" id="ongletJoueurs" role="tab" aria-selected="false" title="Inventaire et état du personnage de chaque joueur">Joueurs</button>
+      <button class="onglet" id="ongletSauvegardes" role="tab" aria-selected="false">Sauvegardes</button>
       <button class="onglet" id="ongletReglages" role="tab" aria-selected="false">Réglages</button>
     </nav>
     <button class="bouton petit" id="svActualiser" hidden><svg class="ico" aria-hidden="true"><use href="#i-actualiser"/></svg><span>Actualiser</span></button>
     <button class="bouton petit" id="btnFermerFeuille">Fermer</button>
   </header>
   <div class="feuille-corps">
-    <section class="vue-joueurs" id="vueJoueurs" hidden>
-      <div class="jr-haut">
-        <div class="jr-etat">
-          <p class="source" id="jrSource"></p>
-          <div class="prog" id="jrProg" hidden>
-            <div class="lib"><span id="jrProgTexte"></span><span id="jrProgChiffres"></span></div>
-            <div class="barre"><i id="jrProgBarre"></i></div>
-          </div>
-        </div>
-        <button class="bouton petit" id="jrActualiser">Actualiser</button>
-      </div>
-      <div class="alerte" id="jrErreur" hidden><p></p></div>
-      <p class="vide" id="jrVide" hidden></p>
-      <div class="jr-corps" id="jrCorps" hidden>
-        <div class="jr-liste" id="jrListe"></div>
-        <div class="fiche" id="jrFiche"></div>
-      </div>
-    </section>
-
     <section class="vue-sauv" id="vueSauv" hidden>
       <div class="alerte" id="svErreur" hidden><p></p></div>
       <p class="vide" id="svVide" hidden></p>
@@ -1296,7 +1118,7 @@
     <section id="vueReglages" hidden>
       <div class="rg" id="reglagesServeur">
         <p class="aide" id="reglagesNote" hidden></p>
-        <div class="rg-mc rg-du-monde mc-seul pas-pal">
+        <div class="rg-mc rg-du-monde pas-pal">
           <div class="rg-mc-ligne" id="ligneMinecraft"><img alt=""><canvas role="img"></canvas></div>
           <div class="rg-mc-boutons">
             <span><button class="bouton" id="btnLogo"><svg class="ico" aria-hidden="true"><use href="#i-crayon"/></svg><span>Logo</span></button><button class="bouton" id="btnRetirerLogo" title="Retirer le logo" aria-label="Retirer le logo" hidden><svg class="ico" aria-hidden="true"><use href="#i-corbeille"/></svg></button></span>
@@ -1309,12 +1131,12 @@
             <h4>Code d’accès</h4>
             <div class="rg-rang"><code id="codeAcces">—</code><button class="bouton" data-copie="codeAcces" title="Copier le code d’accès"><svg class="ico" aria-hidden="true"><use href="#i-copier"/></svg><span class="indic">Copier</span></button></div>
           </section>
-          <section class="rg-tuile rg-du-monde mc-seul pas-pal">
+          <section class="rg-tuile rg-du-monde pas-pal">
             <h4>Comptes Minecraft<span class="rg-relance" id="comptesRelance" hidden><svg class="ico" aria-hidden="true"><use href="#i-actualiser"/></svg><span></span></span></h4>
             <label class="rg-inter" title="Avec : seuls les comptes Minecraft achetés entrent. Sans : n’importe qui entre, sous le pseudo de son choix."><input type="checkbox" id="verifComptes"><span>Vérifier les comptes</span><i></i></label>
           </section>
-          <section class="rg-tuile rg-large rg-du-monde mc-seul pas-pal"><h4>Partie</h4><div class="rg-choix" id="partieChoix"></div><div class="rg-bascules" id="partieBascules"></div></section>
-          <section class="rg-tuile rg-large mc-seul pas-pal" id="tuilePlugins" hidden>
+          <section class="rg-tuile rg-large rg-du-monde pas-pal"><h4>Partie</h4><div class="rg-choix" id="partieChoix"></div><div class="rg-bascules" id="partieBascules"></div></section>
+          <section class="rg-tuile rg-large pas-pal" id="tuilePlugins" hidden>
             <h4>Plugins</h4>
             <div class="rg-plugins" id="listePlugins"></div>
             <div class="rg-rang" id="rangMajPlugins" hidden><span class="rg-relance oui" id="pluginsRelance"><svg class="ico" aria-hidden="true"><use href="#i-actualiser"/></svg><span>Mise à jour au prochain démarrage</span></span><button class="bouton" id="btnMajPlugins">Mettre à jour maintenant</button></div>
@@ -1338,7 +1160,7 @@
 </div>
 
 <div class="toast" id="toast" role="status"></div>
-<div class="bulle" id="bulle" hidden></div>
+
 
 <div class="modal" id="modal" hidden>
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="modalTitre" tabindex="-1">
@@ -1406,27 +1228,21 @@
       <div class="monde-importe" id="mondeImporte" hidden></div>
       <div class="choix-jeu" role="radiogroup" aria-label="Jeu">
         <label data-jeu="minecraft"><input type="radio" name="creaJeu" value="minecraft" checked><img class="vignette" src="jeux/minecraft.png" alt=""><b>Minecraft</b><span>Serveur Paper, lancé par l’appli</span></label>
-        <label data-jeu="sotf"><input type="radio" name="creaJeu" value="sotf"><img class="vignette" src="jeux/sotf.png" alt=""><b>Sons of the Forest</b><span>Partie hébergée depuis le jeu</span></label>
         <label data-jeu="palworld"><input type="radio" name="creaJeu" value="palworld"><img class="vignette" src="jeux/palworld.png" alt=""><b>Palworld</b><span>Serveur dédié, lancé par l’appli</span></label>
       </div>
       <p class="note intro crea-mc">Un serveur Paper neuf, partagé comme les autres : chacun pourra l’héberger avec son code d’accès. Tout se change ensuite dans server.properties ou en jeu (/gamerule).</p>
       <p class="note intro crea-pal">Un monde Palworld partagé : chacun l’héberge à son tour avec son code d’accès. On y entre avec un mot de passe, sur PC comme sur PS5.</p>
-      <p class="note intro crea-sotf">Une partie de Sons of the Forest, partagée comme les serveurs : chacun pourra l’héberger avec son code d’accès. Ni serveur ni adresse : l’hôte la lance dans le jeu, les autres la rejoignent par le multijoueur du jeu.</p>
       <section class="groupe">
         <h4>Serveur</h4>
         <div class="grille">
           <label class="champ-form">Nom<input class="champ" id="creaNom" maxlength="40" spellcheck="false" placeholder="Survie 2"></label>
           <label class="champ-form crea-mc">Version de Minecraft<select class="champ" id="creaVersion" disabled><option>Chargement…</option></select></label>
-          <label class="champ-form plein" id="champId"><span class="crea-net" id="nomChampId">Adresse</span><span class="crea-sotf">Identifiant</span>
-            <span class="suffixe"><input class="champ" id="creaId" maxlength="32" spellcheck="false" placeholder="survie2"><span id="creaDomaine" class="crea-net"></span><button type="button" id="btnDomaine" class="btn-domaine crea-net" popovertarget="menuDomaine" hidden></button></span>
+          <label class="champ-form plein" id="champId"><span id="nomChampId">Adresse</span>
+            <span class="suffixe"><input class="champ" id="creaId" maxlength="32" spellcheck="false" placeholder="survie2"><span id="creaDomaine"></span><button type="button" id="btnDomaine" class="btn-domaine" popovertarget="menuDomaine" hidden></button></span>
           </label>
-          <div class="plein crea-net" id="suiteDomaine" hidden></div>
+          <div class="plein" id="suiteDomaine" hidden></div>
           <label class="coche plein crea-mc"><input type="checkbox" id="creaJoignable" checked> Joignable par internet</label>
         </div>
-      </section>
-      <section class="groupe crea-sotf">
-        <h4>La partie</h4>
-        <p class="note intro">Elle est vide pour l’instant : le premier qui l’héberge (« Héberger chez moi ») y met la plus récente des parties multijoueur de son jeu. Il doit donc l’avoir créée en hôte dans Sons of the Forest (Multijoueur, puis Héberger) et sauvegardée au moins une fois. Ensuite, elle voyage comme un monde : chacun l’héberge à son tour, avec son personnage.</p>
       </section>
       <section class="groupe crea-mc neuf">
         <h4>Monde</h4>
@@ -1491,7 +1307,7 @@
         </div>
       </details>
       <p class="aide" id="creaAide"></p>
-      <p class="note crea-net"><span id="creaQuota" hidden></span><span id="noteImporte" hidden>Le monde est copié, l’original reste intact. </span><span class="crea-pal">Le serveur dédié officiel (gratuit, 5 Go) s’installe tout seul chez chaque hôte.</span>
+      <p class="note"><span id="creaQuota" hidden></span><span id="noteImporte" hidden>Le monde est copié, l’original reste intact. </span><span class="crea-pal">Le serveur dédié officiel (gratuit, 5 Go) s’installe tout seul chez chaque hôte.</span>
         <span class="crea-mc">Plugins installés : Geyser et Floodgate (joueurs Bedrock), ViaVersion et ViaBackwards (autres versions de Java). Créer le serveur vaut acceptation du <button type="button" class="lien" id="creaCluf">CLUF de Minecraft</button>.</span></p>
       <div class="row"><button type="button" class="bouton" id="creaAnnuler">Annuler</button><button class="bouton principal" id="creaValider" disabled>Créer le serveur</button></div>
     </form>
@@ -1543,7 +1359,6 @@
   let attenteCode = null;   // « accueil » ou « modal » : où afficher la réponse au code tapé
 
   // ---------- état ----------
-  const estSotf = (e) => !!(e && e.serveur && e.serveur.jeu === "sotf");
   const estPal = (e) => !!(e && e.serveur && e.serveur.jeu === "palworld");
 
   // « Chez X, 2 joueurs » : ligne d'un serveur en ligne dans la liste.
@@ -1552,17 +1367,6 @@
   function texteEtat(e) {
     const h = e.hebergeur;
     const n = (e.joueurs || []).length;
-    if (estSotf(e)) {
-      if (e.mode === "autre" && h) {
-        if (h.etat === "enligne") return [chez(h.pseudo), "vert"];
-        if (h.etat === "arret" || h.etat === "envoi") return [h.pseudo + " envoie la partie…", "ambre"];
-        return [h.pseudo + " prépare la partie…", "ambre"];
-      }
-      if (e.mode === "moi")
-        return { synchro: ["Préparation…", "ambre"], enligne: [chez("toi"), "vert"], envoi: ["Envoi de la partie…", "ambre"],
-          arrete: ["Partie pas encore envoyée", "ambre"] }[e.etat] || [e.etat, ""];
-      return [e.maj ? "Mise à jour de l’appli…" : "Libre", e.maj ? "ambre" : ""];
-    }
     if (e.mode === "autre" && h) {
       if (h.etat === "enligne") return [chez(h.pseudo, n), "vert"];
       if (h.etat === "arret" || h.etat === "envoi") return [h.pseudo + " arrête le serveur…", "ambre"];
@@ -1585,21 +1389,21 @@
 
   // En-tête du serveur affiché : l'état seul, sans « chez X » (l'étiquette de la clé le dit).
   function etatEntete(e) {
-    const h = e.hebergeur, sotf = estSotf(e);
+    const h = e.hebergeur;
     if (e.mode === "autre" && h) {
-      if (h.etat === "enligne") return [sotf ? "Partie en cours" : "En ligne", "vert"];
-      if (h.etat === "arret" || h.etat === "envoi") return [sotf ? "Envoi de la partie…" : "Arrêt en cours…", "ambre"];
+      if (h.etat === "enligne") return ["En ligne", "vert"];
+      if (h.etat === "arret" || h.etat === "envoi") return ["Arrêt en cours…", "ambre"];
       if (h.etat === "plugins") return ["Mise à jour des plugins…", "ambre"];
       if (h.etat === "reglages") return ["Changement des réglages…", "ambre"];
       if (h.etat === "retour") return ["Retour à une sauvegarde…", "ambre"];
-      return [sotf ? "Préparation de la partie…" : "Démarrage…", "ambre"];
+      return ["Démarrage…", "ambre"];
     }
-    if (e.mode === "moi" && e.etat === "enligne" && !e.majPlugins && !e.reglages && !e.retour) return [sotf ? "Partie en cours" : "En ligne", "vert"];
+    if (e.mode === "moi" && e.etat === "enligne" && !e.majPlugins && !e.reglages && !e.retour) return ["En ligne", "vert"];
     return texteEtat(e);
   }
 
   // Un autre héberge et veut arrêter : « Prendre la main » devient l'action de la scène.
-  const passageOffert = (e) => !!(e.passage && !e.passage.moi && !e.passage.candidat && !e.relais && e.mode === "autre" && e.hebergeur && !estSotf(e));
+  const passageOffert = (e) => !!(e.passage && !e.passage.moi && !e.passage.candidat && !e.relais && e.mode === "autre" && e.hebergeur);
 
   // Qui a la clé (étiquette Dymo sous le nom) : personne quand le serveur est libre.
   function texteCle(e) {
@@ -1705,12 +1509,8 @@
       if (modalAttente) { modalAttente = false; fermerModal(); }
       return;
     }
-    const texte = (estSotf(e)
-      ? "L’appli envoie la partie au cloud puis se ferme toute seule."
-      : "L’appli enregistre le monde, l’envoie au cloud puis se ferme toute seule.")
-      + " Ne la ferme pas depuis le Gestionnaire des tâches, même si c’est long : "
-      + (estSotf(e) ? "la partie pourrait être abîmée ou rester bloquée" : "le monde pourrait être abîmé ou rester bloqué")
-      + " sur ce PC.";
+    const texte = "L’appli enregistre le monde, l’envoie au cloud puis se ferme toute seule."
+      + " Ne la ferme pas depuis le Gestionnaire des tâches, même si c’est long : le monde pourrait être abîmé ou rester bloqué sur ce PC.";
     if (modalAttente && !$("modal").hidden) { $("modalTexte").textContent = texte; return; }
     ouvrirModal({ titre: "Fermeture en cours", texte, boutons: [], echap: false });
     modalAttente = true;
@@ -1733,10 +1533,9 @@
     suivreServeurAffiche(e);
     afficherAccueil(e);
     if (!e.serveur || e.invitation) return;   // plus aucun serveur (le dernier vient d'être supprimé) : l'accueil
-    const sotf = estSotf(e);
-    $("cadre").dataset.jeu = $("feuille").dataset.jeu = sotf ? "sotf" : estPal(e) ? "palworld" : "minecraft";
+    $("cadre").dataset.jeu = $("feuille").dataset.jeu = estPal(e) ? "palworld" : "minecraft";
     // Poste de l'hôte quand le serveur (Minecraft, Palworld) tourne (ou démarre) ici ; sinon la scène centrée.
-    const poste = !sotf && e.mode === "moi" && ["demarrage", "enligne"].includes(e.etat);
+    const poste = e.mode === "moi" && ["demarrage", "enligne"].includes(e.etat);
     $("cadre").dataset.vue = poste ? "poste" : "scene";
     $("feuilleNom").textContent = e.serveur.nom;
     document.documentElement.style.setProperty("--cle", couleurCle(e.serveur.id, e.serveurs));
@@ -1760,12 +1559,7 @@
     $("etatTexte").textContent = libelle;
 
     let detail = e.detail || "";
-    if (sotf) {
-      if (e.mode === "autre" && h)
-        detail = h.etat === "enligne"
-          ? "La partie tourne chez " + h.pseudo + " : rejoins-la dans Sons of the Forest."
-          : h.pseudo + " s’occupe de la partie : elle sera libre (ou joignable) dans un instant.";
-    } else if (e.mode === "autre" && h) {
+    if (e.mode === "autre" && h) {
       detail = offre ? "Prends la main : même monde, même adresse, sans attendre."
         : h.etat === "enligne" ? ""
         : h.etat === "plugins"
@@ -1777,7 +1571,7 @@
         : h.pseudo + " s’occupe du serveur. Il sera joignable aux adresses habituelles dans un instant.";
     }
     // Le diagnostic de l'hôte : pourquoi le serveur en ligne est injoignable.
-    if (!sotf && e.mode === "autre" && h && h.etat === "enligne" && h.souci && h.souci.texte)
+    if (e.mode === "autre" && h && h.etat === "enligne" && h.souci && h.souci.texte)
       detail = "Injoignable chez " + h.pseudo + " : " + h.souci.texte + ".";
     // L'hôte dit où il en est (étape et pourcentage de sa barre) : on le montre tel quel.
     if (e.mode === "autre" && h && h.etat !== "enligne" && h.avancement && h.avancement.texte)
@@ -1787,13 +1581,11 @@
     // Libre : d'où vient le monde (le pied de page n'existe plus).
     const nu = e.nuage || {};
     if (e.mode === "libre" && !detail && nu.majMonde)
-      detail = (sotf ? "La partie est dans le cloud, envoyée par " : "Le monde est dans le cloud, envoyé par ") + (nu.parQui || "quelqu’un") + " " + quand(nu.majMonde) + ".";
-    // Partie de Sons of the Forest hébergée ici : les étapes de « Pour jouer » disent déjà quoi faire.
+      detail = "Le monde est dans le cloud, envoyé par " + (nu.parQui || "quelqu’un") + " " + quand(nu.majMonde) + ".";
     // Poste : « adresse prête » est déjà sur la ligne d'état.
     if (poste && e.adresseEtat === "ok") detail = "";
     // Préparation ou envoi ici : la barre de progression le dit déjà.
-    if (!sotf && !poste && e.mode === "moi") detail = "";
-    if (sotf && e.mode === "moi" && /^(Partie en cours\s*:|Lance Sons of the Forest et charge)/.test(detail)) detail = "";
+    if (!poste && e.mode === "moi") detail = "";
     $("detail").textContent = detail;
 
     boutons(e);
@@ -1826,12 +1618,10 @@
       : estPal(e) ? "say salut, save, joueurs, kick Pseudo…"
       : "say salut, op " + (e.pseudo || "Pseudo") + ", whitelist add Pseudo…";
 
-    $("titreConsole").textContent = sotf ? "Journal" : "Console";
+    $("titreConsole").textContent = "Console";
     $("titreJoueurs").textContent = "En ligne · " + joueurs.length;
-    afficherEtapesSotf(e);
     afficherPseudo(e);
     if (!$("creation").hidden && $("creaSuivi").hidden) verifierCrea();
-    suivreJoueurs(e);
     suivreSauvegardes(e);
   }
 
@@ -1960,17 +1750,11 @@
     $("aideCode").className = erreur ? "aide err" : "aide";
   }
 
-  function resumeServeur(r, sotf) {
+  function resumeServeur(r) {
     if (!r) return ["Chargement…", ""];
     if (r.erreur === "code") return ["Code refusé", "ambre"];
     if (r.erreur) return ["Cloud injoignable", ""];
     const h = r.hebergeur;
-    if (sotf) {
-      if (!h) return ["Libre", ""];
-      if (h.etat === "enligne") return [chez(h.pseudo), "vert"];
-      if (h.etat === "arret" || h.etat === "envoi") return [h.pseudo + " envoie la partie…", "ambre"];
-      return [h.pseudo + " prépare la partie…", "ambre"];
-    }
     if (r.demande) return [sansPoint(r.demande) + " demande à entrer", "ambre"];
     if (!h) return ["Arrêté", ""];
     if (r.relais) return [h.pseudo + " veut arrêter", "ambre"];
@@ -1983,7 +1767,7 @@
   }
 
   // Les jeux et leur logo (app/ui/jeux/<jeu>.png : icônes officielles des jeux).
-  const JEUX = { minecraft: "Minecraft", palworld: "Palworld", sotf: "Sons of the Forest" };
+  const JEUX = { minecraft: "Minecraft", palworld: "Palworld" };
   const jeuConnu = (j) => (JEUX[j] ? j : "minecraft");
   function logoJeu(jeu, img) {
     img = img || Object.assign(document.createElement("img"), { className: "logo-jeu", alt: "" });
@@ -1999,7 +1783,7 @@
     const dem = e.acces && e.acces.demandes && e.acces.demandes[0];
     const demande = dem ? [sansPoint(dem.pseudo) + " demande à entrer", "ambre"] : null;
     const lignes = (e.serveurs || []).map((s) => {
-      const [texte, teinte] = s.id === actuel ? demande || texteEtat(e) : resumeServeur(s.resume, s.jeu === "sotf");
+      const [texte, teinte] = s.id === actuel ? demande || texteEtat(e) : resumeServeur(s.resume);
       // Clé prise : quelqu'un héberge (ou ce PC s'en occupe) ; sinon elle est au tableau.
       const prise = s.id === actuel ? e.mode !== "libre" : !!(s.resume && s.resume.hebergeur);
       const inconnue = s.id !== actuel && (!s.resume || !!s.resume.erreur);   // on ne sait pas qui l'a
@@ -2103,10 +1887,8 @@
     const btn = $("btnPrincipal");
     const reserveAutre = e.reserve && !e.reserve.moi;
     let texte, occupe = false, desactive = false, cache = false;
-    const sotf = estSotf(e);
     if (e.mode === "moi") {
-      if (sotf && e.etat === "enligne") texte = "J’ai fini";
-      else if (e.etat === "demarrage" || e.etat === "enligne") texte = "Arrêter";
+      if (e.etat === "demarrage" || e.etat === "enligne") texte = "Arrêter";
       else if (e.etat === "arrete") { texte = "Envoi en attente"; desactive = true; }
       else if (e.etat === "synchro" && e.annulable) texte = "Annuler";   // clic par erreur : rien n'est encore lancé
       else { texte = { synchro: "Préparation…", arret: "Arrêt…", envoi: "Envoi…" }[e.etat] || "…"; occupe = desactive = true; }
@@ -2129,45 +1911,6 @@
     }
     const passageMoi = e.passage && e.passage.moi;
     $("btnPasser").hidden = !(e.mode === "moi" && e.etat === "enligne" && !passageMoi);
-    // Le jeu se lance d'ici une fois que l'appli l'a vu tourner (elle note où il est).
-    const s = e.sotf || {};
-    $("btnLancerJeu").hidden = !sotf || !s.lancer || s.jeuLance || (e.mode === "moi" && e.etat !== "enligne");
-  }
-
-  // Chemin dans les menus du jeu : un chevron en SVG, pas de caractère « → » (rendu façon emoji).
-  const SUITE = '<svg class="suite" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  // Sons of the Forest : ce qu'il reste à faire, selon qui héberge.
-  function afficherEtapesSotf(e) {
-    const zone = $("etapesSotf");
-    if (!estSotf(e)) { zone.textContent = ""; return; }
-    const s = e.sotf || {}, h = e.hebergeur, partie = s.partie;
-    const nom = s.installee || (partie && partie.nom);
-    const nomPartie = nom ? "la partie <b>« " + esc(nom) + " »</b>" : "la partie";
-    const etapes = [];   // [html, fait]
-    if (s.vide && e.mode === "libre") {
-      // Partie neuve : celui qui l'héberge le premier la commence dans le jeu, l'appli la reprend.
-      etapes.push(["Partie neuve : personne ne l’a encore hébergée. Le premier qui le fait la commence.", false]);
-      etapes.push(["Dans Sons of the Forest : <b>Multijoueur" + SUITE + "Héberger" + SUITE + "Nouvelle partie</b>, puis joue jusqu’à pouvoir <b>sauvegarder</b> une fois." +
-        "<span class=\"note\">Les potes peuvent déjà te rejoindre : leurs personnages suivront.</span>", false]);
-      etapes.push(["Ici : <b>Héberger chez moi</b>. L’appli met dans le cloud ta partie multijoueur la plus récente." +
-        "<span class=\"note\">Pas celles des autres serveurs de l’appli. Si tu as une autre partie multijoueur plus récente, sauvegarde d’abord la nouvelle.</span>", false]);
-      etapes.push(["Ensuite, comme d’habitude : <b>sauvegarde</b> de temps en temps, et quand tu as fini, sauvegarde puis quitte le jeu.", false]);
-    } else if (e.mode === "autre" && h) {
-      etapes.push(["<b>" + esc(h.pseudo) + "</b> héberge la partie.", h.etat === "enligne"]);
-      etapes.push(["Dans Sons of the Forest : <b>Multijoueur" + SUITE + "Rejoindre</b>, puis la partie de " + esc(h.pseudo) + ".", false]);
-      etapes.push(["Pour garder ton personnage, reste là quand " + esc(h.pseudo) + " sauvegarde." +
-        "<span class=\"note\">Ton jeu le garde sur ce PC : l’appli le reprend la prochaine fois que tu héberges.</span>", false]);
-    } else {
-      const heberge = e.mode === "moi" && e.etat === "enligne";
-      etapes.push(["<b>Héberger chez moi</b> : l’appli met la dernière version de " + nomPartie + " dans tes sauvegardes, avec ton personnage." +
-        (heberge ? "" : "<span class=\"note\">Si quelqu’un héberge déjà, rejoins-le simplement dans le jeu : rien à faire ici. " +
-          "Jamais joué cette partie ? Rejoins d’abord un pote qui l’héberge, pendant qu’il sauvegarde : c’est ce qui crée ton personnage.</span>"), heberge]);
-      etapes.push(["Dans Sons of the Forest : <b>Multijoueur" + SUITE + "Héberger" + SUITE + "Continuer</b>, puis " + nomPartie + " (tout en haut de la liste).", heberge && s.jeuLance]);
-      etapes.push(["Les potes te rejoignent. <b>Sauvegarde</b> de temps en temps : chaque sauvegarde part au cloud.", false]);
-      etapes.push(["Quand tu as fini : sauvegarde, puis quitte le jeu. L’appli envoie la partie et libère la place.", false]);
-    }
-    const html = etapes.map(([t, fait]) => "<li" + (fait ? ' class="fait"' : "") + "><div>" + t + "</div></li>").join("");
-    if (zone.innerHTML !== html) zone.innerHTML = html;
   }
 
   function afficherProgression(p) {
@@ -2402,9 +2145,9 @@
       if (e.reserve.moi) liste.push(bandeau("ok", "Le monde est arrivé : le serveur démarre chez toi."));
       else liste.push(bandeau("info", "Passage de main en cours : la place est réservée à <b>" + esc(e.reserve.pseudo) + "</b> pendant quelques minutes."));
     }
-    if (e.envoiRate) liste.push(bandeau("", (estSotf(e) ? "La partie" : "Le monde") + " n’est pas encore dans le cloud. L’appli réessaie toutes les 2 minutes : laisse-la ouverte.",
+    if (e.envoiRate) liste.push(bandeau("", "Le monde n’est pas encore dans le cloud. L’appli réessaie toutes les 2 minutes : laisse-la ouverte.",
       [{ texte: "Réessayer maintenant", attente: true, action: () => envoyer({ action: "reessayerEnvoi" }) }]));
-    if (!e.serveur.joignable && n.pret && !e.codeRefuse && !estSotf(e))
+    if (!e.serveur.joignable && n.pret && !e.codeRefuse)
       liste.push(bandeau("info", "<b>" + esc(e.serveur.nom) + "</b> n’a pas d’adresse internet : on ne peut le rejoindre que depuis le PC qui l’héberge.",
         e.admin ? [{ texte: "Lui donner une adresse", action: ouvrirAdresse }] : []));
     // Consoles : MCXboxBroadcast attend qu'on relie le compte Microsoft du serveur (admin seulement).
@@ -2439,11 +2182,11 @@
   // Adresses du serveur (données par le Worker) : entrées DNS Cloudflare, par exemple
   // minecraft.<domaine>, dirigées vers la box de celui qui héberge : on les affiche même serveur arrêté.
   // Page publique du serveur (site cloudex-site) : toujours <site>/<id> (choix de nouss, 16/12/2026) ;
-  // <id>.<domaine> est l'adresse de jeu, qui vise la box de l'hôte. Les parties de Sons of the
-  // Forest n'ont pas de page, ni aucun serveur tant que l'appli ne connaît pas le site.
+  // <id>.<domaine> est l'adresse de jeu, qui vise la box de l'hôte. Aucun serveur
+  // n'a de page tant que l'appli ne connaît pas le site.
   function pageServeur(e) {
     const s = e.serveur;
-    if (!s || s.jeu === "sotf" || !ORIGINE_SITE) return null;
+    if (!s || !ORIGINE_SITE) return null;
     return ORIGINE_SITE + "/" + s.id;
   }
 
@@ -2553,7 +2296,7 @@
   // Clic dans la barre : la page du serveur choisi se montre tout de suite, sans attendre l'appli
   // (elle reçoit l'état de son serveur dès que l'appli l'a affiché).
   function allerVers(s) {
-    if (s.jeu === "sotf" || !ORIGINE_SITE) return;
+    if (!ORIGINE_SITE) return;
     integre.attendu = { id: s.id, fin: performance.now() + 2000 };
     aller(pageDe(s.id));
   }
@@ -2561,7 +2304,7 @@
   function precharger() {
     if (integre.prechargees) return;
     integre.prechargees = true;
-    const urls = (etat.serveurs || []).filter((s) => s.jeu !== "sotf").map((s) => pageDe(s.id));
+    const urls = (etat.serveurs || []).map((s) => pageDe(s.id));
     const suivant = () => {
       const url = urls.find((u) => !integre.pages.has(u));
       if (!url || integre.injoignable || integre.pages.size >= MAX_PAGES) return;
@@ -2576,7 +2319,7 @@
   const visible = (n) => n && !n.hidden && !n.closest("[hidden]") && getComputedStyle(n).display !== "none";
   const ciblesPage = () => {
     const c = {};
-    for (const id of ["btnLancerJeu", "btnPasser", "btnPrincipal", "btnGerer"]) c[id] = $(id);
+    for (const id of ["btnPasser", "btnPrincipal", "btnGerer"]) c[id] = $(id);
     $("bandeaux").querySelectorAll(".alerte").forEach((a, i) => a.querySelectorAll(".boutons .bouton").forEach((b, j) => { c["b" + i + "." + j] = b; }));
     return c;
   };
@@ -2592,7 +2335,7 @@
       bloque: adresseBloquee(e),
       etat: $("etatTexte").textContent + ($("blocDuree").hidden ? "" : $("blocDuree").textContent),
       detail: $("detail").textContent, teinte: e.mode === "moi" ? "moi" : e.mode === "autre" ? "autre" : "libre",
-      boutons: ["btnLancerJeu", "btnPasser", "btnPrincipal"].filter((id) => visible($(id))).map(bouton),
+      boutons: ["btnPasser", "btnPrincipal"].filter((id) => visible($(id))).map(bouton),
       gerer: { cible: "btnGerer", texte: $("titreGerer").textContent },
       bandeaux: [...$("bandeaux").querySelectorAll(".alerte")].map((a, i) => ({
         texte: a.querySelector("p").textContent, gras: (a.querySelector("p b") || {}).textContent || "",
@@ -3140,7 +2883,7 @@
   let joueursAffiches = null;
   let palsJoueurs = null;   // Palworld : { serveur, pals: { pseudo en minuscules: espèce de son meilleur pal } }
   function afficherJoueurs(joueurs) {
-    const cle = [etat.mode, etat.pseudo, fiches ? fiches.lu : "", palsJoueurs ? palsJoueurs.serveur + Object.keys(palsJoueurs.pals || {}).length : ""].concat(joueurs).join("|");
+    const cle = [etat.mode, etat.pseudo, palsJoueurs ? palsJoueurs.serveur + Object.keys(palsJoueurs.pals || {}).length : ""].concat(joueurs).join("|");
     if (cle === joueursAffiches) return;
     joueursAffiches = cle;
     // Une ligne par joueur connecté (tête, pseudo, Bedrock) : un clic ouvre sa fiche.
@@ -3196,9 +2939,7 @@
       av.append(img);
       return av;
     }
-    const lu = fiches && fiches.jeu !== "sotf" && (fiches.joueurs || []).find((j) => j.tete && j.nom.toLowerCase() === nom.toLowerCase());
-    if (lu) av.append(image(lu.tete));
-    else if (nom.startsWith(".")) lettre();
+    if (nom.startsWith(".")) lettre();
     else {
       const img = document.createElement("img");
       img.alt = "";
@@ -3328,17 +3069,7 @@
 
   function modalFermeture(m) {
     const boutons = [{ texte: "Annuler", action: () => {} }];
-    if (estSotf(etat) && !m.envoiRate) {
-      if (m.etat === "synchro")
-        ouvrirModal({ titre: "La partie se prépare", texte: "Fermer maintenant annule l’hébergement. Rien n’est perdu : tu pourras recommencer plus tard.",
-          boutons: boutons.concat({ texte: "Annuler et fermer", style: "danger", action: () => envoyer({ action: "fermer" }) }) });
-      else if (m.jeuLance)
-        ouvrirModal({ titre: "Tu héberges la partie", texte: "Sauvegarde puis quitte d’abord Sons of the Forest : l’appli envoie alors la partie au cloud. Si tu fermes l’appli avant, personne d’autre ne pourra l’héberger tant que tu ne la rouvres pas.",
-          boutons: [{ texte: "OK", style: "vert", action: () => {} }] });
-      else
-        ouvrirModal({ titre: "Tu héberges la partie", texte: "L’appli va envoyer ta dernière sauvegarde au cloud et libérer la place avant de se fermer.",
-          boutons: boutons.concat({ texte: "Envoyer et fermer", style: "danger", action: () => envoyer({ action: "fermer" }) }) });
-    } else if (m.relais) {
+    if (m.relais) {
       ouvrirModal({ titre: "Tu allais prendre la main", texte: "Si tu fermes, quelqu’un d’autre pourra reprendre le serveur à ta place.",
         boutons: boutons.concat({ texte: "Fermer quand même", style: "danger", action: () => envoyer({ action: "fermer" }) }) });
     } else if (m.envoiRate) {
@@ -3492,16 +3223,14 @@
     document.querySelector("#creaForm details").open = false;
   }
 
-  // Jeu du serveur créé : « minecraft » ou « sotf ». Sons of the Forest n'a que le nom et
-  // l'identifiant : ni version, ni adresse, ni réglages (l'hôte héberge depuis le jeu).
+  // Jeu du serveur créé : « minecraft » ou « palworld ».
   const jeuCrea = () => document.querySelector('input[name="creaJeu"]:checked').value;
   function majJeu() {
-    const sotf = jeuCrea() === "sotf", pal = jeuCrea() === "palworld";
-    $("creaForm").classList.toggle("jeu-sotf", sotf);
+    const pal = jeuCrea() === "palworld";
     $("creaForm").classList.toggle("jeu-palworld", pal);
     for (const l of document.querySelectorAll(".choix-jeu label")) l.classList.toggle("actif", l.querySelector("input").checked);
-    $("creaNom").placeholder = sotf ? "La forêt" : pal ? "Palworld" : "Survie 2";
-    $("creaId").placeholder = sotf ? "foret" : pal ? "palworld" : "survie2";
+    $("creaNom").placeholder = pal ? "Palworld" : "Survie 2";
+    $("creaId").placeholder = pal ? "palworld" : "survie2";
     $("creaValider").textContent = mondeImporte ? "Importer" : pal ? "Créer le monde" : "Créer le serveur";
     $("creaForm").classList.toggle("importe", !!mondeImporte);
     $("mondeImporte").hidden = $("noteImporte").hidden = !mondeImporte;
@@ -3679,26 +3408,25 @@
 
   // Erreur qui empêche de créer (null : tout va bien). L'aide sous les champs l'affiche, ou une mise en garde.
   function verifierCrea() {
-    const sotf = jeuCrea() === "sotf", pal = jeuCrea() === "palworld";
-    const nom = $("creaNom").value.trim(), id = $("creaId").value.trim(), joignable = pal || !sotf && $("creaJoignable").checked;
+    const pal = jeuCrea() === "palworld";
+    const nom = $("creaNom").value.trim(), id = $("creaId").value.trim(), joignable = pal || $("creaJoignable").checked;
     const tape = !!(nom || id);
-    // Sons of the Forest : rien ne se lance sur ce PC, et les versions de Paper ne servent pas.
-    const erreurInfos = infosCrea && (infosCrea.erreur || (!sotf && !pal && infosCrea.erreurVersions));
+    const erreurInfos = infosCrea && (infosCrea.erreur || (!pal && infosCrea.erreurVersions));
     const champ = joignable ? "l’adresse" : "l’identifiant";
     let erreur = null, attention = null;
-    if (!sotf && !etat.peutChanger) erreur = "Le serveur affiché doit être arrêté, et l’appli au repos (ni synchro ni mise à jour) : la création lance " + (pal ? "le serveur dédié" : "Paper") + " sur ce PC.";
+    if (!etat.peutChanger) erreur = "Le serveur affiché doit être arrêté, et l’appli au repos (ni synchro ni mise à jour) : la création lance " + (pal ? "le serveur dédié" : "Paper") + " sur ce PC.";
     else if (erreurInfos) erreur = "Impossible de préparer la création : " + erreurInfos;
     else if (!nom) erreur = tape ? "Donne un nom au serveur." : "";
     else if (id.length < 2 || !ID_VALIDE.test(id)) erreur = (joignable ? "Adresse" : "Identifiant") + " : 2 à 32 lettres minuscules, chiffres ou tirets (pas de tiret au début ni à la fin).";
     else if (RESERVES.includes(id)) erreur = "« " + id + " » est réservé : choisis " + (joignable ? "une autre adresse." : "un autre identifiant.");
     else if (infosCrea && (infosCrea.ids || []).includes(id)) erreur = "Un serveur a déjà " + champ + " « " + id + " ».";
     else if (mondeImporte && !pal && infosCrea && !$("creaVersion").value) erreur = "Paper n’existe pas encore pour Minecraft " + mondeImporte.version + " : réessaie plus tard.";
-    else if (!sotf && !pal) erreur = erreurReglages();
+    else if (!pal) erreur = erreurReglages();
     // Domaine pas encore choisi, ou en route : la suite se passe sous l'adresse, sans message en double.
     if (erreur === null && joignable && choixDomaine() && !domainePret()) erreur = domaine.infos && !domaine.voulu && !domaine.form ? "Choisis un domaine au bout de l’adresse." : "";
-    if (!joignable && !sotf && !pal)
+    if (!joignable && !pal)
       attention = "Sans adresse internet, on ne le rejoint que depuis le PC qui l’héberge (localhost). Elle sert juste d’identifiant.";
-    else if (!sotf && !pal && versionEnTest($("creaVersion").value))
+    else if (!pal && versionEnTest($("creaVersion").value))
       attention = "Paper est encore en test pour Minecraft " + $("creaVersion").value + " : les joueurs Bedrock ne pourront peut-être pas entrer tout de suite.";
     const aide = $("creaAide");
     aide.textContent = erreur || attention || "";
@@ -3707,7 +3435,7 @@
     $("nomChampId").textContent = joignable ? "Adresse" : "Identifiant";
     $("btnDomaine").hidden = !joignable || !choixDomaine();
     $("suiteDomaine").hidden = $("btnDomaine").hidden || !$("suiteDomaine").children.length;
-    $("creaValider").disabled = erreur !== null || !infosCrea || (!sotf && !pal && !$("creaVersion").value);
+    $("creaValider").disabled = erreur !== null || !infosCrea || (!pal && !$("creaVersion").value);
     return erreur;
   }
 
@@ -3719,10 +3447,6 @@
       // Toujours avec une adresse : le serveur dédié s'installe, le monde est copié (ou créé), puis enregistré.
       message = { action: "creer", jeu: "palworld", nom: $("creaNom").value.trim(), id: $("creaId").value.trim(), source: mondeImporte ? mondeImporte.chemin : null };
       crea = { jeu: "palworld", nom: message.nom, importe: !!mondeImporte, joignable: true, etape: "verif", texte: "", fait: 0, total: 0 };
-    } else if (jeuCrea() === "sotf") {
-      // Rien qu'un enregistrement auprès du cloud : la partie arrive au premier hébergement.
-      message = { action: "creer", jeu: "sotf", nom: $("creaNom").value.trim(), id: $("creaId").value.trim() };
-      crea = { jeu: "sotf", nom: message.nom, etape: "enregistrement", texte: "", fait: 0, total: 0 };
     } else {
       const c = { nom: $("creaNom").value.trim(), id: $("creaId").value.trim(), version: $("creaVersion").value, avecAdresse: $("creaJoignable").checked };
       crea = { joignable: c.avecAdresse, nom: c.nom, importe: !!mondeImporte, etape: "verif", texte: "", fait: 0, total: 0 };
@@ -4035,9 +3759,8 @@
   }
 
   function afficherSuivi() {
-    const sotf = crea.jeu === "sotf", pal = crea.jeu === "palworld";
-    const etapes = sotf ? ETAPES.filter(([cle]) => cle === "enregistrement")
-      : pal ? [["verif", "Vérification du nom et de l’adresse"], ["telechargement", "Installation du serveur dédié Palworld"],
+    const pal = crea.jeu === "palworld";
+    const etapes = pal ? [["verif", "Vérification du nom et de l’adresse"], ["telechargement", "Installation du serveur dédié Palworld"],
         ["lancement", crea.importe ? "Copie du monde" : "Premier lancement (création du monde)"], ["enregistrement", "Enregistrement dans le cloud"]]
       : ETAPES.map((x) => (x[0] === "lancement" && crea.importe ? ["lancement", "Copie du monde"] : x));
     const i = etapes.findIndex(([cle]) => cle === crea.etape);
@@ -4081,15 +3804,13 @@
       if (crea.fin) $("creaCode").querySelector("code").textContent = crea.code || "—";
       $("creaTexteFin").textContent = crea.fin && pal
         ? "Donne ce code à tes potes (avec « Cloudex.zip » s’ils n’ont pas encore l’appli). Le serveur démarre maintenant chez toi pour envoyer son monde dans le cloud ; l’adresse et le mot de passe s’affichent dès qu’il est en ligne. Arrête-le quand tu veux."
-        : crea.fin && sotf
-        ? "Donne ce code à tes potes (avec « Cloudex.zip » s’ils n’ont pas encore l’appli). La partie est vide pour l’instant : le premier qui l’héberge y met la plus récente des parties multijoueur de son jeu (créée en hôte et sauvegardée au moins une fois). Ensuite, chacun l’héberge à son tour avec son personnage."
         : crea.fin
         ? "Donne ce code à tes potes (avec « Cloudex.zip » s’ils n’ont pas encore l’appli). Le serveur démarre maintenant chez toi pour envoyer son monde dans le cloud"
           + (crea.adresse ? " ; son adresse " + crea.adresse + " sera prête dès qu’il sera en ligne." : ".")
           + " Arrête-le quand tu veux."
         : "";
       // La page du serveur (qui héberge, joueurs, stuff), faite en même temps que lui.
-      if (crea.fin && crea.site) $("creaTexteFin").textContent += " Il a aussi sa page, " + crea.site.replace(/^https:\/\//, "") + "\u00a0: qui héberge, les joueurs" + (sotf ? "" : " et leur stuff") + ".";
+      if (crea.fin && crea.site) $("creaTexteFin").textContent += " Il a aussi sa page, " + crea.site.replace(/^https:\/\//, "") + "\u00a0: qui héberge, les joueurs" + " et leur stuff.";
       const remarques = (crea.fin && crea.remarques) || [];
       $("creaRemarques").textContent = remarques.length ? "À noter : " + remarques.join(" ; ") + "." : "";
       const zone = $("creaBoutons");
@@ -4204,13 +3925,12 @@
     $("rangSupprimer").hidden = !(e.admin && e.serveur.id !== "principal" && !e.codeRefuse && e.nuage && e.nuage.pret);
     b.disabled = e.mode !== "libre" || !!e.reserve || suppression !== null;
     b.title = e.mode !== "libre" ? "Personne ne doit l’héberger pour le supprimer."
-      : "Le retire de la liste de tous ceux qui ont son code. " + (estSotf(e) ? "Sa partie reste gardée" : "Son monde reste gardé") + " dans le cloud.";
+      : "Le retire de la liste de tous ceux qui ont son code. " + "Son monde reste gardé dans le cloud.";
   }
 
   function ouvrirSuppression() {
-    const sotf = estSotf(etat);
     ouvrirModal({ titre: titreSuppression(), texte: "Il disparaîtra de la liste de tous ceux qui ont son code, et ce code ne marchera plus. "
-      + (sotf ? "Sa partie reste gardée" : "Son monde reste gardé") + " dans le cloud : on peut le remettre plus tard (serveurs.ps1 -Restaurer)"
+      + "Son monde reste gardé dans le cloud : on peut le remettre plus tard (serveurs.ps1 -Restaurer)"
       + (etat.serveur.joignable ? ", et son adresse se libère pour un autre serveur." : "."),
       boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Supprimer", style: "danger", action: supprimerServeur }] });
   }
@@ -4348,12 +4068,10 @@
     $("codeAcces").textContent = e.serveur.code || "—";
     document.querySelector('[data-copie="codeAcces"]').disabled = !e.serveur.code;
     if ($("feuille").hidden) return;
-    const sotf = estSotf(e);
-    $("titreDossier").textContent = sotf ? "Partie sur ce PC" : "Monde sur ce PC";
     $("dossierTexte").textContent = e.mode === "moi" ? "Tu héberges en ce moment" : e.sauvegarde ? "Copie du " + e.sauvegarde : "Aucune copie : ce PC n’a jamais hébergé";
     $("btnDossier").hidden = !e.sauvegarde && e.mode !== "moi";
     if (reglagesEnvoi && reglagesPour !== e.serveur.id) { reglagesEnvoi = 0; voulus = {}; }   // un autre serveur s'affiche entre-temps
-    if (sotf || estPal(e)) { $("reglagesNote").hidden = true; return; }
+    if (estPal(e)) { $("reglagesNote").hidden = true; return; }
     const n = e.nuage || {}, h = e.hebergeur;
     const enLigne = e.mode === "moi" ? e.etat === "enligne" && !e.majPlugins && !e.reglages : e.mode === "autre" && !!h && h.etat === "enligne";
     // Relus quand le monde change, ou les réglages de l'hôte ; pas pendant que ce PC prépare ou arrête le serveur.
@@ -4653,16 +4371,9 @@
   }
   new ResizeObserver(() => majReglages(etat)).observe($("ligneMinecraft"));
 
-  // ---------- onglet Joueurs ----------
-  // Ce que le monde sait de chaque joueur, lu par l'appli dans les fichiers du monde (Joueurs.cs) :
-  // le dossier du serveur quand ce PC héberge, sinon le dernier monde envoyé au cloud. Icônes,
-  // skins et images du jeu sont dans app\cache, servi sous https://cache.survie/.
+  // Fichiers de app\cache et de l'appli, servis à la page.
   const CACHE = "https://cache.survie/";
   let onglet = "serveur";
-  let fiches = null, fichesServeur = null;   // dernière lecture de l'appli, et de quel serveur
-  let joueurChoisi = null;
-  const PARTIE = "sotf:partie";   // joueurChoisi : « La partie » de Sons of the Forest
-  let majMondeVue = null, majPersosVue = null;
 
   function elt(tag, cls, texte) {
     const e = document.createElement(tag);
@@ -4678,49 +4389,28 @@
     s.append(u);
     return s;
   }
-  function image(chemin, cls) {
-    const i = elt("img", cls);
-    i.alt = "";
-    if (chemin) i.src = CACHE + chemin;
-    return i;
-  }
-  const nombre = (n) => Math.round(Number(n) || 0).toLocaleString("fr-FR");
   const sansPoint = (nom) => String(nom || "").replace(/^\./, "");
-  function jour(ms) {
-    const d = new Date(ms), options = { day: "numeric", month: "long" };
-    if (d.getFullYear() !== new Date().getFullYear()) options.year = "numeric";
-    return d.toLocaleDateString("fr-FR", options);
-  }
 
   // « serveur » : la feuille Gérer fermée ; sinon l'onglet de la feuille.
   function choisirOnglet(o) {
     onglet = o;
     const dejaOuverte = !$("feuille").hidden;
     couche("feuille", o !== "serveur");
-    for (const [id, nom] of [["ongletSauvegardes", "sauvegardes"], ["ongletJoueurs", "joueurs"], ["ongletReglages", "reglages"]])
+    for (const [id, nom] of [["ongletSauvegardes", "sauvegardes"], ["ongletReglages", "reglages"]])
       $(id).setAttribute("aria-selected", o === nom);
     $("vueSauv").hidden = o !== "sauvegardes";
     $("vueReglages").hidden = o !== "reglages";
-    $("vueJoueurs").hidden = o !== "joueurs";
     // À l'ouverture, le focus entre dans la feuille : sur l'onglet montré.
     if (o !== "serveur" && !dejaOuverte) {
       const choisi = $("feuille").querySelector('.onglet[aria-selected="true"]');
       (choisi && choisi.getClientRects().length ? choisi : $("btnFermerFeuille")).focus();
     }
-    cacherBulle();
     $("svActualiser").hidden = o !== "sauvegardes";
     suivreReglages(o);
     if (o === "sauvegardes") demanderSauvegardes();
-    if (o === "joueurs") {
-      majMondeVue = (etat.nuage || {}).majMonde || 0;
-      majPersosVue = (etat.nuage || {}).majPersonnages || 0;
-      afficherVueJoueurs();
-      envoyer({ action: "joueurs" });
-    }
   }
-  $("btnGerer").addEventListener("click", () => choisirOnglet(estSotf(etat) ? "reglages" : "sauvegardes"));
+  $("btnGerer").addEventListener("click", () => choisirOnglet("sauvegardes"));
   $("btnFermerFeuille").addEventListener("click", () => quitterReglages("serveur"));
-  $("ongletJoueurs").addEventListener("click", () => quitterReglages("joueurs"));
   $("ongletSauvegardes").addEventListener("click", () => quitterReglages("sauvegardes"));
   $("ongletReglages").addEventListener("click", () => choisirOnglet("reglages"));
   $("btnMajPlugins").addEventListener("click", () => { attendreEtat($("btnMajPlugins")); envoyer({ action: "majPlugins" }); });
@@ -4747,7 +4437,6 @@
 
   // Autre serveur affiché, ou nouvelle version du monde : la liste est à relire.
   function suivreSauvegardes(e) {
-    if (estSotf(e)) { if (onglet === "sauvegardes") choisirOnglet("serveur"); return; }
     if (e.serveur && sauvServeur !== e.serveur.id) { sauvegardes = null; sauvAttente = false; sauvServeur = e.serveur.id; charger($("svActualiser"), false); }
     if (onglet !== "sauvegardes") return;
     const maj = (e.nuage || {}).majMonde || 0;
@@ -4869,700 +4558,7 @@
     else toast("Monde revenu à la sauvegarde pour tout le monde.");
     if (onglet === "sauvegardes") demanderSauvegardes();
   }
-  $("jrActualiser").addEventListener("click", () => { charger($("jrActualiser"), true); envoyer({ action: "joueurs", forcer: true }); });
-
-  // À chaque état : autre serveur (fiches à jeter) ou nouveau monde dans le cloud (à relire).
-  function suivreJoueurs(e) {
-    if (fichesServeur && e.serveur && e.serveur.id !== fichesServeur) {
-      fiches = fichesServeur = joueurChoisi = null;
-      afficherVueJoueurs();
-      if (onglet === "joueurs") envoyer({ action: "joueurs" });
-      return;
-    }
-    if (onglet !== "joueurs") return;
-    const maj = (e.nuage || {}).majMonde || 0, persos = (e.nuage || {}).majPersonnages || 0;
-    if (maj !== majMondeVue || persos !== majPersosVue) {
-      // Personnage envoyé par quelqu'un qui a rejoint la partie : à relire, même si ce PC l'héberge.
-      const persosChanges = persos !== majPersosVue;
-      majMondeVue = maj;
-      majPersosVue = persos;
-      if (e.mode !== "moi" || persosChanges) envoyer({ action: "joueurs" });
-    }
-    afficherListeJoueurs();   // qui est en ligne
-  }
-  // Quand ce PC héberge, les fichiers changent sous nos yeux : relus chaque minute.
-  setInterval(() => { if (onglet === "joueurs" && etat.mode === "moi") envoyer({ action: "joueurs" }); }, 60000);
-
-  function recevoirJoueurs(m) {
-    if (!etat.serveur || m.serveur !== etat.serveur.id) return;
-    const prog = $("jrProg");
-    if (m.chargement) {
-      const c = m.chargement;
-      prog.hidden = false;
-      prog.classList.toggle("indet", !c.total);
-      $("jrProgTexte").textContent = c.texte || "";
-      $("jrProgChiffres").textContent = c.total ? mo(c.fait) + " / " + mo(c.total) + " · " + Math.floor(100 * c.fait / c.total) + " %" : "";
-      $("jrProgBarre").style.width = c.total ? Math.min(100, 100 * c.fait / c.total) + "%" : "";
-      charger($("jrActualiser"), true);
-      return;
-    }
-    prog.hidden = true;
-    charger($("jrActualiser"), false);
-    const err = $("jrErreur");
-    err.hidden = !m.erreur;
-    err.querySelector("p").textContent = m.erreur ? "Lecture du monde impossible : " + m.erreur + "." : "";
-    if (!m.donnees) return;
-    const nouveau = !fiches || m.donnees.lu !== fiches.lu;
-    fiches = m.donnees;
-    fichesServeur = m.serveur;
-    if (nouveau) { afficherVueJoueurs(); afficherJoueurs(etat.joueurs || []); }   // têtes lues : aussi dans « Joueurs connectés »
-  }
-
-  function enLigne() {
-    return new Set((etat.mode !== "libre" ? etat.joueurs || [] : []).map((n) => n.toLowerCase()));
-  }
-
-  function afficherVueJoueurs() {
-    const f = fiches;
-    const sotf = !!(f && f.jeu === "sotf");
-    let source = "";
-    if (sotf) {
-      // Sons of the Forest : l'hôte est dans la partie ; ceux qui la rejoignent, envoyés par leur appli.
-      source = (f.source === "local"
-        ? "Lu sur ce PC " + quand(f.lu) + ", d’après la dernière sauvegarde faite dans le jeu."
-        : f.majMonde
-        ? "D’après la partie envoyée au cloud " + quand(f.majMonde) + (f.parQui ? " par " + f.parQui : "") + "."
-        : "D’après la partie du cloud.")
-        + " Ceux qui la rejoignent apparaissent après chaque sauvegarde faite pendant qu’ils y sont, envoyés par leur appli.";
-    } else if (f) {
-      source = f.source === "local"
-        ? "Lu sur ce PC " + quand(f.lu) + ". Le serveur enregistre les joueurs toutes les 5 minutes et à leur déconnexion."
-        : f.majMonde
-        ? "D’après le monde envoyé au cloud " + quand(f.majMonde) + (f.parQui ? " par " + f.parQui : "") + (etat.mode === "autre" ? " : les joueurs connectés ont pu bouger depuis." : ".")
-        : "D’après le monde du cloud.";
-      if (f.sansRessources) source += " Icônes indisponibles (" + f.sansRessources + ").";
-    } else source = estSotf(etat) ? "Lecture de la partie…" : "Lecture du monde…";
-    $("jrSource").textContent = source;
-    const joueurs = f ? f.joueurs || [] : [];
-    // Sons of the Forest : « La partie » en tête de la liste (capture, compagnons, avancement).
-    const avecPartie = !!(sotf && f.partie);
-    $("jrVide").hidden = !f || joueurs.length > 0;
-    $("jrVide").textContent = !sotf ? "Personne n’a encore joué sur ce monde."
-      : f.partie ? "Aucun personnage pour l’instant : celui de chaque joueur arrive ici après une sauvegarde faite pendant qu’il joue."
-      : "La partie n’est pas encore dans le cloud : le premier qui l’héberge l’y met.";
-    $("jrCorps").hidden = !f || (!joueurs.length && !avecPartie);
-    if (!f || (!joueurs.length && !avecPartie)) return;
-    if (!joueurs.some((j) => j.uuid === joueurChoisi) && !(avecPartie && joueurChoisi === PARTIE)) {
-      const moi = joueurs.find((j) => etat.pseudo && sansPoint(j.nom).toLowerCase() === etat.pseudo.toLowerCase());
-      joueurChoisi = (moi || joueursTries()[0] || { uuid: PARTIE }).uuid;
-    }
-    listeAffichee = null;
-    afficherListeJoueurs();
-    afficherFiche();
-  }
-
-  function joueursTries() {
-    const ligne = enLigne();
-    return (fiches.joueurs || []).slice().sort((a, b) =>
-      (ligne.has(b.nom.toLowerCase()) - ligne.has(a.nom.toLowerCase())) || (b.derniere - a.derniere));
-  }
-
-  function tete(j) {
-    if (j.tete) return image(j.tete);
-    const s = elt("span", "", (sansPoint(j.nom).charAt(0) || "?").toUpperCase());
-    s.style.background = couleur(j.nom);
-    return s;
-  }
-
-  let listeAffichee = null;
-  function afficherListeJoueurs() {
-    const p = fiches && fiches.jeu === "sotf" ? fiches.partie : null;
-    if (!fiches || (!(fiches.joueurs || []).length && !p)) return;
-    const ligne = enLigne();
-    const tries = joueursTries();
-    const cle = JSON.stringify([fiches.lu, joueurChoisi, tries.map((j) => j.uuid + ligne.has(j.nom.toLowerCase()))]);
-    if (cle === listeAffichee) return;
-    listeAffichee = cle;
-    const zone = $("jrListe");
-    zone.textContent = "";
-    if (p) {
-      const b = elt("button", "jr-carte partie" + (joueurChoisi === PARTIE ? " actif" : ""));
-      const t = elt("span", "tete");
-      t.innerHTML = '<svg aria-hidden="true"><use href="#i-foret"/></svg>';
-      const txt = elt("span", "txt");
-      txt.append(elt("span", "nom", "La partie"), elt("span", "sous", "Jour " + (p.jours || 0) + (p.saison ? " · " + p.saison : "")));
-      b.append(t, txt);
-      b.addEventListener("click", () => { joueurChoisi = PARTIE; listeAffichee = null; afficherListeJoueurs(); afficherFiche(); });
-      zone.append(b);
-    }
-    for (const j of tries) {
-      const b = elt("button", "jr-carte" + (j.uuid === joueurChoisi ? " actif" : ""));
-      const t = elt("span", "tete");
-      t.append(tete(j));
-      const present = ligne.has(j.nom.toLowerCase());
-      if (present) t.append(elt("i"));
-      const txt = elt("span", "txt");
-      txt.append(elt("span", "nom", sansPoint(j.nom)),
-        elt("span", "sous" + (present ? " en-ligne" : ""), present ? "En ligne" : !j.derniere ? "—" : fiches.jeu === "sotf" ? majuscule(quand(j.derniere)) : "Vu " + quand(j.derniere)));
-      b.append(t, txt);
-      b.addEventListener("click", () => { joueurChoisi = j.uuid; listeAffichee = null; afficherListeJoueurs(); afficherFiche(); });
-      zone.append(b);
-    }
-  }
-
-  function afficherFiche() {
-    cacherBulle();
-    const j = (fiches.joueurs || []).find((x) => x.uuid === joueurChoisi);
-    const zone = $("jrFiche");
-    zone.textContent = "";
-    if (fiches.jeu === "sotf" && fiches.partie && joueurChoisi === PARTIE) { fichePartieSotf(zone, fiches.partie); return; }
-    if (!j) return;
-    if (fiches.jeu === "sotf") { ficheSotf(zone, j); return; }
-  }
-
-  // ---- Sons of the Forest (JoueursSotf.cs) : le personnage gardé avec la partie de chaque joueur
-  // qui l'a hébergée. Pas de skin, de statistiques ni de progrès : état, position et objets.
-
-  const CATEGORIES_SOTF = [["armes", "Armes et munitions"], ["outils", "Outils et équipement"], ["vetements", "Armures et vêtements"],
-    ["soins", "Nourriture, soins et plantes"], ["materiaux", "Matériaux et trouvailles"], ["histoire", "Livres, notes et plans"]];
   const majuscule = (t) => t.charAt(0).toUpperCase() + t.slice(1);
-  const deux = (n) => String(n || 0).padStart(2, "0");
-
-
-  // Un objet de Sons of the Forest pour caseObjet : son nom et sa catégorie dans l'infobulle.
-  function objetSotf(o, sansNombre) {
-    if (!o) return null;
-    const lignes = [{ t: (CATEGORIES_SOTF.find(([c]) => c === o.cat) || ["", ""])[1] }];
-    if (o.max) lignes.push({ t: "Armure : " + Math.round(o.points) + " / " + o.max, c: "bleu" });
-    return { icone: o.icone, nom: o.nom, n: sansNombre ? 1 : o.n, id: "Objet n° " + o.id, lignes, usure: o.max ? [o.points, o.max] : null };
-  }
-
-  // Une ligne de jauge (nom, barre, valeur) ; texte : à la place de « 56 % ».
-  function ligneJauge(z, nom, valeur, max, couleur, titre, texte) {
-    const barre = elt("span", "barre");
-    const i = elt("i");
-    i.style.width = Math.max(0, Math.min(100, 100 * valeur / max)) + "%";
-    i.style.background = couleur;
-    barre.append(i);
-    const v = elt("small", "", texte || (max === 100 ? Math.round(valeur) + " %" : Math.round(valeur) + " / " + Math.round(max)));
-    const k = elt("span", "k", nom);
-    if (titre) k.title = barre.title = titre;
-    z.append(k, barre, v);
-  }
-
-  function jaugesSotf(j) {
-    const z = elt("div", "jauges-sotf");
-    const ligne = (...a) => ligneJauge(z, ...a);
-    ligne("Vie", j.vie, j.vieMax || 100, "#d8473a");
-    ligne("Faim", j.faim, 100, "#e8a33a", "Barre pleine : rassasié");
-    ligne("Soif", j.soif, 100, "#4fb8e0", "Barre pleine : désaltéré");
-    ligne("Repos", j.repos, 100, "#a58fe0", "Barre pleine : reposé");
-    ligne("Endurance", j.endurance, 100, "#7fd14a");
-    if (j.maladie > 0) ligne("Maladie", j.maladie, 100, "#a3b83a");
-    return z;
-  }
-
-  function ficheSotf(zone, j) {
-    // En-tête : le personnage (armure, vêtements, objet en main), nom, vie, faim, soif, repos,
-    // endurance, force, position.
-    const haut = elt("div", "fiche-haut");
-    const cadre = elt("span", "case silhouette");
-    cadre.append(silhouetteSotf(j));
-    const infos = elt("div", "fiche-infos");
-    const h3 = elt("h3", "", j.nom);
-    if (j.hote) {
-      const e = elt("span", "etiquette", "Dernier hôte");
-      e.title = "Son personnage est dans la partie : c’est lui qui l’a hébergée en dernier.";
-      h3.append(e);
-    }
-    const statut = elt("div", "statut", j.derniere ? "Personnage sauvegardé " + quand(j.derniere) : "");
-    const lieu = elt("div", "lieux");
-    if (j.pos) {
-      const b = elt("button", "", "X " + j.pos[0] + "  Y " + j.pos[1] + "  Z " + j.pos[2]);
-      b.title = "Copier les coordonnées (Y : altitude)";
-      b.addEventListener("click", () => { envoyer({ action: "copier", texte: j.pos.join(" ") }); toast(j.pos.join(" ") + " copié"); });
-      lieu.append(elt("span", "k", "Position"), b);
-    }
-    const force = elt("span", "", "niveau " + (j.force || 0));
-    if (j.forceProgres > 0) force.append(elt("small", "", " · " + Math.floor(100 * j.forceProgres) + " % vers le suivant"));
-    lieu.append(elt("span", "k", "Force"), force);
-    infos.append(h3, statut, jaugesSotf(j), lieu);
-    haut.append(cadre, infos);
-
-    const panneau = elt("div", "panneau");
-    const bloc = (titre, contenu, large) => {
-      const b = elt("div", "bloc" + (large ? " large" : ""));
-      b.append(elt("h4", "", titre), contenu);
-      panneau.append(b);
-    };
-    const rangee = (objets, sansNombre) => {
-      const g = elt("div", "grille-inv");
-      g.style.gridTemplateColumns = "repeat(" + Math.max(1, objets.length) + ", 40px)";
-      for (const o of objets) g.append(caseObjet(objetSotf(o, sansNombre)));
-      return g;
-    };
-    // Accès rapide : les cases du jeu dans l'ordre, vides comprises.
-    const rapide = j.rapide || [];
-    if (rapide.some((o) => o)) bloc("Accès rapide", rangee(rapide, true));
-    const enMain = (j.tenu ? [j.tenu] : []).concat(j.mains || []);
-    if (enMain.length) bloc("Dans les mains", rangee(enMain, true));
-    if ((j.armure || []).length) bloc("Armure", rangee(j.armure, true));
-    if ((j.vetements || []).length) bloc("Vêtements", rangee(j.vetements, true));
-
-    // Inventaire, par catégorie : icône, nom et nombre.
-    const inv = j.inventaire || [];
-    if (!inv.length) panneau.append(elt("p", "vide", "Inventaire vide."));
-    for (const [cat, titre] of CATEGORIES_SOTF) {
-      const objets = inv.filter((o) => o.cat === cat);
-      if (!objets.length) continue;
-      const liste = elt("div", "liste-sotf");
-      for (const o of objets) {
-        const l = elt("div", "ligne-sotf");
-        l.append(caseObjet(objetSotf(o, true)), elt("span", "nom", o.nom), elt("b", "", "× " + nombre(o.n)));
-        liste.append(l);
-      }
-      bloc(titre, liste, true);
-    }
-    // Ce qu'il a fabriqué, le plus souvent d'abord.
-    const fabriques = j.fabriques || [];
-    if (fabriques.length) {
-      const liste = elt("div", "liste-sotf");
-      for (const o of fabriques) {
-        const l = elt("div", "ligne-sotf");
-        l.append(caseObjet(objetSotf(o, true)), elt("span", "nom", o.nom), elt("b", "", o.n > 1 ? nombre(o.n) + " fois" : "1 fois"));
-        liste.append(l);
-      }
-      bloc("Objets fabriqués", liste, true);
-    }
-    zone.append(haut, panneau);
-  }
-
-  // ---- le personnage dessiné : silhouette de face, armure posée sur chaque membre, vêtements en
-  // couleur, objet tenu dans la main. Emplacements d'armure du jeu (Slot) : 0 et 1 le torse,
-  // 4-5 haut des bras, 6-7 avant-bras, 8-9 cuisses, 10-11 tibias (pair : à gauche de l'image).
-  // L'ordre dans lequel le jeu les remplit (avant-bras, tibias, bras, cuisses, torse) vient de
-  // SOTFEdit ; la place exacte de chacun sur le corps est déduite de cet ordre.
-
-  const SVG = "http://www.w3.org/2000/svg";
-  function svg(tag, attributs) {
-    const e = document.createElementNS(SVG, tag);
-    for (const k in attributs) e.setAttribute(k, attributs[k]);
-    return e;
-  }
-
-  const COULEURS_ARMURE = { 473: "#76863c", 494: "#ddd5c0", 519: "#8c6641", 593: "#857383", 554: "#66747c", 727: "#c4502f", 572: "#c9a24a" };
-  // Vêtements : couleur du haut (veste, bras) et du bas (jambes) ; pieds pour les bottes.
-  const COULEURS_VETEMENTS = {
-    487: { haut: "#6d87a3", bas: "#6d87a3" }, 489: { bas: "#4d5240" }, 490: { haut: "#686c72" }, 491: { haut: "#2f3542" },
-    492: { haut: "#1e1e23", bas: "#1e1e23" }, 493: { haut: "#5c3c28" }, 495: { haut: "#4b5139" }, 499: { haut: "#1f2c35", bas: "#1f2c35" },
-    500: { haut: "#a33d2b" }, 501: { pieds: "#3d2f24" }, 555: { haut: "#40608c", bas: "#40608c" }, 556: { haut: "#7c3d5c", bas: "#7c3d5c" },
-    557: { haut: "#3c2c23", bas: "#3c2c23" }, 558: { haut: "#505b37", bas: "#505b37" }, 619: { haut: "#3f82a2" },
-    639: { haut: "#d6d6ce", bas: "#d6d6ce" }, 703: { haut: "#17171c", bas: "#17171c" }, 749: { haut: "#2e4068", bas: "#2e4068" }
-  };
-
-  function silhouetteSotf(j) {
-    const s = svg("svg", { viewBox: "0 0 120 236", width: 120, height: 236, class: "perso" });
-    const tenue = { haut: "#3f4535", bas: "#34352f", pieds: "#25231f" };   // veste tactique du début
-    for (const v of j.vetements || []) Object.assign(tenue, COULEURS_VETEMENTS[v.id] || {});
-    const peau = "#b8957a";
-    // Une pièce dans un emplacement que le dessin ne connaît pas (ou déjà pris) va au premier libre,
-    // dans l'ordre où le jeu les remplit.
-    const ORDRE = [6, 7, 10, 11, 4, 5, 8, 9, 1, 0];
-    const plaques = {}, sansPlace = [];
-    for (const a of j.armure || []) {
-      if (ORDRE.includes(a.slot) && !plaques[a.slot]) plaques[a.slot] = a;
-      else sansPlace.push(a);
-    }
-    for (const a of sansPlace) {
-      const libre = ORDRE.find((n) => !plaques[n]);
-      if (libre != null) plaques[libre] = a;
-    }
-
-    // Un membre : rectangle arrondi qui part de (x, y), long de h, penché de a degrés.
-    // Rend le bout du membre, d'où part le suivant.
-    const membres = svg("g", { class: "corps" }), armures = svg("g", { class: "armures" });
-    const membre = (x, y, l, h, a, couleur, slot) => {
-      const g = svg("g", { transform: "translate(" + x + " " + y + ") rotate(" + a + ")" });
-      g.append(svg("rect", { x: -l / 2, y: 0, width: l, height: h, rx: l / 2.4, fill: couleur }));
-      membres.append(g);
-      const p = plaques[slot];
-      if (p) armures.append(plaque(x, y, l, h, a, p));
-      const r = a * Math.PI / 180;
-      return [x - h * Math.sin(r), y + h * Math.cos(r)];
-    };
-    const plaque = (x, y, l, h, a, p) => {
-      const g = svg("g", { transform: "translate(" + x + " " + y + ") rotate(" + a + ")", class: "plaque" });
-      const usure = p.max ? Math.max(0, Math.min(1, p.points / p.max)) : 1;
-      const c = COULEURS_ARMURE[p.id] || "#9b9a91";
-      g.append(svg("rect", { x: -l / 2 - 2, y: h * .12, width: l + 4, height: h * .76, rx: 3, fill: c, "fill-opacity": .45 + .55 * usure }));
-      for (let k = 1; k < 3; k++) g.append(svg("line", { x1: -l / 2, x2: l / 2, y1: h * (.12 + .76 * k / 3), y2: h * (.12 + .76 * k / 3) }));
-      if (usure < .3) g.classList.add("abimee");
-      survol(g, () => bulleObjet(objetSotf(p, true)));
-      return g;
-    };
-
-    // Ombre au sol, jambes, puis torse et tête, puis bras (par-dessus le torse).
-    s.append(svg("ellipse", { cx: 60, cy: 228, rx: 34, ry: 5, fill: "rgba(0, 0, 0, .45)" }));
-    for (const [c, sens] of [[0, 1], [1, -1]]) {
-      const x = 60 + sens * -9;
-      const genou = membre(x, 114, 15, 54, sens * 3, tenue.bas, 8 + c);
-      const cheville = membre(genou[0], genou[1] - 2, 13, 50, sens * 1, tenue.bas, 10 + c);
-      membres.append(svg("ellipse", { cx: cheville[0] + sens * -3, cy: cheville[1] + 2, rx: 9, ry: 5, fill: tenue.pieds }));
-    }
-    membres.append(svg("rect", { x: 54, y: 36, width: 12, height: 14, fill: peau }));
-    membres.append(svg("path", { d: "M39 50 Q60 43 81 50 L77 88 L78 118 Q60 123 42 118 L43 88 Z", fill: tenue.haut }));
-    if (plaques[0]) armures.append(plaque(60, 50, 34, 42, 0, plaques[0]));
-    if (plaques[1]) armures.append(plaque(60, 84, 32, 36, 0, plaques[1]));
-    membres.append(svg("ellipse", { cx: 60, cy: 25, rx: 12.5, ry: 15, fill: peau }));
-    membres.append(svg("path", { d: "M47.5 22 Q48 9 60 9.5 Q72 9 72.5 22 Q66 15 60 16 Q53 15 47.5 22 Z", fill: "#2e2722" }));
-    let main = null;
-    for (const [c, sens] of [[0, 1], [1, -1]]) {
-      const coude = membre(60 + sens * -24, 51, 13, 43, sens * 13, tenue.haut, 4 + c);
-      const poignet = membre(coude[0], coude[1] - 2, 11.5, 41, sens * 6, tenue.haut, 6 + c);
-      membres.append(svg("circle", { cx: poignet[0], cy: poignet[1] + 3, r: 5.5, fill: peau }));
-      if (sens < 0) main = poignet;
-    }
-    s.append(membres, armures);
-
-    // L'objet en main (à deux mains, sinon le premier équipé), dans la main droite.
-    // Sans icône : une étiquette avec le début de son nom, comme dans les cases d'objets.
-    const tenu = j.tenu || (j.mains || [])[0];
-    if (tenu) {
-      const g = svg("g", { class: "en-main" });
-      if (tenu.icone) g.append(svg("image", { x: main[0] - 15, y: main[1] - 8, width: 30, height: 30, href: CACHE + tenu.icone }));
-      else {
-        g.append(svg("rect", { x: main[0] - 13, y: main[1] - 4, width: 26, height: 18, rx: 2, class: "sans-icone" }));
-        g.append(Object.assign(svg("text", { x: main[0], y: main[1] + 9, "text-anchor": "middle" }), { textContent: tenu.nom.slice(0, 3) }));
-      }
-      survol(g, () => bulleObjet(objetSotf(tenu, true)));
-      s.append(g);
-    }
-    // Survol du corps : vêtements et armure (les plaques et l'objet en main ont leur propre bulle).
-    const lignes = [];
-    if ((j.vetements || []).length) lignes.push("Vêtements : " + j.vetements.map((v) => v.nom.toLowerCase()).join(", "));
-    lignes.push((j.armure || []).length ? (j.armure.length > 1 ? j.armure.length + " pièces d’armure" : "1 pièce d’armure") : "Aucune armure");
-    survol(membres, () => {
-      const f = document.createDocumentFragment();
-      f.append(elt("div", "b-titre", j.nom));
-      for (const l of lignes) f.append(elt("div", "c-gris", l));
-      return f;
-    });
-    return s;
-  }
-
-  // ---- carte de l'île (CarteSotf dans JoueursSotf.cs) : fond de 4096 px de côté ; pixel = décalage
-  // + échelle × coordonnée du jeu (x vers la droite, z vers le haut), droites tirées de 11 points
-  // relevés par SOTFEdit (CoordinateConverter), à moins de 10 px près.
-
-  const CARTE_SOTF = { taille: 4096, x: [2046.728, 1.0238196], z: [2047.890, -1.0223211] };
-  const surCarte = (pos) => [(CARTE_SOTF.x[0] + CARTE_SOTF.x[1] * pos[0]) / CARTE_SOTF.taille,
-    (CARTE_SOTF.z[0] + CARTE_SOTF.z[1] * pos[2]) / CARTE_SOTF.taille];
-
-  // Vue de la carte (zoom, centre) gardée par serveur : la fiche est redessinée à chaque lecture
-  // (chaque minute quand ce PC héberge) sans que la carte reparte au début. Un seul observateur
-  // de taille, repris par la dernière carte dessinée.
-  const vuesCarte = {};
-  let observateurCarte = null;
-
-  function carteSotf(p) {
-    const cleVue = fichesServeur;
-    const cadre = elt("div", "carte-sotf");
-    const plan = elt("div", "plan");
-    plan.append(image(p.carte, "fond"));
-    cadre.append(plan);
-    const reperes = [];
-    const repere = (pos, cls, texte, bulle) => {
-      if (!pos) return null;
-      const [u, v] = surCarte(pos);
-      if (!(u >= 0 && u <= 1 && v >= 0 && v <= 1)) return null;
-      const r = elt("span", "repere " + cls, texte);
-      r.style.left = 100 * u + "%";
-      r.style.top = 100 * v + "%";
-      survol(r, () => {
-        const f = document.createDocumentFragment();
-        f.append(elt("div", "b-titre", bulle), elt("div", "c-id", "X " + pos[0] + "  Y " + pos[1] + "  Z " + pos[2]));
-        return f;
-      });
-      reperes.push([u, v]);
-      plan.append(r);
-      return r;
-    };
-    // Constructions : une marque par endroit (une cabane compte plusieurs pièces au même point).
-    const vues = new Set();
-    let constructions = 0;
-    for (const c of p.constructions || []) {
-      const cle = Math.round(c[0] / 4) + ":" + Math.round(c[2] / 4);
-      if (vues.has(cle)) continue;
-      vues.add(cle);
-      constructions++;
-      repere(c, "construction", "", "Construction");
-    }
-    for (const [nom, c] of [["Kelvin", p.kelvin], ["Virginia", p.virginia]])
-      if (c && !c.mort) repere(c.pos, "pnj", nom.charAt(0), nom);
-    for (const j of fiches.joueurs || []) {
-      const r = repere(j.pos, "joueur", (sansPoint(j.nom).charAt(0) || "?").toUpperCase(), j.nom + (j.derniere ? " · " + quand(j.derniere) : ""));
-      if (r) { r.style.background = couleur(j.nom); r.append(elt("small", "", sansPoint(j.nom))); }
-    }
-
-    // Vue : zoom à la molette (autour du pointeur), glisser pour se déplacer, double-clic pour
-    // revoir toute l'île. Au départ, cadrée sur les repères.
-    let zoom = 1, cx = .5, cy = .5;
-    const poser = () => {
-      const l = cadre.clientWidth || 1;
-      zoom = Math.max(1, Math.min(16, zoom));
-      const m = .5 / zoom;
-      cx = Math.max(m, Math.min(1 - m, cx));
-      cy = Math.max(m, Math.min(1 - m, cy));
-      plan.style.transform = "translate(" + (l / 2 - cx * l * zoom) + "px, " + (l / 2 - cy * l * zoom) + "px) scale(" + zoom + ")";
-      plan.style.setProperty("--inverse", 1 / zoom);
-      if (cadree) vuesCarte[cleVue] = { zoom, cx, cy };
-    };
-    let cadree = false;   // la vue n'est gardée qu'une fois la vue de départ posée
-    const cadrer = () => {
-      cadree = true;
-      const gardee = vuesCarte[cleVue];
-      if (gardee) { ({ zoom, cx, cy } = gardee); return poser(); }
-      if (!reperes.length) { zoom = 1; cx = cy = .5; return poser(); }
-      const us = reperes.map((r) => r[0]), vs = reperes.map((r) => r[1]);
-      const [u0, u1, v0, v1] = [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)];
-      zoom = 1 / (Math.max(u1 - u0, v1 - v0) + .18);   // au moins 700 m autour des repères
-      cx = (u0 + u1) / 2;
-      cy = (v0 + v1) / 2;
-      poser();
-    };
-    // Molette : zoom proportionnel au défilement (un cran de souris, 100 px : ×1,25), rien pour un
-    // défilement horizontal. Déjà au bout (île entière ou zoom maximal) : la page défile.
-    cadre.addEventListener("wheel", (ev) => {
-      if (!ev.deltaY) return;
-      const d = Math.max(-300, Math.min(300, ev.deltaY * (ev.deltaMode === 1 ? 40 : ev.deltaMode === 2 ? 400 : 1)));
-      const nouveau = Math.max(1, Math.min(16, zoom * Math.exp(-d * 0.00223)));
-      if (nouveau === zoom) return;
-      ev.preventDefault();
-      const b = cadre.getBoundingClientRect();
-      const l = cadre.clientWidth;
-      // Point de la carte sous le pointeur, qui doit y rester.
-      const px = ev.clientX - b.left, py = ev.clientY - b.top;
-      const u = cx + (px - l / 2) / (l * zoom), v = cy + (py - l / 2) / (l * zoom);
-      zoom = nouveau;
-      cx = u - (px - l / 2) / (l * zoom);
-      cy = v - (py - l / 2) / (l * zoom);
-      poser();
-    }, { passive: false });
-    let glisse = null;
-    cadre.addEventListener("pointerdown", (ev) => { glisse = [ev.clientX, ev.clientY, cx, cy]; cadre.setPointerCapture(ev.pointerId); cadre.classList.add("glisse"); });
-    cadre.addEventListener("pointermove", (ev) => {
-      if (!glisse) return;
-      const l = cadre.clientWidth * zoom;
-      cx = glisse[2] - (ev.clientX - glisse[0]) / l;
-      cy = glisse[3] - (ev.clientY - glisse[1]) / l;
-      poser();
-    });
-    const lacher = () => { glisse = null; cadre.classList.remove("glisse"); };
-    cadre.addEventListener("pointerup", lacher);
-    cadre.addEventListener("pointercancel", lacher);
-    cadre.addEventListener("dblclick", () => { zoom = 1; cx = cy = .5; poser(); });
-    if (observateurCarte) observateurCarte.disconnect();
-    observateurCarte = new ResizeObserver(poser);
-    observateurCarte.observe(cadre);
-    requestAnimationFrame(cadrer);
-
-    const legende = elt("p", "legende-carte",
-      "Molette : zoom · glisser : se déplacer · double-clic : toute l’île. Positions à la dernière sauvegarde de chacun"
-      + (constructions ? " ; " + constructions + (constructions > 1 ? " constructions" : " construction") : "") + ".");
-    const z = elt("div", "zone-carte");
-    z.append(cadre, legende);
-    return z;
-  }
-
-  // Pendant le téléchargement de la carte : la même zone (cadre carré, légende d'une ligne), vide,
-  // pour que rien ne bouge quand elle arrive.
-  function carteSotfEnAttente() {
-    const cadre = elt("div", "carte-sotf attente");
-    cadre.append(elt("span", "", "Téléchargement de la carte de l’île (3,4 Mo, une seule fois)…"));
-    const z = elt("div", "zone-carte");
-    z.append(cadre, elt("p", "legende-carte", "\u00a0"));
-    return z;
-  }
-
-  // ---- « La partie » : capture de la dernière sauvegarde, Kelvin et Virginia, avancement.
-
-  const relation = (s) => s >= 50 ? "très bonne" : s >= 15 ? "bonne" : s > -15 ? "neutre" : s > -50 ? "mauvaise" : "hostile";
-
-  function compagnonSotf(nom, c, elle) {
-    const carte = elt("div", "compagnon");
-    const h = elt("h4", "", nom);
-    h.append(elt("span", "etiquette" + (c.mort ? " mort" : ""), c.mort ? (elle ? "Morte" : "Mort") : "En vie"));
-    carte.append(h);
-    const details = [];
-    if (!c.mort && c.ordre) details.push(c.ordre);
-    if (c.tenue) details.push(c.tenue);
-    if (details.length) {
-      const d = elt("p", "details", details.join(" · "));
-      if (!c.mort && c.ordreJeu) d.title = "Ordre dans le jeu : " + c.ordreJeu;
-      carte.append(d);
-    }
-    if (!c.mort) {
-      const z = elt("div", "jauges-sotf");
-      ligneJauge(z, "Vie", c.vie, c.vieMax || 100, "#d8473a");
-      ligneJauge(z, "Soif", c.soif, 100, "#4fb8e0", "Barre pleine : désaltéré" + (elle ? "e" : ""));
-      ligneJauge(z, "Énergie", c.energie, 100, "#7fd14a");
-      if (c.peur > 0) ligneJauge(z, "Peur", c.peur, 100, "#a58fe0");
-      if (c.sentiment != null)
-        ligneJauge(z, "Relation", (c.sentiment + 100) / 2, 100, c.sentiment >= 0 ? "#a9c86b" : "#a4241a",
-          "Ce qu'" + (elle ? "elle" : "il") + " pense des joueurs, de -100 à +100", relation(c.sentiment) + " (" + (c.sentiment > 0 ? "+" : "") + Math.round(c.sentiment) + ")");
-      if (c.affection != null) ligneJauge(z, "Affection", c.affection, 100, "#e07aa5", "Son attachement aux joueurs, sur 100");
-      carte.append(z);
-      if (c.sentiment == null) carte.append(elt("p", "details", (elle ? "Elle" : "Il") + " n’a pas encore croisé les joueurs."));
-    }
-    if ((c.objets || []).length) {
-      const g = elt("div", "grille-inv");
-      g.style.gridTemplateColumns = "repeat(" + c.objets.length + ", 40px)";
-      for (const o of c.objets) g.append(caseObjet(objetSotf(o, true)));
-      const b = elt("div", "bloc");
-      b.append(elt("h4", "", elle ? "Elle porte" : "Il porte"), g);
-      carte.append(b);
-    }
-    return carte;
-  }
-
-  function fichePartieSotf(zone, p) {
-    const haut = elt("div", "partie-haut");
-    if (p.capture) {
-      const i = image(p.capture, "capture");
-      i.title = "Image prise par le jeu à la dernière sauvegarde";
-      haut.append(i);
-    }
-    const infos = elt("div", "fiche-infos");
-    const h3 = elt("h3", "", "La partie");
-    if (p.mode) h3.append(elt("span", "etiquette", p.mode));
-    infos.append(h3, elt("div", "statut", p.date ? "Sauvegardée " + quand(p.date) : ""));
-    const lieu = elt("div", "lieux");
-    const ajouter = (k, v) => { if (v) lieu.append(elt("span", "k", k), elt("span", "", v)); };
-    ajouter("Survie", "jour " + (p.jours || 0) + ", " + deux(p.heure) + ":" + deux(p.minute));
-    ajouter("Saison", p.saison && majuscule(p.saison));
-    ajouter("Crash", p.crash && majuscule(p.crash));
-    ajouter("Arbres", p.arbres && nombre(p.arbres) + (p.arbres > 1 ? " abattus" : " abattu") + " par tous les joueurs");
-    infos.append(lieu);
-    haut.append(infos);
-
-    const panneau = elt("div", "panneau");
-    if (p.carte || p.carteEnCours) {
-      const b = elt("div", "bloc large");
-      b.append(elt("h4", "", "Carte de l’île"),
-        p.carte ? carteSotf(p) : carteSotfEnAttente());
-      panneau.append(b);
-    }
-    const compagnons = elt("div", "compagnons");
-    if (p.kelvin) compagnons.append(compagnonSotf("Kelvin", p.kelvin, false));
-    if (p.virginia) compagnons.append(compagnonSotf("Virginia", p.virginia, true));
-    if (compagnons.childNodes.length) panneau.append(compagnons);
-
-    // Avancement : chaque groupe d'étapes, cochées quand c'est fait.
-    const groupes = elt("div", "avancement");
-    for (const g of p.avancement || []) {
-      const faites = g.etapes.filter((e) => e.fait).length;
-      const b = elt("div", "bloc");
-      const h = elt("h4", "", g.titre);
-      h.append(elt("span", "", faites + " / " + g.etapes.length));
-      const ul = elt("ul", "etapes-sotf");
-      for (const e of g.etapes) ul.append(elt("li", e.fait ? "fait" : "", e.nom));
-      b.append(h, ul);
-      groupes.append(b);
-    }
-    if (groupes.childNodes.length) {
-      const b = elt("div", "bloc large");
-      b.append(elt("h4", "", "Avancement de l’histoire"), groupes);
-      panneau.append(b);
-    }
-    zone.append(haut, panneau);
-  }
-
-  // ---- cases d'objets et infobulle façon Minecraft
-
-  function caseObjet(o, options) {
-    options = options || {};
-    const c = elt("span", "slot-inv" + (options.choisi ? " choisi" : ""));
-    if (!o) {
-      if (options.fond && fiches.gui) c.append(image(fiches.gui + options.fond + ".png", "fond"));
-      if (options.titre) c.title = options.titre;
-      return c;
-    }
-    const boite = elt("span", "objet");
-    if (o.icone) {
-      boite.append(image(o.icone));
-      if (o.reflet) {
-        const r = elt("span", "reflet");
-        r.style.webkitMaskImage = "url(\"" + CACHE + o.icone + "\")";
-        boite.append(r);
-      }
-    } else boite.append(elt("span", "sans", o.nom.slice(0, 3)));
-    c.append(boite);
-    if (o.n > 1) c.append(elt("span", "n", o.n));
-    if (o.usure && o.usure[0] < o.usure[1]) {
-      const part = Math.max(0, o.usure[0] / o.usure[1]);
-      const u = elt("span", "usure");
-      const i = elt("i");
-      i.style.width = Math.round(13 * part) * 2 + "px";
-      i.style.background = "hsl(" + Math.round(120 * part) + ", 100%, 50%)";
-      u.append(i);
-      c.append(u);
-    }
-    survol(c, () => bulleObjet(o));
-    return c;
-  }
-
-  function bulleObjet(o) {
-    const f = document.createDocumentFragment();
-    const t = elt("div", "b-titre c-" + (o.rarete || "common"), o.nom);
-    if (o.italique) t.style.fontStyle = "italic";
-    f.append(t);
-    for (const l of o.lignes || []) f.append(elt("div", "c-" + (l.c || "gris"), l.t));
-    if (o.contenu) {
-      if (!o.contenu.length) f.append(elt("div", "c-gris", "Vide"));
-      else {
-        const mini = elt("div", "mini");
-        const cases = o.sac ? o.contenu.length : 27;
-        for (let i = 0; i < cases; i++) {
-          const x = o.sac ? o.contenu[i] : o.contenu.find((y) => y.slot === i);
-          const s = elt("span");
-          if (x) {
-            if (x.icone) s.append(image(x.icone));
-            else s.append(elt("small", "", x.nom.slice(0, 2)));
-            if (x.n > 1) s.append(elt("small", "", x.n));
-            s.title = x.nom;
-          }
-          mini.append(s);
-        }
-        f.append(mini);
-      }
-    }
-    f.append(elt("div", "c-id", o.id));
-    return f;
-  }
-
-  function survol(el, contenu) {
-    el.addEventListener("mouseenter", (ev) => {
-      const b = $("bulle");
-      b.classList.toggle("mc", !!fiches && fiches.jeu !== "sotf");   // Minecraft : l'infobulle du jeu
-      b.textContent = "";
-      b.append(contenu());
-      b.hidden = false;
-      placerBulle(ev);
-    });
-    el.addEventListener("mousemove", placerBulle);
-    el.addEventListener("mouseleave", cacherBulle);
-  }
-  function placerBulle(ev) {
-    const b = $("bulle");
-    if (b.hidden) return;
-    const l = b.offsetWidth, h = b.offsetHeight;
-    let x = ev.clientX + 14, y = ev.clientY - 18;
-    if (x + l > innerWidth - 6) x = ev.clientX - l - 14;
-    if (y + h > innerHeight - 6) y = innerHeight - h - 6;
-    b.style.left = Math.max(6, x) + "px";
-    b.style.top = Math.max(6, y) + "px";
-  }
-  function cacherBulle() { $("bulle").hidden = true; }
 
   // ---------- actions ----------
   $("btnPrincipal").addEventListener("click", () => {
@@ -5576,7 +4572,6 @@
     ouvrirModal({ titre: "Passer la main", texte: "Les joueurs connectés sont prévenus dans le chat. Le premier qui clique sur « Prendre la main » dans son appli récupère le monde ; ici, le serveur reste allumé jusqu’à ce qu’il soit prêt.",
       boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Passer la main", style: "vert", action: () => envoyer({ action: "passer" }) }] });
   });
-  $("btnLancerJeu").addEventListener("click", () => { envoyer({ action: "lancerJeu" }); toast("Lancement de Sons of the Forest…"); });
   $("btnPseudo").addEventListener("click", () => envoyer({ action: "changerPseudo" }));
   // 4 mots sans chiffre : la phrase de compte ; sinon, le code d'un serveur (comme Compte.EstPhrase).
   const estPhrase = (v) => !/\d/.test(v) && (v.match(/\p{L}+/gu) || []).length === 4;
@@ -5672,7 +4667,6 @@
       else if (m.type === "installation") recevoirInstallation(m);
       else if (m.type === "lienServeur") modalLienServeur(m);
       else if (m.type === "cloudEnRetard") modalCloudEnRetard(m);
-      else if (m.type === "joueurs") recevoirJoueurs(m);
       else if (m.type === "compte") recevoirCompte(m);
       else if (m.type === "stockage") recevoirStockage(m);
       else if (m.type === "site") recevoirSite(m);
@@ -5682,7 +4676,6 @@
       else if (m.type === "retour") retourFait(m);
       else if (m.type === "reglages") recevoirReglages(m);
       else if (m.type === "reglagesChanges") reglagesChanges(m);
-      else if (m.type === "onglet") choisirOnglet(m.nom);   // --apercu-joueurs
       else if (m.type === "infosCreation") { infosCrea = m; majVersions(); if (m.mondes) recevoirMondes(m.mondes); }
       else if (m.type === "domaine") recevoirDomaine(m);
       else if (m.type === "mondesTrouves") recevoirMondes(m.mondes);

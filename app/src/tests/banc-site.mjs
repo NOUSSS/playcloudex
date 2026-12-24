@@ -63,14 +63,14 @@ async function deposer(salon, contenu) {
   await SEAU.put(salon + "/objets/" + h, new Uint8Array(gzipSync(b))); return { h, t: b.length };
 }
 
-// Deux serveurs : Minecraft et Sons of the Forest, et une clé playit d'avant à ne pas laisser passer.
+// Plusieurs serveurs, dont un d'un jeu que Cloudex ne fait plus tourner, et une clé playit d'avant à ne pas laisser passer.
 await SEAU.put("registre/serveurs.json", JSON.stringify({ serveurs: {
   survie: { nom: "Survie Lagon", dns: "survie.exemple.fr", code: "ABCD-EFGH-JKMN", playit: "secret-playit = 1", relais: "e3", adresses: { java: "minecraft.exemple.com", bedrock: "survie.wdn.gg", portBedrock: "443", nethernet: true } },
-  foret: { nom: "La forêt", code: "PQRS-TUVW-XYZ2", jeu: "sotf" },
+  foret: { nom: "La forêt", code: "PQRS-TUVW-XYZ2", jeu: "retire" },
   cache: { nom: "Caché", code: "CACH-ECAC-HECA", prive: true },
   pal: { nom: "Palpagos", code: "PALW-ORLD-PALW", jeu: "palworld" },
 }, supprimes: { vieux: { nom: "Ancien", code: "VIEU-XVIE-UXVI" } } }));
-const mc = { "x-code": "ABCD-EFGH-JKMN" }, sf = { "x-code": "PQRS-TUVW-XYZ2" };
+const mc = { "x-code": "ABCD-EFGH-JKMN" };
 
 // level.dat : NBT gzippé, Data.DayTime = 3283 jours et demi, Data.Version.Name = 26.2
 function nbt() {
@@ -222,21 +222,8 @@ verifie("fiche : joueur sans fichier : 404", r.statut === 404, r.j);
 r = await site("/petit-bois");
 verifie("CSP : icônes et noms chez assets.mcasset.cloud", /img-src[^;]*assets\.mcasset\.cloud/.test(r.r.headers.get("content-security-policy")) && /connect-src 'self' https:\/\/assets\.mcasset\.cloud/.test(r.r.headers.get("content-security-policy")), r.r.headers.get("content-security-policy"));
 
-p = await jeuAppel("/prendre", { methode: "POST", entetes: sf, corps: { machine: "pc-max", pseudo: "Max" } });
-const fs2 = {
-  "monde/SaveData.zip": await deposer("foret", "zip"),
-  "personnages/Max.zip": await deposer("foret", "perso max"),
-  "partie.json": await deposer("foret", JSON.stringify({ gameId: "123", nom: "Partie", hote: "Max", date: "2026-12-11T20:00:00+01:00" })),
-};
-await jeuAppel("/monde", { methode: "POST", entetes: sf, corps: { jeton: p.j.jeton, base: 0, fichiers: fs2 } });
-const zoe = await deposer("foret", "perso zoe");
-await jeuAppel("/personnages", { methode: "POST", entetes: sf, corps: { pseudo: "Zoé", h: zoe.h, date: Date.parse("2026-12-11T22:00:00+01:00") } });
-await jeuAppel("/liberer", { methode: "POST", entetes: sf, corps: { jeton: p.j.jeton } });
 r = await site("/api/serveur?id=foret");
-verifie("partie libre, jeu sotf, sauvée par Max", r.j.jeu === "sotf" && r.j.hebergeur === null && r.j.parQui === "Max", r.j);
-r = await site("/api/joueurs?id=foret");
-const max = r.j.joueurs.find((j) => j.nom === "Max"), z = r.j.joueurs.find((j) => j.nom === "Zoé");
-verifie("Max hôte de la dernière partie, Zoé venue sans héberger", max && max.hote && z && !z.hote && r.j.joueurs[0].nom === "Zoé", r.j);
+verifie("serveur d'un jeu retiré : pas de page publique", r.statut === 404, r.j);
 r = await jeuAppel("/public/serveur?id=survie", { methode: "POST" });
 verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405, r);
 
@@ -394,10 +381,10 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
   let x = await lire("/", guide);
   const j = JSON.parse(/id="etatServeurs">(.*?)<\/script>/.exec(x.t)[1]);
   const survie = j.serveurs.find((s) => s.id === "survie");
-  verifie("installation guidée : l'accueil porte ses serveurs, sans le privé ni le supprimé", x.statut === 200 && j.serveurs.map((s) => s.id).sort().join() === "foret,pal,survie", j.serveurs);
+  verifie("installation guidée : l'accueil porte ses serveurs, sans le privé, le supprimé ni celui d'un jeu retiré", x.statut === 200 && j.serveurs.map((s) => s.id).sort().join() === "pal,survie", j.serveurs);
   verifie("installation guidée : nom, hôte et joueurs, sans l'adresse", survie.nom === "Survie Lagon" && !/exemple\.com|wdn/.test(JSON.stringify(j.serveurs)) && survie.hebergeur.pseudo === "Kenzo" && Array.isArray(survie.hebergeur.joueurs), survie);
   verifie("installation guidée : ni code, ni clé, ni identifiant de PC dans la liste", !/ABCD|secret|jeton|pc-hote/.test(JSON.stringify(j)), j);
-  verifie("installation guidée : /api/serveurs rend la même liste", JSON.parse((await lire("/api/serveurs", guide)).t).serveurs.length === 3);
+  verifie("installation guidée : /api/serveurs rend la même liste", JSON.parse((await lire("/api/serveurs", guide)).t).serveurs.length === 2);
   verifie("installation guidée : le lien vers l'appli dit chez qui aller", (await lire("/survie", guide)).t.includes('encodeURIComponent(ID) + "@cloudex-7f3k2p"'));
   verifie("la fenêtre Cloudex montre le site à tous, installation guidée ou non", JSON.parse((await lire("/api/fenetre", guide)).t).fenetre === true && JSON.parse((await lire("/api/fenetre", envSite)).t).fenetre === true);
   const sansSeau = { ...guide, SEAU: undefined };   // comme installation.json : le site n'y a pas de seau
