@@ -49,18 +49,20 @@ namespace Cloudex
         {
             switch (droit)
             {
-                case "heberger": return "l'admin ne te laisse pas héberger ce serveur";
-                case "reglages": return "l'admin ne te laisse pas changer les réglages de ce serveur";
-                case "sauvegardes": return "l'admin ne te laisse pas revenir à une sauvegarde de ce serveur";
-                case "joueurs": return "l'admin ne te laisse pas gérer les joueurs de ce serveur";
-                case "console": return "l'admin ne te laisse pas utiliser la console de ce serveur";
-                case "mods": return "l'admin ne te laisse pas changer les mods de ce serveur";
-                case "inviter": return "l'admin ne te laisse pas inviter sur ce serveur";
-                default: return "l'admin ne te laisse pas faire ça sur ce serveur";
+                case "heberger": return "tu n'as pas la permission d'héberger ce serveur";
+                case "reglages": return "tu n'as pas la permission de changer les réglages de ce serveur";
+                case "sauvegardes": return "tu n'as pas la permission de revenir à une sauvegarde de ce serveur";
+                case "joueurs": return "tu n'as pas la permission de gérer les joueurs de ce serveur";
+                case "console": return "tu n'as pas la permission d'utiliser la console de ce serveur";
+                case "mods": return "tu n'as pas la permission de changer les mods de ce serveur";
+                case "inviter": return "tu n'as pas la permission d'inviter sur ce serveur";
+                default: return "tu n'as pas la permission de faire ça sur ce serveur";
             }
         }
 
-        void ExigerDroit(string droit) { if (!Peut(droit)) throw new OrdreRefuse(Phrase(SansDroit(droit)), "droit"); }
+        void ExigerDroit(string droit) { if (!Peut(droit)) throw new OrdreRefuse(Interdit(droit), "droit"); }
+
+        static string Interdit(string droit) { return Phrase(SansDroit(droit)) + " Demande-la à l'admin."; }
 
         static string Phrase(string bout) { return char.ToUpper(bout[0]) + bout.Substring(1) + "."; }
 

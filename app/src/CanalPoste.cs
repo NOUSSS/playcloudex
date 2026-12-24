@@ -105,7 +105,7 @@ namespace Cloudex
                 // Sans l'afficher ici : inviter marche aussi pendant que ce PC héberge un autre serveur.
                 var s = MesServeurs.Trouver(Json.Texte(a, "id"));
                 if (s == null || string.IsNullOrEmpty(s.Code)) throw new OrdreRefuse("Ce PC ne connaît pas ce serveur.");
-                if (!PeutSur(s.Id, "inviter")) throw new OrdreRefuse(Phrase(SansDroit("inviter")), "droit");
+                if (!PeutSur(s.Id, "inviter")) throw new OrdreRefuse(Interdit("inviter"), "droit");
                 return Fait(new Dictionary<string, object> { { "code", s.Code }, { "motDePasse", s.MotDePasse } });
             };
             ordresSansServeur.Add("inviter");

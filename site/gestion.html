@@ -490,6 +490,10 @@
     const barre = el("div", { class: "ge-barre", hidden: true }, lesPuces, dit, el("div", { class: "ge-barre-boutons" }, annuler, garder));
     const page = el("div", { class: "ge" }, note, mc && blocLigne, tuileServeur, partie, tuilePermissions(depart), supprimer, barre);
     zone.replaceChildren(page);
+    page.addEventListener("click", (ev) => {
+      const x = page.classList.contains("pl-sans-droit") && ev.target.closest(".ge-choix, .ge-inter, .ge-mc-boutons, .ge-tete-tuile");
+      if (x && x.querySelector(":disabled")) C.refuser("reglages");
+    });
     const taille = new ResizeObserver(() => { if (ligne.refaire) ligne.refaire(); });
     if (mc) taille.observe(ligne);
 
@@ -514,9 +518,9 @@
       const k = JSON.stringify([c.pc && c.pc.pc, m.ouvert, m.mode, m.enLigne, m.g.majMonde || 0]);
       if (m.ouvert && k !== cle && !envoi && !lecture && (m.mode !== "moi" || m.enLigne || !lus)) { cle = k; lire(); }
       const neuf = !!lus && !!lus.vide, permis = c.peut("reglages"), actif = !!lus && m.ouvert && !envoi && permis && !!(m.libre || m.enLigne);
-      page.classList.toggle("attente", !lus);
-      const texte = refus && !lus ? refus : !m.ouvert ? "Cloudex est fermé sur " + c.pc.nom + "." : !permis ? "L’admin ne te laisse pas changer les réglages de ce serveur." : neuf ? "Les réglages du jeu arrivent après le premier démarrage." : lus && m.enMarche && !m.enLigne ? "Les réglages se changent une fois le serveur en ligne." : "";
-      if (note.dataset.dit !== texte) { note.dataset.dit = texte; note.replaceChildren(texte, ...(refus && !lus ? [bouton("Réessayer", () => { cle = null; montrer(); })] : [])); }
+      page.classList.toggle("attente", !lus); page.classList.toggle("pl-sans-droit", !!lus && !permis);
+      const texte = refus && !lus ? refus : !m.ouvert ? "Cloudex est fermé sur " + c.pc.nom + "." : !permis ? "refus" : neuf ? "Les réglages du jeu arrivent après le premier démarrage." : lus && m.enMarche && !m.enLigne ? "Les réglages se changent une fois le serveur en ligne." : "";
+      if (note.dataset.dit !== texte) { note.dataset.dit = texte; note.replaceChildren(texte === "refus" ? C.avisRefus("reglages") : texte, ...(refus && !lus ? [bouton("Réessayer", () => { cle = null; montrer(); })] : [])); }
       note.hidden = !texte;
       const combats = window.CloudexServeur.pvp();   // le même serveur PvP pour tous : rien du jeu ne s'y règle
       blocLigne.hidden = neuf; partie.hidden = combats || neuf || (!!lus && !lus.valeurs);
@@ -536,7 +540,7 @@
         s.ligne.title = hardcore ? "Hardcore : toujours difficile" : fige && permis ? "Ce serveur garde ses plugins tels quels" : "";
         s.attend.hidden = s.cle in voulus || !(attente.includes(s.cle) || (s.cle === "bedrock" && !!lus && m.enMarche && lus.bedrockAttend));
       }
-      if (mc && !neuf) dessinerLigne(ligne, { nom: nomDe(c), description: m.enLigne || !lus ? voulue("description") || "" : null, logo: voulue("logo"), joueurs: ((m.mode === "autre" ? c.serveur.hebergeur.joueurs : e && e.joueurs) || []).length, max: voulue("joueursMax") || (e && e.maxJoueurs) || 20 });
+      if (mc && !neuf) dessinerLigne(ligne, { nom: nomDe(c), description: m.enLigne || !lus ? voulue("description") || "" : null, logo: voulue("logo"), joueurs: ((m.mode === "autre" ? (c.serveur.hebergeur || {}).joueurs : e && e.joueurs) || []).length, max: voulue("joueursMax") || (e && e.maxJoueurs) || 20 });
       supprimer.hidden = !(m.g.admin && c.pc.sait.includes("serveurSupprimer") && (c.serveur || {}).id !== "principal");
       supprimer.firstChild.disabled = m.mode !== "libre";
       supprimer.title = m.mode !== "libre" ? "Possible quand personne ne l’héberge" : "";
@@ -685,9 +689,10 @@
       if (m.ouvert && k !== cle && !lecture && !retour) { cle = k; lire(); return; }
       occuper(relire, lecture);
       const l = (lues && lues.liste) || [], enMarche = m.mode === "moi" && !!m.g.retourEnMarche && c.etat.etat === "enligne" && !c.etat.passage, permis = c.peut("sauvegardes"), possible = permis && (m.libre || enMarche) && !retour;
-      const raison = possible ? "" : !m.ouvert ? "Cloudex est fermé" : !permis ? "L’admin ne te laisse pas revenir à une sauvegarde" : m.hote ? m.hote + " héberge. Possible quand le serveur sera éteint" : m.mode === "moi" && m.enMarche && !m.g.retourEnMarche ? "Arrête d’abord le serveur" : "Réessaie dans un instant";
-      const texte = refus || (!lues ? "Chargement…" : lues.cloudMuet ? "Le cloud ne répond pas. Seules les sauvegardes de ce PC sont là." : !l.length ? "Aucune sauvegarde pour l’instant. La première arrive quelques minutes après le démarrage du serveur." : !permis ? "L’admin ne te laisse pas revenir à une sauvegarde de ce serveur." : m.mode === "moi" && m.enMarche && !m.g.retourEnMarche ? "Arrête le serveur pour revenir à une sauvegarde." : "");
-      note.textContent = texte; note.hidden = !texte;
+      const raison = possible ? "" : !m.ouvert ? "Cloudex est fermé" : !permis ? "Tu n’as pas la permission" : m.hote ? m.hote + " héberge. Possible quand le serveur sera éteint" : m.mode === "moi" && m.enMarche && !m.g.retourEnMarche ? "Arrête d’abord le serveur" : "Réessaie dans un instant";
+      const texte = refus || (!lues ? "Chargement…" : lues.cloudMuet ? "Le cloud ne répond pas. Seules les sauvegardes de ce PC sont là." : !l.length ? "Aucune sauvegarde pour l’instant. La première arrive quelques minutes après le démarrage du serveur." : !permis ? "refus" : m.mode === "moi" && m.enMarche && !m.g.retourEnMarche ? "Arrête le serveur pour revenir à une sauvegarde." : "");
+      if (note.dataset.dit !== texte) { note.dataset.dit = texte; note.replaceChildren(texte === "refus" ? C.avisRefus("sauvegardes") : texte); }
+      note.hidden = !texte;
       taille.hidden = !lues || !lues.taillePc;
       if (lues && lues.taillePc) taille.textContent = "Gardées sur " + (c.pc ? c.pc.nom : "ce PC") + " : " + octets(lues.taillePc);
       const j = JSON.stringify([l.map((s) => [s.id, s.actuelle]), raison, m.hote, retour, new Date().toDateString()]);
@@ -697,8 +702,8 @@
       liste.replaceChildren(...l.flatMap((s) => {
         const t = nomJour(s.date), premier = jour === null, tete_ = t !== jour && el("h3", { class: "ge-jour" }, t, premier && m.hote && el("span", {}, ico("cadenas"), tete(m.hote), m.hote + " héberge"));
         jour = t;
-        const b = !s.actuelle && bouton("Revenir ici", () => confirmer(s), "", possible ? null : "cadenas");
-        if (b) { b.disabled = !possible; b.title = raison; if (retour === s.id) { occuper(b, true); b.querySelector("svg").remove(); } }
+        const b = !s.actuelle && bouton("Revenir ici", () => (permis ? confirmer(s) : C.refuser("sauvegardes")), "", possible ? null : "cadenas");
+        if (b) { b.disabled = !possible && (permis || !m.ouvert); b.title = raison; if (retour === s.id) { occuper(b, true); b.querySelector("svg").remove(); } }
         return [tete_, el("div", { class: "ge-sauv" + (s.actuelle ? " actuelle" : "") }, el("b", { texte: heure(s.date) }), el("span", {}, s.par && el("span", { texte: "par " + s.par }), s.actuelle ? el("small", { texte: "Monde actuel" }) : !s.cloud && el("small", { texte: s.sorte && s.sorte !== "auto" ? "Mise de côté sur ce PC" : "Sur ce PC" })), b)].filter(Boolean);
       }));
     }

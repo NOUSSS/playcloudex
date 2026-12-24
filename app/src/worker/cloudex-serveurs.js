@@ -81,6 +81,8 @@ function lireReglages(env) {
 // empreinte de sa phrase) : l'identifiant de son PC se lit dans /etat, il ne prouve rien. Sans compte, ou jamais vue :
 // les permissions de tout le monde. L'admin a toujours tout. « console » et « inviter » ne se vérifient que dans l'appli.
 const DROITS = { heberger: true, reglages: true, sauvegardes: true, joueurs: true, console: true, mods: false, inviter: false };
+// Un serveur neuf ne laisse aux potes que « héberger » : l'admin ouvre le reste. Ceux d'avant gardent DROITS.
+const DROITS_NEUF = Object.fromEntries(Object.keys(DROITS).map((k) => [k, k === "heberger"]));
 const PANNE_COURTE = 60 * 60 * 1000;   // retirer la permission ne coupe pas une partie en cours
 // Ce pour quoi une appli prend la place (/prendre) : la permission qu'il faut, null si c'est l'entretien du serveur.
 const POUR = { heberger: "heberger", reglages: "reglages", sauvegardes: "sauvegardes", mods: "mods", plugins: null, rattrapage: null, reparation: null };
@@ -1503,6 +1505,8 @@ async function oublierConnexions(env, id) {
   return false;
 }
 
+const reglerDroits = (env, id, requete, compte) => env.COORD.get(env.COORD.idFromName(id)).fetch(new Request("https://coordinateur/admin/droits",
+  { ...requete, headers: { "x-salon": id, "x-compte": compte || "", "x-est-admin": "1", "content-type": "application/json" } }));
 async function routesAdmin(req, env, url) {
   const registre = await lireRegistre(env, true);
   if (url.pathname === "/admin/serveurs" && req.method === "GET") {
@@ -1592,6 +1596,11 @@ async function routesAdmin(req, env, url) {
     if (codeChange) s.codeChange = Date.now();   // l'ancienne clé partagée n'ouvre plus ce serveur
     if (!s.code || corps.nouveauCode) {
       do s.code = nouveauCode(); while (codePris(registre, s.code));
+    }
+    // Avant le registre : un serveur ne s'ouvre jamais avec les permissions d'avant.
+    if (!registre.serveurs[corps.id]) {
+      const r = await reglerDroits(env, corps.id, { method: "POST", body: JSON.stringify({ qui: "tous", droits: DROITS_NEUF }) });
+      if (!r.ok) return json({ erreur: "droits" }, 503);
     }
     derniereSynchroDns.delete(corps.id);
     registre.serveurs[corps.id] = s;
@@ -1730,8 +1739,7 @@ async function routesAdmin(req, env, url) {
   if (url.pathname === "/admin/droits") {
     const corps = req.method === "POST" ? await req.json().catch(() => ({})) : null, id = corps ? corps.id : url.searchParams.get("id");
     if (!idValide(id) || !registre.serveurs[id]) return json({ erreur: "id" }, 400);
-    return env.COORD.get(env.COORD.idFromName(id)).fetch(new Request("https://coordinateur/admin/droits", { method: req.method,
-      headers: { "x-salon": id, "x-compte": req.headers.get("x-compte") || "", "x-est-admin": "1", "content-type": "application/json" }, ...(corps ? { body: JSON.stringify(corps) } : {}) }));
+    return reglerDroits(env, id, { method: req.method, ...(corps ? { body: JSON.stringify(corps) } : {}) }, req.headers.get("x-compte"));
   }
   // Serveur dont le monde courant manque dans R2 (effacé à la main) : voir « /admin/reparer »
   // dans le Coordinateur. Le Worker ne transmet jamais /admin/… venu d'un joueur.
