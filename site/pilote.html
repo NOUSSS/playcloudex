@@ -52,12 +52,12 @@
   .pl-menu .pl-voir { flex: none; gap: 8px; height: 32px; color: var(--texte-2); } .pl-voir svg { flex: none; width: 10px; height: 10px; } .pl-voir img, .pl-ici { display: none; } .pl-voir > span { display: flex; align-items: center; gap: 8px; }
   .pl-tous { position: fixed; inset: auto auto 12px 216px; width: 340px; max-height: calc(100vh - 90px); margin: 0; padding: 8px; overflow-y: auto; background: var(--mur); color: var(--texte); border: 2px solid var(--bord); border-radius: 8px; box-shadow: 0 24px 48px rgba(0, 0, 0, .5); }
   .pl-tous .ms-ligne b svg { display: none; }
-  .pl-tous .ge-nouveau { display: none; align-items: center; gap: 12px; width: 100%; height: 44px; margin-top: 8px; padding: 0 8px; border: 0; border-top: 2px solid var(--filet); background: none; color: var(--texte-2); font: 600 14px/20px var(--police); cursor: pointer; } .pl-tous .ge-nouveau:hover { color: var(--texte); } .pl-tous .ge-nouveau .ge-ico { width: 20px; height: 20px; margin: 0 8px; }
   .pl-menu .ms-ligne { grid-template-columns: 28px minmax(0, 1fr); gap: 10px; padding: 6px 8px; }
   .pl-menu .ms-ligne > img { width: 28px; height: 28px; }
   .pl-menu .ms-ligne b { font-size: 14px; font-weight: 600; line-height: 18px; } .pl-menu .ms-ligne b svg, .pl-menu .ms-tetes, .pl-menu .ms-duree { display: none; }
   .pl-menu .ms-ligne small { margin: 0; font-size: 12px; line-height: 16px; } .pl-menu .ms-ligne small .ms-vert { font-weight: 600; }
-  .pl-bas .pl-compte { display: flex; align-items: center; gap: 10px; width: 100%; height: 52px; margin-top: 4px; padding: 0 8px; border: 0; border-top: 2px solid var(--filet); border-radius: 0; background: none; color: var(--texte-2); font: 600 14px/20px var(--police); text-align: left; cursor: pointer; flex: none; }
+  .pl-bas .pl-compte { display: flex; align-items: center; gap: 10px; position: relative; width: 100%; height: 48px; margin-top: 14px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--texte-2); font: 600 14px/20px var(--police); text-align: left; cursor: pointer; flex: none; }
+  .pl-bas .pl-compte::before { content: ""; position: absolute; left: 0; right: 0; top: -10px; height: 2px; background: var(--filet); }   /* le trait, à distance égale des deux boutons */
   .pl-bas .pl-compte:hover { color: var(--texte); background: var(--survol); }
   .pl-bas .pl-compte span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pl-bas .pl-compte b { font-weight: inherit; } .pl-bas .pl-compte small { display: block; font-size: 12px; font-weight: 400; line-height: 16px; }
   .pl-bas .pl-compte img { width: 28px; height: 28px; border-radius: 2px; image-rendering: pixelated; }
@@ -79,18 +79,28 @@
   /* Fenêtre Cloudex à sa taille d'ouverture (1000 px) : le menu se resserre, le nom du serveur garde sa place. */
   @media (min-width: 761px) and (max-width: 1180px) {
     .pl-menu { width: 96px; padding: 12px 8px; } .pl-pages { grid-template-columns: minmax(0, 1fr); }
+    /* Fenêtre basse : les pages se tassent, le bas du menu reste entier. */
+    .pl-pages { flex: 0 1 auto; min-height: 0; grid-auto-rows: minmax(40px, 56px); } .pl-menu .pl-pages button { height: auto; min-height: 0; } .pl-bas { flex: none; }
     .pl-menu button { flex-direction: column; justify-content: center; gap: 4px; height: 56px; padding: 0; font-size: 12px; line-height: 16px; }
     .pl main { margin-left: 96px; }
     /* Seulement le serveur ouvert ; un clic montre les autres à côté. */
-    .pl-bas .ms-lignes, .pl-menu .pl-bas .ge-nouveau { display: none; }
+    .pl-bas .ms-lignes { display: none; }
+    .pl-menu .pl-bas .ge-nouveau { flex-direction: column; justify-content: center; gap: 4px; height: 64px; margin-top: 4px; padding: 0; font-size: 12px; line-height: 16px; text-align: center; }
     .pl-menu .pl-voir { height: auto; min-height: 64px; padding: 8px 4px; background: var(--choisi); color: var(--texte); } .pl-menu .pl-voir:hover { background: var(--survol); }
     .pl-menu .pl-voir img { display: block; width: 32px; height: 32px; border-radius: 4px; }
     .pl-voir .pl-n { display: none; } .pl-voir .pl-ici { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; text-align: center; }
-    .pl-voir > span { display: flex; align-items: center; gap: 4px; max-width: 100%; }
-    .pl-tous { left: 104px; } .pl-tous .ge-nouveau { display: flex; }
-    .pl-bas .pl-compte { justify-content: center; gap: 2px; height: 52px; margin-top: 0; padding: 0; } .pl-bas .pl-compte b { display: none; } .pl-bas .pl-compte small { font-weight: 600; }
+    .pl-voir > span { display: block; max-width: 100%; } .pl-menu .pl-voir { position: relative; } .pl-voir svg { position: absolute; right: 6px; top: 19px; }   /* à côté du logo : le nom reste centré */
+    .pl-tous { left: 104px; }
+    .pl-bas .pl-compte { justify-content: center; gap: 4px; height: 56px; padding: 0; } .pl-bas .pl-compte b { display: none; } .pl-bas .pl-compte small { font-weight: 600; }
     .pl-page { left: 96px; } .pl[data-vue="console"] .ap-dock { left: 96px; }
   }
+  @media (min-width: 761px) and (max-width: 1180px) and (max-height: 700px) {
+    .pl-pages { gap: 2px; } .pl-menu .pl-pages button, .pl-menu .pl-voir { gap: 0; } .pl-bas { padding-top: 4px; }
+    .pl-menu .pl-voir { min-height: 48px; padding: 4px; } .pl-menu .pl-voir img { width: 24px; height: 24px; } .pl-voir svg { top: 11px; } .pl-voir .pl-ici { -webkit-line-clamp: 1; }
+    .pl-menu .pl-bas .ge-nouveau { gap: 0; height: 52px; margin-top: 0; }
+    .pl-bas .pl-compte { gap: 0; height: 44px; margin-top: 8px; } .pl-bas .pl-compte::before { top: -7px; } .pl-bas .pl-compte img { width: 24px; height: 24px; }
+  }
+  @media (min-width: 761px) and (max-width: 1180px) and (max-height: 555px) { .pl-pages { gap: 0; grid-auto-rows: minmax(36px, 56px); } .pl-pages img { width: 20px; height: 20px; } }
   @media (max-width: 760px) {
     .pl .tuile .sous { white-space: normal; }
     .pl .haut-dedans { gap: 8px; }
@@ -282,7 +292,7 @@
   const retenir = () => { try { localStorage.setItem(SOUVENIR, JSON.stringify({ pseudo: compte.pseudo, serveurs: compte.serveurs, pcs: pcs.map((p) => ({ ...p, etat: null })) })); } catch (e) {} };
   // Seulement après un compte : l'adresse et la liste d'un simple joueur reconnu restent. « Se déconnecter » (codes) oublie
   // aussi les codes des serveurs.
-  const oublier = (codes) => { try { if (codes || localStorage.getItem(SOUVENIR)) for (const k of Object.keys(localStorage)) if ([SOUVENIR, "cloudex-mes-serveurs", "cloudex-adresses", "cloudex-consoles", AILLEURS].includes(k) || (codes && k.startsWith("cloudex-code-"))) localStorage.removeItem(k); } catch (e) {} };
+  const oublier = (codes) => { try { if (codes || localStorage.getItem(SOUVENIR)) for (const k of Object.keys(localStorage)) if ([SOUVENIR, "cloudex-mes-serveurs", "cloudex-adresses", "cloudex-consoles", "cloudex-peut-ajouter", AILLEURS].includes(k) || (codes && k.startsWith("cloudex-code-"))) localStorage.removeItem(k); } catch (e) {} };
   // Les serveurs des autres groupes de ce PC (Groupes.cs) : dans un autre cloud, que cette page ne lit pas. Dits par la fenêtre
   // Cloudex elle-même, qui se relance sur l'autre au clic ; d'un téléphone, la page perdrait le PC.
   const AILLEURS = "cloudex-ailleurs";
@@ -533,9 +543,7 @@
     const repli = (ev) => { const i = ev.target; if (i.tagName === "IMG" && !i.src.endsWith("Grass_Block")) i.src = "/api/icone?nom=Grass_Block"; };
     tous.addEventListener("error", repli, true); image.addEventListener("error", repli);
     const remplir = () => {
-      const plus = document.getElementById("geNouveau");
       tous.replaceChildren(...[...lignes.children].map((x) => { const y = x.cloneNode(true); y.classList.remove("pl-pliee"); for (const i of y.querySelectorAll("img")) i.loading = "eager"; return y; }));
-      if (plus && !plus.hidden) { const b = plus.cloneNode(true); b.removeAttribute("id"); b.addEventListener("click", () => { tous.hidePopover(); plus.click(); }); tous.append(b); }
     };
     tous.addEventListener("beforetoggle", (ev) => { if (ev.newState === "open") remplir(); });
     const plier = () => {

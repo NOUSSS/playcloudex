@@ -542,14 +542,19 @@ for (const [id, visiteur, cadre] of [["survie", "/utilitaire?version=26.2", "/ut
 }
 
 // ---------- mes serveurs, en bas du menu : tout tient, sans barre de défilement ----------
-for (const [largeur, hauteur, nombre] of [[1000, 820, 6], [1000, 600, 12], [1300, 640, 12], [1920, 1000, 6]]) {
+for (const [largeur, hauteur, nombre] of [[1000, 820, 6], [1000, 600, 12], [1000, 560, 6], [1300, 640, 12], [1920, 1000, 6]]) {
   if (!tour()) continue;
   const c = await contexteNeuf({ viewport: { width: largeur, height: hauteur } });
+  // Un PC qui crée des serveurs, comme à la visite d'avant.
+  const pc = { pc: "a".repeat(16), nom: "PC", pseudo: "Tom", version: "1", ouvert: true, sait: ["creer"], serveurs: [], etat: null };
+  if (hauteur === 820) pc.ouvert = false;   // Cloudex s'ouvre : d'abord dit fermé
+  await c.addInitScript((m) => { if (!localStorage.getItem("cloudex-peut-creer")) localStorage.setItem("cloudex-peut-creer", m); }, JSON.stringify({ pcs: [pc.pc], montre: true }));
+  await c.routeWebSocket("**/api/canal", () => {});
   const liste = [{ id: "survie", nom: "Survie des potes du lycée" }, ...Array.from({ length: nombre - 1 }, (_, i) => ({ id: "s" + i, nom: "Serveur " + i }))].map((x, i) => ({ ...x, jeu: "minecraft", majMonde: 1e12 - i, hebergeur: null }));
   await c.route("**/*", (r) => {
     const u = new URL(r.request().url());
     if (u.origin !== B) return r.abort();
-    if (u.pathname === "/api/compte") return r.fulfill({ json: { relie: true, pseudo: "Tom", serveurs: liste.map((x) => x.id), pcs: [] } });
+    if (u.pathname === "/api/compte") return r.fulfill({ json: { relie: true, pseudo: "Tom", serveurs: liste.map((x) => x.id), pcs: [pc] } });
     if (u.pathname === "/api/mes-serveurs") return r.fulfill({ json: { maintenant: 1e12, serveurs: liste } });
     if (u.pathname === "/api/icone-serveur") return r.fulfill({ status: 404 });   // monde sans logo
     return r.continue();
@@ -563,6 +568,8 @@ for (const [largeur, hauteur, nombre] of [[1000, 820, 6], [1000, 600, 12], [1300
     return { menu: m.scrollHeight - m.clientHeight, liste: l.scrollHeight - l.clientHeight, vus: [...l.children].filter((x) => x.offsetHeight).length, bouton: document.querySelector(".pl-voir")?.innerText.trim() || "" }; });
   const attendu = largeur < 1181 ? r.vus === 0 && r.bouton === "Survie des potes du lycée" : nombre === 12 ? r.vus > 0 && r.vus < 12 && r.bouton === "Voir les 12" : r.vus === 6 && !r.bouton;
   verifie("mes serveurs, " + largeur + " × " + hauteur + ", " + nombre + " serveurs : rien ne défile dans le menu", !erreurs.length && r.menu <= 0 && r.liste <= 0 && attendu, { ...r, erreurs });
+  const entier = () => p.evaluate(() => ["#geNouveau", ".pl-compte"].every((s) => { const x = document.querySelector(s), b = x && x.getBoundingClientRect(); return b && b.height > 0 && b.bottom <= innerHeight && x.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)); }));
+  verifie("mes serveurs, " + largeur + " × " + hauteur + " : « Nouveau serveur » et le compte se voient sans rien ouvrir", await entier(), null);
   if (r.bouton) {
     await p.locator(".pl-voir").click(); await attendre(p, 200);
     const sansRepli = await p.evaluate(() => [...document.querySelectorAll(".pl-tous img, .pl-voir img")].filter((i) => i.offsetHeight && !i.src.endsWith("Grass_Block")).length);
