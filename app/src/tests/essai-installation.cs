@@ -233,6 +233,21 @@ static class EssaiInstallation
         Regler("{\"muet\":true}");
         Cas("stockage : sans les statistiques, la place seule", compteurs() == "mondes=9501000000");
         Statique(exe.GetType("SurvieGifi.Connexion"), "Url", cloud);
+
+        // ---- Worker neuf, où Cloudflare répond encore 404 à sa place : la création attend, puis le dit
+        var creation = exe.GetType("SurvieGifi.Creation"); Statique(creation, "Pause", 10);
+        Func<object> creer = () =>
+        {
+            var r = appeler(creation, "Demander", new object[] { new Dictionary<string, object> { { "id", "neuf" }, { "nom", "Neuf" }, { "nouveau", true }, { "essai", true } }, CancellationToken.None });
+            return r is string ? r : appeler(creation, "Verifier", new[] { r }) ?? "créé";
+        };
+        Regler("{\"pasEncore\":3}");
+        string cree = (string)creer();
+        Cas("Worker neuf : la création attend qu'il réponde (" + cree + ")", cree == "créé" && (int)De(Etat(), "pasEncore") == 0);
+        Regler("{\"pasEncore\":1000}");
+        string muet = (string)creer();
+        Cas("Worker qui ne répond toujours pas : dit clairement (" + muet + ")", muet.StartsWith("ERREUR ton cloud ne répond pas encore"));
+        Regler("{\"pasEncore\":0}");
         rendu = appeler(stockage, "Serveurs", new object[] { null });
         bool jamais = De(rendu, "date") != null && Convert.ToInt32(De(rendu, "jours")) == 30;
         rendu = appeler(stockage, "Serveurs", new object[] { 7 });

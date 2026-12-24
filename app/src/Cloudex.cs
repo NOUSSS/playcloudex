@@ -2821,7 +2821,7 @@ namespace SurvieGifi
                 { "id", s.Id }, { "relais", "libre" },
                 { "dns", dns != null && Instance.Domaine != null && dns.EndsWith("." + Instance.Domaine) ? dns.Substring(0, dns.Length - Instance.Domaine.Length - 1) : s.Id }
             };
-            Creation.Verifier(Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, ""));
+            Creation.Verifier(Creation.Demander(corps, CancellationToken.None));
         }
 
         void PosterAdresse(Dictionary<string, object> m)

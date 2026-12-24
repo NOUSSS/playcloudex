@@ -501,7 +501,7 @@ namespace SurvieGifi
             }
             var corps = Corps();
             corps["essai"] = true;
-            var essai = Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, "");
+            var essai = Demander(corps, Annulation);
             Verifier(essai);
             if (pack != null && !Json.Vrai(essai.Donnees, "modpacks")) throw new Exception("le cloud n'est pas encore prêt pour les modpacks");
 
@@ -550,7 +550,7 @@ namespace SurvieGifi
             ReponseNuage r = null;
             PlacerPuisEnregistrer(temp, Dossier, () =>
             {
-                r = Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, "");
+                r = Demander(corps, Annulation);
                 Verifier(r);
             });
             Code = Json.Texte(r.Donnees, "code");
@@ -619,7 +619,7 @@ namespace SurvieGifi
             if (MondePalworld == null) MondePalworld = NouveauMonde();
             var corps = Corps();
             corps["essai"] = true;
-            Verifier(Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, ""));
+            Verifier(Demander(corps, Annulation));
 
             Etape("telechargement", global::SurvieGifi.Palworld.Installe() ? "Mise à jour du serveur dédié Palworld…" : "Installation du serveur dédié Palworld (plusieurs Go)…", 0, 0);
             global::SurvieGifi.Palworld.Installer(t => { }, (texte, fait, total) => { if (texte != null) Etape("telechargement", texte, fait, total); });
@@ -664,7 +664,7 @@ namespace SurvieGifi
             ReponseNuage r = null;
             PlacerPuisEnregistrer(temp, Dossier, () =>
             {
-                r = Nuage.Appeler("POST", "/admin/serveur", Corps(), null, Admin.Cle, 30000, "");
+                r = Demander(Corps(), Annulation);
                 Verifier(r);
             });
             Code = Json.Texte(r.Donnees, "code");
@@ -697,10 +697,25 @@ namespace SurvieGifi
             return corps;
         }
 
+        // Un Worker tout neuf ne répond pas encore partout : Cloudflare rend son propre 404, sans « erreur » (le Worker en met
+        // toujours une). La demande n'est pas arrivée, elle se refait sans risque.
+        public static int Pause = 3000;
+        static bool PasArrivee(ReponseNuage r) { return r.Code == 404 && Json.Texte(r.Donnees, "erreur") == null; }
+        public static ReponseNuage Demander(Dictionary<string, object> corps, CancellationToken annulation)
+        {
+            for (int essai = 0; ; essai++)
+            {
+                var r = Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, "");
+                if (!PasArrivee(r) || essai == 30) return r;
+                if (annulation.WaitHandle.WaitOne(Pause)) annulation.ThrowIfCancellationRequested();
+            }
+        }
+
         // Refus du Worker (création, adresse donnée) : le message à afficher.
         public static void Verifier(ReponseNuage r)
         {
             if (r.Ok) return;
+            if (PasArrivee(r)) throw new Exception("ton cloud ne répond pas encore. S'il vient d'être installé, attends quelques minutes et recommence");
             string erreur = Json.Texte(r.Donnees, "erreur");
             switch (erreur)
             {
