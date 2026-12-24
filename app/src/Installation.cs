@@ -19,7 +19,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace SurvieGifi
+namespace Cloudex
 {
     // Un refus de l'API de Cloudflare : ses codes d'erreur et son message, tels quels.
     class CloudflareException : Exception
@@ -728,7 +728,7 @@ namespace SurvieGifi
                 {
                     var req = (HttpWebRequest)WebRequest.Create(url + "/admin/serveurs");
                     req.Timeout = req.ReadWriteTimeout = 15000;
-                    req.UserAgent = "survie-gifi-appli/4";
+                    req.UserAgent = "Cloudex/4";
                     req.Headers["X-Admin"] = admin;
                     req.Headers["X-Salon"] = "appli";
                     using (var rep = (HttpWebResponse)req.GetResponse())

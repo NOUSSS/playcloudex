@@ -25,7 +25,7 @@ static class EssaiOptimisation
         if (bon) ok++; else ko++;
     }
 
-    static Type T(string nom) { return appli.GetType("SurvieGifi." + nom, true); }
+    static Type T(string nom) { return appli.GetType("Cloudex." + nom, true); }
     static object Appel(Type t, string nom, params object[] args)
     {
         return Methode(t, nom, args.Length).Invoke(null, args);

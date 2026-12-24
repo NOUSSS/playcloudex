@@ -15,7 +15,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.WinForms;
 
-namespace SurvieGifi
+namespace Cloudex
 {
     // Le « compact /exe » de Windows : invisible pour les programmes, et le premier qui ouvre le fichier en
     // écriture le remet tel quel. Java passe de 179 à 54 Mo, le cache de Paper de 189 à 37, sans ralentir le

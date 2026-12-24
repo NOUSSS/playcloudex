@@ -19,7 +19,7 @@ static class EssaiLienCloudex
     static int Main(string[] args)
     {
         Console.OutputEncoding = new UTF8Encoding(false);
-        var type = Assembly.LoadFrom(args[0]).GetType("SurvieGifi.LienCloudex");
+        var type = Assembly.LoadFrom(args[0]).GetType("Cloudex.LienCloudex");
         var methode = type == null ? null : type.GetMethod("SeulLeLien");
         if (methode == null)
         {
@@ -61,7 +61,7 @@ static class EssaiLienCloudex
         Cas("serveur, lien vide ou mal formé : avec sa fenêtre", !cachee(lien) && !cachee(null) && !cachee("cloudex:") && !cachee("cloudex://fond/a b"));
 
         // Seule une appli lancée normalement se déclare à Windows pour les liens (Program.Main).
-        var options = type.Assembly.GetType("SurvieGifi.Options");
+        var options = type.Assembly.GetType("Cloudex.Options");
         Func<string[], bool> essai = a => (bool)options.GetField("Test").GetValue(Activator.CreateInstance(options, new object[] { a }));
         Cas("lancement normal : l'appli prend les liens du site", !essai(new[] { exe }) && !essai(new[] { exe, lien }));
         Cas("lancement d'essai : elle les laisse à l'appli installée", essai(new[] { exe, "--auto" }) && essai(new[] { exe, "--synchro-seule" }));

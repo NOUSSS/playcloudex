@@ -157,6 +157,21 @@ if (tour()) {
   const pose = await bulle();
   etat.generation++; await sonder(p);
   verifie("carte : un monde plus récent ne déplace pas la vue", pose && pose === await bulle(), [pose, await bulle()]);
+  // Un filtre éteint le reste à la visite suivante, et « Tout voir » ne cadre plus que ce qui est affiché.
+  const coordonnees = async () => { const r = await p.locator("#carteCanvas").boundingBox(); await p.mouse.move(r.x + r.width / 2, r.y + 9); await p.mouse.move(r.x + r.width / 2, r.y + 8); return p.locator("#carteCoord").textContent(); };
+  await p.locator("#zoomTout").click(); await attendre(p, 700);
+  const large = await coordonnees();
+  await p.locator("#ouvrirFiltres").click(); await p.locator("#listeFiltres button").first().click(); await attendre(p, 700);
+  const serre = await coordonnees();
+  await p.reload(); await attendre(p, 900);
+  const eteint = await p.locator("#listeFiltres button").first().getAttribute("aria-pressed");
+  verifie("carte : les repères cachés le restent, et « Tout voir » se resserre sur le reste", /^X 4\d{4} /.test(large) && /^X -?\d{1,3} /.test(serre) && eteint === "false", [large, serre, eteint]);
+  // Un monde où personne n'est allé : dézoomer balayait des millions de cases vides et figeait l'onglet.
+  await p.locator("#dimensions button").nth(1).click(); await attendre(p, 300);
+  const debut = Date.now();
+  for (let i = 0; i < 13; i++) { await p.locator("#zoomMoins").click(); await attendre(p, 120); }
+  await p.evaluate(() => new Promise((o) => requestAnimationFrame(() => requestAnimationFrame(o))));
+  verifie("carte vide : dézoomer à fond ne fige pas la page", Date.now() - debut < 8000, Date.now() - debut);
   etat.generation--; etat.reperes = avant;
   await fermer(p);
 }

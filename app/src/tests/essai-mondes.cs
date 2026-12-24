@@ -72,7 +72,7 @@ static class EssaiMondes
     {
         Console.OutputEncoding = new UTF8Encoding(false);
         var exe = Assembly.LoadFrom(args[0]);
-        type = exe.GetType("SurvieGifi.MondesSolo");
+        type = exe.GetType("Cloudex.MondesSolo");
         string base_ = Path.Combine(Path.GetTempPath(), "essai-mondes-" + Guid.NewGuid().ToString("N"));
         try
         {
@@ -93,7 +93,7 @@ static class EssaiMondes
             using (new FileStream(Path.Combine(a, "session.lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
                 Cas("ouvert dans Minecraft : refusé", (Appel("Verifier", a, "26.3", CancellationToken.None) as Exception ?? new Exception("")).Message.Contains("ouvert dans Minecraft"));
             Cas("dossier quelconque : pas un monde", Appel("Decrire", base_) == null);
-            var reglages = Activator.CreateInstance(exe.GetType("SurvieGifi.ReglagesServeur"));
+            var reglages = Activator.CreateInstance(exe.GetType("Cloudex.ReglagesServeur"));
             Appel("Regler", a, reglages);
             Func<string, object> champ = n => reglages.GetType().GetField(n).GetValue(reglages);
             Cas("mode et difficulté du monde", (string)champ("Mode") == "creative" && (string)champ("Difficulte") == "hard" && !(bool)champ("Hardcore"));

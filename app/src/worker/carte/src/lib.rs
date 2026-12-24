@@ -1,5 +1,5 @@
 //! Dessin de la carte du site : une région Minecraft (.mca) donne une image de 512 × 512, un pixel par bloc,
-//! et seize images réduites quatre fois en font une « vue » de loin. Appelé par survie-gifi.js (carte.wasm,
+//! et seize images réduites quatre fois en font une « vue » de loin. Appelé par cloudex-serveurs.js (carte.wasm,
 //! construire.sh). Un morceau abîmé est sauté, jamais une erreur.
 use std::cell::RefCell;
 use std::collections::HashMap;

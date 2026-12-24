@@ -48,8 +48,8 @@ static class EssaiRemplacer
         if (args.Length == 1 && args[0] == "--dormir") { Thread.Sleep(30000); return 0; }
         Console.OutputEncoding = new UTF8Encoding(false);
         var appli = Assembly.LoadFrom(args[0]);
-        var nuage = appli.GetType("SurvieGifi.Nuage");
-        var creation = appli.GetType("SurvieGifi.Creation");
+        var nuage = appli.GetType("Cloudex.Nuage");
+        var creation = appli.GetType("Cloudex.Creation");
         var remplacer4 = nuage == null ? null : nuage.GetMethod("Remplacer", new[] { typeof(string), typeof(string), typeof(Action<string>), typeof(Action<string, string>) });
         var remplacer2 = nuage == null ? null : nuage.GetMethod("Remplacer", new[] { typeof(string), typeof(string) });
         var placer = creation == null ? null : creation.GetMethod("PlacerPuisEnregistrer", new[] { typeof(string), typeof(string), typeof(Action) });
