@@ -2,7 +2,8 @@
 # télécharge, et d'où elle se met à jour (app/src/Versions.cs). À chaque fusion sur main qui change
 # l'appli, le site ou les Workers qu'elle embarque. Sur une PR : fabrique seulement (essai), le zip se
 # prend dans les fichiers du lancement. Dépôt privé : rien n'est publié, personne ne pourrait le lire.
-# Aucun secret à poser. Machine : comme publier-appli.yml.
+# Publié seulement si les bancs et l'essai complet sous Windows (essai-windows.yml, son secret) réussissent.
+# Machine : comme publier-appli.yml.
 name: Version de Cloudex
 
 on:
@@ -51,8 +52,18 @@ jobs:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && !github.event.repository.private
     uses: ./.github/workflows/verifier.yml
 
-  publier:
+  # Le zip fabriqué plus haut, celui que tout le monde téléchargera.
+  essai:
     needs: [fabriquer, bancs]
+    if: github.event_name != 'pull_request' && !github.event.repository.private
+    uses: ./.github/workflows/essai-windows.yml
+    with:
+      paquet: version
+    secrets:
+      CLOUDFLARE_ESSAI_JETON: ${{ secrets.CLOUDFLARE_ESSAI_JETON }}
+
+  publier:
+    needs: [fabriquer, bancs, essai]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10

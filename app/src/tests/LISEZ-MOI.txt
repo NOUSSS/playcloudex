@@ -26,3 +26,6 @@ Un banc seul (le chargeur wasm-loader.mjs est nécessaire : le Worker importe oo
 Les arguments de chaque banc sont ceux que lui donne verifier.sh.
 
 banc-site.mjs attend 30 secondes (le Worker garde le registre 30 s).
+
+essai-windows.mjs (et .ps1) ne se lance pas ici : c'est l'essai complet de la vraie appli, sur une machine
+Windows de GitHub et un compte Cloudflare d'essai (README.md, « Essai complet sous Windows »).

@@ -59,6 +59,20 @@ Le workflow « Publier l'appli » compile et publie l'appli à chaque fusion sur
 dépôt (Settings, Secrets and variables, Actions), pose le secret `CLOUDEX_CLE_ADMIN` (le contenu de
 `app\src\cle-admin.txt`) et le secret `CLOUDEX_WORKER` (l'adresse du Worker ; un secret et pas une variable, que le journal afficherait).
 
+### Essai complet sous Windows
+
+Dépôt public seulement (sinon ces machines sont payantes, et l'essai se saute) : avant chaque publication, une machine
+Windows de GitHub installe Cloudex, crée un serveur, l'héberge, envoie son monde, l'arrête et le reprend sur un deuxième
+« PC » par le bouton « Héberger » du site, dans un navigateur. Il lui faut un compte Cloudflare qui ne sert qu'à ça, car il le vide :
+
+1. un compte Cloudflare sans rien dedans, R2 activé une fois dans son tableau de bord ;
+2. un jeton d'utilisateur (My Profile, API Tokens, Create Custom Token) limité à ce compte : Account > Workers Scripts : Edit,
+   Workers R2 Storage : Edit, Account Settings : Read, et User > User Details : Read ;
+3. ce jeton dans le secret `CLOUDFLARE_ESSAI_JETON` du dépôt.
+
+À la main : Actions, « Essai Windows », Run workflow. Les captures et les journaux sont dans les fichiers du lancement.
+Pas couverts, à essayer sur un vrai PC : la box, les accords de Windows, l'adresse d'un serveur, un joueur qui entre.
+
 ## Vérifier sans Windows
 
 `sh app/src/tests/verifier.sh` lance tous les bancs (Worker, site, liens, console…) dans Node, sans réseau ni secret.

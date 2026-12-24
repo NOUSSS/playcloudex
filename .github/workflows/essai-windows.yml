@@ -1,0 +1,74 @@
+# L'essai complet de la vraie appli sous Windows, contre un compte Cloudflare réservé à cet essai
+# (app/src/tests/essai-windows.mjs). Appelé par les deux publications (publier-appli.yml, version.yml) : elles ne
+# partent que s'il réussit. Jamais sur une PR. Dépôt privé : jamais non plus, les machines Windows de GitHub y sont
+# payantes ; même à la main, il se saute.
+# À poser une fois : le secret CLOUDFLARE_ESSAI_JETON (README, « Essai complet sous Windows »).
+name: Essai Windows
+
+on:
+  workflow_call:
+    inputs:
+      paquet:
+        description: "Nom du fichier de ce lancement qui contient Cloudex.zip ; vide : le fabriquer ici"
+        type: string
+        default: ""
+    secrets:
+      CLOUDFLARE_ESSAI_JETON:
+        required: false   # absent : l'essai le dit et échoue
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  essai:
+    if: ${{ !github.event.repository.private && github.ref == 'refs/heads/main' }}
+    # Toujours une machine jetable de GitHub : l'essai change ses certificats et son fichier hosts.
+    runs-on: windows-latest
+    timeout-minutes: 60
+    # Un seul compte d'essai : les essais attendent leur tour, aucun n'est annulé.
+    concurrency:
+      group: essai-windows
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      # Edge est déjà là : aucun navigateur à télécharger.
+      - run: npm install --no-save playwright@1.63.0
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+      - if: inputs.paquet != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.paquet }}
+          path: ${{ runner.temp }}/version
+      - if: inputs.paquet == ''
+        shell: pwsh
+        run: ./app/src/publier-github.ps1 -Sortie "$env:RUNNER_TEMP/version"
+      - name: Préparer la machine
+        shell: powershell
+        run: ./app/src/tests/essai-windows.ps1 -Zip "$env:RUNNER_TEMP/version/Cloudex.zip" -Travail "$env:RUNNER_TEMP/essai"
+      - name: Installer, créer, héberger, envoyer, arrêter, reprendre
+        shell: pwsh
+        env:
+          CLOUDFLARE_ESSAI_JETON: ${{ secrets.CLOUDFLARE_ESSAI_JETON }}
+        run: node app/src/tests/essai-windows.mjs "$env:RUNNER_TEMP/essai"
+      # Essai coupé en route : ce qu'il a créé chez Cloudflare s'en va quand même (sans effet sinon).
+      - name: Vider le compte d'essai
+        if: always()
+        shell: pwsh
+        env:
+          CLOUDFLARE_ESSAI_JETON: ${{ secrets.CLOUDFLARE_ESSAI_JETON }}
+        run: node app/src/tests/essai-windows.mjs nettoyer
+      - name: Captures et journaux
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: essai-windows
+          path: ${{ runner.temp }}/essai/captures
+          if-no-files-found: ignore
+          retention-days: 7

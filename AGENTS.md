@@ -77,6 +77,10 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 - Plugin PvP : la fusion d'un nouveau `app/src/pvp/PVP.jar` le met en service (`app/src/pvp/AGENTS.md`).
 - Version à télécharger, pour les installations guidées (Releases du dépôt, Java compris) :
   `.github/workflows/version.yml` ; seulement un essai sur une PR, et rien de publié tant que le dépôt est privé.
+- Essai complet de la vraie appli sous Windows (`app/src/tests/essai-windows.mjs`, `.github/workflows/essai-windows.yml`) :
+  avant chaque publication une fois le dépôt public, jamais sur une PR. Son compte Cloudflare est vidé à chaque
+  passage : jamais celui de nouss. Un texte ou un identifiant de l'accueil, de la création ou des boutons qui change
+  se change aussi là.
 - Worker : `$env:CLOUDFLARE_API_TOKEN = '<jeton>'; app\src\worker\deployer.ps1`.
 - Site : `$env:CLOUDFLARE_API_TOKEN = '<jeton>'; site\deployer.ps1` (`-SansZip` : page et code seuls).
 - Serveurs et codes : `app\src\serveurs.ps1` (options dans son en-tête).
