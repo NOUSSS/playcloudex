@@ -68,7 +68,8 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   `DLL_WEBVIEW2=<dossier>` compile aussi le C# avec mcs et lance les essais sous mono ;
   `BANC_INTERFACE=1` ajoute l'interface dans Chromium. GitHub Actions le lance sur chaque PR
   (`.github/workflows/verifier.yml`), interface et essais sous mono compris ; sur une PR, les
-  groupes lents que rien n'a touchés sont sautés (`touche`, dans `verifier.sh`).
+  groupes lents que rien n'a touchés sont sautés (`touche`, dans `verifier.sh`). Pour en reprendre un seul cas
+  dans le navigateur : `CAS=<mot> node app/src/tests/banc-page-site.mjs .`.
 - Interface hors Windows : `node app/src/navigateur/servir.mjs 8137` (faux hôte
   `hote-factice.js`, `?vide` = accueil, prototypes à `/refonte/`).
 - Compiler : `app\src\compiler.ps1` (`-Sortie` pour une copie de test). Publier chez tous les
