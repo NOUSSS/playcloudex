@@ -1,0 +1,51 @@
+<!-- Couleurs, polices et boutons de toutes les pages du site, ajoutés par worker.js ({{COMMUN}}) avant le style de la page.
+     Ailleurs, un bouton ne change que de place et de taille : une nouvelle allure est une variante ici (verif-interface.mjs). -->
+<style>
+  :root {
+    --cle: #f0682a;
+    --cle-orange: #f0682a; --cle-bleu: #4a8af0; --cle-vert: #2d9b5a; --cle-jaune: #f2c12e;
+    --cle-rose: #e8659b; --cle-violet: #9b7cf0; --cle-sarcelle: #2fb3b3;
+    --encre: #141210;
+    --puits: #1d1b19; --mur: #2b2926; --tableau: #242220; --survol: #322f2b; --choisi: #3a3632;
+    --filet: #3d3934; --bord: #5e5850;
+    --texte: #f4f1ea; --texte-2: #c4bdb1; --texte-3: #a59e93;
+    --ruban: #121110;
+    --voile: rgba(22, 20, 18, .82);   /* sous ce qui est posé sur une image */
+    --ok: #6cc28a; --attente: #f0b43c; --erreur: #ff7b6b;
+    --danger-bord: #d9534f; --danger-texte: #f2a19e;
+    --dymo: "Archivo", "Segoe UI", sans-serif;
+    --police: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --pixel: "Pixelify Sans", "Segoe UI", sans-serif;
+    --mono: "Cascadia Mono", "Cascadia Code", ui-monospace, Consolas, monospace;
+    --marge: clamp(16px, 4vw, 40px);
+    /* Ease-out pour ce qui entre ou répond à un geste, ease-in-out pour ce qui se déplace. */
+    --ease-out: cubic-bezier(.23, 1, .32, 1);
+    --ease-in-out: cubic-bezier(.77, 0, .175, 1);
+    color-scheme: dark;
+  }
+
+  /* Bouton : .bouton dans les pages, .pl-bouton dans les morceaux.
+     Variantes : principal, danger, discret (sans contour), voile (sur une image), landing (plus grand). États : charge (la roue remplace le
+     texte), occupe (la roue le précède), disabled, aria-pressed. */
+  :is(.bouton, .pl-bouton) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none; height: 36px; padding: 0 16px; border: 2px solid var(--bord); border-radius: 4px; background: transparent; color: var(--texte); font: 600 14px/20px var(--police); font-variant-numeric: tabular-nums; text-decoration: none; white-space: nowrap; cursor: pointer; transition: background-color .12s, color .12s, border-color .12s, transform 160ms var(--ease-out); }
+  :is(.bouton, .pl-bouton).voile { background: var(--voile); }
+  :is(.bouton, .pl-bouton).discret { border-color: transparent; color: var(--texte-2); }
+  :is(.bouton, .pl-bouton):hover:not(:disabled) { background: var(--survol); color: var(--texte); }
+  :is(.bouton, .pl-bouton)[aria-pressed="true"]:not(:disabled) { background: var(--choisi); border-color: var(--texte-2); }
+  :is(.bouton, .pl-bouton).principal { background: var(--cle); border-color: var(--cle); color: var(--encre); }
+  :is(.bouton, .pl-bouton).principal:hover:not(:disabled) { background: color-mix(in srgb, var(--cle) 86%, #fff); border-color: color-mix(in srgb, var(--cle) 86%, #fff); color: var(--encre); }
+  :is(.bouton, .pl-bouton).danger { border-color: var(--danger-bord); color: var(--danger-texte); }
+  :is(.bouton, .pl-bouton).danger:hover:not(:disabled) { background: #4f2522; color: #ffdcd8; }
+  :is(.bouton, .pl-bouton).landing { height: 48px; padding: 0 22px; font-size: 17px; font-weight: 700; }
+  :is(.bouton, .pl-bouton):active:not(:disabled) { transform: scale(.97); }
+  :is(.bouton, .pl-bouton):disabled { opacity: .6; cursor: default; }
+  :is(.bouton, .pl-bouton)[aria-busy="true"] { cursor: progress; }
+  :is(.bouton, .pl-bouton).charge { position: relative; opacity: 1; color: transparent !important; cursor: progress; }
+  :is(.bouton, .pl-bouton).charge > * { visibility: hidden; }
+  :is(.bouton, .pl-bouton).charge::after { content: ""; position: absolute; inset: 0; margin: auto; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--texte); border-right-color: transparent; animation: tourne .7s linear infinite; }
+  :is(.bouton, .pl-bouton).principal.charge::after { border-color: var(--encre); border-right-color: transparent; }
+  :is(.bouton, .pl-bouton).occupe { opacity: .8; }
+  :is(.bouton, .pl-bouton).occupe::before { content: ""; flex: none; width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: tourne .7s linear infinite; }
+  @keyframes tourne { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { :is(.bouton, .pl-bouton):active:not(:disabled) { transform: none; } }
+</style>

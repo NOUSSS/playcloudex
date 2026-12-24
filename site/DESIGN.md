@@ -7,6 +7,8 @@ description: "Ce qui est propre au site ; l'identité commune est dans le DESIGN
 
 Direction, couleurs et composants : `DESIGN.md` à la racine. Ici, seulement ce que le site ajoute.
 
+- Couleurs, polices et boutons : `commun.html`, pour toutes les pages. Un bouton qui ne convient pas devient une variante là-bas,
+  utile à plusieurs écrans, jamais un style dans la page.
 - Tester à 390 px de large : pas de défilement horizontal (comparer `scrollWidth`).
 - Fond `--puits` et cartes `--tableau` ; l'accueil (`liste.html`) est sur `--mur`.
 - Traits de 2 px partout (bordures, filets, icônes). Onglet actif : seulement le fond `--survol`.

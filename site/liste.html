@@ -12,21 +12,11 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" onload="this.onload=null;this.rel='stylesheet'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet"></noscript>
+<!-- {{COMMUN}} -->
 <style>
   /* Accueil : tous les serveurs d'une installation guidée. Sinon (body[data-prive], posé par worker.js) :
      ceux du compte connecté ou de la
      connexion reconnue, et le code d'invitation. Règles visuelles : DESIGN.md et site/DESIGN.md. */
-  :root {
-    --puits: #1d1b19; --mur: #2b2926; --tableau: #242220; --survol: #322f2b;
-    --filet: #3d3934; --bord: #5e5850;
-    --texte: #f4f1ea; --texte-2: #c4bdb1; --texte-3: #a59e93;
-    --ruban: #121110; --ok: #6cc28a; --cle: #f0682a;
-    --dymo: "Archivo", "Segoe UI", sans-serif;
-    --police: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
-    --mono: "Cascadia Mono", "Cascadia Code", ui-monospace, Consolas, monospace;
-    --marge: clamp(16px, 4vw, 40px);
-    color-scheme: dark;
-  }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; scrollbar-color: var(--bord) var(--mur); scrollbar-gutter: stable; }
   body { margin: 0; background: var(--mur); color: var(--texte); font: 14px/20px var(--police); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; overflow-x: clip; }
@@ -63,20 +53,17 @@
   .joueurs span { margin-left: 4px; }
   .vide { padding: 16px; border: 2px solid var(--filet); border-radius: 4px; color: var(--texte-2); }
 
-  .bouton { flex: none; height: 40px; padding: 0 16px; border: 2px solid var(--bord); border-radius: 4px; background: none; color: var(--texte); font: 600 14px/20px var(--police); cursor: pointer; }
-  .bouton:hover { background: var(--survol); }
-  .bouton.principal { background: var(--cle); border-color: var(--cle); color: #1a0f08; }
-  .bouton:disabled { opacity: .6; cursor: progress; }
   .portes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 12px; }
   .porte { display: flex; flex-direction: column; gap: 12px; padding: 20px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 4px; scroll-margin-top: 16px; }
   .porte h2 { margin: 0; } .porte p { color: var(--texte-2); }
+  .porte .bouton { height: 40px; }
   .porte form, .porte > .bouton { margin-top: auto; }
   .porte form { display: flex; flex-wrap: wrap; gap: 8px; }
   .porte input { flex: 1 1 180px; min-width: 0; height: 40px; padding: 0 12px; background: var(--puits); border: 2px solid var(--bord); border-radius: 4px; color: var(--texte); font: 600 16px var(--mono); }
   .porte input::placeholder { color: var(--texte-3); }
   .porte input:focus { outline: 0; border-color: var(--cle); }
   .inconnu .pl-entrer { display: none; }   /* le même bouton, en grand dessous */
-  .porte .erreur { color: #ff8a7a; }
+  .porte .erreur { color: var(--erreur); }
   .porte ol { margin: 0; padding-left: 20px; color: var(--texte-2); } .porte li { padding: 4px 0; list-style: decimal; }
 
   @media (max-width: 600px) {
