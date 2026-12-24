@@ -1,13 +1,24 @@
 // Coupe un banc de navigateur en morceaux lancés ensemble : quatre au plus, moins quand la machine est déjà
 // prise. Sans PARTIE (« numéro/nombre »), il se relance et réunit les sorties ; avec, il ne joue que les cas
 // dont c'est le tour. Un cas indépendant se place derrière tour() ; sinon chaque morceau le joue.
+// CAS=<mot> ne joue que les cas dont le code, titre compris, contient ce mot : pour en reprendre un seul.
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { availableParallelism, loadavg } from "node:os";
 
 const [numero, nombre] = (process.env.PARTIE || "-1/0").split("/").map(Number);
 export const partie = numero;
 let cas = 0;
-export const tour = () => cas++ % nombre === partie;
+const mot = (process.env.CAS || "").toLowerCase();
+const lignes = mot ? readFileSync(process.argv[1], "utf8").toLowerCase().split("\n") : [];
+// Un cas commence après l'accolade qui ferme le précédent : son titre et sa boucle, écrits avant tour(), sont à lui.
+const debut = (i) => { while (i > 0 && !/^\s*\}\s*$/.test(lignes[i - 1])) i--; return i; };
+function vise() {
+  const ici = +/:(\d+):\d+\)?$/.exec(new Error().stack.split("\n")[3])[1] - 1;
+  const suivant = lignes.findIndex((l, i) => i > ici && /\btour\(\)/.test(l));
+  return lignes.slice(debut(ici), suivant < 0 ? undefined : debut(suivant)).join("\n").includes(mot);
+}
+export const tour = () => (!mot || vise()) && cas++ % nombre === partie;
 
 export async function enMorceaux() {
   if (partie >= 0) return;
@@ -28,6 +39,7 @@ export async function enMorceaux() {
     if (bilan) { bons += +bilan[1]; rates += +bilan[2]; }
     if (!bilan || code) casse = true;
   }
+  if (mot && !casse && !bons) { console.log("Aucun cas ne contient « " + process.env.CAS + " »"); process.exit(1); }
   console.log("\n" + bons + " réussis, " + rates + " en échec" + (casse && !rates ? ", un morceau s'est arrêté en route" : ""));
   process.exit(casse ? 1 : 0);
 }

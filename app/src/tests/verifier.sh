@@ -7,6 +7,7 @@
 #   BANC_INTERFACE=1 : ajoute le banc de l'interface (Playwright et son Chromium).
 #   DEPUIS=<commit> : saute les groupes lents (site, page, interface, mono) que rien n'a touchés depuis.
 set -e
+unset CAS   # un seul cas (morceaux.mjs) : jamais ici
 ICI="$(cd "$(dirname "$0")" && pwd)"
 D="$(cd "$ICI/../../.." && pwd)"
 banc() { node --import "$ICI/wasm-loader.mjs" "$@"; }
