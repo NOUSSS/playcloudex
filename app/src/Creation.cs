@@ -268,6 +268,22 @@ namespace Cloudex
             return string.IsNullOrEmpty(d.Jar.Url) || d.Jar.Sha256.Length != 64 ? null : d;
         }
 
+        // Un server.jar disparu (Reparation.cs) : ce build-là, sinon le dernier stable de la même version.
+        public static string Retrouver(string version, string sha256, string destination, CancellationToken annulation)
+        {
+            foreach (var b in Val.Liste(Json.Serialiseur.DeserializeObject(Web.Texte(Api + "/versions/" + version + "/builds"))).OfType<Dictionary<string, object>>())
+            {
+                var jar = Json.Dico(Json.Dico(b, "downloads"), "server:default");
+                if (!string.Equals(Json.Texte(Json.Dico(jar, "checksums"), "sha256"), sha256, StringComparison.OrdinalIgnoreCase)) continue;
+                Web.Fichier(Json.Texte(jar, "url"), destination, sha256, (f, t) => { }, annulation);
+                return destination;
+            }
+            var d = LireBuilds(version);
+            if (d == null) throw new Exception("Paper n'a pas de build stable pour Minecraft " + version);
+            Web.Fichier(d.Jar.Url, destination, d.Jar.Sha256, (f, t) => { }, annulation);
+            return destination;
+        }
+
         // Le build à mettre dans ce serveur, ou null (déjà au dernier, version inconnue, jar pas
         // reconnu). Ce qui a été lu pendant l'heure (Relire) suffit : le démarrage n'attend Fill
         // qu'au premier lancement de cette version depuis l'ouverture de l'appli.

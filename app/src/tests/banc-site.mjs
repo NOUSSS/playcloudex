@@ -15,8 +15,8 @@ writeFileSync(join(dossier, "site.mjs"), src);
 writeFileSync(join(dossier, "pack.js"), readFileSync(join(depot, "site/pack.js"), "utf8"));
 try { writeFileSync(join(dossier, "vignette.js"), readFileSync(join(depot, "site/vignette.js"), "utf8")); } catch (e) {}
 writeFileSync(join(dossier, "jeu.mjs"), readFileSync(join(depot, "app/src/worker/cloudex-serveurs.js"), "utf8"));
-// Le Worker importe palworld.js et ooz.wasm (lancer avec le chargeur .wasm).
-for (const f of ["canal.js", "palworld.js", "palworld-donnees.js", "ooz.wasm"]) { try { writeFileSync(join(dossier, f), readFileSync(join(depot, "app/src/worker", f))); } catch (e) {} }
+// Le Worker importe ces modules (lancer avec le chargeur .wasm).
+for (const f of ["canal.js", "palworld.js", "palworld-donnees.js", "ooz.wasm", "carte.wasm"]) { try { writeFileSync(join(dossier, f), readFileSync(join(depot, "app/src/worker", f))); } catch (e) {} }
 const Site = (await import(join(dossier, "site.mjs"))).default;
 // Le même Worker avec ses vraies pages : l'accueil et le lien vers l'appli d'une installation guidée.
 writeFileSync(join(dossier, "site-pages.mjs"), readFileSync(join(depot, "site/worker.js"), "utf8")

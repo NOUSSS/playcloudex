@@ -139,6 +139,43 @@ if (tour()) {
   await fermer(p);
 }
 
+// ---------- la carte du monde ----------
+if (tour()) {
+  // Un repère à 90 000 blocs : la carte s'ouvre quand même sur la base (elle s'ouvrait à mi-chemin, sur du vide).
+  const avant = etat.reperes;
+  etat.reperes = [...avant, { id: "r2", nom: "Loin", type: "autre", dim: "overworld", x: 90000, y: 64, z: 0 }];
+  const p = await ouvrir("/test");
+  await p.locator("#carteMonde").scrollIntoViewIfNeeded(); await attendre(p, 500);
+  const dessines = await p.evaluate(() => {
+    const c = document.querySelector("#carteCanvas"), o = new Uint32Array(c.getContext("2d").getImageData(0, 0, c.width, c.height).data.buffer);
+    return o.filter((v) => v !== o[0]).length;
+  });
+  verifie("carte : un repère très loin ne la fait pas s'ouvrir sur du vide", dessines > 0, dessines);
+  // Un monde plus récent arrive toutes les 2 minutes : la carte ne bouge pas sous les yeux.
+  await p.evaluate(() => document.querySelector("#listeReperes .nom").click()); await attendre(p, 700);
+  const bulle = () => p.evaluate(() => { const b = document.querySelector("#bulleCarte"); return b.hidden ? null : b.style.left + " " + b.style.top; });
+  const pose = await bulle();
+  etat.generation++; await sonder(p);
+  verifie("carte : un monde plus récent ne déplace pas la vue", pose && pose === await bulle(), [pose, await bulle()]);
+  // Un filtre éteint le reste à la visite suivante, et « Tout voir » ne cadre plus que ce qui est affiché.
+  const coordonnees = async () => { const r = await p.locator("#carteCanvas").boundingBox(); await p.mouse.move(r.x + r.width / 2, r.y + 9); await p.mouse.move(r.x + r.width / 2, r.y + 8); return p.locator("#carteCoord").textContent(); };
+  await p.locator("#zoomTout").click(); await attendre(p, 700);
+  const large = await coordonnees();
+  await p.locator("#ouvrirFiltres").click(); await p.locator("#listeFiltres button").first().click(); await attendre(p, 700);
+  const serre = await coordonnees();
+  await p.reload(); await attendre(p, 900);
+  const eteint = await p.locator("#listeFiltres button").first().getAttribute("aria-pressed");
+  verifie("carte : les repères cachés le restent, et « Tout voir » se resserre sur le reste", /^X 4\d{4} /.test(large) && /^X -?\d{1,3} /.test(serre) && eteint === "false", [large, serre, eteint]);
+  // Un monde où personne n'est allé : dézoomer balayait des millions de cases vides et figeait l'onglet.
+  await p.locator("#dimensions button").nth(1).click(); await attendre(p, 300);
+  const debut = Date.now();
+  for (let i = 0; i < 13; i++) { await p.locator("#zoomMoins").click(); await attendre(p, 120); }
+  await p.evaluate(() => new Promise((o) => requestAnimationFrame(() => requestAnimationFrame(o))));
+  verifie("carte vide : dézoomer à fond ne fige pas la page", Date.now() - debut < 8000, Date.now() - debut);
+  etat.generation--; etat.reperes = avant;
+  await fermer(p);
+}
+
 // ---------- pannes passagères et fiche introuvable ----------
 if (tour()) {
   // La carte et les progrès échouent une fois : ils reviennent au sondage suivant.
@@ -584,6 +621,41 @@ for (const largeur of [1100, 390]) {
   const t = await p.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), m = r(".marque"), x = r(".pl-moi"); return { ecart: Math.abs(m.top + m.height / 2 - x.top - x.height / 2), droite: innerWidth - x.right, deborde: document.documentElement.scrollWidth - innerWidth }; });
   verifie("accueil, " + largeur + " px : la tête du compte à hauteur du logo", t.ecart < 12 && t.deborde <= 0, t);
   await capture(p, "accueil-compte-" + largeur);
+  await c.close();
+}
+
+// ---------- « Réparer » : une perte n'est jamais acceptée sans le second clic, et l'accord rendu est celui du bilan affiché ----------
+if (tour()) {
+  const c = await contexteNeuf({ viewport: { width: 1100, height: 820 }, deviceScaleFactor: captures ? 2 : 1 });
+  const pc = { pc: "a".repeat(16), nom: "PC", pseudo: "Tom", version: "1", ouvert: true, sait: ["heberger", "reparer"], serveurs: ["survie"], etat: { mode: "libre", serveur: { id: "survie", nom: "Survie" }, reparation: { manques: 2, enCours: false } } };
+  await c.route("**/*", (r) => { const u = new URL(r.request().url()); return u.origin !== B ? r.abort() : u.pathname === "/api/compte" ? r.fulfill({ json: { relie: true, pseudo: "Tom", serveurs: ["survie"], pcs: [pc] } }) : r.continue(); });
+  const ordres = [];
+  await c.routeWebSocket("**/api/canal", (w) => {
+    setTimeout(() => w.send(JSON.stringify({ t: "pcs", pcs: [pc] })), 100);
+    w.onMessage((brut) => {
+      if (brut === "ping") return;
+      const m = JSON.parse(brut); if (m.nom !== "reparer") return;
+      ordres.push(m.accord === undefined ? null : m.accord);
+      // Le bilan change entre les deux clics : un nouveau bilan, un nouvel accord.
+      const bilan = { exacts: 1, reculs: [], perdus: [{ sorte: "zone", dimension: "the_nether", x: -512, z: 0 }], monde: null };
+      w.send(JSON.stringify({ t: "reponse", n: m.n, pc: m.pc, ok: true, bilan, ...(m.accord === "accord-2" ? { fait: true } : { aConfirmer: true, accord: "accord-" + ordres.length }) }));
+    });
+  });
+  const p = suivre(await c.newPage()), erreurs = [], b = p.locator(".ap-bandeau button", { hasText: "Réparer" }), f = p.locator("dialog[open]");
+  p.on("pageerror", (e) => erreurs.push(e.message));
+  await p.goto(B + "/survie"); await b.waitFor(); await attendre(p, 700);
+  await b.click(); await f.waitFor(); await attendre(p, 300);
+  const avant = [...ordres];
+  await capture(p, "reparer-bilan");
+  await f.locator("button", { hasText: "Annuler" }).click(); await attendre(p, 700);
+  const annule = [...ordres];
+  ordres.length = 0;
+  await b.click(); await f.waitFor();
+  await f.locator("button", { hasText: "Réparer quand même" }).click(); await f.waitFor(); await attendre(p, 300);
+  const change = [...ordres];
+  await f.locator("button", { hasText: "Réparer quand même" }).click(); await p.locator(".pl-mot").waitFor();
+  verifie("réparer : rien n'est accepté sans le second clic", !erreurs.length && avant.join() === "" && avant.length === 1 && annule.length === 1, { avant, annule, erreurs });
+  verifie("réparer : l'accord rendu est celui du bilan affiché, même s'il a changé", change.length === 2 && ordres.length === 3 && ordres[0] === null && ordres[1] === "accord-1" && ordres[2] === "accord-2" && /Monde réparé\.$/.test(await p.locator(".pl-mot").innerText()), ordres);
   await c.close();
 }
 

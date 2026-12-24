@@ -488,9 +488,7 @@ namespace Cloudex
             {
                 try
                 {
-                    var seaux = Json.Dicos(Json.Dico(CompteCloudflare.Appeler("GET", api + "/r2/buckets?name_contains=" + seau), "result"), "buckets");
-                    if (!seaux.Any(s => Json.Texte(s, "name") == seau))
-                        CompteCloudflare.Appeler("POST", api + "/r2/buckets", new Dictionary<string, object> { { "name", seau } });
+                    CreerSeau(api, seau);
                     return;
                 }
                 catch (CloudflareException ex)
@@ -500,6 +498,20 @@ namespace Cloudex
                 Dire("stockage", "carte");
                 Patienter(Pause);
             }
+        }
+
+        static void CreerSeau(string api, string seau)
+        {
+            var seaux = Json.Dicos(Json.Dico(CompteCloudflare.Appeler("GET", api + "/r2/buckets?name_contains=" + seau), "result"), "buckets");
+            if (!seaux.Any(s => Json.Texte(s, "name") == seau))
+                CompteCloudflare.Appeler("POST", api + "/r2/buckets", new Dictionary<string, object> { { "name", seau } });
+        }
+
+        // Le stockage effacé chez Cloudflare, remis vide sous le même nom (Reparation.cs).
+        public static void RefaireSeau(string sous)
+        {
+            RetrouverCompte(sous);
+            CreerSeau("/accounts/" + CompteCloudflare.Compte, Json.Texte(LirePlan(Ressource("installation.json")), "seau"));
         }
 
         // Le nom du compte sur workers.dev : celui qu'il a déjà, sinon un nom tiré au hasard (il se voit

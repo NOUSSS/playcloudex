@@ -25,7 +25,7 @@ const ORDRE_MAX = 64 * 1024, MESSAGE_MAX = 512 * 1024;
 const ORDRES = {
   heberger: {}, arreter: {}, passer: {}, annulerPassage: {}, prendre: {}, renoncer: {}, commande: {}, laisserTourner: {},
   // Créer et régler (CanalGestion.cs). creer porte ses choix sous « serveur » : « id » et « nom » sont déjà pris par l'ordre.
-  reglagesLire: {}, reglagesChanger: {}, bedrock: {}, consolesLire: {}, consolesOuvrir: {}, arretVide: {}, sauvegardesLire: {}, sauvegardeRevenir: {}, serveurSupprimer: {},
+  reglagesLire: {}, reglagesChanger: {}, bedrock: {}, consolesLire: {}, consolesOuvrir: {}, arretVide: {}, sauvegardesLire: {}, sauvegardeRevenir: {}, reparer: {}, serveurSupprimer: {},
   creationInfos: { sansServeur: true }, creer: { sansServeur: true }, creerAnnuler: { sansServeur: true },
   // Premier hébergement et compte (CanalPoste.cs).
   parefeu: {}, boxRevoir: {}, boxOuvrir: {}, boxAnnuler: {}, boxPasser: {}, diagnostic: {}, inviter: { sansServeur: true },
@@ -111,6 +111,8 @@ export async function routesCompte(req, env, url) {
 
 // ------------------------------------------------------------------ dans le Coordinateur
 
+const siRegistreAbsent = (valeur) => (e) => { if (e && e.registreAbsent) return valeur; throw e; };
+
 // L'instance d'un compte. « serveursDe » : (codes, frais) -> [{ id, code }] valables (frais : registre relu), donné par cloudex-serveurs.js, seul à lire le registre.
 export class CompteSite {
   constructor(ctx, serveursDe) {
@@ -181,7 +183,12 @@ export class CompteSite {
     if (chemin === "/lire" || chemin === "/sortir") {
       const cle = await sha(String(corps.secret));
       const bon = Object.hasOwn(c.sessions, cle);
-      if (chemin === "/lire") return json(bon ? { relie: true, pseudo: this.pcs().map((p) => p.pseudo).find(Boolean) || null, serveurs: (await this.serveurs()).map((s) => s.id), pcs: this.pcs() } : { relie: false });
+      if (chemin === "/lire") {
+        if (!bon) return json({ relie: false });
+        // Registre effacé : la connexion au site reste bonne, sans serveur le temps qu'il soit refait.
+        const serveurs = await this.serveurs().catch(siRegistreAbsent(null));
+        return json({ relie: true, pseudo: this.pcs().map((p) => p.pseudo).find(Boolean) || null, serveurs: (serveurs || []).map((s) => s.id), pcs: this.pcs(), ...(serveurs ? {} : { erreur: "registre" }) });
+      }
       if (bon) {
         delete c.sessions[cle];
         await this.sauver();
@@ -228,7 +235,9 @@ export class CompteSite {
       }
       ws.serializeAttachment({ ...a, pc, quand: Date.now() });
       const codes = (Array.isArray(m.codes) ? m.codes : []).filter((x) => typeof x === "string" && x.length <= 40).slice(0, 60);
-      const valables = await this.serveursDe(codes, true);   // un serveur peut être tout neuf
+      const valables = await this.serveursDe(codes, true).catch(siRegistreAbsent(null));   // un serveur peut être tout neuf
+      // Registre effacé : aucun code ne se vérifie. Ceux déjà rangés restent, le PC se représentera.
+      if (!valables) return ws.close(4003, "registre");
       const neuf = { nom: court(m.nom, 40) || "PC", pseudo: court(m.pseudo, 40), version: court(m.version, 20), vu: Date.now(),
         distance: typeof m.distance === "boolean" ? m.distance : undefined,   // lancement à distance ; absent : appli d'avant
         sait: (Array.isArray(m.sait) ? m.sait : []).filter((x) => typeof x === "string" && x.length <= 40).slice(0, 80), codes: valables.map((s) => s.code), ids: valables.map((s) => s.id) };
@@ -283,7 +292,8 @@ export class CompteSite {
     if (!pc.sait.includes(m.nom)) return refus("version");
     if (!ORDRES[m.nom].sansServeur) {
       // Un serveur que CE PC connaît, avec un code toujours bon.
-      const siens = await this.serveursDe(pc.codes);
+      const siens = await this.serveursDe(pc.codes).catch(siRegistreAbsent(null));
+      if (!siens) return refus("registre");
       if (!siens.some((s) => s.id === m.id)) return refus("serveur");
     }
     const prise = this.prise(m.pc);

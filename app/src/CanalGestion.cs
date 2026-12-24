@@ -66,6 +66,16 @@ namespace Cloudex
                 Refuser(Json.Texte(await Reponse("retour", () => RevenirA(sauvegarde), Mode() == "moi" ? 580 : 280), "erreur"));
                 return null;
             };
+            ordres["reparer"] = async a =>
+            {
+                string accord = Json.Texte(a, "accord");
+                ExigerPseudo();
+                // Ici, pas dans Reparer : son refus répondrait au premier des deux clics (Reponse).
+                if (reparationEnCours) throw new OrdreRefuse("La réparation est déjà en cours.");
+                var r = await Reponse("reparation", () => Reparer(accord), 280);
+                Refuser(Json.Texte(r, "erreur"));
+                return r.Where(v => v.Key != "type" && v.Key != "erreur").ToDictionary(v => v.Key, v => v.Value);
+            };
             ordres["serveurSupprimer"] = async a =>
             {
                 ExigerAdmin();

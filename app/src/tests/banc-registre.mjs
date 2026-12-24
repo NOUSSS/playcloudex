@@ -27,6 +27,7 @@ const SEAU = {
   async head(k) { const o = objets.get(k); return o ? { key: k, etag: o.etag, size: 1 } : null; },
   async put(k, v, options = {}) {
     const avant = objets.get(k), cond = options.onlyIf && options.onlyIf.etagMatches;
+    if (options.onlyIf instanceof Headers && options.onlyIf.get("if-none-match") === "*" && avant) return null;
     if (cond && (!avant || avant.etag !== cond)) return null;   // comme R2 : rien d'écrit, null
     const o = { v, etag: "e" + (++numero), quand: new Date(), meta: options.customMetadata };
     objets.set(k, o);
@@ -157,7 +158,7 @@ verifie("ménage suivant : l'objet que rien ne cite est effacé, les autres rest
 // Tuiles de la carte (un cache) : celle d'une région qu'aucune génération gardée ne cite part, un jour
 // après son dessin ; celle d'une région citée et une toute récente restent.
 {
-  const t = (h) => "banc/tuiles/v1/overworld/" + h + ".png", h4 = sha("4");
+  const t = (h) => "banc/tuiles/v2/overworld/" + h + ".png", h4 = sha("4");
   for (const h of [h1, h3, h4]) await SEAU.put(t(h), "png");
   for (const h of [h1, h3]) objets.get(t(h)).quand = new Date(Date.now() - 2 * 86400000);
   await menage();
@@ -335,6 +336,102 @@ if (env.CALCUL_A_PART) {
   verifie("jeu retiré : ne se restaure pas", r.statut === 409 && r.j.erreur === "jeu" && !registre().serveurs.foret, r);
   await menage();
   verifie("jeu retiré : le ménage garde sa partie et ses personnages, pas le reste", objets.has("foret/mondes/1.json") && objets.has("foret/objets/" + h(1)) && objets.has("foret/objets/" + h(2)) && !objets.has("foret/objets/" + h(3)), [...objets.keys()].filter((k) => k.startsWith("foret/")));
+}
+
+// Fichiers effacés à la main dans R2 : vus, comptés, et chacun retrouvé dans la version la plus récente qui reste.
+{
+  const h = (n) => "cd" + String(n).padStart(62, "0"), poster = (chemin, corps, entetes) => appel(chemin, { methode: "POST", entetes, corps });
+  const monde = (id, n, fichiers) => { const k = id + "/mondes/" + n + ".json";
+    objets.set(k, { v: JSON.stringify({ generation: n, date: n * 1000, par: "Hote" + n, fichiers }), etag: id + n, quand: new Date(Date.now() - (10 - n) * 1000) });
+    for (const f of Object.values(fichiers)) objets.set(id + "/objets/" + f.h, { v: "x", etag: "o", quand: new Date(Date.now() - 3 * 86400000) }); };
+  const preparer = async (id, plus) => {
+    const c = { "x-code": (await creer({ id, nom: id, ...plus })).j.code };
+    await appel("/etat", { entetes: c });
+    return { c, s: instances.get(id).s, manques: async () => (await appel("/etat", { entetes: c })).j.manques };
+  };
+  const f = (n) => ({ h: h(n), t: n });
+  const { c, s, manques } = await preparer("abime");
+  monde("abime", 1, { "world/a": f(1), "world/b": f(2), "world/c": f(3) });
+  monde("abime", 2, { "world/a": f(4), "world/b": f(5), "world/c": f(3) });
+  monde("abime", 3, { "world/a": f(6), "world/b": f(7), "world/c": f(8) });
+  s.generation = 3;
+  r = await poster("/monde/manques", {}, c);
+  verifie("rien d'effacé : rien ne manque, /etat n'en parle pas", r.statut === 200 && r.j.manifeste && r.j.base.generation === 3 && !Object.keys(r.j.manquants).length && r.j.complete === null && !("manques" in (await appel("/etat", { entetes: c })).j), r);
+  for (const n of [5, 6, 7]) objets.delete("abime/objets/" + h(n));
+  r = await poster("/monde/manques", {}, c);
+  verifie("objets effacés : la plus récente version qui reste de chacun, sinon une plus ancienne", JSON.stringify(r.j.manquants) === JSON.stringify({
+    "world/a": { h: h(6), t: 6, ancienne: { ...f(4), generation: 2, date: 2000 } }, "world/b": { h: h(7), t: 7, ancienne: { ...f(2), generation: 1, date: 1000 } } }) && await manques() === 2, r);
+  // L'hôte renvoie un objet entre la liste et la vérification : pas de faux manque.
+  const lister = SEAU.list;
+  SEAU.list = async function (o) { const l = await lister.call(this, o); if (o.prefix === "abime/objets/") objets.set("abime/objets/" + h(6), { v: "x", etag: "o", quand: new Date() }); return l; };
+  r = await poster("/monde/manques", {}, c);
+  SEAU.list = lister;
+  verifie("objet revenu pendant le calcul : pas compté", Object.keys(r.j.manquants).join() === "world/b" && await manques() === 1, r);
+  delete s.manques;
+  await menage();
+  verifie("ménage de nuit : le manque est noté", await manques() === 1, await manques());
+  const { jeton } = (await poster("/prendre", { machine: "pc", pseudo: "Hote" }, c)).j;
+  r = await poster("/monde", { jeton, base: 3, fichiers: { "world/a": f(6), "world/b": f(2), "world/c": f(8) } }, c);
+  verifie("monde réparé et publié : plus rien ne manque", r.j.generation === 4 && !("manques" in r.j) && await manques() === undefined, r);
+  await poster("/liberer", { jeton }, c);
+
+  // Le manifeste courant : le monde repart de la génération d'avant, et le ménage n'efface pas ce qu'il citait.
+  objets.set("abime/objets/" + h(50), { v: "x", etag: "o", quand: new Date(Date.now() - 3 * 86400000) });
+  objets.delete("abime/mondes/4.json");
+  await menage();
+  verifie("manifeste effacé : noté par le ménage, et ses objets restent", await manques() === 1 && objets.has("abime/objets/" + h(50)));
+  r = await poster("/monde/manques", {}, c);
+  verifie("manifeste effacé : la génération d'avant sert de base", r.j.generation === 4 && r.j.manifeste === false && r.j.base.generation === 3 && r.j.base.par === "Hote3" && r.j.manquants["world/b"].ancienne.generation === 1 && await manques() === 1, r);
+  r = await poster("/monde/manques", { fichiers: { "world/a": f(6), "world/b": f(99) } }, c);
+  verifie("fichiers d'un PC : seulement ceux que le cloud n'a pas", Object.keys(r.j.manquants).join() === "world/b" && r.j.manquants["world/b"].ancienne.h === h(2), r);
+
+  const pal = await preparer("ile", { jeu: "palworld" });
+  for (const n of [1, 2, 3]) monde("ile", n, { "Level.sav": f(20 + n), "Players/A.sav": f(30 + n), "PalWorldSettings.ini": f(40 + n) });
+  pal.s.generation = 3;
+  objets.delete("ile/objets/" + h(33)); objets.delete("ile/objets/" + h(22)); objets.delete("ile/objets/" + h(41));
+  r = await poster("/monde/manques", {}, pal.c);
+  verifie("Palworld : la dernière partie entière, réglages à part", r.j.manquants["Players/A.sav"].ancienne.generation === 2 && r.j.complete.generation === 1 && r.j.complete.fichiers["Level.sav"].h === h(21), r);
+}
+
+// Registre effacé à la main : jamais pris pour une installation neuve, refait une seule fois.
+{
+  const avant = registre(), ile = avant.serveurs.ile, cles = () => [...objets.keys()].sort().join();
+  const serveurs = [{ id: "banc", nom: "Banc", code: avant.serveurs.banc.code, adresses: {}, relais: null },
+    { id: "ile", nom: "Ile", jeu: "palworld", code: ile.code + "@cloudex-7f3k2p", palworld: ile.palworld, adresses: { palworld: "ile.exemple.fr:19207" }, relais: { hote: null, service: "e7", java: 25607, bedrock: 19207 } }];
+  const refaire = (corps) => appel("/admin/registre/refaire", { methode: "POST", entetes: admin, corps });
+  r = await refaire({ serveurs });
+  verifie("registre encore là : jamais refait", r.statut === 409 && r.j.erreur === "present" && !!registre().serveurs.abime, r);
+  // Effacé entre la lecture et l'écriture d'une route : l'écriture n'en fait pas un registre à un seul serveur.
+  const ecrire = SEAU.put;
+  SEAU.put = async function (k, ...x) { if (k === "registre/serveurs.json") objets.delete(k); return ecrire.call(this, k, ...x); };
+  r = await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id: "banc", nom: "Autre" } });
+  SEAU.put = ecrire;
+  verifie("registre effacé pendant une écriture : 503, rien d'écrit", r.statut === 503 && r.j.erreur === "registre" && !objets.has("registre/serveurs.json"), r);
+  const reponses = [await appel("/etat", { entetes: { "x-code": code } }), await appel("/admin/serveurs", { entetes: admin }), await creer({ id: "neuf", nom: "Neuf" }), await appel("/public/serveur?id=banc")];
+  verifie("registre effacé : 503 à un code, à l'admin, à une création et au site", reponses.every((x) => x.statut === 503 && x.j.erreur === "registre") && !objets.has("registre/serveurs.json"), reponses);
+  objets.set("banc/objets/" + sha("9"), { v: "x", etag: "o", quand: new Date(Date.now() - 3 * 86400000) });
+  const la = cles();
+  await menage();
+  verifie("registre effacé : le ménage ne touche à rien", cles() === la);
+  const faux = [await refaire({ serveurs: [] }), await refaire({ serveurs: [{ ...serveurs[0], code: "ABC" }] }), await refaire({ serveurs: [serveurs[0], { ...serveurs[1], code: serveurs[0].code }] }),
+    await refaire({ serveurs: [{ ...serveurs[1], relais: { java: 1, bedrock: 2 } }] }), await appel("/admin/registre/refaire", { methode: "POST", entetes: { "x-code": code }, corps: { serveurs } })];
+  verifie("registre refait : rien d'écrit avec une entrée fausse ou sans la clé d'admin", faux.slice(0, 4).every((x) => x.statut === 400) && faux[4].statut !== 200 && !objets.has("registre/serveurs.json"), faux);
+  serveurs.push({ id: "nue", nom: "Nue", code: "NUEE-NUEE-NUEE", adresses: { java: "nue.exemple.fr" }, relais: null });
+  const deux = await Promise.all([refaire({ serveurs, site: "jeux.exemple.fr" }), refaire({ serveurs })]);
+  r = deux.find((x) => x.statut === 200);
+  const reg = registre();
+  verifie("registre refait : une seule des deux demandes passe", deux.map((x) => x.statut).sort().join() === "200,409", deux);
+  verifie("registre refait : codes gardés, emplacement tiré des ports", r.j.serveurs === 3 && reg.serveurs.ile.relais === "e7" && reg.serveurs.ile.dns === "ile.exemple.fr" && r.j.domaines["exemple.fr"] === true
+    && (await appel("/serveur", { entetes: { "x-code": ile.code } })).j.palworld.monde === ile.palworld.monde && (await appel("/serveur", { entetes: { "x-code": code } })).statut === 200, [r, reg]);
+  verifie("registre refait : une adresse dont ce PC n'a plus les ports reprend un emplacement libre", reg.serveurs.nue.relais === "e1" && reg.serveurs.nue.dns === "nue.exemple.fr" && !reg.serveurs.banc.relais, reg);
+  verifie("registre refait : les mondes que ce PC ne connaît pas sont gardés de côté", r.j.inconnus.includes("abime") && !!reg.supprimes.abime && !r.j.inconnus.includes("appli") && (await creer({ id: "abime", nom: "Abime" })).statut === 409, r);
+  r = await appel("/admin/restaurer", { methode: "POST", entetes: admin, corps: { id: "abime" } });
+  verifie("serveur mis de côté : restauré avec un code neuf", r.statut === 200 && /^.{4}-.{4}-.{4}$/.test(r.j.code), r);
+  const lire = SEAU.get;
+  SEAU.get = async () => { throw new Error("get: The specified bucket does not exist. (10006)"); };
+  r = await appel("/admin/serveurs", { entetes: admin });
+  SEAU.get = lire;
+  verifie("bucket effacé : 503 seau", r.statut === 503 && r.j.erreur === "seau", r);
 }
 
 console.log("\n" + ok + " réussis, " + ko + " en échec");

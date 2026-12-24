@@ -41,11 +41,13 @@ function verifie(nom, cond, detail) { if (cond) { ok++; console.log("OK  ", nom)
 let r = await appel("/serveur");
 verifie("sans clé : 401", r.statut === 401, r);
 r = await appel("/serveur", { entetes: { "x-code": "inconnu" } });
-verifie("code inconnu : 401 code", r.statut === 401 && r.j.erreur === "code", r);
+verifie("un code sans aucun registre : 503, pas un code refusé", r.statut === 503 && r.j.erreur === "registre", r);
 r = await appel("/admin/serveurs", { entetes: { "x-admin": "faux" } });
 verifie("fausse clé admin : 401", r.statut === 401, r);
 r = await appel("/admin/serveur", { methode: "POST", entetes: { "x-admin": "admin-test" }, corps: { id: "banc", nom: "Banc", nouveau: true } });
 verifie("admin crée un serveur", r.statut === 200, r);
+r = await appel("/serveur", { entetes: { "x-code": "inconnu" } });
+verifie("code inconnu : 401 code", r.statut === 401 && r.j.erreur === "code", r);
 r = await appel("/admin/serveurs", { entetes: { "x-admin": "admin-test" } });
 const code = r.j && r.j.serveurs && r.j.serveurs.banc && r.j.serveurs.banc.code;
 verifie("registre lisible par l'admin", r.statut === 200 && !!r.j.serveurs.banc, r.statut);
@@ -160,7 +162,8 @@ verifie("/etat : libre de nouveau", r.j && r.j.hebergeur === null, r);
   verifie("tuiles d'avance : refusé sans code", r.statut === 401, r);
   r = await appel("/tuiles/preparer", { methode: "POST", entetes: qui, corps: { chemins: ["world/region/r.0.0.mca", "world/region/r.5.5.mca", "../x", 3] } });
   verifie("tuiles d'avance : la région publiée est dessinée, les autres ignorées", r.statut === 200 && r.j.faites === 1 && r.j.restants.length === 0
-    && objets.has("banc/tuiles/v1/overworld/" + h("d") + ".png"), r);
+    && objets.has("banc/tuiles/v2/overworld/" + h("d") + ".png")
+    && ["1", "2"].every((n) => objets.has("banc/tuiles/vues/overworld/" + n + "/0.0.png")), r);
   r = await appel("/tuiles/preparer", { methode: "POST", entetes: qui, corps: { chemins: ["world/region/r.0.0.mca"] } });
   verifie("tuiles d'avance : déjà dessinée, rien à refaire", r.statut === 200 && r.j.faites === 0, r);
   const t = await W.fetch(new Request("https://banc/public/tuile?id=banc&dim=overworld&rx=0&rz=0"), env, {});
@@ -228,6 +231,16 @@ verifie("/etat : libre de nouveau", r.j && r.j.hebergeur === null, r);
   verifie("carte : chunk pré-généré où personne n'est passé masqué", t.status === 200 && alpha(0) === 0, [t.status, alpha(0)]);
   verifie("carte : chunk habité dessiné, et son voisin à 2 chunks", alpha(10) === 255 && alpha(12) === 255, [alpha(10), alpha(12)]);
   verifie("carte : chunk qui existait avant la pré-génération dessiné", alpha(900) === 255, alpha(900));
+  // Vues de loin : celles de la génération d'avant ne sont plus servies, l'empreinte donnée par la carte ouvre la neuve.
+  const lire = async (chemin) => W.fetch(new Request("https://banc" + chemin), env, {});
+  const carte = await (await lire("/public/carte?id=banc")).json();
+  for (const n of ["1", "2"]) {
+    const [[x, z, hv]] = carte.vues.overworld[n], vue = await lire("/public/tuile?id=banc&dim=overworld&n=" + n + "&rx=" + x + "&rz=" + z + "&h=" + hv);
+    const o = new Uint8Array(await vue.arrayBuffer()), taille = new DataView(o.buffer).getUint32(33);
+    const pix = inflateSync(o.subarray(41, 41 + taille)), a = (k) => pix[Math.floor((((k >> 5) * 16 + 8) / 4 ** n)) * 2049 + 1 + Math.floor((((k & 31) * 16 + 8) / 4 ** n)) * 4 + 3];
+    verifie("carte : la vue " + n + " montre la région en petit, chunk masqué compris", vue.status === 200 && /immutable/.test(vue.headers.get("cache-control")) && a(0) === 0 && a(10) === 255 && a(900) === 255, [vue.status, a(0), a(10), a(900)]);
+  }
+  verifie("carte : un niveau inconnu est refusé", (await lire("/public/tuile?id=banc&dim=overworld&n=3&rx=0&rz=0")).status === 400);
 }
 // Repères (points d'intérêt entrés à la main)
 r = await appel("/reperes", { methode: "POST", entetes: qui, corps: { id: "autre", action: "ajouter", repere: { nom: "x", type: "maison", dim: "overworld", x: 1, y: 2, z: 3 } } });
@@ -441,6 +454,7 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
       if (cf.panne) return rendre({ success: false }, 502);
       const [, , , , zone, , id] = u.pathname.split("/"), jeton = o.headers.authorization.slice(7);
       if (!cf.acces.has(jeton)) return rendre({ success: false, errors: [{ code: 10000 }] }, 401);
+      if (!zone) return rendre({ success: true, result: [Z1, Z2].filter((z) => zones[z] === u.searchParams.get("name")).map((id) => ({ id, name: zones[id] })) });
       if (![Z1, Z2].includes(zone)) return rendre({ success: false, errors: [{ code: 9109 }] }, 403);
       if (!u.pathname.includes("dns_records")) return rendre({ success: true, result: { name: zones[zone] } });
       let result = null;
@@ -495,6 +509,22 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
     verifie("domaines : une adresse redemandée garde son domaine", q.j.dns === "survie.kenzo-jeux.com", q);
     q = await creer("pirate", { domaine: "autre.fr" });
     verifie("domaines : jamais un domaine pas relié", q.j.erreur === "jeton-dns", q);
+    await demande("/admin/dns", { id: "creatif" });
+    // Registre effacé : refait avec ce que l'appli a reçu de /serveur, chaque domaine retrouve son jeton.
+    {
+      const lire = () => JSON.parse(objets2.get("registre/serveurs.json")), avant = lire(), serveurs = [];
+      for (const s of Object.values(avant.serveurs)) serveurs.push({ ...(await demande("/serveur", undefined, { "x-code": s.code })).j, code: s.code });
+      serveurs.push({ ...serveurs[0], id: "perdu", code: "PERD-UPER-DU22", adresses: { java: "perdu.ailleurs.fr" }, relais: { java: 25650, bedrock: 19250 } });
+      objets2.delete("registre/serveurs.json");
+      q = await demande("/admin/registre/refaire", { serveurs, site: null });
+      const apres = lire(), garde = (r, id) => [r.serveurs[id].dns, r.serveurs[id].relais, r.serveurs[id].code, r.serveurs[id].adresses];
+      verifie("registre refait : domaines reliés avec le jeton gardé, celui qu'il n'ouvre pas est dit", q.statut === 200
+        && JSON.stringify(q.j.domaines) === JSON.stringify({ "kenzo-jeux.com": true, "exemple.fr": true, "ailleurs.fr": false })
+        && ["exemple.fr", "kenzo-jeux.com"].every((d) => JSON.stringify(apres.domaines[d]) === JSON.stringify(avant.domaines[d])), [q, avant.domaines, apres.domaines]);
+      verifie("registre refait : adresse, emplacement et code de chaque serveur comme avant", ["survie", "creatif"].every((id) => JSON.stringify(garde(apres, id)) === JSON.stringify(garde(avant, id)))
+        && (await demande("/dns", {}, codeSurvie)).j.ok, [avant.serveurs, apres.serveurs]);
+      objets2.set("registre/serveurs.json", JSON.stringify(avant));
+    }
     // Accès d'une heure expiré : deux demandes à la fois, un seul renouvellement.
     const st = rangement.get("#dns"), [cle] = [...st.keys()], avant = cf.echanges;
     st.set(cle, { ...st.get(cle), fin: 0 }); cf.acces.clear();

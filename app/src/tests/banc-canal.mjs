@@ -15,7 +15,7 @@ const jeu = await import("file://" + process.argv[2]);
 
 const CODES = { survie: "ABCD-EFGH-JKMN", autre: "PQRS-TUVW-XYZ2" };
 let registre = { serveurs: { survie: { nom: "Survie", code: CODES.survie, adresses: { java: "survie.exemple.fr" } }, autre: { nom: "Autre", code: CODES.autre, adresses: { java: "autre.exemple.fr" } } } };
-const SEAU = { async get(k) { return k === "registre/serveurs.json" ? { async json() { return structuredClone(registre); }, async text() { return JSON.stringify(registre); } } : null; }, async head() { return null; }, async put() {}, async delete() {}, async list() { return { objects: [], truncated: false }; } };
+const SEAU = { async get(k) { return k === "registre/serveurs.json" && registre ? { async json() { return structuredClone(registre); }, async text() { return JSON.stringify(registre); } } : null; }, async head() { return null; }, async put() {}, async delete() {}, async list({ delimiter }) { return { objects: delimiter ? [] : [{ key: "survie/mondes/1.json" }], delimitedPrefixes: ["survie/"], truncated: false }; } };
 const env = { SEAU, CLE_SITE: "cle", ADMIN: "admin", DOMAINE: "exemple.fr" }, objets = new Map();
 env.COORD = { idFromName: (n) => n, get: (id) => {
   if (!objets.has(id)) { const st = new Map(), prises = [];
@@ -75,6 +75,16 @@ verifie("les routes du compte ne se joignent pas de l'extérieur", (await appel(
 // Un deuxième PC passe dans un autre compte : l'ancien ne le voit plus.
 const C = "c".repeat(32), trois = await relier(TOM, CODES.survie); await dire(trois, bonjour(C, [CODES.survie])); await dire(trois, { t: "quitter" });
 verifie("PC passé dans un autre compte : plus dans l'ancien, plus d'ordre", (await ordre(page, C, "arreter", "survie")).erreur === "pc" && trois.ferme === 1000);
+// Registre effacé de R2 : le PC qui redit bonjour ne fait pas oublier au compte les codes qu'il y a rangés.
+{
+  const la = registre, quatre = await relier(TOM, CODES.survie), lire = async () => (await site("/site/compte", { headers: { "x-session": e.session } })).json();
+  registre = null;
+  await dire(quatre, bonjour(A, [CODES.survie]));
+  const sans = await lire();
+  registre = la;
+  const avec = await lire();
+  verifie("registre effacé : la page reste reliée, et le compte retrouve ses serveurs ensuite", quatre.ferme === 4003 && sans.relie && sans.erreur === "registre" && !sans.serveurs.length && avec.serveurs.join() === "survie", [quatre.ferme, sans, avec]);
+}
 // L'admin change le code : ce compte perd le serveur tout de suite.
 registre.serveurs.survie.code = "NEUF-NEUF-NEUF"; await relier(TOM, "NEUF-NEUF-NEUF");
 const c = await (await site("/site/compte", { headers: { "x-session": e.session } })).json();
