@@ -145,9 +145,9 @@ public final class Pvp extends JavaPlugin implements Listener {
         monde.setDifficulty(org.bukkit.Difficulty.NORMAL); monde.setPVP(true);
     }
 
-    // Lobby à l'origine, les salles d'attente d'un côté ; de l'autre une ligne par carte et une colonne par
-    // exemplaire. Tout est refait à chaque démarrage (une à deux secondes) et rien n'est écrit : pas d'arène
-    // abîmée par un arrêt en plein combat, et presque rien à envoyer au cloud.
+    // Lobby à l'origine, les salles d'attente d'un côté ; de l'autre une ligne par carte, une colonne par
+    // exemplaire. Tout est refait à chaque démarrage et rien n'est écrit : pas d'arène abîmée, presque rien à
+    // envoyer au cloud.
     void terrains() {
         long t0 = System.currentTimeMillis();
         for (int i = 0; i < Cartes.TOUTES.size(); i++) for (int k = 0; k < Cartes.TOUTES.get(i).exemplaires; k++) terrains.add(new Terrain(Cartes.TOUTES.get(i), Cartes.TOUTES.get(i).fin ? fin : monde, DEBUT + k * ECART, i * ECART));
@@ -238,8 +238,8 @@ public final class Pvp extends JavaPlugin implements Listener {
     Terrain chercher(Mode m, int joueurs) {
         List<Terrain> l = new ArrayList<>();
         for (Terrain t : terrains) if (!t.occupe && t.carte.type == m.carte) l.add(t);
-        // À plusieurs, une grande carte : obligée en sumo (le petit ring n'est que pour deux), sinon s'il en reste. Au
-        // Murder et au Prop Hunt, le manoir ne sort qu'à neuf : à moins, on s'y perd (nouss, 24/12).
+        // À plusieurs, une grande carte : obligée en sumo (le petit ring n'est que pour deux), sinon s'il en
+        // reste. Au Murder et au Prop Hunt, le manoir ne sort qu'à neuf (choix de nouss).
         boolean sumo = m.carte == Carte.Type.SUMO, hika = m.carte == Carte.Type.HIKA, cache = m.carte == Carte.Type.MANOIR;
         if (joueurs > (sumo || hika ? 2 : cache ? 8 : 4) && (sumo || l.stream().anyMatch(t -> t.carte.grande))) l.removeIf(t -> !t.carte.grande);
         else if ((joueurs <= 2 && hika || joueurs <= 8 && cache) && l.stream().anyMatch(t -> !t.carte.grande)) l.removeIf(t -> t.carte.grande);

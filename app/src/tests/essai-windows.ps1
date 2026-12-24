@@ -1,6 +1,6 @@
-﻿# Prépare une machine Windows neuve de GitHub pour essai-windows.mjs : deux copies de Cloudex (deux « PC »), WebView2,
-# un faux dash.cloudflare.com sur cette machine et des navigateurs sans questions. Il change le fichier hosts, les
-# certificats et les règles des navigateurs : refusé ailleurs que sur une machine jetable de GitHub.
+﻿# Prépare une machine Windows de GitHub pour essai-windows.mjs : deux copies de Cloudex, WebView2 et un faux
+# dash.cloudflare.com. Il change le fichier hosts, les certificats et les règles des navigateurs : refusé
+# ailleurs que sur une machine jetable de GitHub.
 #   powershell -File essai-windows.ps1 -Zip <Cloudex.zip> -Travail <dossier>
 param([Parameter(Mandatory = $true)][string]$Zip, [Parameter(Mandatory = $true)][string]$Travail)
 $ErrorActionPreference = 'Stop'

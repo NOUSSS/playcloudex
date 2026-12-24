@@ -1,22 +1,14 @@
-// Worker « cloudex-site » : sert la landing page de Cloudex (https://<site>, voir reglages.json),
-// donne Cloudex.zip à qui entre le code d'invitation, et montre chaque serveur sur sa page
-// (/<id> : tableau de bord public, routes /api/…).
+// Worker « cloudex-site » : sert les pages de Cloudex, et donne Cloudex.zip à qui entre le code d'invitation.
 //   SEAU            : bucket R2 « cloudex-site », qui ne contient que Cloudex.zip.
-//   CODE_INVITATION : secret, le code que l'admin donne à ses amis (site\code-invitation.txt).
-//   LIMITE          : limite d'essais par adresse IP (10 par minute).
-//   JEU             : liaison de service vers le Worker « survie-gifi » (les serveurs). Le site n'y
-//                     appelle que ses routes publiques (/public/…, GET, sans clé) et celles du site (/site/…,
-//                     avec CLE_SITE : compte, lien avec les PC, adresses, repères).
-//   LIMITE_TABLEAU  : limite d'appels à /api/ par adresse IP (120 par minute).
-//   LIMITE_IMAGES   : limite à part pour les images relayées pas encore en cache (icônes des blocs,
-//                     des pals, des objets, carte de Palpagos : 1200 par minute). Une page Palworld en
-//                     demande des centaines d'un coup (Paldex, carte) : comptées avec les données, elles
-//                     faisaient refuser la fiche du joueur et remplaçaient des icônes (12/12/2026).
-//   SITE, DOMAINE   : réglages de cette installation (reglages.json) : le nom du site (cloudex.exemple.fr)
-//                     et le domaine des adresses de jeu (exemple.fr). Les pages les reçoivent à la place
-//                     de {{SITE}} et {{DOMAINE}}. EXEMPLE (facultatif) : le serveur du bouton « Voir une
-//                     vraie page » de la landing. {{CHEZ}} : « @<installation> » dans les liens qui
-//                     ouvrent l'appli, vide hors d'une installation guidée.
+//   CODE_INVITATION : secret (site\code-invitation.txt).
+//   JEU             : liaison vers le Worker « survie-gifi ». Le site n'y appelle que ses routes publiques (/public/…)
+//                     et celles du site (/site/…, avec CLE_SITE : compte, lien avec les PC, adresses, repères).
+//   LIMITE, LIMITE_TABLEAU : débit par IP, pour les codes et pour /api/.
+//   LIMITE_IMAGES   : à part : une page Palworld demande des centaines d'images d'un coup, qui faisaient refuser les
+//                     données.
+//   SITE, DOMAINE   : réglages de l'installation, mis dans les pages à la place de {{SITE}} et {{DOMAINE}}.
+//                     {{CHEZ}} : « @<installation> » dans les liens qui ouvrent l'appli.
+//                     EXEMPLE (facultatif) : le serveur du bouton « Voir une vraie page » de la landing.
 // Déploiement : site\deployer.ps1.
 import page from "./index.html";
 import pageServeur from "./serveur.html";
@@ -129,10 +121,8 @@ async function telecharger(req, env) {
 
 // ------------------------------------------------------------------ page d'un serveur
 //
-// https://<site>/<id> : tableau de bord public d'un serveur (serveur.html), sans code.
-// La page lit /api/serveur?id= et /api/joueurs?id=, que ce Worker passe tels quels aux routes
-// publiques du Worker des serveurs (/public/…, lecture seule, rien de secret : voir survie-gifi.js).
-// Les adresses <id>.<domaine> ne peuvent pas porter la page : elles visent la box de celui qui héberge.
+// https://<site>/<id>, sans code. Les /api/ passent tels quels aux routes publiques du Worker des serveurs
+// (/public/…). Les adresses <id>.<domaine> ne peuvent pas porter la page : elles visent la box de l'hôte.
 const ID = /^[a-z0-9-]{1,40}$/;
 
 const ipVisiteur = (req) => req.headers.get("CF-Connecting-IP") || "inconnue";
@@ -143,11 +133,9 @@ async function imagePermise(req, env) {
   const { success } = await limite.limit({ key: ipVisiteur(req) });
   return success;
 }
-// La page d'un serveur, avec son identifiant (lu par le script de la page) et l'aperçu de son lien
-// (Discord, WhatsApp… ne lancent pas le script de la page : titre et description sont écrits ici).
-// Seulement ce qui ne change pas : un aperçu n'est jamais remis à jour dans un message, donc ni
-// image, ni couleur, ni qui héberge (choix de nouss, 12/12/2026). Toujours hors des moteurs de
-// recherche (noindex).
+// La page d'un serveur et l'aperçu de son lien (Discord ne lance pas le script de la page). Seulement ce qui
+// ne change pas : un aperçu n'est jamais remis à jour, donc ni image, ni couleur, ni qui héberge (choix de
+// nouss). Toujours noindex.
 const echapper = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 async function vueServeur(env, id) {
@@ -190,8 +178,7 @@ async function reponsePage(req, env, id, url, chemin) {
 }
 const PAGES_RESERVEES = new Set(["presentation", "telecharger", "api", "apercu.jpg", "creation-pvp.jpg", "index.html", "utilitaire", "entrer"]);
 
-// La source n'a pas donné l'image. Absente chez elle (404, 410) : c'est une réponse, gardée 24 h.
-// Tout le reste (panne, refus, page d'erreur à la place de l'image) peut être passager : 502 sans
+// Absente à la source (404, 410) : c'est une réponse, gardée 24 h. Le reste peut être passager : 502 sans
 // rien garder, pour que la prochaine demande réessaie.
 function sansImage(statut) {
   return statut === 404 || statut === 410
@@ -199,10 +186,9 @@ function sansImage(statut) {
     : new Response(null, { status: 502, headers: { "Cache-Control": "no-store" } });
 }
 
-// Icône d'inventaire d'un bloc (coffre, terre cuite…), dessiné en 3D par le jeu : le rendu du wiki
-// Minecraft (« Invicon_<nom anglais>.png »), relayé ici parce que le wiki refuse d'être affiché sur
-// une autre origine. Gardé 30 jours dans le cache de Cloudflare ; seul un défaut de cache compte
-// dans la limite des images.
+// Icône d'un bloc dessiné en 3D : le rendu du wiki Minecraft (« Invicon_<nom anglais>.png »), relayé parce
+// que le wiki refuse d'être affiché ailleurs. Gardé 30 jours ; seul un défaut de cache compte dans la limite
+// des images.
 const NOM_ICONE = /^[A-Za-z0-9_'().,!-]{1,80}$/;
 async function icone(req, env, url) {
   const nom = url.searchParams.get("nom") || "";
@@ -226,10 +212,8 @@ async function icone(req, env, url) {
   return reponse;
 }
 
-// Palworld : icône d'un pal (d'après son identifiant du jeu, « SheepBall ») et tuiles de la carte de
-// Palpagos (8192 px, 512 px par tuile, z 0 à 4), chez paldb.cc, relayées pour être gardées 30 jours
-// dans le cache de Cloudflare (un seul appel chez eux par image). Seul un défaut de cache compte
-// dans la limite des images.
+// Icône d'un pal et tuiles de la carte de Palpagos (8192 px, 512 px par tuile, z 0 à 4), chez paldb.cc,
+// gardées 30 jours. Seul un défaut de cache compte dans la limite des images.
 const PALDB = "https://cdn.paldb.cc/image/";
 const ID_PAL = /^[A-Za-z][A-Za-z0-9_]{0,60}$/;
 async function imagePaldb(req, env, cle, chemin) {
@@ -257,10 +241,7 @@ function iconePal(req, env, url) {
   const dossier = /^Yakushima/.test(id) ? "Yakushima/" : "";
   return imagePaldb(req, env, new Request(url.origin + "/api/pal?id=" + id), "Pal/Texture/PalIcon/Normal/" + dossier + "T_" + id + "_icon_normal.webp");
 }
-// Icônes des objets (InventoryItemIcon, « Armor_AncientHelmet ») et quelques images de l'interface
-// du jeu : éléments (pastille, et symbole seul pour les attaques), aptitudes au travail, rang des
-// compétences passives et motif à triangles du fond des plus rares.
-// p=2 : icônes nommées T_icon_item_… chez paldb (trophées de boss, Preuve de Victoire…).
+// Icônes des objets et quelques images de l'interface du jeu. p=2 : icônes nommées T_icon_item_… chez paldb.
 function objetPalworld(req, env, url) {
   const id = url.searchParams.get("id") || "", p2 = url.searchParams.get("p") === "2";
   if (!ID_PAL.test(id)) return new Response(null, { status: 400 });
@@ -289,9 +270,8 @@ function tuilePalworld(req, env, url) {
     (arbre ? "treemap8" : "map8") + "/z" + z + "x" + x + "y" + y + ".webp");
 }
 
-// Une écriture ne vient que de la page elle-même : corps en JSON (une page d'un autre site ne peut pas
-// l'envoyer sans l'accord du navigateur) et origine égale à l'adresse servie. Sans ça, une page piégée
-// ouverte sur une connexion reconnue changerait les repères sans code.
+// Une écriture ne vient que de la page elle-même (corps en JSON, même origine) : une page piégée ouverte sur
+// une connexion reconnue changerait sinon les repères sans code.
 function ecritureDeLaPage(req, url) {
   const type = (req.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
   return type === "application/json" && req.headers.get("Origin") === "https://" + url.host;
@@ -309,8 +289,8 @@ async function reperes(req, env, url) {
   const corps = await req.json().catch(() => null);
   if (!corps || !ID.test(corps.id || "")) return json({ ok: false, erreur: "code" }, 400);
   const { code, ...reste } = corps;
-  // Sans code : le Worker des serveurs regarde si la connexion du visiteur est reconnue (appli
-  // Cloudex ouverte sur cette connexion, ou joueur accepté depuis là).
+  // Sans code : le Worker des serveurs regarde si la connexion du visiteur est reconnue (appli ouverte
+  // dessus, ou joueur accepté depuis là).
   const sansCode = !code;
   if (sansCode && !env.CLE_SITE) return json({ ok: false, erreur: "code" }, 403);
   if (!sansCode && (typeof code !== "string" || code.length > 80)) return json({ ok: false, erreur: "code" }, 400);
@@ -324,11 +304,9 @@ async function reperes(req, env, url) {
   }
 }
 
-// Image d'une région de la carte (rendue et gardée par survie-gifi). L'empreinte de la région (h)
-// est dans l'adresse, donc l'image ne change jamais pour une adresse donnée : gardée une semaine par
-// le navigateur et le cache. Une carte en demande des dizaines d'un coup : seul un défaut de cache
-// compte, dans la limite des images. survie-gifi vérifie h : une empreinte périmée (page ouverte
-// avant un changement du monde) ou inventée reçoit l'image du moment, sans qu'elle soit gardée.
+// Image d'une région de la carte (rendue par survie-gifi). L'empreinte (h) est dans l'adresse : gardée une
+// semaine, et seul un défaut de cache compte dans la limite des images. Une empreinte périmée ou inventée
+// reçoit l'image du moment, sans qu'elle soit gardée.
 async function tuile(req, env, url) {
   const id = url.searchParams.get("id") || "", dim = url.searchParams.get("dim") || "";
   const rx = url.searchParams.get("rx") || "", rz = url.searchParams.get("rz") || "", h = url.searchParams.get("h") || "";
@@ -362,9 +340,8 @@ async function droitReperes(req, env, url) {
   }
 }
 
-// « Mes serveurs » (menu de la barre, sur l'accueil et les pages des serveurs) : ceux où la connexion
-// du visiteur est reconnue, comme pour les repères (appli Cloudex vue sur cette connexion, ou joueur
-// accepté depuis là). Rien sans le secret CLE_SITE : liste vide, et le menu ne s'affiche pas.
+// « Mes serveurs » : ceux où la connexion du visiteur est reconnue. Sans le secret CLE_SITE : liste vide, et
+// le menu ne s'affiche pas.
 const mesServeurs = async (req, env) => { const l = await siensDe(req, env); return l ? json(l) : json({ erreur: "serveurs" }, 502); };
 async function siensDe(req, env) {
   if (!env.CLE_SITE || !env.JEU) return { serveurs: [] };
@@ -380,7 +357,7 @@ async function siensDe(req, env) {
 // ------------------------------------------------------------------ le compte et le lien avec ses PC
 //
 // Tout se passe dans survie-gifi (canal.js) ; ici, seulement le témoin de connexion, dans un cookie que le
-// script de la page ne peut pas lire. « __Host- » : jamais envoyé ni posé par un autre sous-domaine.
+// script de la page ne peut pas lire. « __Host- » : jamais posé par un autre sous-domaine.
 const COOKIE = "__Host-cloudex";
 const temoin = (req) => (new RegExp("(?:^|;\\s*)" + COOKIE + "=([0-9a-f.]{129})(?:;|$)").exec(req.headers.get("Cookie") || "") || [])[1] || "";
 const poserCookie = (v, duree) => COOKIE + "=" + v + "; Path=/; Max-Age=" + duree + "; Secure; HttpOnly; SameSite=Lax";
@@ -399,9 +376,8 @@ async function pack(req, env, url) {
   return new Response(fairePack(p), { headers: { "Content-Type": "application/x-modrinth-modpack+zip", "Content-Disposition": 'attachment; filename="' + id + '.mrpack"', "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex" } });
 }
 
-// La fenêtre Cloudex demande d'abord si ce site sait la remplacer. false : elle garde son interface d'avant
-// (retour en arrière immédiat, sans republier l'appli). « admin » : le site seulement sur le PC de l'admin, pour un
-// essai ; une installation guidée le montre alors à tous quand même.
+// false : la fenêtre Cloudex garde son interface d'avant (retour en arrière immédiat, sans republier
+// l'appli). « admin » : le site seulement chez l'admin ; une installation guidée le montre à tous quand même.
 const FENETRE = true;
 
 async function compte(req, env, url) {
@@ -474,7 +450,7 @@ async function tousLesServeurs(env) {
 }
 // La liste est dans la page : le premier affichage n'attend pas /api/serveurs.
 async function accueilListe(req, env, url) {
-  // Installation guidée : tous ses serveurs. Sinon, seulement ceux de ce visiteur (choix de nouss, 23/12/2026).
+  // Installation guidée : tous ses serveurs. Sinon, seulement ceux de ce visiteur (choix de nouss).
   const chez = installation(env), trop = !chez && env.LIMITE_TABLEAU && !(await env.LIMITE_TABLEAU.limit({ key: ipVisiteur(req) })).success;
   const liste = req.method === "HEAD" || trop ? null : await (chez ? tousLesServeurs(env) : siensDe(req, env));
   let html = reglee("liste", pageListe, env, url);
@@ -539,9 +515,8 @@ async function api(req, env, url) {
   }
 }
 
-// Les pages avec les réglages de cette installation à la place de {{SITE}} et {{DOMAINE}} (une fois par
-// isolat : les réglages ne changent qu'avec un nouveau déploiement). Une installation guidée répond à son
-// adresse workers.dev et, si la personne l'a voulu, sur son domaine : chaque page garde le nom demandé.
+// Les pages avec leurs réglages, une fois par isolat. Une installation guidée répond à workers.dev et, si la
+// personne l'a voulu, sur son domaine : chaque page garde le nom demandé.
 const pagesReglees = new Map();
 function reglee(nom, html, env, url) {
   const hote = installation(env) ? url.host : env.SITE || url.host, cle = nom + " " + hote;

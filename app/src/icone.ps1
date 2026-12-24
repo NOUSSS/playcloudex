@@ -1,10 +1,7 @@
-﻿# Dessine l'icône de Cloudex dans icone.ico : le porte-clés de l'appli, dont le trou est la
-# lentille d'un Pokédex, avec un nuage imprimé dessus. Même dessin que le symbole #cloudex
-# de app/ui/index.html (coordonnées du symbole #porte-cle, 14 × 22).
-#   - 40 à 256 px : le dessin complet, penché de 12°, lentille cernée et reflet ;
+﻿# Dessine icone.ico, même dessin que le symbole #cloudex de app/ui/index.html :
+#   - 40 à 256 px : le dessin complet, penché de 12° ;
 #   - 20 à 32 px : droit, lentille et nuage plus gros, sans cerne ni reflet ;
-#   - 16 px : dessiné case par case, sans nuage (en trois cases, il devient un pied).
-# Le bloc d'herbe des serveurs Minecraft est à part : app/ui/minecraft.png.
+#   - 16 px : case par case, sans nuage (en trois cases, il devient un pied).
 Add-Type -AssemblyName System.Drawing
 $ici = Split-Path -Parent $MyInvocation.MyCommand.Path
 

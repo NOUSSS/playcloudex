@@ -1,13 +1,7 @@
-// Essai de l'envoi des régions par différence (Nuage.EnvoyerDifference, SynchroServeur.Preparer et
-// Envoyer) sur l'exe compilé par mcs, contre le vrai Worker servi en local (worker-local.mjs, R2 en
-// mémoire). Rien du vrai cloud ni du vrai monde n'est touché.
-// Vérifie : une région déjà dans le cloud ne part que par ses secteurs changés ; une région refaite
-// presque entière, une petite région, une version d'avant absente, un fichier refait faux (refusé
-// par le Worker) ou un Worker d'avant cette route : le fichier part en entier. Dans tous les cas,
-// chaque objet du cloud redonne exactement le fichier de ce PC.
-// Et revenir à une sauvegarde de ce PC dont une région n'est gardée que par différence (Regions.cs) envoie
-// la bonne région, ou la même rangée autrement si Windows a changé sa compression.
-// Et un tour d'hôte entier : envoyer, rendre la place, recevoir et jouer chez un autre, retrouver sa partie.
+// Essai de l'envoi des régions par différence, sur l'exe compilé par mcs et le vrai Worker servi en local
+// (worker-local.mjs) : seuls les secteurs changés partent, et le fichier entier dans les cas où ça ne vaut
+// pas ou que le Worker refuse. Aussi : revenir à une sauvegarde gardée par différence, et un tour d'hôte
+// entier entre deux PC.
 // Usage (verifier.sh) : mono essai-envoi-difference.exe <Cloudex.exe> <port du Worker local> <dossier de travail>
 using System;
 using System.Collections;

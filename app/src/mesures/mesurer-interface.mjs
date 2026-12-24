@@ -1,17 +1,10 @@
-// Mesure ce que l'interface de Cloudex charge et consomme, dans Chromium (le moteur de WebView2),
-// hors Windows : l'interface (app/ui, hôte factice) avec les vraies pages du site dans ses iframes
-// (relais-site.mjs, donc site/serveur.html du dépôt et les vraies données de <site>).
-// Prérequis : Node 22, Playwright et son Chromium, accès à <site> (SITE=https://<site>, passé à relais-site.mjs).
+// Mesure ce que l'interface charge et consomme, dans Chromium : app/ui avec l'hôte factice, et les vraies
+// pages du site dans ses iframes (relais-site.mjs). Prérequis : Playwright, et SITE=https://<site>.
 //
 //   node app/src/mesures/mesurer-interface.mjs [--duree=60] [--scenarios=libre,enligne] [--sans-site]
 //
-// Pour chaque scénario (une fenêtre neuve, sans cache) : poids de ce qui est chargé (par provenance
-// et par type, brut et compressé), temps jusqu'à la page du serveur affichée et jusqu'au calme réseau,
-// puis --duree secondes sans toucher à rien : requêtes et processeur au repos. Mémoire : nœuds et
-// images de chaque page, et mémoire réelle (PSS) des processus de Chromium sous Linux.
-// Résultat : tableau à l'écran et app/mesures/interface-<date>.json (hors dépôt) ; la mesure
-// précédente du même dossier est comparée. La mesure sous Windows (vraie appli, C#, WebView2,
-// serveur de jeu) : mesurer-appli.ps1, à côté.
+// Par scénario : poids chargé, temps d'affichage, puis --duree secondes au repos (requêtes, processeur,
+// mémoire). Résultat : à l'écran et dans app/mesures/interface-<date>.json, comparé à la mesure précédente.
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync, statSync } from "node:fs";

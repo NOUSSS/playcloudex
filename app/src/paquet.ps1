@@ -1,7 +1,5 @@
-﻿# Fabrique « Cloudex.zip », le petit paquet (moins de 2 Mo) à envoyer aux potes.
-# Il ne contient que l'appli et l'adresse du cloud, aucun secret : au premier lancement,
-# l'appli demande le code d'accès d'un serveur, télécharge le reste (Java) puis
-# récupère le monde quand on héberge. Le code se donne à part (serveurs.ps1 le montre).
+﻿# Fabrique « Cloudex.zip », le petit paquet à envoyer aux potes : l'appli et l'adresse du cloud, aucun secret. Le code d'accès
+# se donne à part (serveurs.ps1 le montre).
 #   -Sortie : chemin du zip (par défaut à la racine du dossier)
 param([string]$Sortie)
 $ErrorActionPreference = 'Stop'

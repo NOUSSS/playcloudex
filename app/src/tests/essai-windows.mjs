@@ -1,14 +1,9 @@
-// Essai complet de la vraie appli, sur une machine Windows neuve de GitHub (.github/workflows/essai-windows.yml),
-// avant de publier. Un vrai Cloudex.zip, un vrai compte Cloudflare réservé à cet essai, un vrai serveur Paper :
-//   PC 1 : installation guidée, création d'un serveur, hébergement ; sa fenêtre passe au site, d'où partent la
-//   console et l'arrêt ; monde envoyé ;
-//   PC 2 (autre dossier, donc autre PC pour Cloudex) : code du serveur, Cloudex fermé, puis « Héberger » sur le site
-//   dans un navigateur jamais connecté : Cloudex s'ouvre sans fenêtre, connecte un onglet, et tout se suit là ;
-//   reprise du monde du PC 1, arrêt.
-// Tout passe par les pages, comme une personne : la fenêtre par le port de débogage de WebView2, Edge par Playwright.
-// Edge reçoit aussi les pages que Cloudex ouvre (essai-windows.ps1). Une seule chose est jouée : la page de
-// connexion de Cloudflare, qui demande un humain. Un faux dash.cloudflare.com (essai-windows.ps1) donne à l'appli
-// le jeton du compte d'essai ; tout ce qu'elle fait ensuite va au vrai Cloudflare.
+// Essai complet de la vraie appli sur une machine Windows neuve de GitHub (essai-windows.yml), avant de
+// publier, avec un vrai compte Cloudflare réservé à cet essai et un vrai serveur Paper :
+//   PC 1 : installation guidée, création d'un serveur, hébergement, console et arrêt depuis le site ;
+//   PC 2 (un autre dossier) : code du serveur, « Héberger » dans un navigateur jamais connecté, reprise du monde, arrêt.
+// Tout passe par les pages, comme une personne. Une seule chose est jouée : la connexion à Cloudflare, par un
+// faux dash.cloudflare.com (essai-windows.ps1) qui donne le jeton du compte d'essai.
 // Pas couvert : la box, les accords de Windows, l'adresse d'un serveur, un joueur qui entre.
 //
 // Usage : node essai-windows.mjs <dossier de travail>   (préparé par essai-windows.ps1)
@@ -113,9 +108,9 @@ export async function nettoyer() {
 }
 
 // ---------- quota gratuit ----------
-// Le compte d'essai a une carte, demandée par R2 : il ne doit jamais rien coûter (nouss, 24/12/2026). L'offre gratuite,
-// et la part au-delà de laquelle l'essai ne part pas, puis s'arrête en route. Les compteurs de Cloudflare ont quelques
-// minutes de retard : la marge les couvre.
+// Le compte d'essai a une carte, demandée par R2 : il ne doit jamais rien coûter. L'offre gratuite, et la
+// part au-delà de laquelle l'essai ne part pas ou s'arrête. La marge couvre le retard des compteurs de
+// Cloudflare.
 const GRATUIT = { octets: 10e9, ecritures: 1e6, lectures: 10e6, appels: 1e5 };   // Go et opérations R2 par mois, appels des Workers par jour
 const NOMS = { octets: "stockage", ecritures: "écritures R2 du mois", lectures: "lectures R2 du mois", appels: "appels des Workers du jour" };
 const PART_DEPART = 0.4, PART_ARRET = 0.6;

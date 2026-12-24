@@ -1,7 +1,7 @@
-// Essai de Palworld.Installer (Palworld.cs) quand le serveur dédié est déjà là : Steam muet ou injoignable ne doit pas
-// retenir le lancement, et rien ne se télécharge quand la version est la bonne. SteamCMD est un petit script sh.
-// Linux seulement, dans un dossier à part avec une copie de Cloudex.exe : mono essai-palworld.exe
-// Avec le vrai SteamCMD : mono essai-palworld.exe <dossier de steamcmd.sh> (dit ce que l'appli en comprend).
+// Essai de Palworld.Installer quand le serveur dédié est déjà là : Steam muet ne doit pas retenir le
+// lancement. SteamCMD est un petit script sh. Linux seulement, dans un dossier à part avec une copie de
+// Cloudex.exe : mono essai-palworld.exe Avec le vrai SteamCMD : mono essai-palworld.exe <dossier de
+// steamcmd.sh> (dit ce que l'appli en comprend).
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -88,7 +88,7 @@ static class EssaiPalworld
 
         var limite = type.GetField("SecondesVersion", BindingFlags.NonPublic | BindingFlags.Static);
         if (limite != null) limite.SetValue(null, 2);
-        // Forme relevée sur le vrai SteamCMD le 23/12/2026 (les depots, avec leur propre « public », viennent avant).
+        // Forme relevée sur le vrai SteamCMD (les depots, avec leur propre « public », viennent avant).
         const string INFOS = "printf '\"2394010\"\\n{\\n\\t\"depots\"\\n\\t{\\n\\t\\t\"1004\"\\n\\t\\t{\\n\\t\\t\\t\"manifests\"\\n\\t\\t\\t{\\n\\t\\t\\t\\t\"public\"\\n\\t\\t\\t\\t{\\n\\t\\t\\t\\t\\t\"gid\"\\t\\t\"76043\"\\n\\t\\t\\t\\t}\\n\\t\\t\\t}\\n\\t\\t}\\n"
             + "\\t\\t\"branches\"\\n\\t\\t{\\n\\t\\t\\t\"public\"\\n\\t\\t\\t{\\n\\t\\t\\t\\t\"buildid\"\\t\\t\"200\"\\n\\t\\t\\t}\\n\\t\\t}\\n\\t}\\n}\\n'";
         const string REPOND = "case \"$*\" in *app_info_print*) " + INFOS + ";; *) echo \"Success! App '2394010' fully installed.\";; esac";

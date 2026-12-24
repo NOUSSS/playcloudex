@@ -1,7 +1,6 @@
 // Ce que les serveurs prennent chez Cloudflare et sur ce PC (Mon compte > Stockage), pour l'admin d'une
-// installation guidée : les compteurs de son compte Cloudflare, lus avec sa connexion (Installation.cs), la
-// place de chaque serveur, comptée par le Worker (/admin/stockage), et les dossiers de Cloudex ici.
-// La part gratuite et les prix sont dans la page (app/ui/index.html).
+// installation guidée. La place de chaque serveur est comptée par le Worker (/admin/stockage) ; la part
+// gratuite et les prix sont dans app/ui/index.html.
 
 using System;
 using System.Collections.Generic;
@@ -18,8 +17,8 @@ namespace SurvieGifi
 
         const long Gratuit = 10000000000;   // GRATUIT dans app/ui/index.html
 
-        // L'installation promet d'avertir quand la part gratuite est atteinte : une fois, puis de nouveau
-        // seulement si la place est redescendue nettement entre-temps. La marque (un fichier) survit à un redémarrage.
+        // Avertit une fois quand la part gratuite est atteinte, puis de nouveau si la place est redescendue
+        // nettement entre-temps. La marque (un fichier) survit à un redémarrage.
         public static bool DoitAvertir(long octets, string marque)
         {
             if (octets < Gratuit * 8 / 10) File.Delete(marque);

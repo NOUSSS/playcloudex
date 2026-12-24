@@ -24,25 +24,16 @@ import org.bukkit.entity.Player;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.util.BoundingBox;
 
-// Fermes à monstres qui tournent sans joueur à côté (demande de nouss, 20/12/2026 : « il faut que la
-// ferme fonctionne tout le temps »). Le jeu ne fait apparaître les monstres qu'entre 24 et 128 blocs
-// d'un joueur et fait disparaître ceux qui sont à plus de 128 blocs : une ferme à creepers notée en
-// repère restait chargée mais vide. Une ferme dont le repère (type « ferme ») nomme le monstre
-// (« Ferme à creepers ») est donc servie par le plugin quand aucun joueur n'est à moins de 128 blocs :
-//  - il fait apparaître ce monstre sur les places où le jeu le ferait : sol plein dessous, place pour
-//    sa taille (1,7 bloc pour un creeper : les cases de 1,8 bloc sous des trappes, qui ne prennent que
-//    les creepers, comptent), aucune lumière (ni de bloc ni du ciel), à 24 blocs au plus du repère
-//    à l'horizontale (dans ses 3 × 3 tronçons tenus par Fermes) et 8 en hauteur ;
-//  - au plus PLAFOND monstres de ce type dans la zone, un toutes les PERIODE ticks ;
-//  - ses monstres (marqués) ne disparaissent pas tant que personne n'est près, et continuent de se
-//    promener : le jeu arrête de faire marcher un monstre à plus de 32 blocs de tout joueur (compteur
-//    d'inaction remis à zéro seulement près d'un joueur), il resterait planté là où il apparaît ;
-//  - un joueur à moins de 128 blocs : le jeu reprend la main (disparition comprise). Un monstre
-//    marqué qui sort de la zone (tombé plus bas, échappé) redevient un monstre normal ; un monstre
-//    encore là après VIE ticks (coincé) est retiré, comme le jeu fait disparaître ceux qui traînent.
-// Les monstres que le plugin n'a pas fait apparaître (nommés, équipés…) ne sont jamais touchés.
-// Rien n'est fait quand personne n'est connecté (tickets relâchés) ni si la règle de jeu des
-// apparitions de monstres est coupée.
+// Fermes à monstres qui tournent sans joueur à côté : le jeu n'en fait apparaître qu'entre 24 et 128 blocs
+// d'un joueur, et retire les autres. Le plugin sert donc une ferme dont le repère nomme le monstre (« Ferme à
+// creepers ») :
+//  - seulement quand aucun joueur n'est à moins de 128 blocs ; sinon le jeu reprend la main ;
+//  - sur les places où le jeu le ferait (placeLibre), à 24 blocs au plus du repère et 8 en hauteur ;
+//  - au plus PLAFOND monstres dans la zone, un toutes les PERIODE ticks ;
+//  - ses monstres (marqués) restent et continuent de marcher : le jeu les figerait à plus de 32 blocs de tout joueur ;
+//  - un monstre marqué qui sort de la zone redevient normal ; encore là après VIE ticks (coincé), il est retiré.
+// Les autres monstres ne sont jamais touchés. Rien quand personne n'est connecté, ni si la règle de jeu des
+// apparitions est coupée.
 final class Monstres {
     static final int RAYON = 24, HAUTEUR = 8, PLAFOND = 20;
     static final int SUIVI_BAS = 32, SUIVI_MARGE = 8;   // zone où un monstre marqué reste suivi
@@ -188,10 +179,8 @@ final class Monstres {
         return l;
     }
 
-    // Comme le jeu (apparition « au sol ») : sol plein sur le dessus (bloc opaque, dalle du haut ou
-    // escalier retourné ; ni verre, ni magma), pas de liquide ni de rail aux pieds et à la tête, rien
-    // qui touche la boîte du monstre (une moquette au sol ou une trappe trop basse l'empêchent),
-    // aucune lumière. Du moins cher au plus cher.
+    // Comme le jeu : sol plein sur le dessus (ni verre, ni magma), ni liquide ni rail aux pieds et à la tête,
+    // rien qui touche la boîte du monstre, aucune lumière. Du moins cher au plus cher.
     static boolean placeLibre(Block pieds, Sorte s) {
         if (pieds.getType().isOccluding()) return false;
         if (pieds.getLightFromBlocks() != 0 || pieds.getLightFromSky() != 0) return false;

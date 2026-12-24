@@ -1,12 +1,8 @@
-// Survies Minecraft de ce PC, à importer comme serveur (fenêtre du bouton « + », Creation.cs) :
-// les trouver, dire ce qu'elles sont (nom, version, taille, mods), les reconnaître si elles sont
-// déjà un serveur, et les copier. L'original n'est jamais ouvert en écriture.
+// Survies Minecraft de ce PC, à importer comme serveur : les trouver, les décrire, les copier. L'original
+// n'est jamais ouvert en écriture.
 //
-// Paper prend lui-même un monde du jeu : au premier lancement il range le Nether et l'End à sa façon
-// (world_nether, world_the_end avant 26.1, world/dimensions depuis) et garde les personnages
-// (playerdata/<uuid>.dat, players/data/ depuis 26.1) : le joueur solo retrouve le sien, son compte
-// Minecraft a le même UUID en solo et sur un serveur. Essayé le 21/12/2026 : mondes 1.21.11 et 26.3 du
-// jeu, ouverts par Paper 1.21.11 et 26.3. Un monde ne revient jamais à une version plus ancienne.
+// Paper convertit lui-même un monde du jeu et garde les personnages : un compte a le même UUID en solo et sur
+// un serveur. Un monde ne revient jamais à une version plus ancienne.
 
 using System;
 using System.Collections.Generic;
@@ -368,9 +364,8 @@ namespace SurvieGifi
             if (r.Hardcore) r.Difficulte = "hard";
         }
 
-        // Copie le monde dans <serveur>\world. Un monde de serveur d'avant 26.1 a son Nether et son End à
-        // côté de lui (<monde>_nether, <monde>_the_end) : ils suivent. Rouvert dans Minecraft depuis la
-        // vérification (elle peut dater de plusieurs minutes) ou pendant la copie : refusé.
+        // Copie le monde dans <serveur>\world, avec le Nether et l'End rangés à côté avant la 26.1. Refusé
+        // s'il a été rouvert dans Minecraft depuis la vérification ou pendant la copie.
         public static void Copier(string source, string serveur, Action<long, long> progression, CancellationToken annulation)
         {
             if (Ouvert(source)) throw new Exception(OuvertAilleurs);

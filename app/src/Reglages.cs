@@ -1,22 +1,19 @@
-// Réglages du serveur (feuille « Gérer » > Réglages) : description, logo, vérification des comptes et
-// réglages de la partie (difficulté, mode, distances, règles du jeu). Tout se change à tout moment :
-// - personne n'héberge : dans le monde du cloud (réserve, remplace, rend la place) ;
-// - ce PC héberge : tout de suite, par le plugin Cloudex (app/src/plugin, Reglages.java) ;
-// - un autre PC héberge : la demande passe par le Worker (/reglages), et c'est l'appli de l'hôte qui
-//   l'applique, comme si elle avait été faite chez lui.
+// Réglages du serveur (description, logo, comptes, réglages de la partie), changés à tout moment :
+// - personne n'héberge : dans le monde du cloud ;
+// - ce PC héberge : tout de suite, par le plugin Cloudex (Reglages.java) ;
+// - un autre PC héberge : la demande passe par le Worker (/reglages) et l'appli de l'hôte l'applique.
 //
-// Où vivent les réglages (Paper 26.3, vérifié le 22/12/2026) :
-// - server.properties : description, comptes, joueurs max, distances. Lu au démarrage. Quand la
-//   description ou les joueurs max changent en marche, Paper réécrit TOUT le fichier avec ce qu'il a en
-//   mémoire : ce qu'on y avait changé d'autre est perdu ;
+// Où ils vivent (Paper) :
+// - server.properties : description, comptes, joueurs max, distances. Lu au démarrage. Quand la description ou les
+//   joueurs max changent en marche, Paper réécrit TOUT le fichier et perd ce qu'on y avait changé d'autre ;
 // - level.dat : difficulté et mode par défaut. Ceux de server.properties ne servent qu'à la création ;
-// - les règles du jeu : game_rules.dat de chaque dimension depuis la 26.1, level.dat avant.
+// - règles du jeu : game_rules.dat de chaque dimension depuis la 26.1, level.dat avant.
 //
-// D'où cloudex-reglages.json, à la racine du serveur (il voyage avec le monde) : ce qui reste à mettre au
-// prochain démarrage. Les lignes de server.properties sont remises avant de lancer Paper, le reste est
-// donné au plugin (à défaut, à la console) dès que le serveur est prêt, puis le fichier s'en va.
+// D'où cloudex-reglages.json, qui voyage avec le monde : ce qui reste à mettre au prochain démarrage.
+// server.properties est corrigé avant de lancer Paper, le reste passe par le plugin (à défaut la console) dès
+// que le serveur est prêt.
 //
-// Palworld (ReglagesPalworld) : tout est dans le PalWorldSettings.ini du monde, lu au démarrage seulement.
+// Palworld (ReglagesPalworld) : tout est dans PalWorldSettings.ini, lu au démarrage seulement.
 
 using System;
 using System.Collections.Generic;
@@ -167,8 +164,8 @@ namespace SurvieGifi
             return m.Success ? m.Groups[1].Value : null;
         }
 
-        // Valeur de server.properties telle qu'écrite (\uXXXX, \:, \\…) remise en texte. Paper y écrit
-        // aussi de l'UTF-8 tel quel (vu le 22/12/2026 sur une description changée en marche).
+        // Valeur de server.properties telle qu'écrite (\uXXXX, \:, \\…) remise en texte. Paper y écrit aussi
+        // de l'UTF-8 tel quel.
         public static string Desechapper(string valeur)
         {
             string texte = Regex.Replace(valeur, @"\\(u[0-9a-fA-F]{4}|.)", m =>
@@ -307,10 +304,9 @@ namespace SurvieGifi
         }
     }
 
-    // Réglages d'une partie Palworld, dans le PalWorldSettings.ini de son monde : ceux de la documentation
-    // officielle (1.1) utiles entre potes. Pris au démarrage du serveur seulement.
-    // Volontairement absents : bHardcore, bPalLost et bAutoResetGuildNoOnlinePlayers, qui effacent personnage,
-    // Pals ou base ; et tout ce que Palworld.Regler fixe (nom, mots de passe, ports, API).
+    // Ceux de la documentation officielle utiles entre potes, pris au démarrage seulement. Volontairement
+    // absents : bHardcore, bPalLost et bAutoResetGuildNoOnlinePlayers, qui effacent personnage, Pals ou base,
+    // et tout ce que Palworld.Regler fixe.
     static class ReglagesPalworld
     {
         public const string Fichier = "PalWorldSettings.ini";
@@ -599,9 +595,9 @@ namespace SurvieGifi
 
         // ---------- lire ----------
 
-        // Réponse « reglages » : tous les réglages (Valeurs de ReglagesJeu), le logo, les plugins du
-        // serveur, et « redemarrage », ceux que le serveur qui tourne ne prendra qu'au prochain démarrage.
-        // Le monde de cette génération, tel que le cloud l'a : ce PC peut en avoir un plus vieux, ou aucun.
+        // Réponse « reglages » : tous les réglages, le logo, les plugins, et « redemarrage » (ce que le
+        // serveur qui tourne ne prendra qu'au prochain démarrage).
+        // Le monde tel que le cloud l'a : ce PC peut en avoir un plus vieux, ou aucun.
         static Manifeste ManifesteDe(long generation, SynchroServeur sync, Manifeste connu)
         {
             var local = sync.Local;
@@ -723,8 +719,7 @@ namespace SurvieGifi
         // ---------- changer ----------
 
         // message : les réglages à changer (clés de ReglagesJeu.Noms) et/ou « logo » (PNG en base64, "" pour
-        // le retirer). La page attend toujours une réponse « reglagesChanges » : erreur, ou « redemarrage »
-        // (ce que le serveur qui tourne ne prendra qu'au prochain démarrage).
+        // le retirer). La page attend toujours une réponse « reglagesChanges » : erreur, ou « redemarrage ».
         async void ChangerReglages(Dictionary<string, object> message)
         {
             string erreur, mode = Mode(), serveur_ = actuel == null ? null : actuel.Id;
@@ -911,9 +906,9 @@ namespace SurvieGifi
                 n = Json.Nombre(r.Donnees, "n");
             }
             catch (Exception ex) { return ex.Message; }
-            // L'hôte signale toutes les 2 s une fois prévenu, toutes les 20 s sinon. Sans réponse, la demande est
-            // retirée : elle ne sera pas appliquée plus tard, par surprise.
-            // Déjà prise par l'hôte, elle ne se retire plus : sa réponse arrive.
+            // L'hôte signale toutes les 2 s une fois prévenu, toutes les 20 s sinon. Sans réponse, la demande
+            // est retirée, pour ne pas s'appliquer plus tard par surprise ; déjà prise par l'hôte, sa réponse
+            // arrive.
             Dictionary<string, object> fait = null;
             bool prise = false;
             for (var fin = DateTime.Now.AddSeconds(40); fait == null; )

@@ -20,12 +20,12 @@ import org.bukkit.entity.Player;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemStack;
 
-// Tous les combats, gardés pour toujours : une ligne JSON par combat, dès qu'il finit, dans un fichier par
-// mois (plugins/PVP/combats/2026-12.jsonl). Ils voyagent avec le monde, d'un hébergeur à l'autre. Champs :
-// voir ligne() (« rang » d'une équipe et « tenu », en secondes, depuis les parties à plusieurs ; « ping » d'un joueur : sa moyenne pendant le combat, en ms) ; en ajouter ne gêne pas les lignes d'avant.
+// Tous les combats, gardés pour toujours : une ligne JSON par combat, un fichier par mois
+// (plugins/PVP/combats/2026-12.jsonl). Ils voyagent avec le monde. Champs : voir ligne() ; en ajouter ne gêne
+// pas les lignes d'avant.
 //
-// Les écritures du plugin passent toutes par ici, hors du fil du jeu : un disque lent ou un antivirus ne
-// fait pas saccader les combats des autres.
+// Toutes les écritures du plugin passent par ici, hors du fil du jeu : un disque lent ferait saccader les
+// combats.
 final class Journal {
     static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
     static final DateTimeFormatter MOIS = DateTimeFormatter.ofPattern("yyyy-MM").withZone(ZoneId.of("Europe/Paris"));

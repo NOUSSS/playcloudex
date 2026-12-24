@@ -31,10 +31,9 @@ import org.bukkit.entity.Player;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
-// Un joueur qu'on voit comme un bloc. Il est caché aux autres pour de bon (ni corps, ni pseudo, ni objet en main).
-// Quand il bouge, on voit un bloc qui tombe, porté par un support d'armure invisible : seul, il subirait la
-// gravité chez chacun et sauterait sur le meuble d'à côté. Immobile, il devient un vrai bloc du monde, donc
-// impossible à distinguer d'un autre ; lui seul ne le reçoit pas, il serait poussé dehors.
+// Un joueur qu'on voit comme un bloc, caché aux autres pour de bon. Quand il bouge : un bloc qui tombe, porté
+// par un support d'armure invisible (seul, il subirait la gravité et sauterait sur le meuble d'à côté).
+// Immobile : un vrai bloc du monde, que lui seul ne reçoit pas, sinon il serait poussé dehors.
 final class Deguisement {
     static final int SOLIDE = 100;        // tics immobile avant d'être un vrai bloc
     static final int MONTRE = 6;          // tics immobile avant de se voir soi-même en bloc : en marche, il traînerait derrière

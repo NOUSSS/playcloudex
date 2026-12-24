@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
-# Carte de Palpagos pour l'Utilitaire : où apparaît chaque pal (jour et nuit) et les repères du jeu
-# (donjons, pals Alpha, tours, voyage rapide, marchands, statues, minerais…). Sources publiques de
-# paldb.cc : la table du jeu DT_PaldexDistributionData (celle de l'écran Paldex, ~20 Mo) et
-# js/map_data_fr.js (repères, lus comme du JSON, jamais exécutés). Fichiers gardés dans --cache.
-# Sortie : site/utilitaire-palworld-carte.json. Positions en fractions de la carte de 8192 px
-# (comme la carte des serveurs) : zones des pals sur une grille de 256 × 256, repères sur 4096.
+# Carte de Palpagos pour l'Utilitaire : où apparaît chaque pal, et les repères du jeu. Sources, chez
+# paldb.cc : la table DT_PaldexDistributionData (~20 Mo) et js/map_data_fr.js (lu comme du JSON, jamais
+# exécuté). Sortie : site/utilitaire-palworld-carte.json. Positions en fractions de la carte de 8192 px :
+# zones des pals sur une grille de 256 × 256, repères sur 4096.
 #   python3 -I site/outils/releve-carte-palworld.py [--frais] [--cache DOSSIER]
 import html, json, os, re, sys, time, urllib.request
 

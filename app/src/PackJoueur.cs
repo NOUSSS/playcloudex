@@ -1,9 +1,8 @@
-﻿// Les mods d'un serveur Fabric ou NeoForge chez un joueur, sans dossier à ouvrir : une version de Minecraft à part,
-// « cloudex-<serveur> », avec son propre dossier de jeu. Le Minecraft normal et ses mods ne sont pas touchés.
+﻿// Les mods d'un serveur Fabric ou NeoForge chez un joueur : une version de Minecraft à part, « cloudex-<serveur> », avec son
+// propre dossier de jeu. Le Minecraft normal et ses mods ne sont pas touchés.
 //
-// La version est un fichier complet dans .minecraft/versions, sans « inheritsFrom », où le dossier du jeu est écrit en dur :
-// TLauncher n'a pas de dossier par version et mettrait les mods de tout le monde ensemble. Le lanceur officiel en a
-// besoin aussi dans ses profils (launcher_profiles*.json), sinon il ne la montre pas.
+// La version est écrite sans « inheritsFrom », dossier du jeu en dur : TLauncher n'a pas de dossier par
+// version. Le lanceur officiel ne la montre que si elle est aussi dans launcher_profiles*.json.
 //
 // La liste vient du cloud (/public/pack) ; chaque jar est pris chez Modrinth, et vérifié.
 

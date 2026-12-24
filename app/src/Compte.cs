@@ -1,9 +1,6 @@
-// Mon compte : la phrase de compte du MCP de Cloudex (Worker « cloudex-mcp », app/src/worker/mcp.js).
-// Un agent IA (Claude, ChatGPT, Cursor…) relié par cette phrase lit, sans rien y changer, les
-// serveurs de toutes les applis du compte. L'appli crée la phrase à la première ouverture de
-// Mon compte, la garde dans app\moi.json (jamais affichée ailleurs que dans Mon compte) et y range
-// d'elle-même les codes de ses serveurs (synchro au lancement et à chaque serveur ajouté). Sur un PC
-// réinstallé, la phrase tapée à la place d'un code ramène tous les serveurs du compte.
+// Mon compte : la phrase qui laisse un agent IA lire les serveurs du compte (Worker « cloudex-mcp »,
+// worker/mcp.js). Créée à la première ouverture, gardée dans app\moi.json, jamais affichée ailleurs. L'appli
+// y range les codes de ses serveurs ; tapée à la place d'un code sur un PC réinstallé, elle les ramène tous.
 
 using System;
 using System.Collections.Generic;

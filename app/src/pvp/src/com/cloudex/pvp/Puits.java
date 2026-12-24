@@ -10,12 +10,12 @@ import java.util.List;
 import org.bukkit.Location;
 import org.bukkit.Material;
 
-// Un puits du Dropper : ses parois, son balcon de départ, son bassin, et le passage par où l'on descend. Le décor
-// (PuitsFaciles, PuitsMoyens, PuitsDifficiles) peut remplir ce qu'il veut : le passage est percé après lui, donc un
-// puits se finit toujours. Coordonnées autour du centre du puits, hauteurs du monde.
+// Un puits du Dropper. Le décor (PuitsFaciles, PuitsMoyens, PuitsDifficiles) peut remplir ce qu'il veut : le
+// passage est percé après lui, donc un puits se finit toujours. Coordonnées autour du centre du puits,
+// hauteurs du monde.
 //
-// En chute, on ne se déplace que de 0,28 bloc par tic, et de 0,2 en vrai jeu ; à mi-hauteur, 30 blocs passent en dix
-// tics. Deux trous qui se suivent ne peuvent donc être décalés que d'un ou deux blocs en bas, de quatre en haut.
+// En chute, on ne se déplace que de 0,2 bloc par tic ; à mi-hauteur, 30 blocs passent en dix tics. Deux trous
+// qui se suivent ne peuvent être décalés que d'un ou deux blocs en bas, de quatre en haut.
 final class Puits {
     enum Niveau {
         FACILE("facile", "§a"), MOYEN("moyenne", "§e"), DIFFICILE("difficile", "§c");
