@@ -400,9 +400,9 @@ async function pack(req, env, url) {
 }
 
 // La fenêtre Cloudex demande d'abord si ce site sait la remplacer. false : elle garde son interface d'avant
-// (retour en arrière immédiat, sans republier l'appli). « admin » : le site seulement sur le PC de l'admin, le temps
-// d'essayer chez nouss ; une installation guidée le montre à tous, l'admin et ses potes ont la même fenêtre.
-const FENETRE = "admin";
+// (retour en arrière immédiat, sans republier l'appli). « admin » : le site seulement sur le PC de l'admin, pour un
+// essai ; une installation guidée le montre alors à tous quand même.
+const FENETRE = true;
 
 async function compte(req, env, url) {
   if (!env.JEU || !env.CLE_SITE) return json({ relie: false, erreur: "indisponible" }, req.method === "GET" ? 200 : 503);

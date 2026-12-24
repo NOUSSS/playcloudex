@@ -19,8 +19,7 @@ touche pas aux serveurs.
   elle donne l'IP de l'hôte) : jamais dans `/public/` ni dans le HTML.
 - `pilote.html`, `gestion.html`, `mods.html`, `poste.html` : morceaux ajoutés aux pages par `worker.js`
   (`{{PILOTE}}`). `FENETRE` dans `worker.js` : le site s'ouvre dans l'appli de tous (`true`),
-  de l'admin seul (`"admin"`, chez nouss ; tous sur une installation guidée) ou de personne (`false`), sans la
-  republier.
+  de l'admin seul (`"admin"` ; tous sur une installation guidée) ou de personne (`false`), sans la republier.
 - Modes fun (`MODES_FUN`, `gestion.html`) : versions Modrinth exactes, essayées sur un vrai Paper avec deux joueurs. Un
   datapack qui annonce une version du jeu peut quand même empêcher le serveur de démarrer : refaire l'essai avant d'en ajouter une.
 - Aucun point de couleur devant un état (« En ligne », « En jeu ») : choix de nouss.
