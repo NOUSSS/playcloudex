@@ -79,7 +79,11 @@ namespace SurvieGifi
                     string motif = Regex.Replace(Json.Texte(a, "motif") ?? "", @"[\x00-\x1f\x7f§]+", " ").Trim();
                     if (motif.Length > 100) motif = motif.Substring(0, 100);
                     if (EstPalworld) await GererPalworld(action, nom, id, motif);
-                    else await GererMinecraft(action, nom, id, motif);
+                    else
+                    {
+                        await GererMinecraft(action, nom, id, motif);
+                        if (action == "bannir" || action == "debannir") await PrevenirGarde(nom, action);
+                    }
                     return Joueurs(await LireJoueurs());
                 }
                 finally { gesteJoueur = false; }
@@ -165,6 +169,27 @@ namespace SurvieGifi
             }
             if ((await ListeMinecraft(dossier, fichier)).Any(lui)) return;
             throw new OrdreRefuse("Le serveur n'a pas pris ce changement. La console dit pourquoi.");
+        }
+
+        // La garde à l'entrée (Worker) tient sa propre liste : elle suit le bannissement.
+        async Task PrevenirGarde(string nom, string decision)
+        {
+            var s = actuel;
+            string pourquoi;
+            try
+            {
+                var r = await Task.Run(() => Nuage.Appeler("POST", "/acces/decider", new Dictionary<string, object>
+                    { { "pseudo", nom }, { "decision", decision }, { "par", moi.Pseudo } }, null, null, 15000, s.Code));
+                if (r.Code == 200)
+                {
+                    var acces = Json.Dico(r.Donnees, "acces");
+                    if (acces != null && s == actuel && distant != null) distant["acces"] = acces;
+                    return;
+                }
+                pourquoi = "réponse " + r.Code;
+            }
+            catch (Exception ex) { pourquoi = ex.Message; }
+            Journal("[Appli] " + nom + " : le serveur a pris le changement, pas la liste d'entrée du cloud (" + pourquoi + ").");
         }
 
         // Deux UUID du même nom : la 1.8 retire le premier venu, la commande se refait jusqu'au bon.
