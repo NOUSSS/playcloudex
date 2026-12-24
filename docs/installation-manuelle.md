@@ -8,8 +8,7 @@ sur ton compte Cloudflare. Elle sert à tout monter à la main, à partir de tes
 - Windows 10 ou 11 (l'appli, ses scripts et la compilation).
 - Un compte Cloudflare avec **un domaine** (les adresses de jeu sont `<serveur>.ton-domaine`). Sans domaine, passe par l'installation
   normale.
-- Le stockage R2 est gratuit jusqu'à 10 Go. Dans l'offre gratuite, un Worker n'a que 10 ms de calcul par appel : la carte et
-  Palworld peuvent dépasser. L'installation normale contourne cette limite, pas celle-ci.
+- Le stockage R2 est gratuit jusqu'à 10 Go. Sur un compte gratuit, mets `offreGratuite` à `true` (étape 2).
 - Pour l'hôte : une box qui accepte l'ouverture de ports (UPnP, ou une redirection faite à la main).
 
 ## Installer
@@ -21,7 +20,8 @@ sur ton compte Cloudflare. Elle sert à tout monter à la main, à partir de tes
    - `zone` : l'identifiant de ton domaine (Zone ID, au même endroit) ;
    - `domaine` : ton domaine, par exemple `exemple.fr` ;
    - `site` : l'adresse du site de Cloudex, par exemple `cloudex.exemple.fr` ;
-   - `exemple` (facultatif) : un serveur montré en exemple sur la page d'accueil du site.
+   - `exemple` (facultatif) : un serveur montré en exemple sur la page d'accueil du site ;
+   - `offreGratuite` : `true` sur un compte Cloudflare gratuit ; sans lui, la page d'un serveur Palworld finit par ne plus répondre.
 3. **Le stockage.** Dans Cloudflare, R2 : crée un seau nommé `survie-gifi`.
 4. **Un jeton Cloudflare.** Crée un jeton d'API (Mon profil, Jetons d'API) avec les droits Workers Scripts, Workers R2
    Storage, API Tokens (pour le jeton DNS) et DNS sur ta zone. Il ne s'écrit nulle part : il se met dans la variable

@@ -59,6 +59,7 @@ $meta = [ordered]@{
     # Lire une région ou chercher dans 256 blocs de rayon demande plus que les 30 s de processeur par défaut.
     limits             = @{ cpu_ms = 120000 }
 }
+if ($reglages.offreGratuite) { $meta.bindings += @{ type = 'plain_text'; name = 'CALCUL_A_PART'; text = '1' } }
 if ($existants -notcontains $nom) { $meta.migrations = @{ new_tag = 'v1'; new_sqlite_classes = @('Gardien') } }
 
 function Envoyer($meta) {
@@ -77,7 +78,7 @@ function Envoyer($meta) {
 }
 $r = Envoyer $meta
 if (-not ($r | ConvertFrom-Json).success -and $r -match 'cpu_ms|limits|plan') {
-    # Offre gratuite de Workers : pas de réglage du processeur (10 ms par appel, les grosses zones échoueront).
+    # Offre gratuite de Workers : pas de réglage du processeur (10 ms par appel, 30 s avec offreGratuite dans reglages.json).
     Write-Warning 'Limite de processeur refusée (offre gratuite ?) : envoi sans elle.'
     $meta.Remove('limits')
     $r = Envoyer $meta

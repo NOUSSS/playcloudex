@@ -34,7 +34,9 @@
   `palworld-donnees.js` est généré depuis paldb.cc par un script hors dépôt
   (`/mnt/project-files/palworld/outils/gen-donnees.py`), à relancer après une mise à jour du jeu.
 - Offre gratuite de Cloudflare : 10 ms de calcul par requête dans un Worker. Une route qui décompresse,
-  vérifie ou dessine passe par `calculer` (liaison `CALCUL_A_PART`, installations guidées seulement).
+  vérifie ou dessine passe par `calculer` (liaison `CALCUL_A_PART` : installations guidées, et `offreGratuite` dans `reglages.json`).
+  Sans elle, un vrai compte gratuit tolère quelques lectures de Palworld, puis répond 502 (mesuré le 24/12/2026).
+  Pour simuler le gratuit sur un compte payant, `cpu_ms: 10` coupe aussi les Durable Objects : y mettre le Worker seul.
 - `wrangler dev` ne marche pas (R2 local en erreur) : se teste dans Node, R2 et Durable Objects en
   mémoire (`app/src/tests/banc-worker.mjs` et les autres bancs). `miniflare@4`, dans un dossier hors
   dépôt, fait tourner le vrai Worker, R2 compris (vu le 23/12/2026).

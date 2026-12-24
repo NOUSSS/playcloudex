@@ -59,6 +59,9 @@ $meta = [ordered]@{
     # Secrets gardés : ADMIN, CLE, CF_DNS, CLE_SITE
     keep_bindings      = @('secret_text')
 }
+# Compte Workers gratuit : les calculs (Palworld, carte, envois) passent à côté des 10 ms, comme dans une
+# installation guidée (voir CALCUL_A_PART dans survie-gifi.js).
+if ($reglages.offreGratuite) { $meta.bindings += @{ type = 'plain_text'; name = 'CALCUL_A_PART'; text = '1' } }
 if ($existants -notcontains $nom) { $meta.migrations = @{ new_tag = 'v1'; new_sqlite_classes = @('Coordinateur') } }
 $fichierMeta = Join-Path $env:TEMP 'survie-gifi-meta.json'
 [IO.File]::WriteAllText($fichierMeta, ($meta | ConvertTo-Json -Depth 6))

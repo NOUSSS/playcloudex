@@ -1,5 +1,6 @@
 ﻿# Réglages de cette installation de Cloudex : lus dans reglages.json, à la racine du dépôt (hors git,
 # modèle : reglages.exemple.json). Chargé par les scripts de mise en ligne : . (Join-Path ... 'reglages.ps1').
+# offreGratuite (facultatif) : true pour un compte sans l'offre payante des Workers.
 # Rend un objet : compte (identifiant du compte Cloudflare), zone (identifiant de la zone du domaine),
 # domaine (exemple.fr : les adresses de jeu sont <serveur>.exemple.fr) et site (cloudex.exemple.fr).
 function LireReglages([string]$racine) {

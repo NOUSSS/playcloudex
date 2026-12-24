@@ -3,5 +3,6 @@
   "zone": "<identifiant de la zone de ton domaine, 32 caractères>",
   "domaine": "exemple.fr",
   "site": "cloudex.exemple.fr",
-  "exemple": ""
+  "exemple": "",
+  "offreGratuite": true
 }
