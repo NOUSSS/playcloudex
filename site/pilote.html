@@ -213,7 +213,7 @@
     champ.addEventListener("change", async () => {
       const oui = champ.checked;
       champ.disabled = true;
-      try { if ((await ordreA(p.pc, "distance", { oui })).accordAFaire) fenetre({ titre: "Héberge une fois depuis " + p.nom, texte: "Au premier lancement, Windows demande ton accord sur le PC. Fais-le une fois là-bas, ensuite tu pourras lancer à distance.", boutons: [{ texte: "Fermer" }] }); } catch (e) { champ.checked = !oui; dire(e.message, true); }
+      try { if ((await ordreA(p.pc, "distance", { oui })).accordAFaire) fenetre({ titre: "Héberge une fois depuis " + p.nom, texte: "Au premier lancement, ce PC demande ton accord. Donne-le une fois là-bas, ensuite tu pourras lancer à distance.", boutons: [{ texte: "Fermer" }] }); } catch (e) { champ.checked = !oui; dire(e.message, true); }
       champ.disabled = false;
     });
     return ligne;
@@ -383,7 +383,7 @@
     if (!p || (nom === "heberger" && enCours === nom)) return;   // cliqué pendant la reprise d'un « Héberger » (poste.html, reprendre)
     enCours = nom; redessiner();
     try {
-      await ordreA(p.pc, nom, args);   // accord de Windows à donner : la fenêtre s'ouvre d'après l'état (poste.html)
+      await ordreA(p.pc, nom, args, nom === "heberger" || nom === "prendre" ? 45000 : undefined);   // le PC peut poser une question ; accord de Windows à donner : la fenêtre s'ouvre d'après l'état (poste.html)
     } catch (e) {
       if (e.cle === "coupure") confirmerCoupure(p); else if (e.cle === "ferme") direAbsent(pcs.find((x) => x.pc === p.pc)); else if (Object.hasOwn(surRefus, e.cle)) surRefus[e.cle](p, () => agir(nom, args, p)); else dire(e.message, true);
     }

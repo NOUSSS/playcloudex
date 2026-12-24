@@ -111,7 +111,7 @@ namespace Cloudex
                     foreach (var e in (System.Collections.IEnumerable)valeur)
                     {
                         var s = e as Dictionary<string, object>;
-                        if (s == null || Json.Texte(s, "id") == null || Json.Texte(s, "code") == null) continue;
+                        if (s == null || Creation.IdRecu(s) == null || Json.Texte(s, "code") == null) continue;
                         var infos = InfosServeur.Depuis(s);
                         if (infos.JeuConnu) Liste.Add(infos);
                     }
@@ -155,6 +155,7 @@ namespace Cloudex
 
         public static ServeurLocal Pour(string id)
         {
+            if (!Creation.IdValide.IsMatch(id)) throw new ArgumentException("identifiant de serveur refusé : " + id);
             string etat = Path.Combine(Chemins.EtatsServeurs, id);
             var l = new ServeurLocal
             {

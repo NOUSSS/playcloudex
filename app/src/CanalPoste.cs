@@ -43,8 +43,8 @@ namespace Cloudex
             {
                 ReglerDistance(Json.Vrai(a, "oui"));
                 DireBonjour();   // avant la réponse : la page relit ce réglage dans la liste des PC
-                // Le premier « Héberger » demande l'accord de Windows, que personne ne donnerait à distance.
-                return Fait(new Dictionary<string, object> { { "accordAFaire", moi.Distance && DirectPropose() } });
+                // Le premier « Héberger » demande un accord (Windows, ou ExigerConfiance), que personne ne donnerait à distance.
+                return Fait(new Dictionary<string, object> { { "accordAFaire", moi.Distance && (DirectPropose() || ConfianceAFaire()) } });
             };
             ordres["codeAjouter"] = OrdreCodeAjouter;
             ordres["compteLire"] = async a => VueCompte(await RangerCompte());
@@ -148,10 +148,18 @@ namespace Cloudex
 
         // « J'ai déjà une phrase » : ce PC passe dans ce compte. Le lien se rouvre sous le nouveau (SuivreCanal),
         // et la page s'y connecte avec la même phrase.
+        string compteAccepte;   // phrase déjà acceptée sur ce PC, après la fin de l'attente du site
+        DateTime compteAccepteFin;
+
         async Task<Dictionary<string, object>> OrdreCompteRejoindre(Dictionary<string, object> a)
         {
             var parties = Connexion.Separer(Json.Texte(a, "phrase"));
             if (!Compte.EstPhrase(parties[0])) throw new OrdreRefuse("Il faut les 4 mots de ta phrase.");
+            // Le site pilotera ce PC depuis ce compte : la demande doit venir de quelqu'un qui est devant.
+            if (compteAccepte != parties[0] || DateTime.Now > compteAccepteFin)
+                await ExigerAccordIci("Passer ce PC dans un autre compte Cloudex ?\n\nLa demande vient du site. Réponds oui si c'est toi.",
+                    () => { compteAccepte = parties[0]; compteAccepteFin = DateTime.Now.AddMinutes(10); }, 30000);
+            compteAccepte = null;
             if (parties[1] != null && !Connexion.Ici(parties[1])) return await OrdreAilleurs(parties, true);
             var r = await EntrerDansCompte(parties[0]);
             if (!r.Ok) throw new OrdreRefuse(Json.Texte(r.Donnees, "erreur"));

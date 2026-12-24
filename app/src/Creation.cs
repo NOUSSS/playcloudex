@@ -459,7 +459,14 @@ namespace Cloudex
         public Action<ConversionCoop, Dictionary<string, object>> Conversion;   // partie en coop : la vue la convertit
 
         public const int PortLocal = 25005;   // comme Survie Lagon ; un PC n'héberge qu'un serveur à la fois
-        public static readonly Regex IdValide = new Regex("^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$");
+        public static readonly Regex IdValide = new Regex(@"^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?\z");
+
+        // Identifiant de serveur donné par un cloud : il nomme des dossiers de ce PC. Null s'il n'a pas la bonne forme.
+        public static string IdRecu(Dictionary<string, object> d)
+        {
+            string id = Json.Texte(d, "id");
+            return id != null && IdValide.IsMatch(id) ? id : null;
+        }
 
         public bool Palworld { get { return Jeu == "palworld"; } }
         public bool Pvp;                                       // serveur PvP (Pvp.cs) : ni version, ni réglages, ni Bedrock au choix

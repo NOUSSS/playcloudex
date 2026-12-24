@@ -9,7 +9,7 @@
 // Usage : node essai-windows.mjs <dossier de travail>   (préparé par essai-windows.ps1)
 //         node essai-windows.mjs nettoyer               (vide le compte d'essai)
 // Variables : CLOUDFLARE_ESSAI_JETON ; PFX et PFX_MOT_DE_PASSE (posées par essai-windows.ps1).
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, execFile, execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { createServer } from "node:https";
 import { createRequire } from "node:module";
@@ -384,6 +384,17 @@ export const connecter = (edge, adresse, code) => ongletConnecte(edge, adresse, 
   await visite.getByRole("button", { name: "Ouvrir Cloudex", exact: true }).click();
 });
 
+// Premier hébergement du serveur d'un pote : Cloudex demande un oui sur ce PC (ExigerConfiance). WM_COMMAND, IDYES.
+const direOui = () => new Promise((fini, rate) => execFile("powershell", ["-NoProfile", "-Command", `
+  Add-Type -Namespace Essai -Name Fenetres -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string classe, string titre);
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr f, uint m, IntPtr w, IntPtr l);'
+  foreach ($i in 1..720) {
+    $f = [Essai.Fenetres]::FindWindow('#32770', 'Cloudex')
+    if ($f -ne [IntPtr]::Zero) { [void][Essai.Fenetres]::PostMessage($f, 0x111, [IntPtr]6, [IntPtr]::Zero); exit 0 }
+    Start-Sleep -Milliseconds 250
+  }
+  exit 1`], (e) => (e ? rate(new Error("Cloudex n'a pas demandé s'il faut faire confiance au serveur")) : fini())));
+
 // Cloudex lancé, mais sa vue ne répond pas : ce que montre l'écran, et ce qui tourne.
 function sansVue(captures) {
   const image = join(captures, "ecran-echec.png").replaceAll("'", "''");
@@ -457,9 +468,13 @@ async function parcours(travail) {
     await pc2.fermer();   // le bouton du site doit rouvrir Cloudex lui-même
 
     pc2.sansFenetre = true;
+    const oui = direOui();
+    oui.catch(() => {});   // relu plus bas
     pc2.page = await hebergerDuSite(edge, adresse, code, captures);
     dire("PC 2 : Cloudex ouvert par le site, onglet connecté");
     await pc2.attendrePageServeur(60);
+    await oui;
+    dire("PC 2 : oui donné à la question de Cloudex");
     await pc2.demarrerSeul();   // « Héberger » a déjà été cliqué, avant la connexion
     await pc2.commander("data get storage cloudex:essai marque", new RegExp(marque));
     await pc2.commander("execute if block 0 300 0 minecraft:diamond_block", /Test passed/);

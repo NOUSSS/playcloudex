@@ -1203,6 +1203,7 @@ namespace Cloudex
                 MajAppli.Nettoyer();
                 Migration.Locale(Journal);
                 MesServeurs.Charger();
+                ReprendreConfiance();
                 migration = MesServeurs.Liste.Count == 0 && !string.IsNullOrEmpty(Connexion.Cle);
             }
             ecranVoulu = options.Ecran;
@@ -2147,7 +2148,7 @@ namespace Cloudex
             catch (ServeurSupprimeException ex) { ResultatCode("« " + (ex.Nom ?? "Ce serveur") + " » a été supprimé par l'admin."); return; }
             catch (AccesRefuseException) { ResultatCode(parties[1] == null ? "Ce code ne correspond à aucun serveur d'ici. S'il vient d'un pote, colle plutôt son lien d'invitation." : "Ce code ne correspond à aucun serveur. Vérifie-le auprès de l'admin."); return; }
             catch (Exception ex) { ResultatCode("Impossible de joindre le cloud : " + ex.Message); return; }
-            string id = Json.Texte(r.Donnees, "id");
+            string id = Creation.IdRecu(r.Donnees);
             if (!r.Ok || id == null) { ResultatCode("Ce code ne correspond à aucun serveur. Vérifie-le auprès de l'admin."); return; }
             var s = new InfosServeur { Id = id, Code = code };
             s.MajDepuis(r.Donnees);
@@ -2183,7 +2184,7 @@ namespace Cloudex
             try
             {
                 var r = await Task.Run(() => Nuage.Appeler("GET", "/serveur", null, null, null, 15000, code));
-                if (r.Ok && Json.Texte(r.Donnees, "id") != null) return true;
+                if (r.Ok && Creation.IdRecu(r.Donnees) != null) return true;
                 erreur = "Ce code ne correspond à aucun serveur. Redemande-le à ton pote.";
             }
             catch (AccesRefuseException) { erreur = "Ce code ne correspond à aucun serveur. Redemande-le à ton pote."; }
@@ -2243,7 +2244,7 @@ namespace Cloudex
                 try { r = await Task.Run(() => Nuage.Appeler("GET", "/serveur", null, null, null, 15000, code)); }
                 catch (ServeurSupprimeException) { continue; }
                 catch (Exception) { manques++; continue; }
-                string id = Json.Texte(r.Donnees, "id");
+                string id = Creation.IdRecu(r.Donnees);
                 if (!r.Ok || id == null) { manques++; continue; }
                 var s = new InfosServeur { Id = id, Code = code };
                 s.MajDepuis(r.Donnees);
@@ -2887,7 +2888,7 @@ namespace Cloudex
             {
                 // Code vide : l'appel part avec l'ancienne clé, même si un autre code a été entré entre-temps.
                 var r = await Task.Run(() => Nuage.Appeler("POST", "/migration", new Dictionary<string, object>(), null, null, 15000, ""));
-                string id = Json.Texte(r.Donnees, "id"), code = Json.Texte(r.Donnees, "code");
+                string id = Creation.IdRecu(r.Donnees), code = Json.Texte(r.Donnees, "code");
                 if (r.Ok && id != null && code != null)
                 {
                     var s = MesServeurs.Trouver(id) ?? new InfosServeur { Id = id, Code = code };
@@ -3893,6 +3894,7 @@ namespace Cloudex
             }
             if (!Peut("heberger")) { ChangerEtat(Etat.Arrete, Phrase(SansDroit("heberger"))); return; }
             ArreterCacheJava();
+            if (ConfianceAFaire()) { AvecConfiance(() => { malgreCoupure = malgre; Demarrer(); }); return; }
             // La box d'abord, avant de réserver le serveur et de récupérer le monde.
             if (BoxAVerifier()) { VerifierBox(() => { malgreCoupure = malgre; Demarrer(); }); return; }
             relais = false;
@@ -4378,6 +4380,7 @@ namespace Cloudex
         async void RevenirA(string id)
         {
             if (!Peut("sauvegardes")) PosterRetour(SansDroit("sauvegardes"));
+            else if (ConfianceAFaire()) AvecConfiance(() => RevenirA(id), PosterRetour);
             else if (actuel != null && !apercu && !string.IsNullOrEmpty(id) && Mode() == "moi") RevenirEnHebergeant(id);
             else PosterRetour(await FaireRetour(id));
         }
@@ -5753,6 +5756,7 @@ namespace Cloudex
             if (!AvoirPseudo()) return;
             if (!Peut("heberger")) { alerte = Phrase(SansDroit("heberger")); EnvoyerEtat(); return; }
             if (!MajAppli.Installee()) { alerte = "Attends la fin de la mise à jour de l'appli avant de prendre la main."; EnvoyerEtat(); return; }
+            if (ConfianceAFaire()) { AvecConfiance(PrendreRelais); return; }
             // Ne pas couper la partie des potes pour une box où ils ne pourraient pas entrer.
             if (BoxAVerifier()) { VerifierBox(PrendreRelais, true); return; }
             ReponseNuage r;

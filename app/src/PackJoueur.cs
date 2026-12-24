@@ -104,7 +104,7 @@ namespace Cloudex
                 catch (UnauthorizedAccessException ex) { throw new Exception("ferme Minecraft, puis réessaie (" + ex.Message.TrimEnd('.') + ")"); }
                 Json.Ecrire(Path.Combine(dossier, FichierEtat), new Dictionary<string, object>
                 {
-                    { "nom", Nom }, { "moteur", moteur }, { "cle", cle }, { "jars", jars.Keys.ToArray() }, { "sans", sans.ToArray() }, { "vus", facultatifs.ToArray() }, { "modpack", Modpack == null ? null : Modpack.Version },
+                    { "nom", Nom }, { "cloud", Connexion.Url }, { "moteur", moteur }, { "cle", cle }, { "jars", jars.Keys.ToArray() }, { "sans", sans.ToArray() }, { "vus", facultatifs.ToArray() }, { "modpack", Modpack == null ? null : Modpack.Version },
                     { "fichiers", notes.ToDictionary(n => n.Key, n => (object)n.Value) }
                 });
             }
@@ -155,7 +155,7 @@ namespace Cloudex
             // Coupé en route, l'essai suivant sait quand même quels jars sont à nous, et refait tout.
             Json.Ecrire(Path.Combine(dossier, FichierEtat), new Dictionary<string, object>
             {
-                { "nom", Nom }, { "jars", Json.Textes(avant, "jars").Union(jars.Keys).ToArray() }, { "sans", Json.Textes(avant, "sans").ToArray() }, { "vus", Json.Textes(avant, "vus").ToArray() },
+                { "nom", Nom }, { "cloud", Connexion.Url }, { "jars", Json.Textes(avant, "jars").Union(jars.Keys).ToArray() }, { "sans", Json.Textes(avant, "sans").ToArray() }, { "vus", Json.Textes(avant, "vus").ToArray() },
                 { "fichiers", Json.Dico(avant, "fichiers") }
             });
             int longs = 0;
@@ -423,6 +423,8 @@ namespace Cloudex
                 var m = PackDuCloud();
                 var e = Json.Dico(packs, actuel.Id);
                 if (m == null || e == null) return;
+                // Le même identifiant dans un autre cloud est un autre serveur : ses mods attendent « Installer ».
+                if (Json.Texte(e, "cloud") != Connexion.Url && ConfianceAFaire()) return;
                 string cle = actuel.Id + Json.Texte(m, "cle");
                 // Une appli d'avant notait la même clé sans poser le modpack.
                 if (Json.Texte(e, "cle") == Json.Texte(m, "cle") && (Json.Dico(m, "modpack") == null || Json.Texte(e, "modpack") != null))

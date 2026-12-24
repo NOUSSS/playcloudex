@@ -482,7 +482,7 @@
   // Données du jeu en version 26.2 (Java), noms français du jeu (lang/fr_fr.json). Icônes : textures
   // du jeu chez assets.mcasset.cloud, comme sur la page d'un serveur.
   const TEX = "https://assets.mcasset.cloud/26.2/assets/minecraft/textures/";
-  const tex = (t) => TEX + (t.includes("/") ? t : "item/" + t) + ".png";
+  const tex = (t) => TEX + (!/^[a-z0-9_:.\/-]+$/.test(t) ? "item/barrier" : t.includes("/") ? t : "item/" + t) + ".png";
   const ROMAINS = ["", "I", "II", "III", "IV", "V"];
   const h = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const icone = (t, ench, cls) => `<span class="obj${ench ? " ench" : ""}${cls ? " " + cls : ""}" style="--m:url('${tex(t)}')"><img src="${tex(t)}" alt="" loading="lazy"></span>`;
