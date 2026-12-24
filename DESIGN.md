@@ -7,8 +7,8 @@ description: "Le tableau à clés : chaque serveur a son porte-clés, et l'écra
 
 Vaut pour le site (`site/`, l'écran que montre la fenêtre) et pour l'interface locale (`app/ui/index.html`, le
 secours). Ce qui est propre au site est dans `site/DESIGN.md`. Les valeurs sont dans le code
-(variables de `:root` de chaque page) ; ici, quand s'en servir. Chaque page a sa copie des couleurs :
-`verif-interface.mjs` refuse celle qui s'écarte, sauf `--texte-2` et `--texte-3`, plus clairs sur le site exprès.
+(`site/commun.html` pour tout le site, `:root` de l'interface locale) ; ici, quand s'en servir. `--texte-2` et
+`--texte-3` sont plus clairs sur le site exprès.
 
 ## Le tableau à clés
 
