@@ -288,15 +288,15 @@ namespace SurvieGifi
         }
     }
 
-    // Liens cloudex:// du site : serveur/<id>[@<installation>][?code=<code>], relier/… et fond/… (Relie,
-    // SansFenetre). <installation> : deux groupes peuvent avoir un serveur du même nom. Le protocole est
+    // Liens cloudex:// du site : serveur/<id>[@<installation ou site>][?code=<code>], relier/… et fond/… (Relie,
+    // SansFenetre). <installation ou site> (Connexion.Ici) : deux groupes peuvent avoir un serveur du même nom. Le protocole est
     // réenregistré à chaque lancement, sans droits d'admin : le dernier Cloudex lancé reçoit les liens. Appli
     // déjà ouverte : le lien lui passe par app\lien-a-ouvrir.txt.
     static class LienCloudex
     {
         const string Schema = "cloudex";
         public const string Devant = Schema + ":";   // aucun serveur : la fenêtre passe devant, c'est tout
-        static readonly Regex Forme = new Regex(@"^cloudex:/*(?:serveur|fond|(relier))/([a-z0-9-]{1,40})(?:@([a-z0-9-]{1,63}))?/?(?:\?code=([0-9A-Za-z-]{4,40}))?$", RegexOptions.IgnoreCase);
+        static readonly Regex Forme = new Regex(@"^cloudex:/*(?:serveur|fond|(relier))/([a-z0-9-]{1,40})(?:@([a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){0,5}))?/?(?:\?code=([0-9A-Za-z-]{4,40}))?$", RegexOptions.IgnoreCase);
         static string Boite { get { return Path.Combine(Chemins.App, "lien-a-ouvrir.txt"); } }
 
         [DllImport("user32.dll")]
@@ -1827,7 +1827,7 @@ namespace SurvieGifi
                     {
                         { "id", actuel.Id }, { "nom", actuel.Nom }, { "adresses", actuel.Adresses }, { "joignable", actuel.Joignable },
                         { "jeu", actuel.Jeu ?? "minecraft" },
-                        { "code", EstAdmin ? Connexion.Complet(actuel.Code) : null }   // l'admin le copie pour le donner aux potes
+                        { "code", EstAdmin ? Connexion.CodeComplet(actuel.Code) : null }   // l'admin le copie pour le donner aux potes
                     } },
                 { "palworld", !EstPalworld ? null : new Dictionary<string, object>
                     {
@@ -2102,17 +2102,19 @@ namespace SurvieGifi
             string code = texte.ToUpperInvariant();
             if (code.Length == 0) return;
             if (parties[1] == null && !Connexion.Prete) { ResultatCode("Il manque la fin du code, à partir de @. Demande un nouveau lien d'invitation à ton pote."); return; }
+            bool ailleurs = parties[1] != null && !Connexion.Ici(parties[1]);
             // À l'ouverture, Cloudex cherche sa nouvelle version pendant quelques secondes : le code l'attend.
-            for (var fin = DateTime.Now.AddSeconds(15); majEnCours && parties[1] != null && parties[1] != Connexion.Installation && DateTime.Now < fin; ) await Task.Delay(100);
-            if (parties[1] != null && parties[1] != Connexion.Installation)
+            for (var fin = DateTime.Now.AddSeconds(15); majEnCours && ailleurs && DateTime.Now < fin; ) await Task.Delay(100);
+            if (ailleurs)
             {
                 if (entreeEnCours) return;
                 if (arretInstallation != null) { ResultatCode("Une installation est en cours. Attends sa fin."); return; }   // lancée pendant l'attente
                 if (majEnCours) { ResultatCode("Cloudex se met à jour. Réessaie dans un instant."); return; }
-                if (duLien || !PeutChangerDeCloud || AutresGroupes().Any(g => g.Installation == parties[1]))
+                // Un site : jamais à la racine, d'où viendraient alors les mises à jour de ce PC (Groupes.UrlAppli).
+                if (duLien || !PeutChangerDeCloud || Connexion.EstSite(parties[1]) || AutresGroupes().Any(g => g.Installation == parties[1]))
                 {
-                    var ailleurs = await AjouterAilleurs(texte, parties[1], duLien);
-                    if (ailleurs.Item1 != null || !duLien) ResultatCode(ailleurs.Item1);
+                    var ajout = await AjouterAilleurs(texte, parties[1], duLien);
+                    if (ajout.Item1 != null || !duLien) ResultatCode(ajout.Item1);
                     return;
                 }
                 // Le cloud de ce pote : gardé seulement si le code y ouvre bien quelque chose.
@@ -2138,7 +2140,7 @@ namespace SurvieGifi
             ReponseNuage r;
             try { r = await Task.Run(() => Nuage.Appeler("GET", "/serveur", null, null, null, 15000, code)); }
             catch (ServeurSupprimeException ex) { ResultatCode("« " + (ex.Nom ?? "Ce serveur") + " » a été supprimé par l'admin."); return; }
-            catch (AccesRefuseException) { ResultatCode("Ce code ne correspond à aucun serveur. Vérifie-le auprès de l'admin."); return; }
+            catch (AccesRefuseException) { ResultatCode(parties[1] == null ? "Ce code ne correspond à aucun serveur d'ici. S'il vient d'un pote, colle plutôt son lien d'invitation." : "Ce code ne correspond à aucun serveur. Vérifie-le auprès de l'admin."); return; }
             catch (Exception ex) { ResultatCode("Impossible de joindre le cloud : " + ex.Message); return; }
             string id = Json.Texte(r.Donnees, "id");
             if (!r.Ok || id == null) { ResultatCode("Ce code ne correspond à aucun serveur. Vérifie-le auprès de l'admin."); return; }
@@ -2342,7 +2344,7 @@ namespace SurvieGifi
         {
             if (apercu || Compte.Base == null || string.IsNullOrWhiteSpace(texte)) return;
             var parties = Connexion.Separer(texte);
-            if (parties[1] != null && parties[1] != Connexion.Installation)
+            if (parties[1] != null && !Connexion.Ici(parties[1]))
             {
                 string refus = Compte.EstPhrase(parties[0]) ? (await AjouterAilleurs(parties[0], parties[1], false)).Item1 : "Il faut les 4 mots de ta phrase.";
                 if (refus != null) Poster(new Dictionary<string, object> { { "type", "compte" }, { "erreurPhrase", refus } });
@@ -2735,7 +2737,7 @@ namespace SurvieGifi
             foreach (var remarque in c.Remarques) Journal("[Appli] À noter : " + remarque + ".");
             PosterCreation(new Dictionary<string, object>
             {
-                { "fini", true }, { "code", Connexion.Complet(c.Code) }, { "nom", c.Nom }, { "adresse", c.Joignable ? c.Adresse : null },
+                { "fini", true }, { "code", Connexion.CodeComplet(c.Code) }, { "nom", c.Nom }, { "adresse", c.Joignable ? c.Adresse : null },
                 // Page du serveur : toujours sur le site ; <id>.<domaine> est l'adresse de jeu, qui vise la
                 // box de l'hôte.
                 { "site", Instance.PageSite(c.Id) },
@@ -3389,7 +3391,7 @@ namespace SurvieGifi
         // Rien sur un Cloudex sans serveur, dont l'accueil demande déjà un code.
         bool LienDAilleurs(string[] lien, string brut)
         {
-            if (lien == null || lien[0] == null || (Connexion.Prete && lien[2] == Connexion.Installation)) return false;
+            if (lien == null || lien[0] == null || (Connexion.Prete && Connexion.Ici(lien[2]))) return false;
             var g = Groupes.PourLien(AutresGroupes(), null, lien);
             if (g != null)
             {

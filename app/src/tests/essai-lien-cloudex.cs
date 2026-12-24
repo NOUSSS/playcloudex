@@ -57,6 +57,7 @@ static class EssaiLienCloudex
         // Suivi dans l'onglet : pas de fenêtre. Un lien inconnu ou « serveur » en ouvre une.
         var sans = type.GetMethod("SansFenetre");
         Func<string, bool> cachee = l => (bool)sans.Invoke(null, new object[] { l });
+        Cas("relier : site d'une installation faite avec les scripts", parts("cloudex://relier/lagon@cloudex.exemple.fr?code=abcd-efgh") == "lagon | ABCD-EFGH | cloudex.exemple.fr");
         Cas("fond et relier : sans fenêtre", cachee("cloudex://fond/lagon@cloudex-7f3k2p") && cachee("cloudex://relier/lagon") && parts("cloudex://fond/lagon") == "lagon | - | -");
         Cas("serveur, lien vide ou mal formé : avec sa fenêtre", !cachee(lien) && !cachee(null) && !cachee("cloudex:") && !cachee("cloudex://fond/a b"));
 

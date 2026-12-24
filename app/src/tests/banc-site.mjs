@@ -121,6 +121,12 @@ verifie("serveur privé : 404", r.statut === 404, r.j);
 r = await site("/api/serveur?id=../registre");
 verifie("id mal formé : 404 sans appel", r.statut === 404, r.j);
 r = await site("/api/serveur?id=survie", { methode: "POST" });
+{ // un Cloudex qui suit un autre cloud demande où est celui-ci
+  const ou = async (code, env) => { const x = await Site.fetch(new Request("https://cloudex.exemple.fr/api/cloud", { headers: code ? { "X-Code": code } : {} }), { ...envSite, ...env }, {}); return [x.status, (await x.json()).url]; };
+  const CLOUD = "https://cloudex-serveurs.exemple.workers.dev";
+  const [bon, faux, sans] = [await ou("abcd efgh jkmn", { CLOUD }), await ou("ZZZZ-ZZZZ-ZZZZ", { CLOUD }), await ou("", { CLOUD })];
+  verifie("adresse du cloud : à qui a le code d'un serveur, à personne d'autre", bon[0] === 200 && bon[1] === CLOUD && faux[0] === 403 && !faux[1] && sans[0] === 403 && !sans[1], [bon, faux, sans]);
+}
 verifie("POST refusé", r.statut === 405, r.statut);
 
 r = await site("/api/serveur?id=survie");

@@ -1629,8 +1629,13 @@
 
   // ---------- serveurs ----------
   // Installation guidée : le code (ou la phrase) porte à la fin le cloud où aller, ABCD-EFGH-JKMN@cloudex-7f3k2p.
-  // Un lien d'invitation du site (…/<serveur>#invite/<code>) porte ce même code.
-  const codeInvite = (t) => { const m = /(?:cloudex-web\.([a-z0-9-]+)\.workers\.dev\/.*)?#invite\/([0-9A-Za-z-]+)(@[a-z0-9-]+)?/.exec(t); return m ? m[2] + (m[3] || (m[1] ? "@" + m[1] : "")) : String(t || "").trim(); };
+  // Un lien d'invitation (<site>/<serveur>#invite/<code>) porte ce même code ; sans « @ », le site du lien dit où aller.
+  const codeInvite = (t) => {
+    const m = /(?:(?:https?:\/\/)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)\/[^#\s]*)?#invite\/([0-9A-Za-z-]+)(@[a-z0-9.-]+)?/i.exec(t);
+    if (!m) return String(t || "").trim();
+    const h = (m[1] || "").toLowerCase(), g = /^cloudex-web\.([a-z0-9-]+)\.workers\.dev$/.exec(h);
+    return m[2] + (m[3] || (g ? "@" + g[1] : /\.[a-z][a-z0-9-]*$/.test(h) ? "@" + h : ""));
+  };
   const sansInstallation = (t) => String(t || "").replace(/\s*@.*$/, "");
   const normaliserCode = (t) => String(t || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 
@@ -3877,7 +3882,7 @@
     $(id).addEventListener("change", () => { majDependances(); verifierCrea(); });
   for (const id of ["creaJoueursMax", "creaOps", "creaAutorises", "creaVue", "creaSimulation", "creaSpawn"])
     $(id).addEventListener("input", verifierCrea);
-  const invitationCrea = () => (crea.site && crea.code ? crea.site + "#invite/" + (/\.workers\.dev\//.test(crea.site) ? sansInstallation(crea.code) : crea.code) : crea.code);
+  const invitationCrea = () => (crea.site && crea.code ? crea.site + "#invite/" + (/\.workers\.dev\//.test(crea.site) || /@.*\./.test(crea.code) ? sansInstallation(crea.code) : crea.code) : crea.code);
   $("creaCode").addEventListener("click", () => {
     if (!crea || !crea.code) return;
     envoyer({ action: "copier", texte: invitationCrea() });

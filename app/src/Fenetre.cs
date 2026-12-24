@@ -347,7 +347,7 @@ namespace SurvieGifi
         {
             if (!LienCloudex.SansFenetre(lien) || !Connexion.Prete || !AvecCanal) return false;
             var l = LienCloudex.Lire(lien);
-            return l[2] == Connexion.Installation && MesServeurs.Trouver(l[0]) != null;
+            return Connexion.Ici(l[2]) && MesServeurs.Trouver(l[0]) != null;
         }
 
         // Lancée sans fenêtre : Application.Run la montre quand même, sauf ici. La poignée suffit aux minuteurs et à Ui().

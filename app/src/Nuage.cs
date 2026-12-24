@@ -116,6 +116,29 @@ namespace SurvieGifi
 
         public static string AdresseDe(string installation) { return "https://cloudex." + installation + ".workers.dev"; }
 
+        // Après l'« @ » d'un code ou d'un lien : l'installation, ou le site d'une installation faite avec les scripts
+        // (cloudex.exemple.fr). Vrai si c'est ici.
+        public static bool Ici(string chez) { return chez == Installation || (chez != null && chez == Instance.Site); }
+        public static bool EstSite(string chez) { return chez != null && System.Text.RegularExpressions.Regex.IsMatch(chez, @"\.[a-z][a-z0-9-]*$"); }
+
+        // Le cloud derrière un site : lui seul le sait, et ne le dit qu'à qui a un bon code. null : code refusé.
+        // Jamais l'adresse d'un programme : celui de ce PC ne vient pas de là (Groupes.UrlAppli).
+        public static string DemanderAdresse(string site, string code)
+        {
+            var req = (HttpWebRequest)WebRequest.Create("https://" + site + "/api/cloud");
+            req.UserAgent = "cloudex-appli";
+            req.Timeout = req.ReadWriteTimeout = 15000;
+            req.AllowAutoRedirect = false;
+            req.Headers["X-Code"] = code;
+            var r = Nuage.Lire(req);
+            if (r.Code == 403) return null;
+            if (r.Code == 429) throw new Exception("Trop d'essais. Attends une minute.");
+            string url = Json.Texte(r.Donnees, "url");
+            if (!r.Ok || url == null || !System.Text.RegularExpressions.Regex.IsMatch(url, @"^https://[a-z0-9-]{1,63}\.[a-z0-9-]{1,63}\.workers\.dev$"))
+                throw new Exception(site + " ne répond pas comme un site Cloudex.");
+            return url;
+        }
+
         // Ce qu'on donne à un pote : son Cloudex, tout neuf, ne sait pas encore chez qui aller. Le code
         // (ou la phrase de compte) y est donc suivi de l'installation : ABCD-EFGH-JKMN@cloudex-7f3k2p.
         public static string Complet(string code)
@@ -123,10 +146,16 @@ namespace SurvieGifi
             return string.IsNullOrEmpty(code) || Installation == null ? code : code + "@" + Installation;
         }
 
-        // Le code et l'installation (null s'il n'y en a pas) de ce qui a été tapé.
+        // Le code d'un serveur : comme Complet, et suivi du site si l'installation est faite avec les scripts.
+        public static string CodeComplet(string code)
+        {
+            return string.IsNullOrEmpty(code) || Installation != null || Instance.Site == null ? Complet(code) : code + "@" + Instance.Site;
+        }
+
+        // Le code, et l'installation ou le site (null s'il n'y en a pas) de ce qui a été tapé.
         public static string[] Separer(string texte)
         {
-            var m = System.Text.RegularExpressions.Regex.Match((texte ?? "").Trim(), @"^(.*?)\s*@\s*([A-Za-z0-9-]{1,63})$");
+            var m = System.Text.RegularExpressions.Regex.Match((texte ?? "").Trim(), @"^(.*?)\s*@\s*([A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,5})$");
             return m.Success ? new[] { m.Groups[1].Value.Trim(), m.Groups[2].Value.ToLowerInvariant() } : new[] { (texte ?? "").Trim(), null };
         }
 
@@ -173,6 +202,13 @@ namespace SurvieGifi
         public static string Cloud;   // installation guidée : la version de ses Workers (Installation.Marque), une fois lue
         static readonly System.Text.RegularExpressions.Regex Nom =
             new System.Text.RegularExpressions.Regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$");
+
+        // Le site noté dans un instance.txt (celui d'un autre groupe, Groupes.cs).
+        public static string SiteDe(string fichier)
+        {
+            try { return File.ReadAllLines(fichier).Where(l => l.StartsWith("site=")).Select(l => Propre(l.Substring(5))).FirstOrDefault(); }
+            catch { return null; }
+        }
 
         static string Propre(string v)
         {
@@ -364,7 +400,7 @@ namespace SurvieGifi
         }
 
         // La réponse du Worker (JSON), y compris pour un code d'erreur.
-        static ReponseNuage Lire(HttpWebRequest req)
+        public static ReponseNuage Lire(HttpWebRequest req)
         {
             HttpWebResponse rep;
             try { rep = (HttpWebResponse)req.GetResponse(); }

@@ -20,6 +20,7 @@ namespace SurvieGifi
     {
         public string Nom;            // null : celui de la racine
         public string Url, Cle, Salon, Installation;
+        public string Site;           // installation faite avec les scripts : ses codes et ses liens le portent
         public string Dernier;
         public bool ChezMoi;          // ce PC a la clé d'admin de ce cloud
         public List<InfosServeur> Serveurs = new List<InfosServeur>();
@@ -63,7 +64,7 @@ namespace SurvieGifi
         public static Groupe PourLien(List<Groupe> tous, string actif, string[] lien)
         {
             if (lien == null || lien[0] == null) return null;
-            var memes = tous.Where(g => g.Url != null && g.Installation == lien[2]).OrderBy(g => g.Nom == actif ? 0 : 1).ToList();
+            var memes = tous.Where(g => g.Url != null && (g.Installation == lien[2] || lien[2] != null && g.Site == lien[2])).OrderBy(g => g.Nom == actif ? 0 : 1).ToList();
             return memes.FirstOrDefault(g => g.Serveurs.Any(s => s.Id == lien[0])) ?? (lien[1] == null ? null : memes.FirstOrDefault());
         }
 
@@ -82,6 +83,7 @@ namespace SurvieGifi
             var c = Connexion.LireFichier(Path.Combine(app, "connexion.txt"));
             c.TryGetValue("url", out g.Url); c.TryGetValue("cle", out g.Cle); c.TryGetValue("salon", out g.Salon);
             g.Installation = Connexion.InstallationDe(g.Url);
+            g.Site = Instance.SiteDe(Path.Combine(app, "instance.txt"));
             g.ChezMoi = File.Exists(Path.Combine(app, "cle-admin.json")) && g.Installation != null
                 || nom == null && g.Installation == null && File.Exists(Path.Combine(app, "src", "cle-admin.txt"));
             try
@@ -109,13 +111,22 @@ namespace SurvieGifi
 
         // url : null pour le sien, que l'installation guidée écrira. Le pseudo suit ; le reste de moi.json (identifiant,
         // phrase) naît dans ce groupe.
-        public static void Creer(string racine, string nom, string url, string pseudo)
+        public static void Creer(string racine, string nom, string url, string pseudo, string site = null)
         {
             string app = Path.Combine(Dossier(racine, nom), "app");
             Directory.CreateDirectory(app);
             string connexion = Path.Combine(app, "connexion.txt"), moi = Path.Combine(app, "moi.json");
             if (url != null) File.WriteAllText(connexion, "url=" + url + "\r\n");
+            if (site != null) File.WriteAllText(Path.Combine(app, "instance.txt"), "site=" + site + "\r\n");
             if (!File.Exists(moi)) Json.Ecrire(moi, new Dictionary<string, object> { { "pseudo", pseudo } });
+        }
+
+        // Le dossier d'un cloud nouveau ici : son installation ou son site, et un numéro s'il est déjà pris.
+        public static string NomLibre(string racine, string chez)
+        {
+            string nom = chez.Replace('.', '-');
+            if (nom.Length > 50) nom = nom.Substring(0, 50);
+            for (int i = 1; ; i++) if (!Directory.Exists(Dossier(racine, i == 1 ? nom : nom + "-" + i))) return i == 1 ? nom : nom + "-" + i;
         }
 
         // donnees : réponse de /serveur. Ajouté à un groupe que ce lancement ne suit pas, et montré à sa prochaine ouverture.
@@ -255,14 +266,24 @@ namespace SurvieGifi
             else Poster(new Dictionary<string, object> { { "type", "lienServeur" }, { "titre", "Pas tout de suite" }, { "refus", refus } });
         }
 
-        // Le code d'un serveur (ou la phrase de compte) d'une autre installation : vérifié là-bas, puis ajouté à son groupe,
-        // créé s'il le faut. Rend l'erreur, ou null ; Cloudex s'y relance alors, sauf si ce PC est
+        // Le code d'un serveur (ou la phrase de compte) d'une autre installation, ou d'un autre site : vérifié là-bas, puis
+        // ajouté à son groupe, créé s'il le faut. Rend l'erreur, ou null ; Cloudex s'y relance alors, sauf si ce PC est
         // occupé ou si la demande vient d'un autre appareil, ouvrir à faux (ouvert : faux).
         async Task<Tuple<string, bool>> AjouterAilleurs(string texte, string installation, bool duLien, bool ouvrir = true)
         {
             Func<string, Tuple<string, bool>> non = e => Tuple.Create(e, false);
-            string url = Connexion.AdresseDe(installation), code = texte.ToUpperInvariant();
-            var g = AutresGroupes().Where(x => x.Url == url).OrderByDescending(x => x.Serveurs.Count).FirstOrDefault();
+            const string faux = "Ce code ne correspond à aucun serveur. Redemande-le à ton pote.";
+            string code = texte.ToUpperInvariant(), site = Connexion.EstSite(installation) ? installation : null, url;
+            if (site == null) url = Connexion.AdresseDe(installation);
+            else if (Compte.EstPhrase(texte)) return non("Il faut le lien d'invitation du serveur.");
+            else
+            {
+                try { url = await Task.Run(() => Connexion.DemanderAdresse(site, code)); }
+                catch (Exception ex) { return non("Impossible de joindre le cloud de ton pote. " + ex.Message); }
+                if (url == null) return non(faux);
+            }
+            var g = AutresGroupes().Where(x => x.Url == url || site != null && x.Site == site).OrderByDescending(x => x.Serveurs.Count).FirstOrDefault();
+            if (g != null) url = g.Url;
             string refus = RefusGroupe();
             if (Compte.EstPhrase(texte))
             {
@@ -277,7 +298,6 @@ namespace SurvieGifi
                 return Tuple.Create((string)null, true);
             }
             ReponseNuage rep;
-            const string faux = "Ce code ne correspond à aucun serveur. Redemande-le à ton pote.";
             try { rep = await Task.Run(() => Nuage.Appeler("GET", "/serveur", null, null, null, 15000, code, url)); }
             catch (ServeurSupprimeException ex) { return non("« " + (ex.Nom ?? "Ce serveur") + " » a été supprimé par l'admin."); }
             catch (AccesRefuseException) { return non(faux); }
@@ -291,10 +311,17 @@ namespace SurvieGifi
                 LienRefuse();
                 return Tuple.Create((string)null, false);
             }
+            if (url == Connexion.Url)   // le cloud d'ici, sous un site que ce PC ne connaissait pas
+            {
+                var ici = new InfosServeur { Id = id, Code = code };
+                ici.MajDepuis(rep.Donnees);
+                AjouterServeur(ici);
+                return Tuple.Create((string)null, false);
+            }
             if (g == null)
             {
-                g = new Groupe { Nom = installation, Url = url, Installation = installation };
-                Groupes.Creer(Chemins.Racine, g.Nom, url, moi.Pseudo);
+                g = new Groupe { Nom = Groupes.NomLibre(Chemins.Racine, installation), Url = url, Installation = Connexion.InstallationDe(url), Site = site };
+                Groupes.Creer(Chemins.Racine, g.Nom, url, moi.Pseudo, site);
                 AutresGroupes().Add(g);
             }
             Groupes.Ajouter(Chemins.Racine, g, rep.Donnees, code);
