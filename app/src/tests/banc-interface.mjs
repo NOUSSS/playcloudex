@@ -404,7 +404,6 @@ try {
     await page.click("#btnEncart");
     await attendre(page, "Confirme ton adresse mail");
     await page.click("#btnEncart");
-    await page.locator("#btnPret").waitFor({ timeout: 45000 });
     await page.locator("#choixDomaines button").first().waitFor({ timeout: 45000 });
     await capture(page, "adresse");
     verifier("installation : une seule adresse à choisir, et pas de création sans elle", await page.locator("#btnPret").isHidden() && await page.locator("#siteChoix").isHidden());
