@@ -3,22 +3,25 @@
 Appli Windows `Cloudex.exe` : un groupe de potes héberge à tour de rôle un serveur de jeu sur son
 PC, un seul à la fois. Le monde voyage par Cloudflare R2, le Worker `survie-gifi` sait qui héberge,
 et l'adresse reste la même quel que soit le PC (elle vise la box de l'hôte, sans
-rien entre lui et les joueurs). Jeux : Minecraft (Paper), Palworld (serveur dédié) et Sons of the
-Forest. Le site donne l'appli à qui a le code d'invitation et montre la page publique de chaque
-serveur (stats, carte, fiches des joueurs).
+rien entre lui et les joueurs). Jeux : Minecraft (Paper, Fabric, NeoForge) et Palworld (serveur dédié).
+Le site est l'écran de Cloudex : on y pilote ses serveurs, dans la fenêtre de l'appli ou un navigateur. Il
+donne l'appli à qui a le code d'invitation et montre la page publique de chaque serveur (stats, carte, fiches
+des joueurs).
 
 Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 `app/src/LISEZ-MOI-admin.txt`. Notice des joueurs : `LISEZ-MOI.txt`. Identité visuelle : `DESIGN.md`
 (appli) et `site/DESIGN.md`. Les dossiers ont leurs propres consignes (`AGENTS.md`) : `app/src`,
-`app/src/worker`, `app/ui`, `site`.
+`app/src/worker`, `app/src/pvp`, `app/ui`, `site`.
 
 ## Où sont les choses
 
 - `app/src/` : sources de l'appli (C#), jamais envoyées aux joueurs ; dedans, `worker/` (Worker
   `survie-gifi`, son Durable Object `Coordinateur`, un par serveur, et le MCP)
   et `tests/` (les bancs).
-- `app/ui/index.html` : toute l'interface de l'appli (WebView2, messages vers `MessageRecu`).
-- `site/` : landing, page d'un serveur (`serveur.html`), Utilitaire et Worker `cloudex-site`.
+- `site/` : ce que montre la fenêtre de l'appli : accueil (`liste.html`), page d'un serveur (`serveur.html`)
+  et ses écrans de pilotage, Utilitaire ; aussi la landing et le Worker `cloudex-site`.
+- `app/ui/index.html` : l'interface locale (WebView2, messages vers `MessageRecu`), vue seulement au premier
+  accueil, sur quelques écrans et quand le site ne répond pas. Un écran se change donc d'abord dans `site/`.
 - Hors dépôt, par serveur `<id>` : `serveurs/<id>/` (le monde, synchronisé), `app/serveurs/<id>/`
   (état local), `sauvegardes/<id>/` (sauvegardes de ce PC). `app/cache/` est effaçable.
 
@@ -26,11 +29,7 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 
 - `principal` = Survie Lagon, le vrai monde ; `test` = essais (Paper sans plugins) ;
   `pvp` = serveur PVP 1.8 (`app/src/pvp`).
-  Sons of the Forest : `foret-essai` est la vraie partie (noms échangés), `foret` est l'essai.
-- Sons of the Forest n'est plus joué : ne rien supprimer, mais ne plus l'adapter aux nouvelles
-  fonctions.
-- L'appli est centrée sur l'hébergement ; les stats vivent sur le site, que l'appli affiche dans une
-  iframe plutôt que de les recoder.
+- L'appli est centrée sur l'hébergement ; les stats vivent sur le site, ne pas les recoder dans `app/ui`.
 - Seul l'admin crée les serveurs et leurs codes. Supprimer un serveur ne l'efface pas
   (`registre.supprimes`, `-Restaurer`) ; `principal` ne se supprime pas.
 - Icônes en SVG et composants maison dans l'interface, site et appli : ni caractère façon emoji, ni
@@ -47,10 +46,13 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 - C# 5 (csc du .NET Framework 4.8), ni NuGet ni projet : csc et les DLL de `app/bin`. mcs, sous
   Linux, accepte plus que csc (`verif-csharp5.py`).
 - Ne rien ajouter au lancement d'un serveur qui attende un téléchargement : un service muet empêche de
-  jouer. La version déjà là sert, la nouvelle attend la prochaine fois. Restent deux attentes :
-  Palworld (Steam a 45 s pour dire sa version, et une nouvelle version s'installe avant de lancer) et
-  la première vérification des plugins.
-- `core.autocrlf=false` : git ne réécrit pas les fichiers, certains sont publiés chez les joueurs.
+  jouer. La version déjà là sert, la nouvelle attend la prochaine fois. Attendent encore :
+  Palworld (Steam a 45 s pour dire sa version, et une nouvelle version s'installe avant de lancer),
+  les fichiers de la version publiée (`PoserVersionPubliee`), la première vérification des plugins, et les
+  plugins choisis, mods ou NeoForge qui manquent à ce PC (`PreparerMods` : sans un de ses mods, le monde
+  perdrait ses blocs).
+- `core.autocrlf` à false avant de cloner : c'est un réglage de chaque PC, le dépôt ne l'impose pas. Sinon git
+  réécrit les fins de ligne, et certains fichiers sont publiés chez les joueurs.
 - Le `.gitignore` est une liste blanche : un nouveau fichier hors des dossiers suivis n'est pas
   commité ; un nouveau fichier de secret dans un dossier suivi doit y être ajouté avant tout commit.
 - Une appli qui héberge ne se met pas à jour : publier pendant qu'un pote héberge ne le coupe pas.
@@ -59,8 +61,8 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 
 - Installation depuis le code : `docs/installation-manuelle.md` (`README.md` est la vitrine du dépôt : court,
   noms inventés, ni forker ni « payant »). Compte Cloudflare, zone, domaine et site de l'installation :
-  `reglages.json` à la racine (hors git, modèle `reglages.exemple.json`), lu par les deux
-  `deployer.ps1` (`app/src/reglages.ps1`) ; l'appli les reçoit du Worker (`/etat`, `Instance`).
+  `reglages.json` à la racine (hors git, modèle `reglages.exemple.json`), lu par les trois
+  scripts de mise en ligne (`app/src/reglages.ps1`) ; l'appli les reçoit du Worker (`/etat`, `Instance`).
 - Tout vérifier hors Windows : `sh app/src/tests/verifier.sh` (dernière ligne « == Tout est bon »).
   `DLL_WEBVIEW2=<dossier>` compile aussi le C# avec mcs et lance les essais sous mono ;
   `BANC_INTERFACE=1` ajoute l'interface dans Chromium. GitHub Actions le lance sur chaque PR
@@ -136,10 +138,11 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   avec des données écrites à la main ou des bots en local ; si elle échoue ou ne fait rien, elle le dit
   dans le journal. Ce qui n'a pas pu être essayé en vrai se dit dans la PR.
 - Avant de dire fini, repasser les surfaces que le changement peut toucher et dire lesquelles
-  s'appliquaient : ordinateur et téléphone (site), fenêtre large et étroite (appli) ; la page seule
-  et dans l'appli (`?appli`) ; Minecraft et Palworld ; admin ou joueur ; serveur libre, qui démarre,
-  hébergé ici, chez un autre ; données vides ou anciennes ; les copies de la même logique (appli et
-  site, `survie-gifi` et `cloudex-site`, Java et Bedrock).
+  s'appliquaient : ordinateur et téléphone (site), fenêtre large et étroite (appli) ; la page seule,
+  dans la fenêtre Cloudex (`chrome.webview`) et dans l'iframe de l'interface locale (`?appli`) ;
+  Minecraft et Palworld ; admin ou joueur ; serveur libre, qui démarre, hébergé ici, chez un autre ;
+  données vides ou anciennes ; les copies de la même logique (appli et site, `survie-gifi` et
+  `cloudex-site`, Java et Bedrock).
 - Relecture : avant la PR, faire relire le diff complet par un sous-agent neuf, en lui donnant
   seulement la branche de base, l'objectif en une phrase et la profondeur, jamais son propre
   raisonnement. « Aucun bug » est une réponse normale ; vérifier chaque bug rapporté avant de le
@@ -149,7 +152,5 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   `app/src/tests/`), sinon une conception qui rend l'erreur impossible, sinon une ligne de consigne.
   Chercher aussi le même défaut ailleurs. Une règle que l'ancien code viole garde une liste
   d'exceptions qui rétrécit, elle n'est pas coupée.
-- Commits et PR sans mention d'un outil d'IA (choix de nouss) : ni co-auteur, ni lien de session, ni
-  « Generated with », ni « Requested by ».
 - Consignes : n'écrire que ce que le code ne dit pas (pièges, décisions, commandes, interdits) ;
   réécrire un passage plutôt que d'empiler (règles dans `.claude/rules/consignes.md`).

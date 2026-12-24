@@ -17,8 +17,7 @@
 - Décor : la DA est pirate. Rien ne doit gêner un combat : `Statue.bloc` refuse l'espace de jeu de la
   carte, et le décor posé autrement est à vérifier.
 - Escalier, étage, plafond ou meuble changé dans une map du Murder et du Prop Hunt : repasser `outils/Gabarit.java`
-  (plugin d'essai, usage en tête). Un escalier trop bas a enfermé un meurtrier dans les combles du manoir, et
-  `Cachette.parcourir` ne le voit pas.
+  (plugin d'essai, usage en tête). `Cachette.parcourir` ne voit pas un escalier trop bas.
 - Construire : `construire.sh` (variables dans son en-tête). Seul `PVP.jar` est dans le dépôt.
 - Mettre en service, sans PC : copier le jar essayé dans `app/src/pvp/PVP.jar`. Sa fusion sur main le publie
   (`publier-pvp.yml`, `envoyer.mjs`), même pendant une partie : l'appli le pose au lancement suivant, scores
