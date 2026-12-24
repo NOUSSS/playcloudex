@@ -102,11 +102,17 @@
   .ge-modes:disabled label { opacity: .5; cursor: default; border-color: var(--filet); }
   /* d'abord une question : quel serveur ? */
   .ge-depart { display: grid; gap: 16px; } .ge-depart h3 { font: 600 20px/28px var(--police); outline: none; }
-  .ge-trois { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .ge-trois { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; }
   .ge-trois button { display: grid; justify-items: center; align-content: center; gap: 14px; min-height: 220px; padding: 20px 14px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; color: var(--texte); font: 600 17px/24px var(--police); cursor: pointer; }
   .ge-trois button:hover { background: #3a3632; border-color: var(--cle); } .ge-trois button:focus-visible { outline: 2px solid var(--cle); outline-offset: 2px; }
   .ge-trois img { width: 72px; height: 72px; } .ge-trois small { display: block; margin-top: 4px; color: var(--texte-2); font-weight: 400; font-size: 13px; line-height: 18px; }
-  .ge-choisi { display: flex; align-items: center; gap: 12px; font-weight: 600; font-size: 17px; } .ge-choisi img { width: 40px; height: 40px; } .ge-choisi .pl-bouton { margin-left: auto; }
+  .ge-choisi { display: flex; align-items: center; gap: 12px; font-weight: 600; font-size: 17px; } .ge-choisi img { width: 40px; height: 40px; } .ge-choisi .pl-bouton { margin-left: auto; } .ge-choisi > span { min-width: 0; overflow-wrap: anywhere; }
+  .ge-trois .ge-quatre { display: grid; grid-template-columns: repeat(2, 34px); gap: 4px; } .ge-trois .ge-quatre img { width: 34px; height: 34px; image-rendering: auto; }
+  .ge-packs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; min-height: 312px; align-content: start; } .ge-packs > p { grid-column: 1 / -1; color: var(--texte-2); padding: 12px 0; }
+  .ge-packs button { display: grid; grid-template-columns: 56px minmax(0, 1fr) 20px; gap: 12px; align-items: center; height: 72px; padding: 6px 10px 6px 6px; background: var(--puits); border: 2px solid var(--filet); border-radius: 8px; color: var(--texte); font: inherit; text-align: left; cursor: pointer; }
+  .ge-packs button:hover:not(:disabled) { background: var(--survol); border-color: var(--bord); } .ge-packs button:focus-visible { outline: 2px solid var(--cle); outline-offset: 2px; } .ge-packs button:disabled { cursor: default; }
+  .ge-packs img, .ge-packs i { width: 56px; height: 56px; border-radius: 4px; object-fit: cover; background: var(--mur); } .ge-packs button > span:nth-child(2) { display: grid; min-width: 0; } .ge-packs b { font-weight: 600; }
+  .ge-packs b, .ge-packs small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ge-packs small { color: var(--texte-2); font-size: 13px; line-height: 18px; }
   .ge-trois img, .ge-choisi img { border-radius: 4px; image-rendering: pixelated; } .ge-trois img[src^="data"], .ge-choisi img[src^="data"] { image-rendering: auto; }
   .ge-dedans { overflow: hidden; border-radius: 8px; } .ge-dedans > img { display: block; width: 100%; height: 200px; object-fit: cover; object-position: 66% 40%; }
   .ge-dedans .ge-coffre { border-radius: 0 0 8px 8px; }
@@ -136,7 +142,8 @@
     .ge-mc-boutons { flex-direction: row; } .ge-mc-boutons > * { flex: 1; }
     .ge-puce .ge-relance span { display: none; }
     .ge-barre { grid-template-columns: minmax(0, 1fr); } .ge-barre-boutons > * { flex: 1; }
-    .ge-trois { grid-template-columns: minmax(0, 1fr); gap: 8px; } .ge-trois button { grid-template-columns: 56px minmax(0, 1fr); justify-items: start; min-height: 96px; text-align: left; } .ge-trois img { width: 56px; height: 56px; } .ge-deux { grid-template-columns: minmax(0, 1fr); } .ge-sauv { gap: 12px; }
+    .ge-packs { grid-template-columns: minmax(0, 1fr); } .ge-trois .ge-quatre { grid-template-columns: repeat(2, 26px); } .ge-trois .ge-quatre img { width: 26px; height: 26px; }
+    .ge-trois { grid-auto-flow: row; gap: 8px; } .ge-trois button { grid-template-columns: 56px minmax(0, 1fr); justify-items: start; min-height: 96px; text-align: left; } .ge-trois img { width: 56px; height: 56px; } .ge-deux { grid-template-columns: minmax(0, 1fr); } .ge-sauv { gap: 12px; }
     .ge-champ, .ge-adresse input { font-size: 16px; }
     .ge-gens .ge-droits { grid-row: 2; grid-column: 2 / -1; } .ge-gens .ge-ico { grid-row: 1; grid-column: 4; }
   }
@@ -172,7 +179,7 @@
   const PNG = "data:image/png;base64,", imageMc = (cle) => el("img", { class: "ge-img", alt: "", src: IMAGES[cle] ? PNG + IMAGES[cle] : cle.startsWith("/") ? cle : "/api/icone?nom=" + cle });
   // Un serveur Palworld montre les objets de Palworld.
   const objetPal = (nom) => "/api/ui-palworld?sorte=atelier&n=" + nom, surPalworld = () => (C.ctx().serveur || {}).jeu === "palworld";
-  const TRAITS = { croix: '<path d="m5 5 14 14M19 5 5 19" stroke-width="3.6"/>', vers: '<path d="M4 12h16M14 6l6 6-6 6" stroke-width="2.6"/>', relance: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>', cadenas: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  const TRAITS = { croix: '<path d="m5 5 14 14M19 5 5 19" stroke-width="3.6"/>', vers: '<path d="M4 12h16M14 6l6 6-6 6" stroke-width="2.6"/>', relance: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>', loupe: '<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>', cadenas: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
     crayon: '<path d="M4 20h4L19 9l-4-4L4 16Z"/>', corbeille: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', plus: '<path d="M12 5v14M5 12h14"/>', fait: '<path d="m5 12.5 4.5 4.5L19 7.5" stroke-width="3"/>' };
   function ico(nom) {
     const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -755,6 +762,53 @@
   // Les jeux du serveur PvP, dans l'ordre du menu « Jouer » du plugin ; mêmes noms que MODES_PVP (serveur.html).
   const JEUX_PVP = [["NoDebuff", "w:Splash_Potion_of_Healing"], ["Debuff", "w:Splash_Potion_of_Poison"], ["Boxing", "diamond_chestplate"], ["Sumo", "lead"], ["Gapple", "golden_apple"], ["Combo", "pufferfish"], ["BuildUHC", "lava_bucket"], ["Classic", "diamond_sword"], ["Soup", "mushroom_stew"], ["Axe", "iron_axe"], ["Archer", "bow"], ["Bridge", "w:Blue_Terracotta"], ["BedFight", "w:Red_Bed"], ["Fireball Fight", "fire_charge"], ["Hikabrain", "w:Cut_Sandstone"], ["Stick Fight", "stick"], ["Pearl Fight", "ender_pearl"], ["Bedwars", "w:Red_Bed"], ["Skywars", "w:Chest"], ["Spleef", "diamond_shovel"], ["Sol Fragile", "w:Red_Wool"], ["Prop Hunt", "w:Bookshelf"], ["Murder", "iron_sword"], ["Dé à coudre", "water_bucket"], ["TNT Tag", "w:TNT"], ["Deathrun", "feather"], ["Dropper", "hopper"], ["Pixel Party", "music_disc_13"]];
   const imageJeu = ([nom, image]) => el("img", { alt: nom, title: nom, src: image.startsWith("w:") ? "/api/icone?nom=" + image.slice(2) : "https://assets.mcasset.cloud/26.2/assets/minecraft/textures/item/" + image + ".png" });
+  // Modpacks lancés sur un vrai serveur, montrés d'abord : [projet Modrinth, nom, ce qu'on y fait, icône].
+  const PACKS = [["5FFgwNNP", "Cobblemon", "Des Pokémon à capturer et à élever", "5FFgwNNP/e7f9ee2e9d361623847853fe2ddce42f519ee64f.png"], ["B37WQ89b", "Better MC", "Nouveaux biomes, donjons et boss", "B37WQ89b/6a2ecdee873fa86f80db0b654d37124d08e1503b_96.webp"], ["t1tOiUHZ", "Create+", "Machines, engrenages et trains", "t1tOiUHZ/02e664d639c9ad8fed670148dbcc22a26d59e992_96.webp"],
+    ["Jkb29YJU", "Cobbleverse", "Pokémon avec arènes et badges", "Jkb29YJU/581ecf54530972afb18a04660afd820f2f24f6c7.png"], ["1ocGzRHv", "Vanilla Perfected", "Le Minecraft normal, en plus beau", "1ocGzRHv/ebec737126db7637001194ca5560ae58413d338f_96.webp"], ["i4XHCd7Q", "Aged", "Monde médiéval et réaliste", "i4XHCd7Q/08f0c63df56b34270bc77d39fa8e448de20b7c05.png"]]
+    .map(([projet, titre, resume, icone]) => ({ projet, titre, resume, icone: "https://cdn.modrinth.com/data/" + icone }));
+  const iconePack = (p) => { const i = el("img", { alt: "", src: /^https:\/\/cdn\.modrinth\.com\//.test(p.icone || "") ? p.icone : "/api/icone?nom=Bookshelf" }); i.addEventListener("error", () => { i.src = "/api/icone?nom=Bookshelf"; }, { once: true }); return i; };
+  async function modrinth(chemin, signal) { const r = await fetch("https://api.modrinth.com/" + chemin, { signal }); if (!r.ok) throw new Error("Modrinth " + r.status); return r.json(); }
+  // Le catalogue des modpacks de Modrinth. versions : celles de Minecraft où chercher ; minimum : celle du monde, qui ne redescend pas.
+  // choisir reçoit { projet, titre, icone, versions: [{ id, numero, minecraft }], version }.
+  function cataloguePacks({ versions, minimum, choisir }) {
+    let packs = null, cherche = null, pause = 0, ouvre = null;
+    const champ = el("input", { type: "search", "aria-label": "Chercher un modpack", placeholder: "Chercher", autocomplete: "off", spellcheck: "false", maxlength: "80" }), grille = el("div", { class: "ge-packs", "aria-live": "polite" });
+    champ.addEventListener("input", () => { clearTimeout(pause); pause = setTimeout(chercher, 250); });
+    async function chercher() {
+      if (cherche) cherche.abort();
+      const moi = (cherche = new AbortController()), q = champ.value.trim(), connus = minimum ? [] : PACKS;
+      const filtres = [["project_types:modpack"], ["categories:fabric", "categories:neoforge"], (minimum ? versions().filter((x) => comparer(x, minimum) >= 0) : [...new Set([...versions(), "1.21.1"])]).map((x) => "game_versions:" + x), ["environment!=client_only"], ["environment!=singleplayer_only"], ...(q ? [] : [["categories!=optimization"]])];
+      if (!packs) dessiner();
+      try {
+        const r = await modrinth("v3/search?limit=20&index=" + (q ? "relevance" : "downloads") + "&query=" + encodeURIComponent(q) + "&facets=" + encodeURIComponent(JSON.stringify(filtres)), moi.signal);
+        const l = r.hits.map((h) => PACKS.find((p) => p.projet === h.project_id) || { projet: h.project_id, titre: C.sansCrochets(h.name), resume: C.sansEmoji(h.summary), icone: h.icon_url, anglais: true });
+        packs = { liste: q ? l : [...connus, ...l.filter((p) => !connus.includes(p))] };
+      } catch (e) { if (e.name === "AbortError") return; packs = { liste: q ? [] : connus, muet: true }; }
+      dessiner();
+    }
+    function dessiner() {
+      if (!packs) return grille.replaceChildren(...Array.from({ length: 8 }, () => el("button", { type: "button", disabled: true, "aria-hidden": "true" }, el("i"))));
+      grille.replaceChildren(...packs.liste.map((p) => el("button", { type: "button", disabled: !!ouvre, "aria-busy": ouvre === p.projet ? "true" : null, clic: () => ouvrir(p) }, iconePack(p), el("span", {}, el("b", { texte: p.titre }), el("small", { texte: p.resume, title: p.resume, lang: p.anglais ? "en" : null })), ouvre === p.projet && el("span", { class: "ge-roue" }))),
+        ...(packs.muet ? [el("p", { texte: "Modrinth ne répond pas. Réessaie dans un instant." })] : packs.liste.length ? [] : [el("p", { texte: "Aucun modpack trouvé pour Minecraft " + (minimum || "1.21") + " ou plus récent." })]));
+    }
+    async function ouvrir(p) {
+      ouvre = p.projet; dessiner();
+      let l = null;
+      try { l = await versionsPack(p.projet, minimum); } catch (e) { dire("Modrinth ne répond pas. Réessaie dans un instant.", true); }
+      ouvre = null; dessiner();
+      if (l && !l.length) dire(p.titre + " n’existe pas pour Minecraft " + (minimum || "1.21") + " ou plus récent.", true);
+      else if (l) choisir({ ...p, versions: l, version: (l.find((x) => x.stable) || l[0]).id });
+    }
+    return { zone: el("div", {}, el("div", { class: "md-cherche" }, ico("loupe"), champ, el("a", { href: "https://modrinth.com/modpacks", target: "_blank", rel: "noopener" }, el("img", { src: C.logoModrinth, alt: "" }), "Modrinth")), grille),
+      montrer: () => { if (!packs) chercher(); if (!matchMedia("(pointer: coarse)").matches) champ.focus(); } };
+  }
+  // Une ligne par version de Minecraft, la plus récente d'abord, avec le dernier numéro stable du pack pour elle.
+  async function versionsPack(projet, minimum, logiciel) {
+    const l = (await modrinth("v2/project/" + projet + "/version?include_changelog=false&loaders=" + encodeURIComponent(JSON.stringify(logiciel ? [logiciel] : ["fabric", "neoforge"])))).filter((x) => x.environment !== "client_only" && x.environment !== "singleplayer_only")
+      .map((x) => ({ id: x.id, numero: x.version_number, stable: x.version_type === "release", date: x.date_published, minecraft: x.game_versions.filter((n) => /^\d+(\.\d+)+$/.test(n) && comparer(n, minimum || "1.21") >= 0).sort(comparer).pop() })).filter((x) => x.minecraft);
+    return [...new Set(l.map((x) => x.minecraft))].sort(comparer).reverse().map((n) => { const m = l.filter((x) => x.minecraft === n); return m.find((x) => x.stable) || m[0]; });
+  }
+  Object.assign(C, { cataloguePacks, versionsPack, iconePack, packConnu: (projet) => PACKS.find((p) => p.projet === projet) });
   let feuille = null;
   // Cliqué avant la réponse du PC : la feuille s'ouvre et l'attend.
   function attendrePc() {
@@ -773,7 +827,7 @@
     const pcs = createurs();
     if (!pcs.length && peutCreer()) return attendrePc();
     if (!pcs.length) return dire("Ouvre Cloudex sur ton PC pour créer un serveur.", true);
-    const v = { pc: (pcs.find((p) => p.etat.gestion.creation) || pcs[0]).pc, jeu: "minecraft", nom: "", id: "", version: "", bedrock: true, domaine: null, monde: null, type: "normal", graine: "", structures: true, hardcore: false, mode: "survival", difficulte: "normal", difficultePal: "normale", fun: null, melange: "None", niveaux: false };
+    const v = { pc: (pcs.find((p) => p.etat.gestion.creation) || pcs[0]).pc, jeu: "minecraft", nom: "", id: "", version: "", bedrock: true, domaine: null, monde: null, modpack: null, type: "normal", graine: "", structures: true, hardcore: false, mode: "survival", difficulte: "normal", difficultePal: "normale", fun: null, melange: "None", niveaux: false };
     let infos = null, refus = null, idTape = false, envoi = false, suivi = null, vu = null, demande = 0;
     const pc = () => C.ctx().pcs.find((p) => p.pc === v.pc), gestion = () => { const p = pc(); return (p && p.etat && p.etat.gestion) || {}; };
     const mondes = () => gestion().mondes || null;
@@ -784,13 +838,13 @@
     f.addEventListener("close", () => { clearInterval(horloge); f.remove(); feuille = null; });
 
     // ---- le formulaire
-    const SORTES = [["minecraft", "Minecraft", "Ton monde : survie, créatif, mods"], ["palworld", "Palworld", "Ton monde, avec tes potes"], ["pvp", "Serveur PvP", "Combats et mini-jeux Minecraft"]];
+    const SORTES = [["minecraft", "Minecraft", "Ton monde : survie, créatif, mods"], ["palworld", "Palworld", "Ton monde, avec tes potes"], ["pvp", "Serveur PvP", "Combats et mini-jeux Minecraft"], ["modpack", "Modpack", "Cobblemon, Better MC, Create+…"]];
     const logoSorte = (jeu) => (jeu === "pvp" ? "https://assets.mcasset.cloud/26.2/assets/minecraft/textures/item/diamond_sword.png" : logoJeu(jeu));
     let choisi = false;   // rien d'avance : sinon on croit que tout serveur sera du premier type montré (nouss)
-    const prendre = (jeu) => { v.jeu = jeu; choisi = true; if (v.monde && v.monde.jeu !== jeu) v.monde = null; montrer(); nom.focus(); };
-    const sortes = el("div", { class: "ge-trois" }, SORTES.map(([jeu, titre, dit]) => el("button", { type: "button", clic: () => prendre(jeu) }, el("img", { alt: "", src: logoSorte(jeu) }), el("span", {}, titre, el("small", { texte: dit })))));
-    const question = el("h3", { tabindex: "-1", texte: "Quel serveur veux-tu créer ?" }), depart = el("div", { class: "ge-depart" }, question, sortes), pvp = sortes.lastChild;
-    const changer = () => { choisi = false; montrer(); question.focus(); };
+    const prendre = (jeu) => { v.jeu = jeu; v.modpack = null; choisi = true; if (v.monde && v.monde.jeu !== jeu) v.monde = null; montrer(); if (jeu !== "modpack") nom.focus(); else catalogue.montrer(); };
+    const sortes = el("div", { class: "ge-trois" }, SORTES.map(([jeu, titre, dit]) => el("button", { type: "button", clic: () => prendre(jeu) }, jeu === "modpack" ? el("span", { class: "ge-quatre" }, PACKS.slice(0, 4).map(iconePack)) : el("img", { alt: "", src: logoSorte(jeu) }), el("span", {}, titre, el("small", { texte: dit })))));
+    const question = el("h3", { tabindex: "-1", texte: "Quel serveur veux-tu créer ?" }), depart = el("div", { class: "ge-depart" }, question, sortes), pvp = sortes.children[2], tuilePacks = sortes.children[3];
+    const changer = () => { if (v.modpack) { v.modpack = null; montrer(); return; } choisi = false; montrer(); question.focus(); };
     const rappelImage = el("img", { alt: "" }), rappelNom = el("span"), rappel = el("div", { class: "ge-choisi" }, rappelImage, rappelNom, bouton("Changer", changer));
     // Le nom d'un jeu remplace la phrase tant que sa case est survolée ou touchée.
     const coffre = (ligne, texte) => {
@@ -801,6 +855,7 @@
     };
     const TOUS = JEUX_PVP.length + " jeux et un classement. Les nouveautés arrivent toutes seules.", ligneJeux = el("p", { texte: TOUS });
     const dedans = el("section", { class: "ge-dedans" }, el("img", { alt: "", src: "/creation-pvp.jpg" }), el("div", { class: "ge-coffre" }, ligneJeux, coffre(ligneJeux, TOUS)));
+    const catalogue = cataloguePacks({ versions: () => (infos && infos.versions) || [], choisir: (p) => { if (v.jeu !== "modpack" || !choisi) return; v.modpack = p; montrer(); nom.focus(); } }), tuileCatalogue = el("section", { class: "ge-tuile" }, catalogue.zone);
     const nom = el("input", { class: "ge-champ", maxlength: "40", placeholder: "La bande", autocomplete: "off", spellcheck: "false" }), id = el("input", { maxlength: "32", placeholder: "la-bande", autocomplete: "off", autocapitalize: "none", spellcheck: "false" });
     nom.addEventListener("input", () => { v.nom = nom.value; if (!idTape) v.id = id.value = enAdresse(nom.value); montrer(); });
     id.addEventListener("input", () => { idTape = !!id.value; v.id = id.value.trim().toLowerCase(); montrer(); });
@@ -810,9 +865,9 @@
     selectionner(surPc, pcs.map((p) => [p.pc, p.nom]), v.pc);
     surPc.addEventListener("change", () => { v.pc = surPc.value; v.monde = null; charger(); });
     const version = el("select", { class: "ge-champ" }), blocVersion = el("label", { class: "ge-ligne-r" }, imageMc("Grass_Block"), el("span", { texte: "Version" }), version);
-    version.addEventListener("change", () => { v.version = version.value; montrer(); });
+    version.addEventListener("change", () => { if (v.modpack) v.modpack.version = version.value; else v.version = version.value; montrer(); });
     const ligneChoix = (image, titre, poser) => { const champ = el("select", { class: "ge-champ" }), img = imageMc(image); champ.addEventListener("change", () => poser(champ.value)); return { champ, img, ligne: el("label", { class: "ge-ligne-r" }, img, el("span", { texte: titre }), champ) }; };
-    const mode = ligneChoix("mode", "Mode de jeu", (x) => { v.mode = x; }), niveau = ligneChoix("difficulte", "Difficulté", (x) => { if (v.jeu === "minecraft") v.difficulte = x; else v.difficultePal = x; });
+    const mode = ligneChoix("mode", "Mode de jeu", (x) => { v.mode = x; }), niveau = ligneChoix("difficulte", "Difficulté", (x) => { if (v.jeu === "palworld") v.difficultePal = x; else v.difficulte = x; });
     const [difficultes, modes] = [CHOIX[0][2], CHOIX[1][2]], imageNiveau = niveau.img.src;
     const bedrock = bascule("Bedrock", "Joueurs Bedrock", (x) => { v.bedrock = x; }, "Téléphone, console, Windows. Se change après.");
     bedrock.champ.checked = true; bedrock.attend.hidden = true;
@@ -858,17 +913,20 @@
       if (suivi) return;
       // Un Cloudex pas à jour ne sait pas créer de serveur PvP. Le choix reste affiché pendant qu'on lui demande : rien ne saute.
       pvp.hidden = !!infos && !infos.pvp;
+      tuilePacks.hidden = !!infos && !infos.modpacks;
+      if (tuilePacks.hidden && v.jeu === "modpack") { v.jeu = "minecraft"; v.modpack = null; choisi = false; dire("Mets Cloudex à jour sur " + pc().nom + " pour créer un serveur avec un modpack.", true); }
       if (pvp.hidden && v.jeu === "pvp") { v.jeu = "minecraft"; choisi = false; dire("Mets Cloudex à jour sur " + pc().nom + " pour créer un serveur PvP.", true); }
-      const haut = choisi ? rappel : depart;
-      if (corps.firstChild !== haut) corps.replaceChildren(...(choisi ? formulaire : [depart]));
+      const contenu = !choisi ? [depart] : v.jeu === "modpack" && !v.modpack ? [rappel, tuileCatalogue] : formulaire;
+      if (corps.firstChild !== contenu[0] || corps.childNodes[1] !== contenu[1]) corps.replaceChildren(...contenu);
       if (!choisi) return;
-      const logo = logoSorte(v.jeu);
+      const logo = v.modpack ? v.modpack.icone || C.logoModrinth : v.jeu === "modpack" ? C.logoModrinth : logoSorte(v.jeu);
       if (rappelImage.getAttribute("src") !== logo) rappelImage.src = logo;
-      rappelNom.textContent = SORTES.find((x) => x[0] === v.jeu)[1];
+      rappelNom.textContent = v.modpack ? v.modpack.titre : SORTES.find((x) => x[0] === v.jeu)[1];
+      if (contenu !== formulaire) return;
       // Un serveur PvP arrive tout réglé : il ne reste que son nom, son adresse et le PC.
-      const mc = v.jeu === "minecraft", combats = v.jeu === "pvp";
+      const mc = v.jeu === "minecraft" || !!v.modpack, combats = v.jeu === "pvp";
       dedans.hidden = !combats; reglages.hidden = combats && blocPc.hidden; blocMonde.hidden = combats;
-      blocVersion.hidden = bedrock.ligne.hidden = reglerMonde.hidden = !mc;
+      blocVersion.hidden = reglerMonde.hidden = !mc; bedrock.ligne.hidden = !mc || !!v.modpack; importer.hidden = !!v.modpack;
       if (v.monde) reglerMonde.hidden = true;
       // Un monde importé garde les siens. Hardcore : Minecraft impose « Difficile ».
       mode.ligne.hidden = !mc || !!v.monde; niveau.ligne.hidden = combats || !!v.monde;
@@ -879,7 +937,11 @@
       if (niveau.img.getAttribute("src") !== imageDuJeu) niveau.img.src = imageDuJeu;
       const image = mc ? "/api/icone?nom=Map" : objetPal("PalBoxV2");
       if (imageMonde.getAttribute("src") !== image) imageMonde.src = image;
-      if (mc) {
+      if (v.modpack) {
+        const l = v.modpack.versions;
+        version.disabled = l.length < 2;
+        selectionner(version, l.map((x) => [x.id, x.minecraft]), v.modpack.version);
+      } else if (mc) {
         // Un monde ne revient pas à une version plus ancienne : la sienne d'abord, puis les suivantes.
         const l = ((infos && infos.versions) || []).filter((x) => !v.monde || comparer(x, v.monde.version) >= 0);
         if (!l.includes(v.version)) v.version = v.monde ? l[l.length - 1] || "" : (infos && infos.conseillee) || l[0] || "";
@@ -890,7 +952,7 @@
       melange.ligne.hidden = niveaux.ligne.hidden = v.jeu !== "palworld" || !!v.monde || !(infos && infos.modesFun);
       if (v.melange === "None") v.niveaux = false;
       selectionner(melange.champ, MELANGES, v.melange); niveaux.champ.checked = v.niveaux; niveaux.champ.disabled = v.melange === "None";
-      blocModes.hidden = !mc || !!v.monde || !(infos && infos.modesFun);
+      blocModes.hidden = v.jeu !== "minecraft" || !!v.monde || !(infos && infos.modesFun);
       const la = funs(), fun = funChoisi();
       lesModes.disabled = !la.length;
       lesModes.querySelectorAll("input").forEach((r) => { r.checked = !!fun && r.value === fun.cle; r.disabled = !la.some((m) => m.cle === r.value); });
@@ -936,10 +998,10 @@
       if (envoi || verifier() !== null) return;
       document.querySelectorAll(".pl-mot").forEach((x) => x.remove());
       envoi = true; montrer();
-      const mc = v.jeu === "minecraft", neuf = !v.monde, pal = DIFFICULTES.find((d) => d[0] === v.difficultePal)[2];
+      const mc = v.jeu === "minecraft" || !!v.modpack, neuf = !v.monde, pal = DIFFICULTES.find((d) => d[0] === v.difficultePal)[2];
       const fun = funChoisi();
       try {
-        await C.ordre(v.pc, "creer", { serveur: { id: v.id, nom: v.nom.trim(), jeu: v.jeu === "pvp" ? "minecraft" : v.jeu, ...(v.jeu === "pvp" ? { genre: "pvp" } : {}), domaine: v.domaine, monde: v.monde ? v.monde.id : null, ...(mc ? { version: v.version, bedrock: v.bedrock, modes: fun ? fun.versions[v.version].map(([projet, version]) => ({ projet, version })) : [] } : {}),
+        await C.ordre(v.pc, "creer", { serveur: { id: v.id, nom: v.nom.trim(), jeu: v.jeu === "palworld" ? v.jeu : "minecraft", ...(v.jeu === "pvp" ? { genre: "pvp" } : {}), domaine: v.domaine, monde: v.monde ? v.monde.id : null, ...(v.modpack ? { bedrock: false, modpack: { projet: v.modpack.projet, version: v.modpack.version } } : mc ? { version: v.version, bedrock: v.bedrock, modes: fun ? fun.versions[v.version].map(([projet, version]) => ({ projet, version })) : [] } : {}),
           reglages: neuf && v.jeu !== "pvp" ? !mc ? { ...Object.fromEntries(TOUCHES.map((k, i) => [k, pal[i]])), ...(infos.modesFun ? { RandomizerType: v.melange, bIsRandomizerPalLevelRandom: v.niveaux } : {}) } : { mode: v.mode, difficulte: v.difficulte, typeMonde: v.type, graine: v.graine, structures: v.structures, hardcore: v.hardcore, operateurs: infos.pseudo ? [infos.pseudo] : [] } : null } }, 30000);
         suivi = { id: v.id, nom: v.nom.trim(), etape: "verif" };
       } catch (e) { dire(e.message, true); }
@@ -947,7 +1009,7 @@
     }
 
     // ---- la création avance
-    const etapes = () => [["verif", "Vérification de l’adresse"], ["telechargement", v.jeu === "palworld" ? "Installation du serveur Palworld" : v.jeu === "pvp" ? "Téléchargement du serveur PvP" : "Téléchargement de Minecraft"], ["lancement", v.monde ? "Copie du monde" : "Création du monde"], ["enregistrement", "Enregistrement"]];
+    const etapes = () => [["verif", "Vérification de l’adresse"], ["telechargement", v.jeu === "palworld" ? "Installation du serveur Palworld" : v.jeu === "pvp" ? "Téléchargement du serveur PvP" : v.jeu === "modpack" ? "Téléchargement du modpack" : "Téléchargement de Minecraft"], ["lancement", v.monde ? "Copie du monde" : v.jeu === "modpack" ? "Création du monde, quelques minutes" : "Création du monde"], ["enregistrement", "Enregistrement"]];
     const annuler = bouton("Annuler", () => { occuper(annuler, true); C.ordre(v.pc, "creerAnnuler").catch((e) => { occuper(annuler, false); dire(e.message, true); }); });
     let arrivee = 0;
     function suivre() {

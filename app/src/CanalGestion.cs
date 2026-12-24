@@ -283,7 +283,7 @@ namespace SurvieGifi
             return new Dictionary<string, object>
             {
                 { "versions", Json.Textes(r, "versions").ToArray() }, { "conseillee", Json.Texte(r, "versionConseillee") }, { "ids", Json.Textes(r, "ids").ToArray() },
-                { "domaines", domaines ?? new string[0] }, { "pseudo", moi.Pseudo }, { "modesFun", true }, { "pvp", ServeurPvp.DeLExe() != null }
+                { "domaines", domaines ?? new string[0] }, { "pseudo", moi.Pseudo }, { "modesFun", true }, { "modpacks", true }, { "pvp", ServeurPvp.DeLExe() != null }
             };
         }
 
@@ -311,7 +311,7 @@ namespace SurvieGifi
             EnvoyerEtat();
         }
 
-        // « serveur » : { id, nom, jeu, version, bedrock, modes, monde, domaine, reglages } ; { id, nom, genre: « pvp », domaine } pour un PvP. La réponse part dès que la création est
+        // « serveur » : { id, nom, jeu, version, bedrock, modes, modpack: { projet, version }, monde, domaine, reglages } ; { id, nom, genre: « pvp », domaine } pour un PvP. La réponse part dès que la création est
         // lancée ; la suite se lit dans « gestion.creation ».
         Task<Dictionary<string, object>> OrdreCreer(Dictionary<string, object> a)
         {
@@ -332,7 +332,7 @@ namespace SurvieGifi
             {
                 { "id", id }, { "nom", nom }, { "jeu", pal ? "palworld" : null }, { "genre", pal ? null : Json.Texte(s, "genre") }, { "version", Json.Texte(s, "version") }, { "avecAdresse", true },
                 { "domaine", Connexion.Installation != null ? domaine : null }, { "source", source }, { "reglages", Json.Dico(s, "reglages") }, { "bedrock", s.ContainsKey("bedrock") ? s["bedrock"] : true },
-                { "modes", Json.Dicos(s, "modes").Take(5).ToArray() }
+                { "modes", Json.Dicos(s, "modes").Take(5).ToArray() }, { "modpack", pal ? null : Json.Dico(s, "modpack") }
             });
             return Fait();
         }

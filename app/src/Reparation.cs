@@ -264,6 +264,9 @@ namespace SurvieGifi
             sync.Progression("Téléchargement de ce qui manque…", 0, 0);
             Action<string, string> recu = (chemin, fichier) => Recu(e, proposer, chemin, File.ReadAllBytes(fichier));
             var voulus = liste.Voulus();
+            try { if (jars.Count > 0) Modpacks.Reprendre(liste, Annulation); }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) { refus = ex.Message; }
             foreach (var k in jars)
             {
                 ModServeur m;
