@@ -107,8 +107,10 @@
   .ap-bandeau p b { font-weight: 700; }
   .ap-bandeau .boutons { display: flex; gap: 8px; margin-left: auto; }
   .ap-bandeau .bouton { height: 32px; padding: 0 12px; }
-  .ap-mdp { display: flex; align-items: center; gap: 8px; color: var(--texte-2); font-weight: 600; } .ap-mdp .bouton { margin-left: auto; }
-  .ap-mdp code { color: var(--texte); font-size: 15px; }
+  .ap-mdp { display: flex; align-items: center; gap: 8px; color: var(--texte-2); font-weight: 600; }
+  .ap-mdp button { padding: 5px 8px; border: 0; border-radius: 4px; background: none; color: var(--texte); font: 600 15px/20px var(--mono); cursor: pointer; transition: background-color .12s; }
+  .ap-mdp button:is(:hover, :focus-visible) { background: var(--survol); }
+  @media (hover: none) { .ap-mdp button { background: rgba(22, 20, 18, .82); } }   /* au doigt, pas de survol : on voit qu'il se touche */
   .ap-dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--puits); border-top: 2px solid var(--filet); }
   .ap-dock-tete { display: flex; align-items: center; gap: 12px; width: 100%; height: 40px; padding: 0 var(--marge); background: none; border: 0; color: var(--texte-2); font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
   .ap-dock-tete:hover { color: var(--texte); }
@@ -3824,9 +3826,9 @@
   const ORIGINE_APPLI = "https://appli.survie";
   let mdpAppli = null;
   function noeudMdp(mdp) {
-    const copier = el("button", { classe: "bouton", type: "button", texte: "Copier" });
-    copier.addEventListener("click", async () => { try { await navigator.clipboard.writeText(mdp); libelle(copier, "Copié"); setTimeout(() => libelle(copier, "Copier"), 1400); } catch (e) {} });
-    return el("span", { classe: "ap-mdp" }, "Mot de passe ", el("code", { texte: mdp }), copier);
+    const b = el("button", { type: "button", title: "Copier", "aria-label": "Copier le mot de passe " + mdp }, libelles(mdp, "Copié"));
+    b.addEventListener("click", async () => { try { await navigator.clipboard.writeText(mdp); libelle(b, "Copié"); setTimeout(() => libelle(b, mdp), 1400); } catch (e) {} });
+    return el("span", { classe: "ap-mdp" }, "Mot de passe ", b);
   }
   // La fenêtre de l'appli (iframe), ou le site qui pilote un PC (pilote.html) : les mêmes boutons, bandeaux et
   // console, avec un autre facteur. « appli » reçoit { cloudex: "clic"|"commande", … }.
