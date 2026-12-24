@@ -7,7 +7,7 @@
       "nom": "cloudex",
       "dossier": "app/src/worker",
       "principal": "cloudex-serveurs.js",
-      "modules": { "cloudex-serveurs.js": "js", "canal.js": "js", "palworld.js": "js", "palworld-donnees.js": "js", "ooz.wasm": "wasm" },
+      "modules": { "cloudex-serveurs.js": "js", "canal.js": "js", "palworld.js": "js", "palworld-donnees.js": "js", "ooz.wasm": "wasm", "carte.wasm": "wasm" },
       "node": true,
       "marque": "COORD",
       "classes": ["Coordinateur"],

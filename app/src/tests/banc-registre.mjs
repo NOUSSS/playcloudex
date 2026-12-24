@@ -157,7 +157,7 @@ verifie("ménage suivant : l'objet que rien ne cite est effacé, les autres rest
 // Tuiles de la carte (un cache) : celle d'une région qu'aucune génération gardée ne cite part, un jour
 // après son dessin ; celle d'une région citée et une toute récente restent.
 {
-  const t = (h) => "banc/tuiles/v1/overworld/" + h + ".png", h4 = sha("4");
+  const t = (h) => "banc/tuiles/v2/overworld/" + h + ".png", h4 = sha("4");
   for (const h of [h1, h3, h4]) await SEAU.put(t(h), "png");
   for (const h of [h1, h3]) objets.get(t(h)).quand = new Date(Date.now() - 2 * 86400000);
   await menage();
