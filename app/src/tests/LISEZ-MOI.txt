@@ -4,7 +4,7 @@ Ce dossier reste dans les sources (app/src) : il n'est jamais envoyé aux joueur
 Tout vérifier, depuis n'importe quel dossier :
     sh app/src/tests/verifier.sh
 Il vérifie la syntaxe des scripts (Workers, <script> des pages), les règles du
-C# 5 (verif-csharp5.py), les consignes des agents (verif-consignes.mjs : taille des
+C# 5 (verif-csharp5.py), qu'aucun nom privé n'est là (verif-prive.mjs), les consignes des agents (verif-consignes.mjs : taille des
 AGENTS.md et CLAUDE.md, chemins cités qui existent), les icônes et composants de l'interface
 (verif-interface.mjs : ni caractère façon emoji, ni <datalist>, ni champ numérique du navigateur), puis lance les bancs en mémoire : Worker survie-gifi, repères, site,
 « qui peut entrer », MCP de Cloudex (banc-mcp.mjs : comptes, OAuth, outils sur un monde fabriqué). Tout va bien quand la dernière ligne est « == Tout est bon » (code 0).
