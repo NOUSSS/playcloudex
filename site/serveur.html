@@ -3390,7 +3390,9 @@
   // d'images d'un coup) ou coupée, deux nouveaux essais quelques secondes plus tard, puis le repli.
   function reessayer(img, repli) {
     let essais = 0;
+    if (!img.alt) img.addEventListener("load", () => { img.style.visibility = ""; });
     img.addEventListener("error", () => {
+      if (!img.alt) img.style.visibility = "hidden";   // sinon le navigateur dessine une image cassée et son cadre
       if (essais < 2 && img.src.includes("/api/")) {
         essais++;
         const src = img.src.replace(/&r=\d+$/, "") + "&r=" + essais;
