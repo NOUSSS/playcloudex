@@ -2,7 +2,7 @@
 // PC. Contrat des messages : en tête de worker/canal.js.
 // Ordres en liste fermée, jamais un chemin, une commande ni une adresse venus du site. Ce PC revérifie tout :
 // le site peut avoir du retard. Le lien coupé n'arrête jamais un serveur de jeu.
-// Ajouter un ordre : dans OrdresGestion, OrdresDroits, OrdresMods ou OrdresPoste, et dans ORDRES de canal.js. Une réponse
+// Ajouter un ordre : dans OrdresGestion, OrdresDroits, OrdresJoueurs, OrdresMods ou OrdresPoste, et dans ORDRES de canal.js. Une réponse
 // n'emploie pas t, n, pc, ok, erreur ni texte pour ses données : ces noms portent le message.
 
 using System;
@@ -117,6 +117,7 @@ namespace SurvieGifi
         // Ordres que ce PC n'annonce au site que s'il les accepterait (clé d'admin…) : le site ne montre pas le reste.
         readonly Dictionary<string, Func<bool>> ordresSi = new Dictionary<string, Func<bool>>();
         partial void OrdresGestion();
+        partial void OrdresJoueurs();
         partial void OrdresMods();
         partial void OrdresPoste();
 
@@ -354,6 +355,7 @@ namespace SurvieGifi
             };
             OrdresGestion();
             OrdresDroits();
+            OrdresJoueurs();
             OrdresMods();
             OrdresPoste();
             return ordres;

@@ -33,6 +33,7 @@ const ORDRES = {
   ouvrirIci: { sansServeur: true },
   // Permissions (Droits.cs), pour l'admin.
   droitsLire: {}, droitsChanger: {},
+  joueursLire: {}, joueurGerer: {},   // CanalJoueurs.cs
   // Mods et plugins (CanalMods.cs, PackJoueur.cs).
   modsLire: {}, modsChanger: {}, packInstaller: {}, logicielChanger: {},
 };

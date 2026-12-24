@@ -3847,7 +3847,7 @@
     const adresse = adresseUtilitaire();
     for (const a of document.querySelectorAll("a.util")) { a.hidden = !adresse; if (adresse) a.href = adresse; }
   }
-  window.CloudexServeur = { id: ID, donnees: () => d, pvp: estPvp, utilitaire: adresseUtilitaire, mondeLu: () => !!d && (jeuAttendu() !== "minecraft" || !!joueurs), relire: () => rafraichir(), adresses: () => lireAdresses(), console: () => (adresses && adresses.console) || null, brancher: dansAppli,
+  window.CloudexServeur = { id: ID, donnees: () => d, pvp: estPvp, utilitaire: adresseUtilitaire, mondeLu: () => !!d && (jeuAttendu() !== "minecraft" || !!joueurs), relire: () => rafraichir(), joueurs: () => (joueurs && joueurs.joueurs) || [], tete, ilYa, adresses: () => lireAdresses(), console: () => (adresses && adresses.console) || null, brancher: dansAppli,
     avatarPal: (pseudo) => { const j = joueurNomme(pseudo); return j && j.meilleurs && j.meilleurs[0] ? avatarPal(j).src : null; } };
   function dansAppli(appli) {
     const clic = (cible) => appli({ cloudex: "clic", cible });

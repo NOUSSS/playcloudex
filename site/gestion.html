@@ -349,7 +349,7 @@
 
   // ---------- permissions (Droits.cs) : l'admin choisit ce que chacun peut faire de ce serveur ----------
   const DROITS = [["heberger", "Héberger", "Beacon", objetPal("PalBoxV2")], ["reglages", "Changer les réglages", "difficulte", objetPal("RepairBench")], ["sauvegardes", "Revenir à une sauvegarde", "distanceSimulation", objetPal("ItemChest_02")],
-    ["joueurs", "Gérer les joueurs", "joueursMax", objetPal("GuildChest"), "Bannir, expulser, nommer opérateur"], ["console", "Utiliser la console", "Diamond_Pickaxe", "/api/objet-palworld?id=Material_Computer"], ["mods", "Changer les mods", "Knowledge_Book"], ["inviter", "Inviter des potes", "Book_and_Quill", objetPal("Signboard")]];
+    ["joueurs", "Gérer les joueurs", "Player_Head", "/api/pal?id=SheepBall", "Bannir, expulser, nommer opérateur"], ["console", "Utiliser la console", "Diamond_Pickaxe", "/api/objet-palworld?id=Material_Computer"], ["mods", "Changer les mods", "Knowledge_Book"], ["inviter", "Inviter des potes", "Book_and_Quill", objetPal("Signboard")]];
   const droitsIci = () => { const pal = surPalworld(), combats = window.CloudexServeur.pvp(); return DROITS.filter(([k, , , duPalworld]) => (pal ? duPalworld : k !== "mods" || !combats)).map(([k, nom, mc, duPalworld, plus]) => ({ k, nom, image: pal ? duPalworld : mc, plus })); };
   function tuilePermissions(depart) {
     let c = depart, lus = null, refus = null, lecture = false, cle = null;
@@ -941,6 +941,7 @@
   }
   if (document.getElementById("mesServeursListe") || document.getElementById("serveurs")) { document.addEventListener("cloudex-pcs", poserEntree); poserEntree(); }
 
+  C.image = imageMc;   // joueurs.html
   C.page({ cle: "reglages", nom: "Réglages", icone: () => (surPalworld() ? objetPal("RepairBench") : PNG + IMAGES.difficulte), sait: "reglagesLire", jeux: ["minecraft", "palworld"], dessiner: pageReglages });
   C.page({ cle: "sauvegardes", nom: "Sauvegardes", icone: () => (surPalworld() ? objetPal("ItemChest_02") : PNG + IMAGES.distanceSimulation), sait: "sauvegardesLire", jeux: ["minecraft", "palworld"], dessiner: pageSauvegardes });
 })();

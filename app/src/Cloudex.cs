@@ -4231,10 +4231,10 @@ namespace SurvieGifi
         }
 
         // Ce qu'un retour à une sauvegarde remet : le monde, rien d'autre (plugins et réglages restent).
-        // Palworld : tout le dossier du monde sauf ses réglages (PalWorldSettings.ini).
+        // Palworld : tout le dossier du monde sauf ses réglages (PalWorldSettings.ini) et ses bannis.
         static bool DuMonde(string relatif, bool palworld)
         {
-            if (palworld) return !relatif.Equals("PalWorldSettings.ini", StringComparison.OrdinalIgnoreCase);
+            if (palworld) return !relatif.Equals("PalWorldSettings.ini", StringComparison.OrdinalIgnoreCase) && relatif != BannisPalworld.Fichier;
             return MondeMinecraft.Dossier(relatif) != null;
         }
 
@@ -5202,6 +5202,8 @@ namespace SurvieGifi
                     throw new Exception("le cloud n'a pas donné l'identifiant du monde ni le mot de passe. Il n'est peut-être pas à jour");
                 portApi = Palworld.PortLibre();
                 Palworld.Brancher(Ici.Dossier, actuel.Monde, Journal);
+                try { BannisPalworld.Poser(Ici.Dossier); }
+                catch (Exception ex) { Journal("[Appli] Liste des bannis pas remise : " + ex.Message); }
                 Palworld.Regler(Ici.Dossier, actuel.Monde, actuel.Nom, actuel.MotDePasse, motAdmin, portApi, ipPublique, portPublic);
                 reglagesPalworld = ReglagesPalworld.Lire(LirePartage(Path.Combine(Ici.Dossier, ReglagesPalworld.Fichier)));
                 maxJoueurs = (int)Val.Reel(reglagesPalworld, "ServerPlayerMaxNum", 32);
@@ -5348,9 +5350,7 @@ namespace SurvieGifi
                 case "unban":
                     string id = IdJoueurPalworld(reste);
                     if (id == null) { Journal("[Appli] " + verbe + " <pseudo ou identifiant> (« joueurs » donne les identifiants)."); return; }
-                    var corps = new Dictionary<string, object> { { "userid", id } };
-                    if (verbe != "unban") corps["message"] = verbe == "ban" ? "Banni du serveur." : "Expulsé du serveur.";
-                    Journal(await Task.Run(() => api.Envoyer(verbe, corps, 15000)) ? "[Palworld] " + verbe + " : " + reste + "." : "[Appli] Le serveur a refusé : " + verbe + " " + reste + ".");
+                    await SanctionPalworld(verbe, id, reste, null);
                     return;
                 case "stop":
                     var t = Arreter(null);

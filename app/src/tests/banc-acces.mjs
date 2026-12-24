@@ -99,6 +99,19 @@ verifie("ni sous un autre pseudo depuis sa connexion", !t.entre && t.raison === 
 await appel("/acces/decider", { pseudo: "Geneur", decision: "accepter", par: "Kenzo92" });
 t = await entrer("Geneur", { ip: "5.6.7.6" });
 verifie("repris : rentre depuis sa connexion", t.entre === true, t);
+// Page Joueurs : bannir et débannir passent aussi par la garde.
+await appel("/acces/decider", { pseudo: "geneur", decision: "bannir" });
+t = [await entrer("GENEUR", { ip: "5.6.7.6" }), await entrer("Geneur2", { ip: "5.6.7.6" })];
+verifie("banni : ni lui ni un autre pseudo de sa connexion", t.every((x) => !x.entre && x.raison === "refuse"), t);
+await appel("/acces/decider", { pseudo: "Geneur", decision: "bannir" });
+await appel("/acces/decider", { pseudo: "Geneur", decision: "debannir" });
+t = await entrer("Geneur", { ip: "5.6.7.6" });
+verifie("banni deux fois puis débanni : rentre depuis sa connexion", t.entre === true, t);
+await appel("/acces/decider", { pseudo: "JamaisVu", decision: "bannir" });
+t = [await entrer("JamaisVu", { ip: "5.6.7.5" })];
+await appel("/acces/decider", { pseudo: "JamaisVu", decision: "debannir" });
+t.push(await entrer("JamaisVu", { ip: "5.6.7.5" }));
+verifie("banni sans connexion notée, puis débanni", !t[0].entre && t[1].entre === true, t);
 for (const p of ["Flot1", "Flot2", "Flot3"]) await entrer(p, { ip: "5.6.7.7" });
 t = await entrer("Flot4", { ip: "5.6.7.7" });
 verifie("4e nouveau pseudo de la même IP dans la journée : refusé", !t.entre && t.raison === "plein", t);

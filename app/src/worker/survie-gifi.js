@@ -3618,7 +3618,12 @@ export class Coordinateur {
         const a = s.acces;
         if (!PSEUDO_ACCES.test(pseudo) || !cleSure(pseudo)) return json({ ok: false, erreur: "pseudo" }, 400);
         const d = propre(a.demandes, cle), connu = propre(a.joueurs, cle), refuse = propre(a.refuses, cle);
-        if (corps.decision === "accepter") {
+        // La page Joueurs du site bannit et débannit : la garde suit. Un débanni sans connexion notée
+        // redevient un inconnu, sinon son pseudo lui serait fermé.
+        let decision = corps.decision;
+        if (decision === "bannir") decision = connu ? "retirer" : refuse ? "rien" : "refuser";
+        else if (decision === "debannir") decision = !refuse ? "rien" : Object.keys(refuse.ips || {}).length ? "accepter" : "retirer";
+        if (decision === "accepter") {
           if (Object.keys(a.joueurs).length >= ACCES_JOUEURS_MAX && !connu) return json({ ok: false, erreur: "plein" }, 409);
           const j = connu || (a.joueurs[cle] = { pseudo: d ? d.pseudo : (refuse || {}).pseudo || pseudo, ips: {}, par, quand: t });
           if (d && d.ip) { j.ips[d.ip] = t; delete a.ipsRefusees[d.ip]; }
@@ -3628,13 +3633,13 @@ export class Coordinateur {
           if (r && r.ips) for (const ip of Object.keys(r.ips)) { j.ips[ip] = r.ips[ip]; delete a.ipsRefusees[ip]; }
           delete a.demandes[cle];
           delete a.refuses[cle];
-        } else if (corps.decision === "refuser") {
+        } else if (decision === "refuser") {
           a.refuses[cle] = { pseudo: d ? d.pseudo : (connu || {}).pseudo || pseudo, par, quand: t, ip: d ? d.ip : null };
           if (d && d.ip && !Object.values(a.joueurs).some((j) => j.ips && j.ips[d.ip])) a.ipsRefusees[d.ip] = t;
           delete a.demandes[cle];
           // Un joueur connu qui se connecte d'ailleurs : « Non » ne le retire pas de la liste.
           if (d && d.sorte === "endroit") delete a.refuses[cle];
-        } else if (corps.decision === "retirer") {
+        } else if (decision === "retirer") {
           // Sans demande à accepter, un joueur retiré rentrerait tout seul : il passe dans les refusés
           // (« Accepter » l'y reprend), et ses connexions aussi, sauf celles d'un autre joueur.
           if (connu) {
@@ -3643,7 +3648,7 @@ export class Coordinateur {
               if (!Object.entries(a.joueurs).some(([k, j]) => k !== cle && j.ips && j.ips[ip])) a.ipsRefusees[ip] = t;
           } else delete a.refuses[cle];
           delete a.joueurs[cle];
-        } else return json({ ok: false, erreur: "decision" }, 400);
+        } else if (decision !== "rien" || corps.decision === "rien") return json({ ok: false, erreur: "decision" }, 400);
         await this.sauver();
         return json({ ok: true, ...this.vue(s) });
       }
