@@ -51,6 +51,7 @@
   .po-mots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
   .po-mots span { display: grid; place-items: center; height: 44px; overflow: hidden; background: var(--puits); border: 2px solid var(--filet); border-radius: 4px; font-size: 16px; user-select: text; }
   .po-copie { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+  .po-partager { width: 100%; margin-top: 12px; }
   .po-copie code { flex: 1; min-width: 0; height: 36px; padding: 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--puits); border-radius: 4px; font: 14px/36px var(--police); user-select: text; }
   .po-agents { display: grid; gap: 4px; margin: 16px 0 0; padding: 0; }
   .po-agents li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 48px; list-style: none; }
@@ -117,7 +118,7 @@
     const b = bouton("Copier", style, async () => { try { await navigator.clipboard.writeText(texte); b.firstChild.textContent = "Copié"; setTimeout(() => { b.firstChild.textContent = "Copier"; }, 1400); } catch (e) {} });
     return b;
   }
-  const aCopier = (texte) => el("div", { class: "po-copie" }, el("code", { texte, title: texte }), copier(texte));
+  const aCopier = (texte, style) => el("div", { class: "po-copie" }, el("code", { texte, title: texte }), copier(texte, style));
   // Le PC à qui parler pour le compte : celui du serveur affiché, sinon le premier ouvert qui connaît cet ordre.
   const pcPour = (nom) => { const x = C.ctx(); return [x.pc, ...x.pcs].find((p) => p && p.ouvert && p.sait.includes(nom) && (nom !== "inviter" || p.serveurs.includes(S.id))) || null; };
   const auPc = (nom, args, delai) => { const p = pcPour(nom); return p ? C.ordre(p.pc, nom, args, delai) : Promise.reject(new Error("Cloudex est fermé sur ton PC. Ouvre-le, puis réessaie.")); };
@@ -234,19 +235,25 @@
   C.surRefus.pseudo = (p, refaire) => (p.sait.includes("pseudo") ? changerPseudo(p, refaire) : dire("Tape d’abord ton pseudo dans Cloudex, sur " + p.nom + ".", true));
 
   // ---------- inviter ----------
+  const partager = (lien, nom) => (telephone && navigator.share ? () => { navigator.share({ title: nom, url: lien }).catch(() => {}); } : null);
+  const motDePasse = (r) => r.motDePasse && el("p", { class: "po-note", texte: "Mot de passe du serveur, à taper en jeu : " + r.motDePasse });
+  // r : réponse du PC à l'ordre « inviter ». Pour une page qui montre le lien sans qu'on le demande.
+  function blocInvitation(id, nom, r) {
+    const lien = lienInvitation(r.code, id), partage = partager(lien, nom);
+    return el("div", {}, aCopier(lien, partage ? "" : "principal"), partage && bouton("Partager", "principal po-partager", partage), motDePasse(r));
+  }
   async function inviter(b) {
     const erreur = zoneErreur();
     const r = await faire(b, erreur, () => auPc("inviter"));
     if (!r) return dire(erreur.textContent, true);
-    const lien = lienInvitation(r.code), nom = (S.donnees() || {}).nom || "ce serveur";
-    const partager = telephone && navigator.share ? { texte: "Partager", style: "principal", action: () => { navigator.share({ title: nom, url: lien }).catch(() => {}); return false; } } : null;
+    const lien = lienInvitation(r.code), partage = partager(lien, (S.donnees() || {}).nom || "ce serveur");
     fenetre({ titre: "Inviter", texte: "Avec ce lien, ton pote voit l’adresse du serveur et peut l’héberger à son tour.",
-      contenu: el("div", {}, aCopier(lien), r.motDePasse && el("p", { class: "po-note", texte: "Mot de passe du serveur, à taper en jeu : " + r.motDePasse })), boutons: [{ texte: "Fermer" }, partager].filter(Boolean) });
+      contenu: el("div", {}, aCopier(lien), motDePasse(r)), boutons: [{ texte: "Fermer" }, partage && { texte: "Partager", style: "principal", action: () => { partage(); return false; } }].filter(Boolean) });
   }
-  const lienInvitation = (code) => location.origin + "/" + S.id + "#invite/" + code + (/\.workers\.dev$/.test(location.hostname) ? "" : CHEZ);
+  const lienInvitation = (code, id = S.id) => location.origin + "/" + id + "#invite/" + code + (/\.workers\.dev$/.test(location.hostname) ? "" : CHEZ);
   const peutInviter = () => !!pcPour("inviter") && C.ctx().peut("inviter");
   const boutonInviter = () => { const b = bouton("Inviter", "po-inviter", inviter); b.prepend(icone.inviter()); return b; };
-  C.inviter = { peut: peutInviter, bouton: boutonInviter };   // aussi sur la page Joueurs
+  C.inviter = { peut: peutInviter, bouton: boutonInviter, bloc: blocInvitation };   // page Joueurs, fin de la création
   // Le lien reçu : le code est gardé dans ce navigateur, comme s'il l'avait tapé sous « Voir l'adresse », et quitte la barre d'adresse.
   async function lireInvitation() {
     const code = (/^#invite\/([0-9A-Za-z-]{4,40})(?:@[a-z0-9-]{1,63})?$/.exec(location.hash) || [])[1];

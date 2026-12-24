@@ -1324,7 +1324,7 @@
       <ol class="etapes" id="creaEtapes"></ol>
       <div class="fin" id="creaFin" hidden>
         <span class="k" id="creaCodeNom">Lien d’invitation</span>
-        <button class="val" id="creaCode" title="Cliquer pour copier"><code></code><small>Copier</small></button>
+        <button class="val" id="creaCode" title="Cliquer pour copier"><code></code></button>
       </div>
       <p class="note suite" id="creaTexteFin"></p>
       <p class="note suite attention" id="creaRemarques"></p>
@@ -3822,6 +3822,7 @@
         liste.append(li);
       });
 
+      liste.hidden = !!crea.fin;   // créé : la place est au lien
       $("creaFin").hidden = !crea.fin;
       if (crea.fin) {
         $("creaCodeNom").textContent = crea.site ? "Lien d’invitation" : "Code du serveur";
@@ -3845,9 +3846,12 @@
         zone.append(b);
         return b;
       };
-      if (crea.fin && crea.site) bouton("Ouvrir sa page", "ghost", () => envoyer({ action: "lien", url: crea.site }));
-      if (crea.fin) bouton("Fermer", "vert", fermerCreation).focus();
-      else if (crea.erreur) {
+      if (crea.fin) {
+        $("creaTitre").textContent = "« " + crea.nom + " » est créé";
+        if (crea.site) bouton("Ouvrir sa page", "ghost", () => envoyer({ action: "lien", url: crea.site }));
+        bouton("Fermer", "ghost", fermerCreation);
+        if (invitationCrea()) bouton(crea.site ? "Copier le lien" : "Copier le code", "vert", copierInvitation).focus();
+      } else if (crea.erreur) {
         bouton("Fermer", "ghost", fermerCreation);
         bouton("Modifier et réessayer", "vert", () => montrerFormulaire("")).focus();
       } else {
@@ -3899,11 +3903,12 @@
   // Le lien à donner aux potes ; sans site (page vide), le code seul.
   const lienInvitation = (page, code) => (page && code ? page + "#invite/" + (/\.workers\.dev\//.test(page) || /@.*\./.test(code) ? sansInstallation(code) : code) : code);
   const invitationCrea = () => lienInvitation(crea.site, crea.code);
-  $("creaCode").addEventListener("click", () => {
+  function copierInvitation() {
     if (!crea || !crea.code) return;
     envoyer({ action: "copier", texte: invitationCrea() });
     toast(crea.site ? "Lien copié" : "Code copié");
-  });
+  }
+  $("creaCode").addEventListener("click", copierInvitation);
 
   // ---------- adresse d'un serveur (admin) ----------
   let adresseDemandee = false;   // l'appli s'en occupe

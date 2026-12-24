@@ -344,7 +344,7 @@
       if (!ws || ws.readyState !== 1) return non(new Error("Le lien avec ton PC se rétablit. Réessaie dans un instant."));
       const n = crypto.randomUUID();
       attentes.set(n, { oui, non, minuterie: setTimeout(() => { attentes.delete(n); non(new Error("Ton PC ne répond pas. Regarde s’il est allumé et connecté.")); }, delai) });
-      ws.send(JSON.stringify({ ...args, t: "ordre", n, pc, id: S && S.id, nom }));
+      ws.send(JSON.stringify({ ...args, t: "ordre", n, pc, id: args.id || (S && S.id), nom }));
     });
   }
 

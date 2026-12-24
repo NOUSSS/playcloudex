@@ -129,6 +129,8 @@
   .ge-valide { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px 16px; } .ge-valide p { flex: 1 1 260px; color: var(--texte-2); font-size: 13px; } .ge-valide p.rouge { color: var(--erreur); }
   .ge-valide p a { color: inherit; text-decoration: underline; } .ge .ge-valide .pl-bouton { height: 40px; padding: 0 20px; }
   .ge-ligne-r { display: flex; align-items: center; gap: 12px; min-height: 36px; } .ge-ligne-r > :last-child { margin-left: auto; } .ge-ligne-r > select { width: 190px; } .ge-ligne-r > span { flex: 1 1 0; min-width: 0; } .ge-ligne-r > .ge-deuxb { flex: none; display: flex; gap: 8px; } .ge-ligne-r small { display: block; color: var(--texte-2); font-size: 13px; }
+  .ge-invite h3 { display: flex; align-items: center; gap: 12px; margin: 0; font: 600 20px/28px var(--police); overflow-wrap: anywhere; } .ge-invite h3 .ge-ico { flex: none; color: var(--ok); }
+  .ge-invite .po-copie { margin-top: 0; } .ge-invite .po-note { margin-top: 12px; } .ge .ge-invite .po-copie code { height: 40px; line-height: 40px; } .ge .ge-invite .pl-bouton { height: 40px; padding: 0 20px; }
   .ge-etapes { display: grid; gap: 4px; margin: 0; padding: 0; } .ge-etapes li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 40px; list-style: none; color: var(--texte-3); }
   .ge-etapes li.la { color: var(--texte); } .ge-etapes li.fait { color: var(--texte-2); } .ge-etapes li.fait .ge-ico { color: var(--ok); }
   .ge-etapes small { display: block; color: var(--texte-2); font-size: 13px; } .ge-jauge { height: 6px; margin-top: 8px; border-radius: 3px; background: var(--filet); overflow: hidden; } .ge-jauge i { display: block; height: 100%; background: var(--cle); }
@@ -1011,24 +1013,50 @@
     // ---- la création avance
     const etapes = () => [["verif", "Vérification de l’adresse"], ["telechargement", v.jeu === "palworld" ? "Installation du serveur Palworld" : v.jeu === "pvp" ? "Téléchargement du serveur PvP" : v.jeu === "modpack" ? "Téléchargement du modpack" : "Téléchargement de Minecraft"], ["lancement", v.monde ? "Copie du monde" : v.jeu === "modpack" ? "Création du monde, quelques minutes" : "Création du monde"], ["enregistrement", "Enregistrement"]];
     const annuler = bouton("Annuler", () => { occuper(annuler, true); C.ordre(v.pc, "creerAnnuler").catch((e) => { occuper(annuler, false); dire(e.message, true); }); });
-    let arrivee = 0;
+    let arrivee = 0, demandee = false, invitation = null;
     function suivre() {
       const g = gestion(), c = g.creation;
       if (!suivi && c && !c.erreur && !c.annule && !c.fini) suivi = c;   // lancée avant, ou la page a été rechargée
       if (!suivi) { const k = JSON.stringify([g.peutCreer]); if (k !== vu) { vu = k; montrer(); } return; }
       if (c && c.id === suivi.id) suivi = c;
       if (suivi.annule) { suivi = null; occuper(annuler, false); dire("Création annulée."); return montrer(); }
-      const k = JSON.stringify([suivi, !!pc() && pc().ouvert]);
+      const k = JSON.stringify([suivi, !!pc() && pc().ouvert, !!invitation, suivi.fini && avancement()]);
       if (k !== vu) { vu = k; dessinerSuivi(); }
-      // Le serveur est à lui dès que son PC en a donné le code au site : sa page s'ouvre toute seule.
-      if (suivi.fini && !(suivi.remarques || []).length) { arrivee = arrivee || Date.now(); if (C.ctx().pcs.some((p) => p.serveurs.includes(suivi.id)) || Date.now() - arrivee > 15000) { clearInterval(horloge); location.href = "/" + suivi.id; } }
+      if (suivi.fini && !invitation) finir();
+    }
+    // Le serveur est à lui dès que son PC en a donné le code au site : on montre le lien des potes. Sans lien, sa page s'ouvre toute seule.
+    async function finir() {
+      arrivee = arrivee || Date.now();
+      const pret = C.ctx().pcs.some((p) => p.serveurs.includes(suivi.id)), tard = Date.now() - arrivee > 15000;
+      if (demandee || (!pret && !tard)) return;
+      if (pret && pc() && pc().sait.includes("inviter")) {
+        demandee = true;
+        try { invitation = await C.ordre(v.pc, "inviter", { id: suivi.id }, 10000); return suivre(); } catch (e) {}
+      }
+      if (feuille !== f || (suivi.remarques || []).length) return;
+      clearInterval(horloge); location.href = "/" + suivi.id;
+    }
+    // Ce que fait le PC pendant qu'on lit : la question de Windows et la box ne se voient que sur la page du serveur.
+    function avancement() {
+      const p = pc(), e = p && p.ouvert && p.etat && p.etat.serveur && p.etat.serveur.id === suivi.id ? p.etat : {};
+      return e.direct && e.direct.etape === "windows" ? "Dis Oui à la question de Windows, sur " + p.nom + "." : e.box && e.box.etat === "bloque" ? "Il reste un réglage à faire pour que tes potes entrent. Ouvre le serveur." : e.etat === "enligne" ? "Le serveur est en ligne." : "Le serveur démarre.";
+    }
+    const remarques = () => (suivi.remarques || []).map((r) => el("p", { class: "ge-note", texte: r.charAt(0).toUpperCase() + r.slice(1) + "." }));
+    function dessinerFin() {
+      const ouvrir = el("a", { class: "pl-bouton", href: "/" + suivi.id, texte: "Ouvrir le serveur" }), etat = el("p", { role: "status", texte: avancement() });
+      const la = corps.querySelector(".ge-invite");   // déjà là : seul l'état change, un clic ne tombe pas sur un bouton remplacé
+      if (la) return corps.querySelector(".ge-valide p").replaceWith(etat);
+      corps.replaceChildren(el("section", { class: "ge-tuile ge-invite" }, el("h3", {}, ico("fait"), el("span", { texte: "« " + suivi.nom + " » est créé" })), el("p", { texte: "Envoie ce lien à tes potes. Il leur donne l’adresse, et Cloudex s’ils veulent héberger." }), C.inviter.bloc(suivi.id, suivi.nom, invitation)),
+        ...remarques(), el("div", { class: "ge-valide" }, etat, ouvrir));
+      f.scrollTop = 0;
     }
     function dessinerSuivi() {
+      if (invitation) return dessinerFin();
       const l = etapes(), i = suivi.fini ? l.length : Math.max(0, l.findIndex((x) => x[0] === suivi.etape)), part = suivi.total > 0 ? (100 * suivi.fait) / suivi.total : 0;
       const fin = suivi.erreur ? [bouton("Recommencer", () => { suivi = null; vu = null; charger(); }, "principal")] : suivi.fini ? [(suivi.remarques || []).length ? el("a", { class: "pl-bouton principal", href: "/" + suivi.id, texte: "Ouvrir le serveur" }) : el("span", { class: "ge-roue" })] : [annuler];
       corps.replaceChildren(el("section", { class: "ge-tuile" }, el("h4", { texte: suivi.nom }), suivi.erreur ? el("p", { role: "alert", texte: "Le serveur n’a pas été créé : " + suivi.erreur + "." }) : el("ol", { class: "ge-etapes" }, l.map(([, nomEtape], n) => el("li", { class: n < i ? "fait" : n === i ? "la" : "" }, n < i ? ico("fait") : n === i ? el("span", { class: "ge-roue" }) : el("span"),
         el("span", {}, nomEtape, n === i && part > 0 && el("div", { class: "ge-jauge" }, el("i", { style: "width:" + part + "%" }))))))),
-        ...(suivi.remarques || []).map((r) => el("p", { class: "ge-note", texte: r.charAt(0).toUpperCase() + r.slice(1) + "." })), el("div", { class: "ge-valide" }, el("p", { texte: suivi.erreur ? "" : suivi.fini ? "Serveur créé, il démarre." : pc() && pc().ouvert ? "Laisse Cloudex ouvert sur " + pc().nom + ". Le serveur démarre tout seul à la fin." : "Le lien avec ton PC se rétablit…" }), ...fin));
+        ...remarques(), el("div", { class: "ge-valide" }, el("p", { texte: suivi.erreur ? "" : suivi.fini ? "Serveur créé, il démarre." : pc() && pc().ouvert ? "Laisse Cloudex ouvert sur " + pc().nom + ". Le serveur démarre tout seul à la fin." : "Le lien avec ton PC se rétablit…" }), ...fin));
     }
 
     document.body.append(f); f.showModal();
