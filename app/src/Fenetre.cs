@@ -19,7 +19,7 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-namespace SurvieGifi
+namespace Cloudex
 {
     static class FenetreSite
     {
@@ -34,7 +34,7 @@ namespace SurvieGifi
             try
             {
                 var req = (HttpWebRequest)WebRequest.Create(Racine(site) + "api/fenetre");
-                req.UserAgent = "survie-gifi-appli/4";
+                req.UserAgent = "Cloudex/4";
                 req.Timeout = req.ReadWriteTimeout = 4000;
                 req.AllowAutoRedirect = false;
                 using (var rep = (HttpWebResponse)req.GetResponse())

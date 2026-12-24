@@ -52,7 +52,7 @@ static class EssaiReglages
     // Mise à jour d'un serveur PvP (Pvp.cs) : le plugin le plus récent gagne, ce que le groupe a choisi reste.
     static void Pvp(Assembly exe)
     {
-        var pvp = exe.GetType("SurvieGifi.ServeurPvp");
+        var pvp = exe.GetType("Cloudex.ServeurPvp");
         object paquet = pvp.GetMethod("DeLExe").Invoke(null, null);
         Cas("PvP : le PVP.jar de l'appli est complet et daté (construire.sh)", paquet != null && (long)paquet.GetType().GetField("Version").GetValue(paquet) > 202612000000
             && ((Dictionary<string, byte[]>)paquet.GetType().GetField("Fichiers").GetValue(paquet)).ContainsKey("cloudex/serveur.json"));
@@ -104,9 +104,9 @@ static class EssaiReglages
     {
         Console.OutputEncoding = new UTF8Encoding(false);
         var exe = Assembly.LoadFrom(args[0]);
-        changements = exe.GetType("SurvieGifi.Changements");
-        jeu = exe.GetType("SurvieGifi.ReglagesJeu");
-        lanceurs = exe.GetType("SurvieGifi.PseudoMinecraft");
+        changements = exe.GetType("Cloudex.Changements");
+        jeu = exe.GetType("Cloudex.ReglagesJeu");
+        lanceurs = exe.GetType("Cloudex.PseudoMinecraft");
 
         Cas("réglage inconnu refusé (rien ne part dans une commande)", Lire("difficulte", "hard\nop Pirate") == null && Lire("mode", "dieu") == null);
         Cas("nombre hors des limites refusé", Lire("joueursMax", 0) == null && Lire("distanceVue", 64) == null && Lire("sommeil", 101) == null);
@@ -123,7 +123,7 @@ static class EssaiReglages
             Ecrire(avant, "1.21.8", "pvp", false).Contains("pvp=false") && Ecrire(avant, "26.3", "pvp", false).Contains("pvp=true"));
 
         // Palworld : un monde importé garde tous ses réglages, sauf ceux qu'on change.
-        var palworld = exe.GetType("SurvieGifi.ReglagesPalworld");
+        var palworld = exe.GetType("Cloudex.ReglagesPalworld");
         const string importe = "[/Script/Pal.PalGameWorldSettings]\r\nOptionSettings=(ExpRate=20.000000,ServerDescription=\"a, (b)\",DropItemMaxNum=1234,DeathPenalty=All)\r\n";
         var voulus = new Dictionary<string, object>();
         Func<Dictionary<string, object>, bool> permis = d => (bool)palworld.GetMethod("Verifier", Tout).Invoke(null, new object[] { d, voulus });

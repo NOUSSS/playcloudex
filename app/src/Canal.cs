@@ -15,7 +15,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace SurvieGifi
+namespace Cloudex
 {
     // Le lien lui-même, sans rien savoir de l'appli : il s'ouvre, reçoit, envoie, et dit quand il se ferme.
     class Canal

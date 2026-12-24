@@ -7,7 +7,7 @@ $ici = Split-Path -Parent $MyInvocation.MyCommand.Path
 $racine = (Resolve-Path (Join-Path $ici '..\..')).Path
 if (-not $Sortie) { $Sortie = Join-Path $racine 'Cloudex.zip' }
 
-$tmp = Join-Path ([IO.Path]::GetTempPath()) ('survie-gifi-paquet-' + [Guid]::NewGuid().ToString('N'))
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ('cloudex-serveurs-paquet-' + [Guid]::NewGuid().ToString('N'))
 $dossier = Join-Path $tmp 'Cloudex'
 New-Item -ItemType Directory -Force (Join-Path $dossier 'app\bin'), (Join-Path $dossier 'app\ui') | Out-Null
 Copy-Item (Join-Path $racine 'Cloudex.exe'), (Join-Path $racine 'LISEZ-MOI.txt') $dossier

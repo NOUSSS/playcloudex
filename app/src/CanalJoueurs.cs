@@ -10,7 +10,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
-namespace SurvieGifi
+namespace Cloudex
 {
     // Ce que Minecraft note de ses joueurs, dans le dossier du serveur. Même forme de la 1.8 à la 26.
     static class ListesMinecraft

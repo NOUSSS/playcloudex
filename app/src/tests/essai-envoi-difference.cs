@@ -59,7 +59,7 @@ static class EssaiEnvoiDifference
         var asm = Assembly.LoadFrom(args[0]);
         string travail = args[2];
         url = "http://127.0.0.1:" + args[1];
-        Func<string, Type> T = n => asm.GetType("SurvieGifi." + n, true);
+        Func<string, Type> T = n => asm.GetType("Cloudex." + n, true);
         ServicePointManager.DefaultConnectionLimit = 16;   // comme Program.Main
         ServicePointManager.Expect100Continue = false;
         var connexion = T("Connexion");

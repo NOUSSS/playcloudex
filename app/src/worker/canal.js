@@ -109,7 +109,7 @@ export async function routesCompte(req, env, url) {
 
 const siRegistreAbsent = (valeur) => (e) => { if (e && e.registreAbsent) return valeur; throw e; };
 
-// L'instance d'un compte. « serveursDe » : (codes, frais) -> [{ id, code }] valables (frais : registre relu), donné par survie-gifi.js, seul à lire le registre.
+// L'instance d'un compte. « serveursDe » : (codes, frais) -> [{ id, code }] valables (frais : registre relu), donné par cloudex-serveurs.js, seul à lire le registre.
 export class CompteSite {
   constructor(ctx, serveursDe) {
     this.ctx = ctx;

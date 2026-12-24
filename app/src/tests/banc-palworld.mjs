@@ -1,5 +1,5 @@
 // Banc Palworld du Worker : un vrai monde publié comme le ferait l'appli, puis lu par /public/joueurs.
-// Usage : node --import <wasm-loader.mjs> banc-palworld.mjs <dépôt>/app/src/worker/survie-gifi.js <dossier du monde>
+// Usage : node --import <wasm-loader.mjs> banc-palworld.mjs <dépôt>/app/src/worker/cloudex-serveurs.js <dossier du monde>
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";

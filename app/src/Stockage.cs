@@ -7,7 +7,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
-namespace SurvieGifi
+namespace Cloudex
 {
     static class Stockage
     {

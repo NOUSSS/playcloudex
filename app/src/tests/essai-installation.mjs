@@ -1,4 +1,4 @@
-// Faux Cloudflare pour essai-installation.cs, avec le vrai Worker survie-gifi, un faux deSEC (/desec) et de
+// Faux Cloudflare pour essai-installation.cs, avec le vrai Worker cloudex-serveurs, un faux deSEC (/desec) et de
 // fausses versions GitHub (/releases). Une mise à jour y est tenue comme chez Cloudflare : sans keep_bindings
 // les secrets sont perdus, et une migration déjà faite est refusée.
 //   POST /essai/regler   { r2, mail, panne, comptes, etranger, clic, muet } : refus à venir (nombre de fois), Worker
@@ -6,7 +6,7 @@
 //                        lien du mail de deSEC est cliqué, muet : pas de statistiques du compte
 //   POST /essai/publier?nom=…   fichier de la dernière version publiée
 //   GET  /essai/etat     scripts, seaux, appels qui écrivent, adresse, crons, registre, desec
-// Usage : node --import wasm-loader.mjs essai-installation.mjs <port> <survie-gifi.js>
+// Usage : node --import wasm-loader.mjs essai-installation.mjs <port> <cloudex-serveurs.js>
 import http from "node:http";
 import { createHash } from "node:crypto";
 

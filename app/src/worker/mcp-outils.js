@@ -41,13 +41,13 @@ export async function lireRegistre(env, frais) {
     // Effacé de R2 : un registre vide ferait oublier à chaque compte les serveurs de ses applis (synchro).
     if (!o) { registreCache = null; throw Object.assign(new Error("registre absent"), { registreAbsent: true }); }
     registreCache = JSON.parse(await o.text());
-    // Un serveur d'un jeu que Cloudex ne fait plus tourner n'existe plus ici (comme dans survie-gifi).
+    // Un serveur d'un jeu que Cloudex ne fait plus tourner n'existe plus ici (comme dans cloudex-serveurs).
     for (const [id, s] of Object.entries(registreCache.serveurs)) if (s.jeu && !NOMS_JEU[s.jeu]) delete registreCache.serveurs[id];
     registreLu = Date.now();
   }
   return registreCache;
 }
-// Les codes se tapent à la main : casse, espaces et tirets ne comptent pas (comme survie-gifi).
+// Les codes se tapent à la main : casse, espaces et tirets ne comptent pas (comme cloudex-serveurs).
 export const normaliserCode = (code) => String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 
 export const NOMS_JEU = { minecraft: "Minecraft", palworld: "Palworld" };
@@ -91,7 +91,7 @@ function sansMasques(srv, texte) {
   return texte;
 }
 
-// L'état tenu par le Coordinateur du serveur (Durable Object de survie-gifi) : qui héberge, qui joue.
+// L'état tenu par le Coordinateur du serveur (Durable Object de cloudex-serveurs) : qui héberge, qui joue.
 export async function etatDe(env, id) {
   try {
     const r = await env.COORD.get(env.COORD.idFromName(id)).fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": id } }));
@@ -499,11 +499,11 @@ function base64(octets) {
 const pareTexte = (o) => { const n = Math.min(o.length, 4096); for (let i = 0; i < n; i++) if (o[i] === 0) return false; return true; };
 const taille = (n) => (n >= 1048576 ? arrondi(n / 1048576, 1) + " Mo" : n >= 1024 ? Math.round(n / 1024) + " Ko" : n + " o");
 
-// ------------------------------------------------------------------ appels à survie-gifi (/public/)
+// ------------------------------------------------------------------ appels à cloudex-serveurs (/public/)
 
 async function jeuPublic(env, chemin, params) {
   if (!env.JEU) return null;
-  const u = new URL("https://survie-gifi" + chemin);
+  const u = new URL("https://cloudex-serveurs" + chemin);
   for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
   try {
     const r = await env.JEU.fetch(new Request(u.toString()));

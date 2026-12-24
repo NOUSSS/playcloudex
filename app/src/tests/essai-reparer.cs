@@ -26,7 +26,7 @@ static class EssaiReparer
         if (bon) ok++; else ko++;
     }
 
-    static Type T(string n) { return appli.GetType("SurvieGifi." + n, true); }
+    static Type T(string n) { return appli.GetType("Cloudex." + n, true); }
     static object Lire(object o, string n)
     {
         var f = o.GetType().GetField(n, Tout);

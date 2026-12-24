@@ -404,7 +404,7 @@ verifie("historique : deux hébergements (3 h d'écart) et qui a joué", !t.erre
 t = await outil("differences", { de: 1, chunks: true });
 verifie("differences : région et chunk réécrits, fiche du joueur", !t.erreur && /overworld region r\.0\.0/.test(t.texte) && /Chunks réécrits[^\n]*: 0,0/.test(t.texte) && /Kenzo92/.test(t.texte), t.texte);
 t = await outil("morts");
-verifie("morts (par survie-gifi)", !t.erreur && /Kenzo92 : .*zombie/.test(t.texte), t.texte);
+verifie("morts (par cloudex-serveurs)", !t.erreur && /Kenzo92 : .*zombie/.test(t.texte), t.texte);
 t = await outil("reperes");
 verifie("reperes", !t.erreur && /Base \(maison\) : overworld 10 64 -20 · la vraie/.test(t.texte), t.texte);
 t = await outil("fichiers", { dossier: "plugins/" });

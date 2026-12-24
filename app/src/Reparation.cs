@@ -16,7 +16,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace SurvieGifi
+namespace Cloudex
 {
     class ReparationAbsenteException : Exception
     {
