@@ -248,7 +248,7 @@ namespace Cloudex
 
         string[] Annonces() { return LesOrdres().Keys.Where(k => !ordresSi.ContainsKey(k) || ordresSi[k]()).ToArray(); }
 
-        string Bonjour() { return SignatureCodes() + "|" + moi.Pseudo + "|" + string.Join(",", Annonces()) + "|" + moi.Distance; }
+        string Bonjour() { return SignatureCodes() + "|" + moi.Pseudo + "|" + moi.PseudoPalworld + "|" + string.Join(",", Annonces()) + "|" + moi.Distance; }
 
         void DireBonjour()
         {
@@ -264,7 +264,7 @@ namespace Cloudex
                     { "t", "bonjour" },
                     // Tiré de l'identifiant de ce PC, sans le donner : il sert de preuve à celui qui héberge.
                     { "pc", Nuage.Hex(sha.ComputeHash(Encoding.UTF8.GetBytes("canal:" + moi.Machine))).Substring(0, 32).ToLowerInvariant() },
-                    { "nom", Environment.MachineName }, { "pseudo", moi.Pseudo }, { "version", MajAppli.VersionLocale().ToString() },
+                    { "nom", Environment.MachineName }, { "pseudo", moi.Pseudo }, { "pseudoPalworld", moi.PseudoPalworld }, { "version", MajAppli.VersionLocale().ToString() },
                     { "sait", Annonces() }, { "codes", Compte.Codes() }, { "distance", moi.Distance }
                 };
         }
@@ -546,10 +546,12 @@ namespace Cloudex
         }
 
         // Personne n'est forcément devant ce PC : ce qui ouvrirait une question dans sa fenêtre est dit au site.
-        void ExigerPseudo()
+        void ExigerPseudo() { ExigerPseudo(EstPalworld); }
+
+        void ExigerPseudo(bool palworld)
         {
-            if (AvoirPseudo()) return;
-            throw new OrdreRefuse("Cloudex ne connaît pas encore ton pseudo Minecraft. Tape-le dans Cloudex, sur ce PC.", "pseudo");
+            if (AvoirPseudo(palworld)) return;
+            throw new OrdreRefuse("Cloudex ne connaît pas encore ton pseudo" + (palworld ? "" : " Minecraft") + ". Tape-le dans Cloudex, sur ce PC.", "pseudo");
         }
 
         bool PrisParUnAutre() { var h = Hebergeur(); return h != null && !EstMoi(h); }

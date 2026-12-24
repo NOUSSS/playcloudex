@@ -26,7 +26,8 @@ INSTALLER (Windows 10 et 11)
      Control → Désactivé), puis relancer l'appli.
 3. Tape le code d'accès du serveur (XXXX-XXXX-XXXX), donné par l'admin.
    Un code = un serveur.
-4. L'appli prend ton pseudo dans ton launcher Minecraft, ou te le demande.
+4. L'appli prend ton pseudo dans ton launcher Minecraft (ou dans Steam pour
+   Palworld), sinon elle te le demande.
    Garde toujours le même. Il se change dans "Mon compte".
 
 La première fois, l'appli peut télécharger Java (environ 200 Mo). Ensuite

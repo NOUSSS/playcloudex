@@ -1536,10 +1536,10 @@ namespace Cloudex
                     MajPluginsSeule();
                     break;
                 case "pseudo":
-                    ChangerPseudo(texte);
+                    ChangerPseudo(texte, Json.Vrai(message, "palworld"));
                     break;
                 case "changerPseudo":
-                    DemanderPseudo();
+                    DemanderPseudo(actuel == null ? moi.Pseudo == null && moi.PseudoPalworld != null : EstPalworld);
                     break;
                 case "alerteOk":
                     alerte = null;
@@ -1815,7 +1815,7 @@ namespace Cloudex
                 // demande de ne pas la tuer entre-temps (monde à moitié envoyé, place gardée).
                 { "fermeture", (fermetureDemandee || fermerApresPassage || options.FermerApres)
                                && (etat == Etat.Arret || etat == Etat.Envoi) },
-                { "pseudo", moi.Pseudo },
+                { "pseudo", actuel == null ? moi.PseudoPour(moi.Pseudo == null) : PseudoIci },
                 // Réglages de l'installation (Instance, Nuage.cs) : nom du site et domaine des adresses de jeu.
                 { "site", Instance.Site }, { "domaine", Instance.Domaine },
                 // Mon compte (phrase de compte du MCP, Compte.cs) : seulement à côté de cloudex-mcp.
@@ -1953,11 +1953,7 @@ namespace Cloudex
             Journal("[Appli] Serveur affiché : " + s.Nom + ".");
             // Le site prend la suite dans quelques secondes : c'est lui qui le demande, une seule fois.
             if (siteDansSecondes == 0) AvoirPseudo();
-            else if (string.IsNullOrEmpty(moi.Pseudo))
-            {
-                string trouve = PseudoMinecraft.Trouver();
-                if (trouve != null) ChangerPseudo(trouve);
-            }
+            else TrouverPseudo(s.Palworld);
             // Retour instantané : ce qu'on savait de ce serveur il y a moins de 2 minutes, en attendant le sondage.
             Tuple<DateTime, Dictionary<string, object>> connu;
             if (!apercu && derniersEtats.TryGetValue(s.Id, out connu) && DateTime.Now - connu.Item1 < TimeSpan.FromMinutes(2))
@@ -2315,7 +2311,7 @@ namespace Cloudex
         {
             return new Dictionary<string, object>
             {
-                { "phrase", phrase }, { "appli", Compte.Appli(moi) }, { "pseudo", moi.Pseudo }, { "codes", Compte.Codes() }
+                { "phrase", phrase }, { "appli", Compte.Appli(moi) }, { "pseudo", moi.PseudoPour(moi.Pseudo == null) }, { "codes", Compte.Codes() }
             };
         }
 
@@ -3232,7 +3228,7 @@ namespace Cloudex
                 {
                     try
                     {
-                        string pseudo = moi.Pseudo;
+                        string pseudo = moi.PseudoPour(s.Palworld);
                         await Task.Run(() => Nuage.Appeler("POST", "/acces/jeton", new Dictionary<string, object> { { "pseudo", pseudo } }, null, null, 15000, s.Code));
                         // Une fois de plus en IPv4, l'adresse d'où ce joueur arrivera chez l'hôte.
                         await Task.Run(() => Nuage.AppelerPar(System.Net.Sockets.AddressFamily.InterNetwork, "POST", "/acces/jeton", new Dictionary<string, object> { { "pseudo", pseudo } }, 15000, s.Code));
@@ -3389,27 +3385,38 @@ namespace Cloudex
             return gros ? Math.Max(3, Math.Min(6, go / 3)) : Math.Max(2, Math.Min(6, go / 4));
         }
 
-        // Le pseudo de ce PC : celui du launcher Minecraft, demandé seulement s'il est introuvable. Il se
-        // change dans « Mon compte ».
-        bool AvoirPseudo()
+        // Le pseudo de ce PC : celui du launcher Minecraft, sinon de Steam pour un serveur Palworld. Demandé seulement
+        // s'il est introuvable ; il se change dans « Mon compte ».
+        bool AvoirPseudo() { return AvoirPseudo(EstPalworld); }
+        string PseudoIci { get { return moi.PseudoPour(EstPalworld); } }
+
+        bool AvoirPseudo(bool palworld)
         {
-            if (!string.IsNullOrEmpty(moi.Pseudo)) return true;
-            string trouve = apercu ? null : PseudoMinecraft.Trouver();
-            if (trouve == null) { DemanderPseudo(); return false; }
-            ChangerPseudo(trouve);
+            if (TrouverPseudo(palworld)) return true;
+            DemanderPseudo(palworld);
+            return false;
+        }
+
+        bool TrouverPseudo(bool palworld)
+        {
+            if (moi.PseudoPour(palworld) != null) return true;
+            if (apercu) return false;
+            string minecraft = PseudoMinecraft.Trouver(), trouve = minecraft ?? (palworld ? PseudoSteam.Trouver() : null);
+            if (trouve == null) return false;
+            ChangerPseudo(trouve, minecraft == null);
             return true;
         }
 
-        void DemanderPseudo()
+        void DemanderPseudo(bool palworld)
         {
-            Poster(new Dictionary<string, object> { { "type", "pseudo" }, { "actuel", moi.Pseudo } });
+            Poster(new Dictionary<string, object> { { "type", "pseudo" }, { "actuel", moi.PseudoPour(palworld) }, { "palworld", palworld } });
         }
 
-        void ChangerPseudo(string texte)
+        void ChangerPseudo(string texte, bool palworld)
         {
             texte = (texte ?? "").Trim();
-            if (!Regex.IsMatch(texte, "^[A-Za-z0-9_]{3,16}$")) { DemanderPseudo(); return; }
-            moi.Pseudo = texte;
+            if (!Regex.IsMatch(texte, "^[A-Za-z0-9_]{3,16}$")) { DemanderPseudo(palworld); return; }
+            moi.Nommer(texte, palworld);
             moi.Enregistrer();
             Journal("[Appli] Pseudo de ce PC : " + texte + ".");
             EnvoyerEtat();
@@ -3876,7 +3883,7 @@ namespace Cloudex
             ChangerEtat(Etat.Synchro, texte);
             ReponseNuage r;
             // coupureConnue : cette appli sait faire confirmer quand l'hébergeur d'avant a été coupé.
-            var corps = new Dictionary<string, object> { { "machine", moi.Machine }, { "pseudo", moi.Pseudo }, { "ancien", synchro.DernierJeton },
+            var corps = new Dictionary<string, object> { { "machine", moi.Machine }, { "pseudo", PseudoIci }, { "ancien", synchro.DernierJeton },
                 { "coupureConnue", true }, { "malgreCoupure", malgre }, { "sait", SaitLancer }, { "pour", pour } };
             try { r = await Task.Run(() => Nuage.Appeler("POST", "/prendre", corps)); }
             catch (Exception ex)
@@ -4288,7 +4295,7 @@ namespace Cloudex
             if (generation < 0) return;
             prochainSignal = DateTime.Now;   // les autres PC voient tout de suite que ce n'est pas un démarrage
             var sync = synchro;
-            string j = jeton, pseudo = moi.Pseudo;
+            string j = jeton, pseudo = PseudoIci;
             string dossier = Ici.Envoi + "-plugins";
             Manifeste base_ = null, publie = null;
             var nouveaux = new Dictionary<string, string>();
@@ -4603,7 +4610,7 @@ namespace Cloudex
             prochainSignal = DateTime.Now;   // les autres PC voient tout de suite que ce n'est pas un démarrage
             var sync = synchro;
             bool pal = EstPalworld;
-            string j = jeton, pseudo = moi.Pseudo, sauvegardes = Ici.Sauvegardes, serveurId = actuel.Id;
+            string j = jeton, pseudo = PseudoIci, sauvegardes = Ici.Sauvegardes, serveurId = actuel.Id;
             string erreur = null, quand = null;
             Manifeste publie = null;
             ChangerEtat(Etat.Synchro, "Retour à la sauvegarde…");
@@ -4814,7 +4821,7 @@ namespace Cloudex
                 // Le cloud est vide : ce PC y met son serveur (tout premier lancement).
                 if (!SynchroServeur.AUnMonde(fichiers)) throw new Exception("il n'y a de monde ni dans le cloud ni sur ce PC");
                 JournalUi("[Appli] Premier envoi du serveur vers le cloud (ça peut prendre quelques minutes).");
-                synchro.EnvoyerTout(j, 0, null, moi.Pseudo);
+                synchro.EnvoyerTout(j, 0, null, PseudoIci);
                 JournalUi("[Appli] Serveur envoyé au cloud.");
                 return;
             }
@@ -4841,7 +4848,7 @@ namespace Cloudex
                 // Ce PC a plus récent que le cloud (partie interrompue avant l'envoi) : on l'envoie.
                 var base_ = local.Generation == generation ? local : synchro.Telecharger(generation);
                 JournalUi("[Appli] Ce PC a des changements qui ne sont pas encore dans le cloud (dernière partie interrompue) : envoi.");
-                synchro.EnvoyerTout(j, generation, base_, moi.Pseudo);
+                synchro.EnvoyerTout(j, generation, base_, PseudoIci);
                 return;
             }
             // Le cloud a plus récent que ce PC.
@@ -4888,7 +4895,7 @@ namespace Cloudex
                 RattraperPlusTard();
                 return;
             }
-            if (string.IsNullOrEmpty(moi.Pseudo)) return;
+            if (PseudoIci == null) return;
             Journal("[Appli] La dernière partie hébergée ici ne s'est pas terminée normalement : envoi du monde au cloud.");
             partieMiseDeCote = false;
             long generation = await Prendre("Envoi du monde de ta dernière partie…", "rattrapage");
@@ -5169,13 +5176,13 @@ namespace Cloudex
                 change = joueurs.Remove(nom) || change;
                 // L'hébergeur a quitté la partie depuis quelques minutes : on lui demande quoi faire du
                 // serveur.
-                if (etat == Etat.EnLigne && !passage && !string.IsNullOrEmpty(moi.Pseudo)
-                    && string.Equals(nom, moi.Pseudo, StringComparison.OrdinalIgnoreCase))
+                if (etat == Etat.EnLigne && !passage && !string.IsNullOrEmpty(PseudoIci)
+                    && string.Equals(nom, PseudoIci, StringComparison.OrdinalIgnoreCase))
                 {
                     int n = lancement, depart = ++departsHote;
                     PlusTard(MinutesAvantHoteParti * 60, () =>
                     {
-                        if (n != lancement || depart != departsHote || etat != Etat.EnLigne || passage || joueurs.Contains(moi.Pseudo)) return;
+                        if (n != lancement || depart != departsHote || etat != Etat.EnLigne || passage || joueurs.Contains(PseudoIci)) return;
                         int minutes = videDepuis == DateTime.MinValue ? MinutesServeurVide
                             : Math.Max(1, (int)Math.Ceiling(MinutesServeurVide - (DateTime.Now - videDepuis).TotalMinutes));
                         Poster(new Dictionary<string, object> { { "type", "hoteParti" }, { "restants", joueurs.Count }, { "minutes", minutes } });
@@ -5683,7 +5690,7 @@ namespace Cloudex
                     long generationBase = synchro.Local.Generation;
                     if (j == null) return false;
                     envoi.EnJeu = true;
-                    await Task.Run(() => synchro.Publier(envoi, j, generationBase, moi.Pseudo));
+                    await Task.Run(() => synchro.Publier(envoi, j, generationBase, PseudoIci));
                     Journal("[Appli] Monde envoyé au cloud (" + envoi.Objets.Count + " fichier(s) modifié(s)).");
                     return true;
                 }
@@ -5721,7 +5728,7 @@ namespace Cloudex
                     try
                     {
                         var base_ = synchro.Local;
-                        await Task.Run(() => synchro.EnvoyerTout(j, base_.Generation, base_, moi.Pseudo));
+                        await Task.Run(() => synchro.EnvoyerTout(j, base_.Generation, base_, PseudoIci));
                         synchro.EnvoiEnAttente = false;
                         synchro.SauverEtat();
                         envoiRate = false;
@@ -5799,7 +5806,7 @@ namespace Cloudex
             passageDepuis = Epoque();
             prochainSignal = DateTime.Now.AddSeconds(3);
             Journal("[Appli] Passage de main proposé : en attente de quelqu'un pour reprendre le serveur…");
-            EnvoyerCommande("say " + moi.Pseudo + " arrête d'héberger. Pour garder le serveur allumé, ouvre l'appli " + Chemins.NomAppli + " et clique sur « Prendre la main ».");
+            EnvoyerCommande("say " + PseudoIci + " arrête d'héberger. Pour garder le serveur allumé, ouvre l'appli " + Chemins.NomAppli + " et clique sur « Prendre la main ».");
             EnvoyerEtat();
         }
 
@@ -5817,7 +5824,7 @@ namespace Cloudex
             }
             catch { }
             Journal("[Appli] Passage de main annulé : ce PC continue d'héberger.");
-            EnvoyerCommande("say Finalement, " + moi.Pseudo + " continue d'héberger.");
+            EnvoyerCommande("say Finalement, " + PseudoIci + " continue d'héberger.");
             EnvoyerEtat();
         }
 
@@ -5899,7 +5906,7 @@ namespace Cloudex
             if (BoxAVerifier()) { VerifierBox(PrendreRelais, true); return; }
             ReponseNuage r;
             // precharge : ce PC récupère le monde pendant que l'autre héberge encore (Precharger).
-            var corps = new Dictionary<string, object> { { "machine", moi.Machine }, { "pseudo", moi.Pseudo }, { "precharge", true }, { "battement", true }, { "sait", SaitLancer } };
+            var corps = new Dictionary<string, object> { { "machine", moi.Machine }, { "pseudo", PseudoIci }, { "precharge", true }, { "battement", true }, { "sait", SaitLancer } };
             try { r = await Task.Run(() => Nuage.Appeler("POST", "/candidater", corps)); }
             catch (Exception ex) { OublierBox(); NuageKo(ex); return; }
             if (!r.Ok)
@@ -5997,7 +6004,7 @@ namespace Cloudex
         {
             if (!relais) return true;
             champs["machine"] = moi.Machine;
-            champs["pseudo"] = moi.Pseudo;
+            champs["pseudo"] = PseudoIci;
             champs["maj"] = true;
             try
             {
@@ -6017,7 +6024,7 @@ namespace Cloudex
         async void Battement()
         {
             prochainBattement = DateTime.Now.AddSeconds(10);
-            var corps = new Dictionary<string, object> { { "machine", moi.Machine }, { "pseudo", moi.Pseudo }, { "maj", true }, { "battement", true } };
+            var corps = new Dictionary<string, object> { { "machine", moi.Machine }, { "pseudo", PseudoIci }, { "maj", true }, { "battement", true } };
             try
             {
                 var r = await Task.Run(() => Nuage.Appeler("POST", "/candidater", corps, null, null, 15000));
@@ -6467,7 +6474,7 @@ namespace Cloudex
             // Le même monde que la génération de ce PC : la liste des sauvegardes ne la montre qu'une fois.
             var local = synchro.Local;
             long generation = local != null && !synchro.ChangementsLocaux(fichiers) ? local.Generation : 0;
-            return SauvegardesLocales.Creer(Ici.Sauvegardes, prefixe, Ici.Dossier, choisis, generation, moi.Pseudo, JournalUi);
+            return SauvegardesLocales.Creer(Ici.Sauvegardes, prefixe, Ici.Dossier, choisis, generation, PseudoIci, JournalUi);
         }
 
         // Extinction de Windows pendant qu'on héberge : on répond « pas encore » à WM_QUERYENDSESSION, avec
@@ -6566,7 +6573,7 @@ namespace Cloudex
                 }
                 // Réglages en cours d'envoi : quelques secondes, l'appli se ferme ensuite (FinMajPlugins).
                 if (etat == Etat.Arret || etat == Etat.Envoi || reglagesEnCours || retourEnCours) { fermetureDemandee = true; EnvoyerEtat(); return; }
-                int autres = joueurs.Count(n => !string.Equals(n, moi.Pseudo, StringComparison.OrdinalIgnoreCase));
+                int autres = joueurs.Count(n => !string.Equals(n, PseudoIci, StringComparison.OrdinalIgnoreCase));
                 if (pageprete)
                     Poster(new Dictionary<string, object>
                     {

@@ -601,7 +601,7 @@ namespace Cloudex
 
         void QuitterDepuisHorloge()
         {
-            int autres = joueurs.Count(n => !string.Equals(n, moi.Pseudo, StringComparison.OrdinalIgnoreCase));
+            int autres = joueurs.Count(n => !string.Equals(n, PseudoIci, StringComparison.OrdinalIgnoreCase));
             string question = envoiRate ? "Le monde n'est pas encore envoyé. Il partira au prochain lancement de Cloudex. Quitter quand même ?"
                 : etat == Etat.EnLigne && autres > 0 ? (autres == 1 ? "Quelqu'un joue" : autres + " personnes jouent") + " encore. Arrêter le serveur et quitter ?"
                 : ResteEnSommeil ? (Occupe ? "Arrêter le serveur et quitter ? " : "Quitter Cloudex ? ") + "Tu ne pourras plus lancer ton serveur à distance tant que tu ne l'auras pas rouvert sur ce PC." : null;
@@ -662,7 +662,7 @@ namespace Cloudex
         // Lu par ceux qui jouent, au moment d'être déconnectés.
         string MotifPourJoueurs()
         {
-            string qui = string.IsNullOrEmpty(moi.Pseudo) ? "L'hôte" : moi.Pseudo;
+            string qui = string.IsNullOrEmpty(PseudoIci) ? "L'hôte" : PseudoIci;
             return raisonArret == "extinction" ? qui + " éteint son PC : le serveur s'arrête. Le monde est enregistré."
                 : raisonArret == "session" ? qui + " ferme sa session Windows : le serveur s'arrête. Le monde est enregistré."
                 : qui + " a arrêté le serveur. Le monde est enregistré.";
@@ -705,7 +705,7 @@ namespace Cloudex
             DirePourquoi("veille", 300);
             if (serveur == null || serveur.HasExited || etat != Etat.EnLigne || jeton == null) return;
             Journal("[Appli] Le PC se met en veille : monde enregistré, joueurs prévenus.");
-            string texte = (string.IsNullOrEmpty(moi.Pseudo) ? "L'hôte" : moi.Pseudo) + " a mis son PC en veille : le serveur est en pause.";
+            string texte = (string.IsNullOrEmpty(PseudoIci) ? "L'hôte" : PseudoIci) + " a mis son PC en veille : le serveur est en pause.";
             var corps = new Dictionary<string, object> { { "jeton", jeton }, { "etat", NomsEtats[(int)etat] }, { "joueurs", new string[0] }, { "veille", true } };
             var dire = Task.Run(() =>
             {
