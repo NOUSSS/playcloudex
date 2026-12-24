@@ -2,10 +2,6 @@
   <img src=".github/images/banniere.webp" alt="Cloudex, le serveur de jeu qui passe de PC en PC" width="100%">
 </p>
 
-<p align="center">
-  Minecraft et Palworld entre potes, gratuit et libre.
-</p>
-
 <img src=".github/images/cloudflare.svg" alt="" width="20" height="20">&nbsp; **Tes données chez toi** : sur vos PC et ton propre compte Cloudflare.<br>
 <img src=".github/images/windows.svg" alt="" width="20" height="20">&nbsp; **La puissance de vos PC** : le plus costaud du groupe peut prendre la main.<br>
 <img src=".github/images/perle.png" alt="" width="20" height="20">&nbsp; **Chacun son tour** : Tom arrête, Kenzo reprend le même monde.
