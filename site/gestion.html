@@ -554,9 +554,9 @@
       const k = JSON.stringify([c.pc && c.pc.pc, m.ouvert, m.g.majMonde || 0]);
       if (m.ouvert && k !== cle && !lecture && !retour) { cle = k; lire(); return; }
       relire.style.border = "2px solid var(--bord)"; occuper(relire, lecture);
-      const l = (lues && lues.liste) || [], possible = m.libre && !retour;
-      const raison = possible ? "" : !m.ouvert ? "Cloudex est fermé" : m.hote ? m.hote + " héberge : possible quand le serveur sera éteint" : m.mode === "moi" && m.enMarche ? "Arrête d’abord le serveur" : "Réessaie dans un instant";
-      const texte = refus || (!lues ? "Chargement…" : lues.cloudMuet ? "Le cloud ne répond pas : seules les sauvegardes de ce PC sont là." : !l.length ? "Aucune sauvegarde pour l’instant : la première arrive après 15 minutes de jeu." : m.mode === "moi" && m.enMarche ? "Arrête le serveur pour revenir à une sauvegarde." : "");
+      const l = (lues && lues.liste) || [], enMarche = m.mode === "moi" && !!m.g.retourEnMarche && c.etat.etat === "enligne" && !c.etat.passage, possible = (m.libre || enMarche) && !retour;
+      const raison = possible ? "" : !m.ouvert ? "Cloudex est fermé" : m.hote ? m.hote + " héberge : possible quand le serveur sera éteint" : m.mode === "moi" && m.enMarche && !m.g.retourEnMarche ? "Arrête d’abord le serveur" : "Réessaie dans un instant";
+      const texte = refus || (!lues ? "Chargement…" : lues.cloudMuet ? "Le cloud ne répond pas : seules les sauvegardes de ce PC sont là." : !l.length ? "Aucune sauvegarde pour l’instant : la première arrive après 15 minutes de jeu." : m.mode === "moi" && m.enMarche && !m.g.retourEnMarche ? "Arrête le serveur pour revenir à une sauvegarde." : "");
       note.textContent = texte; note.hidden = !texte;
       taille.hidden = !lues || !lues.taillePc;
       if (lues && lues.taillePc) taille.textContent = "Gardées sur " + (c.pc ? c.pc.nom : "ce PC") + " : " + octets(lues.taillePc);
@@ -573,13 +573,14 @@
       }));
     }
     // Le monde recule pour tout le monde : on tape le nom du serveur (un retour fait sans que les autres le sachent, 14/12/2026).
-    const confirmer = (s) => confirmerNom({ titre: "Revenir à cette sauvegarde ?", nom: nomDe(c), bouton: "Revenir à cette sauvegarde",
-      texte: nomJour(s.date) + " à " + heure(s.date) + " : le monde revient à ce moment-là pour tout le monde, ce qui a été fait depuis disparaît. Le monde actuel reste dans la liste.", action: async () => {
+    // Chez l'hôte, serveur allumé : il redémarre sur la sauvegarde, sans rien arrêter soi-même (nouss, 24/12/2026).
+    const confirmer = (s) => { const allume = moment(c).mode === "moi"; confirmerNom({ titre: allume ? "Redémarrer sur cette sauvegarde ?" : "Revenir à cette sauvegarde ?", nom: nomDe(c), bouton: allume ? "Redémarrer" : "Revenir à cette sauvegarde",
+      texte: nomJour(s.date) + " à " + heure(s.date) + " : " + (allume ? "le serveur redémarre et " : "") + "le monde revient à ce moment-là pour tout le monde, ce qui a été fait depuis disparaît. Le monde actuel reste dans la liste.", action: async () => {
         retour = s.id; montrer();
-        try { await c.ordre("sauvegardeRevenir", { sauvegarde: s.id }, 300000); dire("Monde revenu à la sauvegarde pour tout le monde."); }
+        try { await c.ordre("sauvegardeRevenir", { sauvegarde: s.id }, allume ? 600000 : 300000); dire(allume ? "Monde revenu à la sauvegarde, le serveur redémarre." : "Monde revenu à la sauvegarde pour tout le monde."); }
         catch (e) { fenetre({ titre: "Le monde n’a pas changé", texte: e.message, boutons: [{ texte: "Fermer" }] }); }
         retour = null; cle = null; montrer();
-      } });
+      } }); };
     c.suivre((x) => { c = x; montrer(); });
     montrer();
   }

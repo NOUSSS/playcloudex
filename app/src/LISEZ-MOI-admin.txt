@@ -403,8 +403,9 @@ migré (leur serveur est dans leur liste), supprimer le secret CLE du Worker
 (tableau de bord Cloudflare, ou API). L'ancienne clé ne marche alors plus.
 
 Remettre une ancienne version du monde (Minecraft) : onglet "Sauvegardes",
-"Revenir ici", quand personne n'héberge. N'importe quel joueur peut le
-faire, en tapant le nom du serveur pour confirmer (depuis le 14/12/2026 :
+"Revenir ici", quand personne n'héberge, ou chez l'hôte serveur allumé : la
+partie en cours part au cloud, le monde revient et le serveur redémarre tout
+seul. N'importe quel joueur peut le faire, en tapant le nom du serveur pour confirmer (depuis le 14/12/2026 :
 un retour fait sans prévenir avait fait croire à une perte). La liste mêle les générations du cloud (/mondes, avec "par" depuis
 le 11/12/2026) et les sauvegardes de ce PC qui n'y sont plus. L'appli
 réserve le serveur (signal "retour"), publie une génération faite des
