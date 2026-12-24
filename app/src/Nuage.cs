@@ -110,13 +110,12 @@ namespace SurvieGifi
         // https://cloudex.<nom>.workers.dev. null : installation faite avec les scripts.
         static readonly System.Text.RegularExpressions.Regex Guidee =
             new System.Text.RegularExpressions.Regex(@"^https://cloudex\.([a-z0-9-]{1,63})\.workers\.dev$");
-        public static string Installation
+        public static string Installation { get { return InstallationDe(Url); } }
+
+        public static string InstallationDe(string url)
         {
-            get
-            {
-                var m = Guidee.Match(Url ?? "");
-                return m.Success ? m.Groups[1].Value : null;
-            }
+            var m = Guidee.Match(url ?? "");
+            return m.Success ? m.Groups[1].Value : null;
         }
 
         public static string AdresseDe(string installation) { return "https://cloudex." + installation + ".workers.dev"; }
@@ -142,19 +141,30 @@ namespace SurvieGifi
 
         public static void Charger()
         {
+            var c = LireFichier(Chemins.Connexion);
+            string v;
+            if (c.TryGetValue("url", out v)) Url = v;
+            if (c.TryGetValue("cle", out v)) Cle = v;
+            if (c.TryGetValue("salon", out v)) Salon = v;
+        }
+
+        // Les lignes url, cle et salon d'un connexion.txt (celui de ce groupe ou d'un autre, Groupes.cs).
+        public static Dictionary<string, string> LireFichier(string chemin)
+        {
+            var c = new Dictionary<string, string>();
             try
             {
-                foreach (var ligne in File.ReadAllLines(Chemins.Connexion))
+                foreach (var ligne in File.ReadAllLines(chemin))
                 {
                     int i = ligne.IndexOf('=');
                     if (i <= 0) continue;
                     string nom = ligne.Substring(0, i).Trim(), valeur = ligne.Substring(i + 1).Trim();
-                    if (nom == "url") Url = valeur.TrimEnd('/');
-                    else if (nom == "cle") Cle = valeur;
-                    else if (nom == "salon" && valeur.Length > 0) Salon = valeur;
+                    if (nom == "url") c[nom] = valeur.TrimEnd('/');
+                    else if (nom == "cle" || nom == "salon" && valeur.Length > 0) c[nom] = valeur;
                 }
             }
             catch { }
+            return c;
         }
     }
 
@@ -328,24 +338,27 @@ namespace SurvieGifi
 
         // Le code d'accès désigne le serveur ; X-Salon ne sert plus qu'à demander l'appli (« appli »).
         // Sans code (installation d'avant les codes, ou admin), l'ancienne clé et le salon.
-        static HttpWebRequest Requete(string methode, string chemin, string salon, int delai, string code = null)
+        // « appli » : toujours le cloud d'où vient ce programme (Groupes.UrlAppli). cloud : celui d'un autre groupe.
+        static HttpWebRequest Requete(string methode, string chemin, string salon, int delai, string code = null, string cloud = null)
         {
-            var req = (HttpWebRequest)WebRequest.Create(Connexion.Url + chemin);
+            bool appli = salon == "appli";
+            var req = (HttpWebRequest)WebRequest.Create((cloud ?? (appli ? Groupes.UrlAppli : Connexion.Url)) + chemin);
             req.Method = methode;
             req.UserAgent = "survie-gifi-appli/4";
             req.Timeout = delai;
             req.ReadWriteTimeout = delai;
-            code = code ?? Connexion.Code;
+            code = code ?? (appli ? Groupes.CodeAppli : Connexion.Code);
+            string cle = cloud != null ? null : appli ? Groupes.CleAppli : Connexion.Cle;
             if (!string.IsNullOrEmpty(code)) req.Headers["X-Code"] = code;
-            else if (!string.IsNullOrEmpty(Connexion.Cle)) req.Headers["X-Cle"] = Connexion.Cle;
+            else if (!string.IsNullOrEmpty(cle)) req.Headers["X-Cle"] = cle;
             req.Headers["X-Salon"] = salon ?? Connexion.Salon;
             return req;
         }
 
         public static ReponseNuage Appeler(string methode, string chemin, object corps = null,
-            string salon = null, string admin = null, int delai = 20000, string code = null)
+            string salon = null, string admin = null, int delai = 20000, string code = null, string cloud = null)
         {
-            var req = Requete(methode, chemin, salon, delai, code);
+            var req = Requete(methode, chemin, salon, delai, code, cloud);
             if (admin != null) req.Headers["X-Admin"] = admin;
             if (corps != null)
             {

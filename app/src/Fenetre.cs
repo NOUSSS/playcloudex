@@ -61,11 +61,11 @@ namespace SurvieGifi
 
         // Page à ouvrir : avec un ticket, le site connecte ce PC sans rien demander.
         // heberger : demandé sur le site avant l'installation, la page le fait en arrivant (pilote.html, partirDici).
-        public static string Adresse(string site, string ticket, string serveur, bool heberger = false)
+        public static string Adresse(string site, string ticket, string serveur, bool heberger = false, bool creer = false)
         {
             // Forme du ticket : worker/canal.js. Seulement de quoi rester dans l'adresse.
             if (ticket != null && Regex.IsMatch(ticket, "^[A-Za-z0-9._~-]{8,400}$"))
-                return Racine(site) + "entrer#" + ticket + (serveur == null ? "" : "/" + serveur + (heberger ? "/heberger" : ""));
+                return Racine(site) + "entrer#" + ticket + (serveur == null ? "" : "/" + serveur + (heberger ? "/heberger" : creer ? "/creer" : ""));
             return Racine(site) + serveur;
         }
 
@@ -182,7 +182,8 @@ namespace SurvieGifi
             bool heberger = DateTime.Now < hebergerAvant;
             if (heberger && recu && ticket.Task.Result != null && serveurVu != null) OublierInvitation(); else heberger = false;
             invitation = false;
-            vue.CoreWebView2.Navigate(FenetreSite.Adresse(siteAffiche, recu ? ticket.Task.Result : null, serveurVu, heberger));
+            vue.CoreWebView2.Navigate(FenetreSite.Adresse(siteAffiche, recu ? ticket.Task.Result : null, serveurVu, heberger, options.CreerSite));
+            options.CreerSite = false;
         }
 
         void AfficherLocale()

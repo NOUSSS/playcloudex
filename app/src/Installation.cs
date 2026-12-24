@@ -54,7 +54,7 @@ namespace SurvieGifi
 
         public static string Compte, Mail;   // compte Cloudflare choisi et adresse mail de la personne
 
-        static string Fichier { get { return Path.Combine(Chemins.App, "cloudflare.json"); } }
+        static string Fichier { get { return Path.Combine(Chemins.AppGroupe, "cloudflare.json"); } }
 
         public static void Charger()
         {
