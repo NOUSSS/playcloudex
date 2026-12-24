@@ -67,8 +67,8 @@ JOUER
 Ouvre l'appli, choisis le serveur :
   - "En ligne chez Untel" : le serveur tourne chez quelqu'un, connecte-toi
     aux adresses du haut, comme d'habitude.
-  - "Arrêté" : personne n'héberge. Clique sur "Héberger chez moi" :
-    l'appli récupère le monde depuis le cloud, puis lance le serveur sur ton
+  - "Personne n'héberge" : clique sur "Héberger chez moi".
+    L'appli récupère le monde depuis le cloud, puis lance le serveur sur ton
     PC. Les autres voient tout de suite que c'est chez toi.
 
 Pendant que tu héberges :

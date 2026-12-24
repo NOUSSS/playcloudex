@@ -131,7 +131,7 @@ namespace SurvieGifi
             try
             {
                 AjouterCode(parties[0]);
-                if (await Task.WhenAny(attente.Task, Task.Delay(18000)) != attente.Task) throw new OrdreRefuse("Le cloud ne répond pas à ce PC : réessaie dans un instant.");
+                if (await Task.WhenAny(attente.Task, Task.Delay(18000)) != attente.Task) throw new OrdreRefuse("Le cloud ne répond pas à ce PC. Réessaie dans un instant.");
                 rate = attente.Task.Result;
             }
             finally { codeAttendu = null; }

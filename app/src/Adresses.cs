@@ -385,7 +385,7 @@ namespace SurvieGifi
                 string session = null;
                 string mail = Json.Texte(attente, "mail");
                 try { session = Ouvrir(mail, MotDePasse(attente, mail)); }
-                catch (CryptographicException) { Oublier(); throw new Exception("La demande de compte deSEC n'est plus lisible sur ce PC : recommence."); }
+                catch (CryptographicException) { Oublier(); throw new Exception("La demande de compte deSEC n'est plus lisible sur ce PC. Recommence."); }
                 catch (Exception) { }   // réseau coupé un instant
                 if (session != null)
                 {
@@ -443,7 +443,7 @@ namespace SurvieGifi
                             { { "domain", pour }, { "subname", null }, { "type", null }, { "perm_write", pour != null } }, session);
                         if (r.Statut != 201) throw new Exception("deSEC n'a pas limité l'accès au domaine (erreur " + r.Statut + ").");
                     }
-                    if (Adresses.Relier(domaine, "desec", null, jeton) != null) throw new Exception("Ton cloud n'arrive pas à lire " + domaine + " chez deSEC : réessaie.");
+                    if (Adresses.Relier(domaine, "desec", null, jeton) != null) throw new Exception("Ton cloud n'arrive pas à lire " + domaine + " chez deSEC. Réessaie.");
                     relie = true;
                 }
                 finally

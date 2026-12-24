@@ -296,7 +296,7 @@
           progression: { texte: "Récupération du monde", fait: 48e6, total: 120e6 }, ms: 2500 },
         { etat: "synchro", detail: "Récupération du monde…", progression: { texte: "Récupération du monde", fait: 120e6, total: 120e6 } },
         { etat: "demarrage", detail: "Démarrage du serveur…", journal: "[Server thread/INFO]: Starting minecraft server version 26.2", ms: 2000 },
-        { etat: "enligne", detail: "Adresse prête, tes potes peuvent se connecter.", journal: "[Appli] Adresse prête : tes potes peuvent se connecter.", ms: 0 },
+        { etat: "enligne", detail: "Adresse prête, tes potes peuvent se connecter.", journal: "[Appli] Adresse prête, tes potes peuvent se connecter.", ms: 0 },
       ], () => { debut = maintenant(); envoyerEtat();
         if (avecDirect) suiteDirect([["verif", 800], ["fini", 1500]]); });
     },

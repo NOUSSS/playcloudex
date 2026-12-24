@@ -396,7 +396,7 @@ namespace SurvieGifi
                 directRaison = null;
                 if (directAvertiPour != "") Journal("[Appli] Tes potes entrent directement chez toi : personne entre vous.");
                 directAvertiPour = "";
-                InfoAdresse("ok", "Adresse prête : tes potes peuvent se connecter.");
+                InfoAdresse("ok", "Adresse prête, tes potes peuvent se connecter.");
             };
             try
             {

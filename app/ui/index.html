@@ -3786,7 +3786,7 @@
           info.className = "info";
           const texte = document.createElement("span");
           texte.id = "creaTexte";
-          if (crea.erreur) { texte.className = "err"; texte.textContent = "Création ratée : " + crea.erreur; }
+          if (crea.erreur) { texte.className = "err"; texte.textContent = "Création ratée : " + crea.erreur.replace(/\.?$/, "."); }
           info.append(texte);
           if (!crea.erreur) {
             const prog = document.createElement("div");

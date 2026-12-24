@@ -261,7 +261,7 @@ namespace SurvieGifi
             if (nom == "" || nom.Length > 40) throw new OrdreRefuse("Donne un nom au serveur.");
             if (id.Length < 2 || !Creation.IdValide.IsMatch(id)) throw new OrdreRefuse("Adresse : des lettres minuscules, des chiffres ou des tirets.");
             if (domaine != null && !Regex.IsMatch(domaine, @"^[a-z0-9.-]{3,80}$")) throw new OrdreRefuse("Domaine inconnu.");
-            if (monde != null && !cheminsMondes.TryGetValue(monde, out source)) throw new OrdreRefuse("Ce monde n'est plus sur ce PC : recommence.");
+            if (monde != null && !cheminsMondes.TryGetValue(monde, out source)) throw new OrdreRefuse("Ce monde n'est plus sur ce PC. Recommence.");
             creationSite = new Dictionary<string, object> { { "id", id }, { "nom", nom }, { "etape", "verif" } };
             creationDuSite = true;
             Creer(new Dictionary<string, object>

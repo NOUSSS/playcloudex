@@ -72,7 +72,7 @@ Un mur gris chaud à cinq tons, du texte blanc cassé à trois niveaux, sept cou
 
 ### Hierarchy
 - **Dymo** (800, 24px, 28px ; 18px/24px sous 760 px) : le nom du serveur affiché et le titre de l’accueil, sur ruban noir.
-- **Dymo petit** (800, 12px, 16px) : « La clé est chez toi », « La clé est chez … », « Clé réservée à … ».
+- **Dymo petit** (800, 12px, 16px) : « Chez toi », « Chez … », « Gardé pour … ».
 - **Headline** (600, 18px, 24px) : titre des fenêtres, nom du joueur dans sa fiche, chiffres des statistiques.
 - **Title** (600, 14px, 20px) : titres de section (« Pour se connecter », « Console »), noms dans les listes, onglets, boutons.
 - **Body** (400, 14px, 20px) : tout le texte courant, chiffres tabulaires partout.

@@ -518,7 +518,7 @@ namespace SurvieGifi
             });
             Code = Json.Texte(r.Donnees, "code");
             if (Joignable && string.IsNullOrEmpty(Json.Texte(r.Donnees, "relais")))
-                Remarques.Add("le cloud ne lui a pas donné d'adresse. Clique sur « Lui donner une adresse »");
+                Remarques.Add("le cloud ne lui a pas donné d'adresse. Dans Cloudex, « Lui donner une adresse » le rattrape");
             return r.Donnees;
         }
 
@@ -857,7 +857,7 @@ namespace SurvieGifi
             lock (verrou) tout = string.Join("\n", reponses);
             foreach (var r in regles)
                 if (!Regex.IsMatch(tout, "Game ?rule " + r[0] + " is (now|already) set to:? ?" + r[1]))
-                    Remarques.Add("la règle « " + r[0] + " » n'a pas pris : règle-la en jeu avec /gamerule");
+                    Remarques.Add("la règle « " + r[0] + " » n'a pas pris. Règle-la en jeu avec /gamerule");
             foreach (var o in Reglages.Operateurs)
                 if (!Regex.IsMatch(tout, "Made " + o + " a server operator", RegexOptions.IgnoreCase))
                     Remarques.Add(o + " n'est pas opérateur (pseudo inconnu chez Mojang ?)");

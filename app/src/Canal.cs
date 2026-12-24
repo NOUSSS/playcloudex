@@ -379,7 +379,7 @@ namespace SurvieGifi
         Task<Dictionary<string, object>> OrdreHeberger(Dictionary<string, object> a)
         {
             if (etat != Etat.Arrete || jeton != null || relais) throw new OrdreRefuse("Ce PC s'occupe déjà d'un serveur.");
-            if (majEnCours) throw new OrdreRefuse("Cloudex se met à jour sur ce PC : réessaie dans une minute.");
+            if (majEnCours) throw new OrdreRefuse("Cloudex se met à jour sur ce PC. Réessaie dans une minute.");
             if (creationEnCours) throw new OrdreRefuse("Un serveur est en cours de création sur ce PC.");
             ExigerPseudo();
             var cp = Json.Dico(distant, "coupure");
@@ -442,7 +442,7 @@ namespace SurvieGifi
             }
             for (int i = 0; distant == null && i < 50; i++) await Task.Delay(200);
             if (actuel == null || actuel.Id != id) throw new OrdreRefuse("Un autre serveur a été ouvert sur ce PC entre-temps. Recommence.");
-            if (distant == null) throw new OrdreRefuse("Le cloud ne répond pas à ce PC : réessaie dans un instant.");
+            if (distant == null) throw new OrdreRefuse("Le cloud ne répond pas à ce PC. Réessaie dans un instant.");
         }
     }
 }

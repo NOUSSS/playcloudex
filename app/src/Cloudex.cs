@@ -3504,7 +3504,7 @@ namespace SurvieGifi
             joueurs.Add(".lucas889");
             adresseEtat = "ok";
             debutEnLigne = Epoque() - (72 * 60 + 14) * 1000L;
-            Journal("[Appli] Adresse prête : tes potes peuvent se connecter.");
+            Journal("[Appli] Adresse prête, tes potes peuvent se connecter.");
             Journal("> say salut tout le monde");
             ChangerEtat(Etat.EnLigne, "Adresse prête, tes potes peuvent se connecter.");
         }
