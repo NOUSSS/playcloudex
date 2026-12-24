@@ -445,6 +445,7 @@ namespace SurvieGifi
         string origine;                                        // … son empreinte, gardée au registre : le même monde n'est pas importé deux fois
         public bool Joignable;                                 // joignable d'Internet, à une adresse
         public bool Bedrock = true;                            // joueurs Bedrock : Geyser et Floodgate installés
+        public List<KeyValuePair<string, string>> Modes = new List<KeyValuePair<string, string>>();   // Minecraft, monde neuf : modes fun (projet et version chez Modrinth)
         public string Domaine;                                 // … le domaine choisi (installation guidée), null : celui des réglages
         public string Adresse { get { return Domaine != null ? Id + "." + Domaine : Instance.Adresse(Id); } }
         public ReglagesServeur Reglages = new ReglagesServeur();
@@ -495,6 +496,7 @@ namespace SurvieGifi
             {
                 Telecharger(temp);
                 Preparer(temp);
+                if (SourceMinecraft == null && Modes.Count > 0) Modrinth.PoserModes(temp, Version, Modes, (texte, fait, total) => Etape("telechargement", texte, fait, total), Annulation);
                 if (SourceMinecraft != null)
                     MondesSolo.Copier(SourceMinecraft, temp, (fait, total) => Etape("lancement", "Copie du monde (l'original n'est pas touché)…", fait, total), Annulation);
                 PremierLancement(temp);

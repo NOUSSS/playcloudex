@@ -366,6 +366,39 @@ namespace SurvieGifi
             return l;
         }
 
+        // Le datapack d'un mode fun, dans world/datapacks : ce début de nom dit que Cloudex l'a mis à la création.
+        public const string DebutMode = "world/datapacks/cloudex-";
+
+        // Les modes fun d'un serveur neuf, avant son premier lancement : datapacks dans le monde, plugins dans la liste des
+        // mods. La version est celle que le site nomme, essayée : jamais une autre, même plus récente.
+        public static void PoserModes(string dossier, string minecraft, List<KeyValuePair<string, string>> modes, Action<string, long, long> progression, CancellationToken annulation)
+        {
+            var plugins = new List<KeyValuePair<string, string>>();
+            foreach (var mode in modes)
+            {
+                if (!Identifiant.IsMatch(mode.Key ?? "") || !Identifiant.IsMatch(mode.Value ?? "")) throw new Exception("mode de jeu inconnu");
+                var v = Appel("v2/version/" + mode.Value) as Dictionary<string, object>;
+                if (v == null || Json.Texte(v, "project_id") != mode.Key) throw new Exception("mode de jeu introuvable chez Modrinth");
+                if (!Json.Textes(v, "game_versions").Contains(minecraft)) throw new Exception("ce mode de jeu n'existe pas pour Minecraft " + minecraft);
+                if (!Json.Textes(v, "loaders").Contains("datapack")) { plugins.Add(mode); continue; }
+                var projet = Appel("v2/project/" + mode.Key) as Dictionary<string, object>;
+                var fichiers = Json.Dicos(v, "files");
+                var f = fichiers.FirstOrDefault(x => Json.Vrai(x, "primary")) ?? fichiers.FirstOrDefault();
+                string slug = Json.Texte(projet, "slug") ?? "";
+                var m = new ModServeur { Titre = Json.Texte(projet, "title"), Url = Json.Texte(f, "url"), Sha512 = (Json.Texte(Json.Dico(f, "hashes"), "sha512") ?? "").ToLowerInvariant() };
+                if (!Regex.IsMatch(slug, "^[a-z0-9_-]{1,64}$") || !Regex.IsMatch(m.Sha512, "^[0-9a-f]{128}$")) throw new Exception(m.Titre + " n'a pas de fichier utilisable");
+                string chemin = Path.Combine(dossier, (DebutMode + slug + ".zip").Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(chemin));
+                File.Copy(Telecharger(m, (fait, total) => progression(m.Titre + "…", fait, total), annulation), chemin, true);
+            }
+            if (plugins.Count == 0) return;
+            string d = Path.Combine(dossier, "plugins");
+            var presents = Directory.Exists(d) ? Directory.GetFiles(d, "*.jar").Select(Path.GetFileName).ToList() : new List<string>();
+            var l = Changer(new ListeMods { Minecraft = minecraft }, plugins, new string[0], presents);
+            Poser(dossier, l, progression, annulation);
+            l.Enregistrer(dossier);
+        }
+
         class Demande { public string Projet, Version, Pour; public bool Facultatif; }
 
         static string Titre(string projet)

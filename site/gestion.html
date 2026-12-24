@@ -84,6 +84,11 @@
   .ge-jeux label, .ge-carte { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 16px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; font-weight: 600; cursor: pointer; }
   .ge-jeux label:has(:checked) { background: #3a3632; border-color: var(--cle); } .ge-jeux label:focus-within:has(:focus-visible) { outline: 2px solid var(--cle); outline-offset: 2px; }
   .ge-jeux input { position: absolute; opacity: 0; } .ge-jeux img { width: 32px; height: 32px; border-radius: 4px; image-rendering: pixelated; }
+  .ge-modes { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+  .ge-modes label { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 0 12px; align-items: center; align-content: center; min-height: 72px; padding: 8px 12px; background: var(--puits); border: 2px solid var(--filet); border-radius: 8px; cursor: pointer; }
+  .ge-modes input { position: absolute; opacity: 0; } .ge-modes img { width: 32px; height: 32px; image-rendering: pixelated; object-fit: contain; } .ge-modes small { display: block; color: var(--texte-2); font-size: 13px; line-height: 18px; }
+  .ge-modes label:hover { border-color: var(--bord); } .ge-modes label:has(:checked) { background: #3a3632; border-color: var(--cle); } .ge-modes label:has(:focus-visible) { outline: 2px solid var(--cle); outline-offset: 2px; }
+  .ge-modes:disabled label { opacity: .5; cursor: default; border-color: var(--filet); }
   .ge-etiq { display: grid; gap: 6px; color: var(--texte-2); font-size: 13px; }
   .ge-adresse { display: flex; align-items: center; height: 40px; background: var(--puits); border: 2px solid var(--bord); border-radius: 4px; } .ge-adresse:focus-within { border-color: var(--cle); }
   .ge-adresse input { flex: 1; min-width: 0; height: 100%; padding: 0 0 0 12px; border: 0; background: none; color: var(--texte); font: 14px var(--mono); } .ge-adresse input:focus { outline: none; }
@@ -124,6 +129,7 @@
   }
   // Images du jeu, les mêmes que dans l'appli (app/ui/minecraft).
   const IMAGES = {
+    boussole: "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAAJ1BMVEUAAAA1NTVeXl6CgoIvLy9PTU1kZGT/FBTLGhr////Y2NioqKgYFxfwUvdiAAAAAXRSTlMAQObYZgAAAFlJREFUeNqNj0kOgDAMA0mcAln+/14itwiOnduM5IOPTYT8NBMKfVMpxBpRrelUJpZafl23yRfOVlshpX1wAga4GwHGDBHuGQEdHbiJtkzVdlKVDEUnRTZ/PoIEA0gIZi6uAAAAAElFTkSuQmCC",
     difficulte: "iVBORw0KGgoAAAANSUhEUgAAAAkAAAAJCAYAAADgkQYQAAAAO0lEQVR42mMgCfwXFv4PwshsDAUJ7Oz/YZLIfHRFYAxlYyrajdCNQu+GKkJVCMeYChAKcSvAVMhADgAAx9pBNfPU7EYAAAAASUVORK5CYII=",
     mode: "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQBAMAAADt3eJSAAAAHlBMVEUAAAAz68srx6wnspqJZydoTh5JNhUOPzYoHgsIJSBDqdTeAAAAAXRSTlMAQObYZgAAAEVJREFUeNpjwArKywvANLuQsXoqmFU509gDKplkCaHZIowmgBkpDZMnQAQYgAywAMOkCRABhokTIAIMnFABqBYoowPNZgA7zw9D/CrJmgAAAABJRU5ErkJggg==",
     sommeil: "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAACM0lEQVR4nLWWwU7jMBCGf6qFpEMRCuZSaTlwQOxz8ar7AuyeVuKAEBLVViEWStdJipTdQ3ZcJ03iSQ3/pW0ynvk8/m33CB79enz8CwCXZ2cAgDTPAQB6s2nFJYsF+uK+XV8fjeX/4gPgpA+rFd61HoxZ/3+3BnCcJLhZLi1EEADP6F1rHCcJksXCPusqzXPozaYBXS4H4yYBuOLiSqnRuPVIp7qaSYK4lb7iSqk9DwQDSBMdOla0BOz4h9UKaZ57PcBjeGcEAdz/+Ln7kWk8SYgnxHoBvt/dSUseJC/AzfnwVvpTbfeenUYnuDhprJVtayB7DQPgZKxsW7eKdWOvLhMAwHOq98YeBKAoAhHZ31cAjDF4NVVv/HOqW5DBAH0iIgvFMFOKTgK4//0G4G2v3X3r/ykAt+cxAMB0Jvg1ju337jtyl/4lEKCbdB5H9llRVvYdQ9CsiSEiGGO8eUUA8zhCUVat4vyczegWZg0ZdTIAi2fszpYLA2gVl0oMwEWKsoKiXSfGirpxQQDcfnf7deWuN68/dywIwNQ7A0pMNSVOBCCVO9uuWcck+kdkanjbOY+jlk8AQF0k4QAkQmwk2XaTAeZxZA8aXxfcA+nDANj13IkxCIZ1xwUDcGL3sygrL4hUol1ARM369hzHruzd4FzVPnk7wEkURYM+cDti6mbMhx1ERVnZE7BvXY0x9rJiA0oKiwFMDSDTvdcwy15Gs7ZPJDtC5IGmrZUt0IVxr2ppYdY/cEkYvIMK2nMAAAAASUVORK5CYII=",
@@ -279,12 +285,13 @@
   const enFr = (n) => String(n).replace(".", ","), fois = (n) => "× " + enFr(n), duree = (h) => (!h ? "Tout de suite" : h < 1 ? Math.round(h * 60) + " min" : enFr(Math.round(h * 100) / 100) + " h");
   const TAUX = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5];
   const taux = (k, nom, image, l) => [k, nom, (l || TAUX).map((n) => [n, fois(n)]), fois, image], combien = (k, nom, image, l) => [k, nom, l.map((n) => [n, nombre(n)]), nombre, image];
+  const MELANGES = [["None", "Non"], ["Region", "Dans chaque région"], ["All", "Partout"]];
   const PARTIE_PAL = [
     ["Partie", [taux("ExpRate", "Expérience", objet("Consume_ExpBoost_01"), [...TAUX, 10, 20]), taux("PalCaptureRate", "Chances de capture", objet("PalSphere"), [0.5, 0.8, 1, 1.5, 2, 3, 5]),
       ["PalEggDefaultHatchingTime", "Éclosion d’un œuf énorme", [0, 0.5, 1, 2, 5, 12, 24, 72].map((h) => [h, duree(h)]), duree, objetPal("HatchingPalEgg")],
       taux("DayTimeSpeedRate", "Vitesse du jour", objetPal("Clock01_Wall_Iron")), taux("NightTimeSpeedRate", "Vitesse de la nuit", objet("Essential_Lantern")), taux("WorkSpeedRate", "Vitesse de travail", objet("Food_Elixir_workspeed_01")),
-      taux("PalSpawnNumRate", "Pals sauvages", lePal("SheepBall"), [0.5, 0.75, 1, 1.5, 2, 3]), ["RandomizerType", "Pals mélangés", [["None", "Non"], ["Region", "Dans chaque région"], ["All", "Partout"]], null, lePal("PinkCat")]],
-      [["bEnableInvaderEnemy", "Raids", objetPal("Hunter_Flag")], ["EnablePredatorBossPal", "Pals prédateurs", repere("Bounty")], ["bAllowGlobalPalboxImport", "Pals d’autres mondes", objetPal("GlobalPalStorage")]]],
+      taux("PalSpawnNumRate", "Pals sauvages", lePal("SheepBall"), [0.5, 0.75, 1, 1.5, 2, 3]), ["RandomizerType", "Pals mélangés", MELANGES, null, lePal("PinkCat")]],
+      [["bIsRandomizerPalLevelRandom", "Niveaux au hasard", lePal("SheepBall")], ["bEnableInvaderEnemy", "Raids", objetPal("Hunter_Flag")], ["EnablePredatorBossPal", "Pals prédateurs", repere("Bounty")], ["bAllowGlobalPalboxImport", "Pals d’autres mondes", objetPal("GlobalPalStorage")]]],
     ["Combat", [["DeathPenalty", "Perdu à la mort", [["None", "Rien"], ["Item", "Objets, sans l’équipement"], ["ItemAndEquipment", "Objets et équipement"], ["All", "Tout, Pals compris"]], null, objetPal("Headstone")],
       taux("PlayerDamageRateAttack", "Dégâts des joueurs", objet("Food_Elixir_attack_01")), taux("PlayerDamageRateDefense", "Dégâts subis, joueurs", objet("Armor_Shield_01")),
       taux("PalDamageRateAttack", "Dégâts des Pals", objet("Accessory_Otomo_Attack_up")), taux("PalDamageRateDefense", "Dégâts subis, Pals", objet("Accessory_Otomo_Defense_up"))],
@@ -600,6 +607,17 @@
   const PALWORLD = "data:image/webp;base64,UklGRowGAABXRUJQVlA4IIAGAAAQIACdASpAAEAAPjEWiEKiISEVDmaIIAMEtgBOmYvbR82/Bv9pf8P8oFL/oH3R/Ir4Z8zcb/rm/bdLnzBv1O/t/2udyHzAfsZ+wHtC/qb7pvQA/WLrR/QA/VX00PY6/bH9t/Z8u8vtP62vxp7Y8jp5v7H/l/6fxQ7W3+V3rLHH+Y/K/WRfz7/P/lfzH0yv+xf6X9Gv9V/gPjT/xPMN+Yf33/k+4T/Jv6H/rfzZ/t/zgdSz+szXSAaEsp/TDIVvsVq80qjCPMqjZk0i5SYCtoiXzxS+qgnFlXRLtnOMzLyblw/PjWAwUWy2Eqbp6I6MZB03b96hJK9C2cWeHu+KGt43loNP3jZI+7kAAP7/jSeZ5Xh7FmNMUMi4/BKtbuEbJIUAsDCncNq/VG+7//xclhupK/sNffzchN6cwfw//3yfww19y/UJEvJ6J1R0LlvMCzFhWt8uG7hgsVnyidgWTetQXXvoa0p6d/imdb28MeDnl3irugIvGkc4z8nsHFyYGv3/ywFecWaZTU8pOHWlPlLZIr4t8/zLtxSlCb8b4JPMu+b1vDGUfsKpl5AxkaPtRZNtm9Es/VYXQ6k73e58k2FsAUgJ9P0arBdo1M8TVusJtVv9IfKuTOWZSFad2G1w7ctQHKP85VNcRKMmS62LZkNESGWt00An7I74ThhiOOkuYwtYHiC+uNXSjtsDThxdUIxF8lCDZuU/ItquHqI9/F/lbjeMQbhdX6stqRojNNQ2otQPYgM8wTFHy8c/exVDpDSOa8SHGNGbLNWHpCRD30X4/Xo8FwyuseneRQOvDDN5B8ZDL7FwOCIhrnli6u6eVlsTy97rQzGJvYIJkk5DbPnXXMo5/cpNvrzZqbEBIANDb0w0HqdXrxRh8T/ANBx/mGSHDtZPBNNvme7T59ItoNJe6/D2f2URF6bxisN6cjeWHvvQLHPSENTOtiH0XkO2yAfw/f8nP3y2hk5JG6nx8Cq3l//RrhtHMojwQB0lU7ksvW8WrwgVXhk3+X2Vr2CqYaLYNVAOolt/cMe+AmNRljicCsYG8GdGPj1rupzxbWIhqaOlh2YvjwodD5y+vYTzsgquhmxGN/vIfXTE8Hvt/QPWoxfoR/DkITOIUQWSUAvX2AcyC/QCOm2zaLBW2WWR2HcjX/yCYVN1H6iIpYYkxess+DWurOFYSynDPrDaFMGvC6LPxfwIGRySQHJuglUTZTPlN55/RuSmyBUze6P5amfzNC7LRg4dTItgO2Ve4Hd5TNXlWU/icTcyAz6Bl3N54GkYU2XDXk3ivczSEotx7GmxQbx8+WN34Dk14M8Zv3j/PR0XBAdd0ua+KVwd0dHGCEf5VpbokzILkpBSVji0JP+d2LRcDLrZ6E6h/4e0S1+ZaskWlGiMsu4Jp6gG7bnoKbOiVlKhHBZ6YTCizXWIT4Lfgph4T5dYGPkRHmRzGhklmLyWQbdUX09/7uSyMIj+TXf80UIqcBFrAWRY+c9ZCA9jg51WxysYsqLMoqopoUafLdNFc95KruWdvCig4rRX7LD6+cjUSpR0SeM6IVLz8NCFDB5c+bcIt1GzDztWE/0XnNY3RrFIxz/kjP/H/Ma5LX92mu/WPtr3lpR0+lsI3vQtMA1tWIYkRFExahbjOB4kW7zt/BAt83aY5xGcdgjF77tzVuXJiENEH6a3/DMUsq3NnfjvGQdxKhF67O4WgBRMmLMU3GnVNBAdFMqW/+JRYCP/zveGWyY+T0jEQ6/c44c9kOeNtMySo/2D12eJq1PoJZh+aZQWM8sFTpc/aUJLiW4rAg82foO/5z8pSUBQUjp+QsQxrskDK4cq8HlpmG5teqyBrAyZ2FwnOCjJvwB8FumdaZEKxKvR42J/5U0OQjtgizYOo/lX+fIMRSXgqoktjwczub9/KsJt3lBdS3uHVR7nMMq9qAP1ACRBSTvJRlXWQwMaSd/DhsRnuNW5o9YqcTmSJvL9k8u7JdzvexRNXq5Y/Q+xFelmNLgr7hNe1ZDKiq9z0Gb2DE5faxFKiXl1gSk7o+GG5hG66owf5tguTv9oFm0Xb5raPHHEBGSD6a6FSP8eolkjphWu3c55gnolc0FuK3UK/l/Q7e43l4sK40Vq19k3s3YNHeJI6Qn7PM3D7ASTQGOz+dIzveT/SSz//Aca8/a5q2E7YgW1ZD27fd9e5P+RwwJv3Z7175jN/tl5iX4qhFF6dt7gBORmwgAAAA==";
   const logoJeu = (jeu) => (jeu === "palworld" ? PALWORLD : "/api/icone?nom=Grass_Block");
   const TYPES = [["normal", "Normal"], ["flat", "Plat"], ["amplified", "Amplifié"], ["large_biomes", "Grands biomes"]];
+  // Modes fun d'un monde neuf : des plugins et datapacks de Modrinth, à la version exacte essayée sur un vrai Paper avec deux joueurs.
+  // Jamais « la dernière » : un datapack qui se dit bon pour une version peut empêcher le serveur de démarrer. Une version de
+  // Minecraft de plus se remplit après un essai. « lancer » : ce que l'admin tape en jeu ; sans lui, le mode marche tout seul.
+  const MODES_FUN = [
+    { cle: "blocs", nom: "Blocs au hasard", texte: "Casser un bloc donne n’importe quoi", image: "Dropper", versions: { "26.3": [["sw0jkdJc", "H0Q4Jb2x"]] } },
+    { cle: "chance", nom: "Lucky Block", texte: "Des blocs à trouver : trésor ou piège", image: "Hay_Bale", versions: { "26.3": [["eYz1XI70", "zbmz8DKR"], ["ATMwZJNF", "lE6uvSE6"]] } },
+    { cle: "pluie", nom: "Pluie d’objets", texte: "Il pleut des objets sans arrêt", image: "Diamond", versions: { "26.3": [["Tk3XTC6b", "wQ4GD6C1"]] } },
+    { cle: "partage", nom: "Tous liés", texte: "Même vie et même inventaire pour tous", image: "Totem_of_Undying", versions: { "26.3": [["F5grU2A7", "Ysndi4S7"]] } },
+    { cle: "unbloc", nom: "One Block", texte: "Une île d’un bloc chacun, dans le vide", image: "Grass_Block", vide: true, versions: { "26.3": [["dZqwwVck", "jJAFDTze"]] } },
+    { cle: "chasse", nom: "Manhunt", texte: "Un joueur fuit, les autres le traquent", image: "boussole", lancer: "/manhunt", versions: { "26.3": [["V67rIXws", "9K6ZxgeC"]] } },
+    { cle: "echange", nom: "Death Swap", texte: "Vos places s’échangent toutes les 10 min", image: "Ender_Pearl", lancer: "/deathswap start", versions: { "26.3": [["QSFNz8wN", "LkmkBYNj"]] } }];
   let feuille = null;
   // Cliqué avant la réponse du PC : la feuille s'ouvre et l'attend.
   function attendrePc() {
@@ -618,7 +636,7 @@
     const pcs = createurs();
     if (!pcs.length && peutCreer()) return attendrePc();
     if (!pcs.length) return dire("Ouvre Cloudex sur ton PC pour créer un serveur.", true);
-    const v = { pc: (pcs.find((p) => p.etat.gestion.creation) || pcs[0]).pc, jeu: "minecraft", nom: "", id: "", version: "", bedrock: true, domaine: null, monde: null, type: "normal", graine: "", structures: true, hardcore: false, mode: "survival", difficulte: "normal", difficultePal: "normale" };
+    const v = { pc: (pcs.find((p) => p.etat.gestion.creation) || pcs[0]).pc, jeu: "minecraft", nom: "", id: "", version: "", bedrock: true, domaine: null, monde: null, type: "normal", graine: "", structures: true, hardcore: false, mode: "survival", difficulte: "normal", difficultePal: "normale", fun: null, melange: "None", niveaux: false };
     let infos = null, refus = null, idTape = false, envoi = false, suivi = null, vu = null, demande = 0;
     const pc = () => C.ctx().pcs.find((p) => p.pc === v.pc), gestion = () => { const p = pc(); return (p && p.etat && p.etat.gestion) || {}; };
     const mondes = () => gestion().mondes || null;
@@ -639,7 +657,7 @@
     selectionner(surPc, pcs.map((p) => [p.pc, p.nom]), v.pc);
     surPc.addEventListener("change", () => { v.pc = surPc.value; v.monde = null; charger(); });
     const version = el("select", { class: "ge-champ" }), blocVersion = el("label", { class: "ge-ligne-r" }, imageMc("Grass_Block"), el("span", { texte: "Version" }), version);
-    version.addEventListener("change", () => { v.version = version.value; });
+    version.addEventListener("change", () => { v.version = version.value; montrer(); });
     const ligneChoix = (image, titre, poser) => { const champ = el("select", { class: "ge-champ" }), img = imageMc(image); champ.addEventListener("change", () => poser(champ.value)); return { champ, img, ligne: el("label", { class: "ge-ligne-r" }, img, el("span", { texte: titre }), champ) }; };
     const mode = ligneChoix("mode", "Mode de jeu", (x) => { v.mode = x; }), niveau = ligneChoix("difficulte", "Difficulté", (x) => { if (v.jeu === "minecraft") v.difficulte = x; else v.difficultePal = x; });
     const [difficultes, modes] = [CHOIX[0][2], CHOIX[1][2]], imageNiveau = niveau.img.src;
@@ -647,9 +665,17 @@
     bedrock.champ.checked = true; bedrock.attend.hidden = true;
     const imageMonde = imageMc("Map"), monde = el("span"), reglerMonde = bouton("Changer", changerMonde), importer = bouton("Importer", choisirMonde);
     const blocMonde = el("div", { class: "ge-ligne-r" }, imageMonde, monde, el("span", { class: "ge-deuxb" }, reglerMonde, importer));
+    // Un seul mode à la fois ; un second clic l'enlève.
+    const lesModes = el("fieldset", { class: "ge-modes", "aria-label": "Mode fun" }, MODES_FUN.map((m) => { const r = el("input", { type: "checkbox", value: m.cle }); r.addEventListener("change", () => { v.fun = r.checked ? m.cle : null; montrer(); }); return el("label", {}, r, imageMc(m.image), el("span", {}, m.nom, el("small", { texte: m.texte }))); }));
+    const aideModes = el("p", { class: "ge-note" }), blocModes = el("section", { class: "ge-tuile" }, el("h4", { texte: "Mode fun" }), lesModes, aideModes);
+    const melange = ligneChoix(lePal("PinkCat"), "Pals mélangés", (x) => { v.melange = x; montrer(); }), niveaux = bascule(lePal("SheepBall"), "Niveaux au hasard", (x) => { v.niveaux = x; });
+    niveaux.attend.hidden = true;
+    const funs = () => (infos && infos.modesFun && !v.monde && v.jeu === "minecraft" ? MODES_FUN.filter((m) => m.versions[v.version]) : []);
+    // Le choix reste quand on change de jeu, de version ou de monde ; il ne compte que là où il marche.
+    const funChoisi = () => funs().find((m) => m.cle === v.fun);
     const aide = el("p"), creer = el("button", { type: "button", class: "pl-bouton principal", clic: lancer }, el("span", { texte: "Créer" }));
     const formulaire = [jeux, el("div", { class: "ge-deux" }, el("label", { class: "ge-etiq" }, "Nom", nom), el("label", { class: "ge-etiq" }, "Adresse", el("span", { class: "ge-adresse" }, id, suffixe, domaines))),
-      el("section", { class: "ge-tuile" }, blocPc, blocVersion, blocMonde, mode.ligne, niveau.ligne, bedrock.ligne), el("div", { class: "ge-valide" }, aide, creer)];
+      el("section", { class: "ge-tuile" }, blocPc, blocVersion, blocMonde, mode.ligne, niveau.ligne, melange.ligne, niveaux.ligne, bedrock.ligne), blocModes, el("div", { class: "ge-valide" }, aide, creer)];
 
     async function charger() {
       const n = ++demande;
@@ -696,6 +722,17 @@
         version.disabled = !l.length;
         selectionner(version, l.length ? l.map((x) => [x, x + (infos.conseillee ? (x === infos.conseillee ? " (conseillée)" : "") : x === l[0] ? " (la dernière)" : "")]) : [["", infos ? "Aucune" : "Chargement…"]], v.version);
       }
+      // Les niveaux au hasard ne comptent que si les Pals sont mélangés.
+      melange.ligne.hidden = niveaux.ligne.hidden = mc || !!v.monde || !(infos && infos.modesFun);
+      if (v.melange === "None") v.niveaux = false;
+      selectionner(melange.champ, MELANGES, v.melange); niveaux.champ.checked = v.niveaux; niveaux.champ.disabled = v.melange === "None";
+      blocModes.hidden = !mc || !!v.monde || !(infos && infos.modesFun);
+      const la = funs(), fun = funChoisi();
+      lesModes.disabled = !la.length;
+      lesModes.querySelectorAll("input").forEach((r) => { r.checked = !!fun && r.value === fun.cle; r.disabled = !la.some((m) => m.cle === r.value); });
+      const possibles = [...new Set(MODES_FUN.flatMap((m) => Object.keys(m.versions)))].sort(comparer).reverse();
+      aideModes.textContent = !la.length ? "Avec Minecraft " + possibles.join(", ") + " seulement." : fun && fun.lancer ? "En jeu, tape " + fun.lancer + " pour lancer la partie." : fun && fun.vide && (v.type !== "normal" || v.graine || !v.structures) ? "Le type de monde, la graine et les structures ne comptent pas avec " + fun.nom + "." : "";
+      aideModes.hidden = !aideModes.textContent;
       const details = [v.type !== "normal" && TYPES.find((t) => t[0] === v.type)[1].toLowerCase(), v.graine && "graine " + v.graine, !v.structures && "sans structures", v.hardcore && "hardcore"].filter(Boolean).join(", ");
       monde.replaceChildren(v.monde ? v.monde.nom || "Monde Palworld" : "Monde neuf", v.monde ? el("small", { texte: "Copié, l’original reste intact." }) : mc && details ? el("small", { texte: details.charAt(0).toUpperCase() + details.slice(1) }) : "");
       importer.lastChild.textContent = v.monde ? "Monde neuf" : "Importer";
@@ -736,9 +773,10 @@
       document.querySelectorAll(".pl-mot").forEach((x) => x.remove());
       envoi = true; montrer();
       const mc = v.jeu === "minecraft", neuf = !v.monde, pal = DIFFICULTES.find((d) => d[0] === v.difficultePal)[2];
+      const fun = funChoisi();
       try {
-        await C.ordre(v.pc, "creer", { serveur: { id: v.id, nom: v.nom.trim(), jeu: v.jeu, domaine: v.domaine, monde: v.monde ? v.monde.id : null, ...(mc ? { version: v.version, bedrock: v.bedrock } : {}),
-          reglages: neuf ? !mc ? Object.fromEntries(TOUCHES.map((k, i) => [k, pal[i]])) : { mode: v.mode, difficulte: v.difficulte, typeMonde: v.type, graine: v.graine, structures: v.structures, hardcore: v.hardcore, operateurs: infos.pseudo ? [infos.pseudo] : [] } : null } }, 30000);
+        await C.ordre(v.pc, "creer", { serveur: { id: v.id, nom: v.nom.trim(), jeu: v.jeu, domaine: v.domaine, monde: v.monde ? v.monde.id : null, ...(mc ? { version: v.version, bedrock: v.bedrock, modes: fun ? fun.versions[v.version].map(([projet, version]) => ({ projet, version })) : [] } : {}),
+          reglages: neuf ? !mc ? { ...Object.fromEntries(TOUCHES.map((k, i) => [k, pal[i]])), ...(infos.modesFun ? { RandomizerType: v.melange, bIsRandomizerPalLevelRandom: v.niveaux } : {}) } : { mode: v.mode, difficulte: v.difficulte, typeMonde: v.type, graine: v.graine, structures: v.structures, hardcore: v.hardcore, operateurs: infos.pseudo ? [infos.pseudo] : [] } : null } }, 30000);
         suivi = { id: v.id, nom: v.nom.trim(), etape: "verif" };
       } catch (e) { dire(e.message, true); }
       envoi = false; suivre(); montrer();

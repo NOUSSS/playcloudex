@@ -51,6 +51,7 @@ namespace SurvieGifi
             public ListeMods Liste;
             public List<string> Presents;      // jars du dossier de ce logiciel, noms seuls
             public Func<string, List<string>> Jars;   // ceux de « plugins » ou de « mods »
+            public bool ModeFun;               // datapack d'un mode fun, fait pour cette version du jeu seulement
             public Manifeste Base;             // monde du cloud dont ils viennent (null : dossier de ce PC)
         }
 
@@ -58,7 +59,8 @@ namespace SurvieGifi
         {
             var l = ListeMods.Lire(lire(ListeMods.Fichier));
             if (l.Minecraft == null) l.Minecraft = MondeMinecraft.VersionDuMonde(lire);
-            return new EtatMods { Liste = l, Base = base_, Jars = d => JarsDe(fichiers, d), Presents = JarsDe(fichiers, l.Dossier) };
+            return new EtatMods { Liste = l, Base = base_, Jars = d => JarsDe(fichiers, d), Presents = JarsDe(fichiers, l.Dossier),
+                ModeFun = fichiers.Any(f => f.StartsWith(Modrinth.DebutMode, StringComparison.OrdinalIgnoreCase)) };
         }
 
         static List<string> JarsDe(IEnumerable<string> fichiers, string dossier)
@@ -173,6 +175,8 @@ namespace SurvieGifi
                 var l = e.Liste;
                 if (l.Minecraft == null) throw new Exception("la version de Minecraft de ce serveur est inconnue : héberge-le une fois d'abord");
                 if (l.Logiciel == logiciel && l.Minecraft == version) throw new Exception("le serveur est déjà en " + Logiciels.Noms[logiciel] + " " + version);
+                // Un datapack d'une autre version peut empêcher le serveur de démarrer ; sans lui, One Block perdrait son vide.
+                if (e.ModeFun) throw new Exception("le mode fun de ce serveur ne marche qu'avec Paper " + l.Minecraft);
                 if (Paper.Comparer(version, l.Minecraft) < 0) throw new Exception("un monde ne revient pas à une version plus ancienne de Minecraft");
                 var n = Modrinth.Convertir(l, logiciel, version, Logiciels.Chargeur(logiciel, version), e.Jars(logiciel == "paper" ? "plugins" : "mods"), perdus);
                 // Même logiciel, version plus récente : un mod en moins effacerait ses blocs du monde.

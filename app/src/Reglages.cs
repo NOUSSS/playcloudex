@@ -368,7 +368,8 @@ namespace SurvieGifi
             { "bExistPlayerAfterLogout", false },
             { "bShowPlayerList", false },
             { "bEnableVoiceChat", false },
-            { "bAllowGlobalPalboxImport", false }
+            { "bAllowGlobalPalboxImport", false },
+            { "bIsRandomizerPalLevelRandom", false }
         };
         // Le premier est le défaut.
         static readonly Dictionary<string, string[]> Choix = new Dictionary<string, string[]>
@@ -425,7 +426,8 @@ namespace SurvieGifi
             { "bEnableVoiceChat", "chat vocal" },
             { "bAllowGlobalPalboxImport", "Pals d'autres mondes" },
             { "DeathPenalty", "pertes à la mort" },
-            { "RandomizerType", "Pals mélangés" }
+            { "RandomizerType", "Pals mélangés" },
+            { "bIsRandomizerPalLevelRandom", "niveaux des Pals au hasard" }
         };
 
         public static Dictionary<string, object> Defauts()

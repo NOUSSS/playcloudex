@@ -2763,7 +2763,8 @@ namespace SurvieGifi
                 Id = Json.Texte(m, "id"), Nom = (Json.Texte(m, "nom") ?? "").Trim(), Jeu = sotf ? "sotf" : pal ? "palworld" : null,
                 Version = Json.Texte(m, "version"), Joignable = pal || !sotf && Json.Vrai(m, "avecAdresse"), Domaine = Json.Texte(m, "domaine"),
                 SourcePalworld = pal ? Json.Texte(m, "source") : null, SourceMinecraft = pal || sotf ? null : Json.Texte(m, "source"),
-                Reglages = ReglagesServeur.Depuis(pal ? null : Json.Dico(m, "reglages")), ReglagesPartie = pal ? Json.Dico(m, "reglages") : null, Bedrock = !m.ContainsKey("bedrock") || Json.Vrai(m, "bedrock")
+                Reglages = ReglagesServeur.Depuis(pal ? null : Json.Dico(m, "reglages")), ReglagesPartie = pal ? Json.Dico(m, "reglages") : null, Bedrock = !m.ContainsKey("bedrock") || Json.Vrai(m, "bedrock"),
+                Modes = Json.Dicos(m, "modes").Select(x => new KeyValuePair<string, string>(Json.Texte(x, "projet"), Json.Texte(x, "version"))).ToList()
             };
             annulCreation = new CancellationTokenSource();
             c.Annulation = annulCreation.Token;
