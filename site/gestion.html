@@ -108,6 +108,7 @@
   .ge-modes:disabled label { opacity: .5; cursor: default; border-color: var(--filet); }
   /* d'abord une question : quel serveur ? */
   .ge-depart { display: grid; gap: 16px; } .ge-depart h3 { font: 600 20px/28px var(--police); outline: none; }
+  .ge-relie { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--texte-2); } .ge-relie img { width: 20px; height: 20px; }
   .ge-trois { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; }
   .ge-trois button { display: grid; justify-items: center; align-content: center; gap: 14px; min-height: 220px; padding: 20px 14px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; color: var(--texte); font: 600 17px/24px var(--police); cursor: pointer; }
   .ge-trois button:hover { background: var(--choisi); border-color: var(--cle); } .ge-trois button:focus-visible { outline: 2px solid var(--cle); outline-offset: 2px; }
@@ -855,7 +856,8 @@
     const pc = () => C.ctx().pcs.find((p) => p.pc === v.pc), gestion = () => { const p = pc(); return (p && p.etat && p.etat.gestion) || {}; };
     const mondes = () => gestion().mondes || null;
 
-    const fermer = bouton("Fermer", () => f.close()), corps = el("div", { class: "ge" });
+    const accueil = document.getElementById("serveurs"), premier = !!accueil && !accueil.children.length;
+    const fermer = bouton(premier ? "Pas maintenant" : "Fermer", () => f.close()), corps = el("div", { class: "ge" });
     const f = feuille = el("dialog", { class: "ge-feuille", "aria-label": "Nouveau serveur" }, el("header", {}, el("span", { texte: "Nouveau serveur" }), fermer), corps);
     const horloge = setInterval(suivre, 400);
     f.addEventListener("close", () => { clearInterval(horloge); f.remove(); feuille = null; });
@@ -866,7 +868,7 @@
     let choisi = false;   // rien d'avance : sinon on croit que tout serveur sera du premier type montré
     const prendre = (jeu) => { v.jeu = jeu; v.modpack = null; choisi = true; if (v.monde && v.monde.jeu !== jeu) v.monde = null; montrer(); if (jeu !== "modpack") nom.focus(); else catalogue.montrer(); };
     const sortes = el("div", { class: "ge-trois" }, SORTES.map(([jeu, titre, dit]) => el("button", { type: "button", clic: () => prendre(jeu) }, jeu === "modpack" ? el("span", { class: "ge-quatre" }, PACKS.slice(0, 4).map(iconePack)) : el("img", { alt: "", src: logoSorte(jeu) }), el("span", {}, titre, el("small", { texte: dit })))));
-    const question = el("h3", { tabindex: "-1", texte: "Quel serveur veux-tu créer ?" }), depart = el("div", { class: "ge-depart" }, question, sortes), pvp = sortes.children[2], tuilePacks = sortes.children[3];
+    const question = el("h3", { tabindex: "-1", texte: "Quel serveur veux-tu créer ?" }), depart = el("div", { class: "ge-depart" }, question, sortes, premier && el("p", { class: "ge-relie" }, el("img", { alt: "", src: C.logoCloudflare }), "Cloudflare est relié, une fois pour tous tes serveurs.")), pvp = sortes.children[2], tuilePacks = sortes.children[3];
     const changer = () => { if (v.modpack) { v.modpack = null; montrer(); return; } choisi = false; montrer(); question.focus(); };
     const rappelImage = el("img", { alt: "" }), rappelNom = el("span"), rappel = el("div", { class: "ge-choisi" }, rappelImage, rappelNom, bouton("Changer", changer));
     // Le nom d'un jeu remplace la phrase tant que sa case est survolée ou touchée.
@@ -1046,6 +1048,7 @@
       if (!suivi && c && !c.erreur && !c.annule && !c.fini) suivi = c;   // lancée avant, ou la page a été rechargée
       if (!suivi) { const k = JSON.stringify([g.peutCreer]); if (k !== vu) { vu = k; montrer(); } return; }
       if (c && c.id === suivi.id) suivi = c;
+      fermer.lastChild.textContent = "Fermer";
       if (suivi.annule) { suivi = null; occuper(annuler, false); dire("Création annulée."); return montrer(); }
       const k = JSON.stringify([suivi, !!pc() && pc().ouvert]);
       if (k !== vu) { vu = k; dessinerSuivi(); }
