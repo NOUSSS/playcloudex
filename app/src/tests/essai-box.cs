@@ -93,6 +93,11 @@ static class EssaiBox
         e = Etat();
         Cas("PCP : Fermer envoie une durée 0 et la redirection part", e.Contains("pcp TCP 25602 0 ") && !e.Contains("\"TCP 25602\""), e);
 
+        Regler("{\"autreAppareil\":true}");
+        o = Ouvrir("TCP", 25602);
+        e = Etat();
+        Cas("UPnP d'un appareil qui n'est pas la box : laissé de côté, PCP de la box", Champ(o, "Methode") == "pcp" && !e.Contains("soap"), o + " " + e);
+
         Regler("{\"upnp\":false,\"pcpAutrePort\":true}");
         o = Ouvrir("TCP", 25602);
         e = Etat();
@@ -128,7 +133,12 @@ static class EssaiBox
         Func<object, string> conclure = c => (string)essai.GetMethod("Conclure").Invoke(null, new[] { c });
         Regler("{}");
         object constat = faire();
-        Cas("Essai de la box : le Worker lit le mot de l'appli, on peut héberger", Champ(constat, "Joint4") == "True" && conclure(constat) == null && Champ(constat, "Fai") == "orange", string.Join(" | ", journal.ToArray()));
+        Cas("Essai de la box : le Worker entre, mais avec une adresse locale : pas ouvert", Champ(constat, "Joint4") == "True" && conclure(constat) == "adresse-locale");
+        constat.GetType().GetField("Locale").SetValue(constat, false);
+        Cas("Essai de la box : le Worker lit le mot de l'appli, on peut héberger", conclure(constat) == null && Champ(constat, "Fai") == "orange", string.Join(" | ", journal.ToArray()));
+        Regler("{\"muettes\":6}");
+        constat = faire();
+        Cas("Essai de la box : des connexions muettes n'empêchent pas le Worker de lire le mot", Champ(constat, "Joint4") == "True", string.Join(" | ", journal.ToArray()));
         Regler("{\"boxFermee\":true}");
         constat = faire();
         Cas("Essai de la box : fermée, et le port est rendu à chaque fois", Champ(constat, "Joint4") == "False" && conclure(constat) == "upnp", conclure(constat) + " " + string.Join(" | ", journal.ToArray()));

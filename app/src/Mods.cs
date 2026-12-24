@@ -90,7 +90,7 @@ namespace Cloudex
             l.LogicielPose = Json.Texte(d, "logicielPose");
             l.MondeCommun = Json.Vrai(d, "mondeCommun");
             l.Modpack = Modpack.Depuis(Json.Dico(d, "modpack"));
-            l.Mods = Json.Dicos(d, "mods").Select(ModServeur.Depuis).Where(m => m.Projet != null && Modrinth.NomSur(m.Fichier)).ToList();
+            l.Mods = Json.Dicos(d, "mods").Select(ModServeur.Depuis).Where(m => m.Projet != null && Modrinth.NomSur(m.Fichier) && Modrinth.EmpreinteSure(m.Sha512)).ToList();
             foreach (var p in Json.Dico(d, "poses") ?? new Dictionary<string, object>()) l.Poses[p.Key] = p.Value as string;
             l.ARetirer = Json.Textes(d, "aRetirer").Where(Modrinth.NomSur).ToList();
             var ranges = Json.Dico(d, "ranges");
@@ -174,6 +174,9 @@ namespace Cloudex
         }
     }
 
+    // Un mode fun de la création (MODES_FUN, site/gestion.html).
+    class ModeFun { public string Projet, Version, Sha512; }
+
     static class Modrinth
     {
         const string Api = "https://api.modrinth.com/";
@@ -197,6 +200,9 @@ namespace Cloudex
         {
             return nom != null && Regex.IsMatch(nom, "^[^\\\\/:*?\"<>|\\x00-\\x1f.][^\\\\/:*?\"<>|\\x00-\\x1f]{0,140}\\.jar$", RegexOptions.IgnoreCase);
         }
+
+        // L'empreinte nomme aussi le fichier de la réserve.
+        public static bool EmpreinteSure(string sha512) { return Regex.IsMatch(sha512 ?? "", @"\A[0-9a-f]{128}\z"); }
 
         public static bool IdentifiantSur(string id) { return Identifiant.IsMatch(id ?? ""); }
 
@@ -377,23 +383,24 @@ namespace Cloudex
         public const string DebutMode = "world/datapacks/cloudex-";
 
         // Les modes fun d'un serveur neuf, avant son premier lancement : datapacks dans le monde, plugins dans la liste des
-        // mods. La version est celle que le site nomme, essayée : jamais une autre, même plus récente.
-        public static void PoserModes(string dossier, string minecraft, List<KeyValuePair<string, string>> modes, Action<string, long, long> progression, CancellationToken annulation)
+        // mods. La version et l'empreinte sont celles que le site nomme, essayées : jamais une autre, même plus récente.
+        public static void PoserModes(string dossier, string minecraft, List<ModeFun> modes, Action<string, long, long> progression, CancellationToken annulation)
         {
             var plugins = new List<KeyValuePair<string, string>>();
             foreach (var mode in modes)
             {
-                if (!Identifiant.IsMatch(mode.Key ?? "") || !Identifiant.IsMatch(mode.Value ?? "")) throw new Exception("mode de jeu inconnu");
-                var v = Appel("v2/version/" + mode.Value) as Dictionary<string, object>;
-                if (v == null || Json.Texte(v, "project_id") != mode.Key) throw new Exception("mode de jeu introuvable chez Modrinth");
+                if (!Identifiant.IsMatch(mode.Projet ?? "") || !Identifiant.IsMatch(mode.Version ?? "")) throw new Exception("mode de jeu inconnu");
+                var v = Appel("v2/version/" + mode.Version) as Dictionary<string, object>;
+                if (v == null || Json.Texte(v, "project_id") != mode.Projet) throw new Exception("mode de jeu introuvable chez Modrinth");
                 if (!Json.Textes(v, "game_versions").Contains(minecraft)) throw new Exception("ce mode de jeu n'existe pas pour Minecraft " + minecraft);
-                if (!Json.Textes(v, "loaders").Contains("datapack")) { plugins.Add(mode); continue; }
-                var projet = Appel("v2/project/" + mode.Key) as Dictionary<string, object>;
+                if (!Json.Textes(v, "loaders").Contains("datapack")) { plugins.Add(new KeyValuePair<string, string>(mode.Projet, mode.Version)); continue; }
+                var projet = Appel("v2/project/" + mode.Projet) as Dictionary<string, object>;
                 var fichiers = Json.Dicos(v, "files");
                 var f = fichiers.FirstOrDefault(x => Json.Vrai(x, "primary")) ?? fichiers.FirstOrDefault();
                 string slug = Json.Texte(projet, "slug") ?? "";
                 var m = new ModServeur { Titre = Json.Texte(projet, "title"), Url = Json.Texte(f, "url"), Sha512 = (Json.Texte(Json.Dico(f, "hashes"), "sha512") ?? "").ToLowerInvariant() };
                 if (!Regex.IsMatch(slug, "^[a-z0-9_-]{1,64}$") || !Regex.IsMatch(m.Sha512, "^[0-9a-f]{128}$")) throw new Exception(m.Titre + " n'a pas de fichier utilisable");
+                Verifier(mode, m);
                 string chemin = Path.Combine(dossier, (DebutMode + slug + ".zip").Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(Path.GetDirectoryName(chemin));
                 File.Copy(Telecharger(m, (fait, total) => progression(m.Titre + "…", fait, total), annulation), chemin, true);
@@ -402,8 +409,16 @@ namespace Cloudex
             string d = Path.Combine(dossier, "plugins");
             var presents = Directory.Exists(d) ? Directory.GetFiles(d, "*.jar").Select(Path.GetFileName).ToList() : new List<string>();
             var l = Changer(new ListeMods { Minecraft = minecraft }, plugins, new string[0], presents);
+            foreach (var mode in modes)
+                foreach (var m in l.Mods.Where(m => m.Projet == mode.Projet)) Verifier(mode, m);
             Poser(dossier, l, progression, annulation);
             l.Enregistrer(dossier);
+        }
+
+        // Sans empreinte : un site d'avant n'en donne pas.
+        static void Verifier(ModeFun mode, ModServeur m)
+        {
+            if (mode.Sha512 != null && mode.Sha512 != m.Sha512) throw new Exception("le fichier de " + m.Titre + " n'est plus celui qui a été essayé");
         }
 
         class Demande { public string Projet, Version, Pour; public bool Facultatif; }
@@ -490,7 +505,12 @@ namespace Cloudex
 
         static string Reserve_ { get { return Path.Combine(Chemins.Cache, "mods"); } }
 
-        static string DansReserve(string sha512) { return Path.Combine(Reserve_, sha512 + ".jar"); }
+        static string DansReserve(string sha512)
+        {
+            if (!EmpreinteSure(sha512)) throw new Exception("empreinte de fichier illisible");
+            return Path.Combine(Reserve_, sha512 + ".jar");
+        }
+
         public static bool EnReserve(string sha512) { return File.Exists(DansReserve(sha512)); }
 
         // Un jar apporté par un modpack, sans adresse à lui.

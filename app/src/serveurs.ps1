@@ -47,6 +47,7 @@ function Afficher($id, $s) {
     Write-Host ''
     Write-Host ("{0}  ({1})" -f $s.nom, $id)
     Write-Host ("  Code d'accès : {0}" -f $s.code)
+    if ($s.palworld) { Write-Host ("  Mot de passe : {0} (en jeu, dès le prochain lancement s'il vient de changer)" -f $s.palworld.motDePasse) }
     if ($s.dns) { Write-Host ("  Adresse DNS  : {0} (tenue à jour par le Worker)" -f $s.dns) }
     if ($a -and $a.java) { Write-Host ("  Java         : {0}" -f $a.java) }
     if ($a -and $a.bedrock) { Write-Host ("  Bedrock      : {0} port {1}" -f $a.bedrock, $a.portBedrock) }
@@ -203,3 +204,4 @@ $json = ConvertTo-Json -InputObject $corps -Depth 5
 $r = Invoke-RestMethod -Method Post -Uri "$Url/admin/serveur" -Headers $entetes `
     -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($json))
 Afficher $r.id $r
+if ($r.connexionsGardees) { Write-Warning "Le code a changé, mais les connexions déjà reconnues n'ont pas pu être oubliées : relance avec -NouveauCode." }

@@ -4,7 +4,7 @@
 import {
   heure, ilYa, duree, octetsObjet, octetsGardes, jsonObjet, manifeste, dossierMonde, Longs, lireNbt,
   nbtFichier, nbtEnJson, uuidDe, court, morceau, dateMorceau, DIMS, dimension, cheminRegion, sectionsDe,
-  texteEtat, AIRS, texteMc, objetTexte, resumeObjets, compterObjet, motifId,
+  texteEtat, AIRS, texteMc, objetTexte, resumeObjets, compterObjet, motifId, motifEtoiles, TEXTE_MAX,
 } from "./mcp-monde.js";
 
 export class ErreurOutil extends Error {}
@@ -462,26 +462,76 @@ const FICHIERS_SECRETS = [
   /(^|\/)nethernet\//i,
   /mcxboxbroadcast\/cache\.json$/i,
   /playit\.toml$/i,
-  /(^|\/)[^/]*(token|secret|credential|password|passwd)[^/]*$/i,
   /(^|\/)banned-ips\.json$/i,
   /(^|\/)\.env$/i,
 ];
-export const fichierSecret = (chemin) => FICHIERS_SECRETS.some((r) => r.test(chemin));
+export const fichierSecret = (chemin) => /token|secret|credential|password|passwd/i.test(chemin.slice(chemin.lastIndexOf("/") + 1)) || FICHIERS_SECRETS.some((r) => r.test(chemin));
 
-// Valeurs secrètes et IP retirées d'un texte (configs, journaux).
+// Le texte d'un fichier. UTF-16 (Bloc-notes, PowerShell) est relu comme tel, et ses octets nuls partent même
+// sans marque au début.
+const texteDes = (o) => new TextDecoder(o[0] === 0xff && o[1] === 0xfe ? "utf-16le" : o[0] === 0xfe && o[1] === 0xff ? "utf-16be" : "utf-8").decode(o).replaceAll("\0", "");
+
+// Les clés PEM, de BEGIN à END.
+function sansClesPem(t) {
+  let r = "", i = 0;
+  for (;;) {
+    const debut = t.indexOf("-----BEGIN ", i), fin = debut < 0 ? -1 : t.indexOf("-----END ", debut);
+    if (fin < 0) return r + t.slice(i);
+    const bout = t.indexOf("-----", fin + 9);
+    r += t.slice(i, debut) + "(clé cachée)";
+    if (bout < 0) return r;
+    i = bout + 5;
+  }
+}
+
+// Valeurs secrètes et IP retirées d'un texte (configs, journaux). Chaque expression ne lit un caractère
+// qu'une fois : le temps suit la taille du texte.
 const CLE_SECRETE = /(pass(word|wd)?|secret|token|api[-_]?key|private[-_]?key|webhook|credential|salt|license[-_]?key)/i;
+// « motdepasse=valeur » n'importe où dans une ligne. La valeur d'une autre clé n'est pas sautée : une adresse en contient parfois un.
+function cacherEgales(t) {
+  const cles = /\b(\w+)[ \t]*=[ \t]*/g, valeur = /"[^"\n]+"|[^,)\s"]+/y;
+  let sortie = "", fait = 0;
+  for (let m; (m = cles.exec(t));) {
+    if (!/password|token|secret/i.test(m[1])) continue;
+    valeur.lastIndex = cles.lastIndex;
+    const v = valeur.exec(t);
+    if (!v || /^"?\(caché/.test(v[0])) continue;
+    sortie += t.slice(fait, m.index) + m[1] + '="(caché)"';
+    fait = cles.lastIndex = valeur.lastIndex;
+  }
+  return sortie + t.slice(fait);
+}
+
 export function nettoyer(texte) {
-  let t = texte.replace(/-----BEGIN [A-Z0-9 ]+-----[\s\S]*?-----END [A-Z0-9 ]+-----/g, "(clé cachée)");
+  let t = sansClesPem(texte.replace(/\r\n?|[\u0085\u2028\u2029]/g, "\n"));
   t = t.replace(/https:\/\/(?:ptb\.|canary\.)?discord(?:app)?\.com\/api\/webhooks\/\S+/gi, "(webhook caché)");
+  // colonne : celle de la dernière clé secrète. Ce qui la suit plus à droite, ou en liste (« - »), est sa valeur ;
+  // après « { » ou « [ », tout jusqu'à la ligne qui les ferme.
+  let colonne = -1, fermeture = null;
   t = t.split("\n").map((ligne) => {
-    const m = /^(\s*-?\s*["']?)([A-Za-z0-9_.\- ]{1,80}?)(["']?\s*[:=]\s*)(.*)$/.exec(ligne);
-    if (!m || !CLE_SECRETE.test(m[2])) return ligne;
-    const v = m[4].trim().replace(/,$/, "");
-    if (!v || /^[{[]$/.test(v) || /^(true|false|null|~|""|''|0)$/i.test(v)) return ligne;
-    return m[1] + m[2] + m[3] + "(caché)";
+    const dedans = ligne.trimStart(), retrait = ligne.length - dedans.length;
+    if (colonne >= 0 && dedans) {
+      const fini = fermeture && retrait <= colonne && dedans.startsWith(fermeture);
+      if (!fini && (fermeture || retrait > colonne || (retrait === colonne && /^-(\s|$)/.test(dedans)))) return ligne.slice(0, retrait) + (dedans[0] === "-" ? "- " : "") + "(caché)";
+      colonne = -1;
+      fermeture = null;
+      if (fini) return ligne;
+    }
+    const i = ligne.search(/[:=]/);
+    if (i < 0) return ligne;
+    const element = /^-\s+/.exec(dedans), debut = retrait + (element ? element[0].length : 0);
+    const cle = ligne.slice(debut, i).trimEnd();
+    if (!/^["']?[A-Za-z0-9_.\- ]{1,80}["']?$/.test(cle) || !CLE_SECRETE.test(cle)) return ligne;
+    const apres = ligne.slice(i + 1), v = apres.trim().replace(/,$/, "");
+    if (/^(true|false|null|~|""|''|0)$/i.test(v)) return ligne;
+    colonne = debut;
+    if (v === "{" || v === "[") fermeture = v === "{" ? "}" : "]";
+    return !v || fermeture ? ligne : ligne.slice(0, i + 1) + apres.slice(0, apres.length - apres.trimStart().length) + "(caché)";
   }).join("\n");
-  t = t.replace(/("[\w.-]*(?:pass|secret|token|apikey|api_key|private_key|webhook)[\w.-]*"\s*:\s*)"(?:[^"\\]|\\.)*"/gi, '$1"(caché)"');
-  t = t.replace(/\b(\w*(?:Password|Token|Secret)\w*)[ \t]*=[ \t]*(?!"?\(caché\))("[^"\n]+"|[^,)\s"]+)/gi, '$1="(caché)"');
+  t = t.replace(/"([\w.-]*)"(\s*:\s*)"[^"\\]*(?:\\.[^"\\]*)*"/g, (tout, cle, entre) => (CLE_SECRETE.test(cle) ? '"' + cle + '"' + entre + '"(caché)"' : tout));
+  t = cacherEgales(t);
+  // Compte d'une adresse (« mysql://qui:motdepasse@hôte »).
+  t = t.replace(/:\/\/[^\s\/?#"']+@/g, "://(caché)@");
   // Une IP en fin de phrase (suivie d'un point) aussi ; pas un morceau d'une suite plus longue.
   t = t.replace(/(?<![\d.])((?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\d|\.\d)/g, (ip) => (/^(0\.0\.0\.0|127\.)/.test(ip) ? ip : "(IP cachée)"));
   t = t.replace(/(?<![\w:])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?![\w:])/gi, (ip) => ((ip.includes("::") && ip.length > 3) || (ip.match(/:/g) || []).length >= 5 ? (ip === "::1" ? ip : "(IP cachée)") : ip));
@@ -600,7 +650,7 @@ outil({
     const srv = await serveurDe(ctx, a.serveur);
     const w = await mondeDe(ctx, srv, a.generation);
     const l = [enteteMonde(srv, w), pluriel(Object.keys(w.fichiers).length, "fichier") + " dans cette génération."];
-    const texteDe = async (chemin) => { const f = w.fichiers[chemin]; const o = f && await octetsObjet(ctx.env, srv.id, f.h); return o ? nettoyer(new TextDecoder().decode(o)) : null; };
+    const texteDe = async (chemin) => { const f = w.fichiers[chemin]; const o = f && await octetsObjet(ctx.env, srv.id, f.h, TEXTE_MAX); return o ? nettoyer(texteDes(o)) : null; };
     if (srv.jeu !== "minecraft") {
       const ini = Object.keys(w.fichiers).find((c) => /PalWorldSettings\.ini$/i.test(c)) || Object.keys(w.fichiers).find((c) => /\.ini$/i.test(c) && /config/i.test(c));
       if (ini) l.push("", ini + " :", borner((await texteDe(ini)) || "", 20000));
@@ -1130,8 +1180,8 @@ outil({
     const srv = await serveurDe(ctx, a.serveur);
     const w = await mondeDe(ctx, srv, a.generation);
     const dossier = String(a.dossier || "").replace(/^\/+/, "");
-    const m = a.motif ? new RegExp(echapperRe(String(a.motif)).replace(/\\\*/g, ".*"), "i") : null;
-    const liste = Object.entries(w.fichiers).filter(([c]) => c.startsWith(dossier) && (!m || m.test(c)) && !fichierMasque(srv, c)).sort((p, q) => p[0].localeCompare(q[0]));
+    const m = a.motif ? motifEtoiles("*" + String(a.motif).toLowerCase() + "*") : null;
+    const liste = Object.entries(w.fichiers).filter(([c]) => c.startsWith(dossier) && (!m || m.test(c.toLowerCase())) && !fichierMasque(srv, c)).sort((p, q) => p[0].localeCompare(q[0]));
     const l = [enteteMonde(srv, w), pluriel(liste.length, "fichier") + (dossier ? " dans « " + dossier + " »" : "") + (m ? " pour « " + a.motif + " »" : "")];
     if (liste.length > 500) {
       const parDossier = new Map();
@@ -1188,7 +1238,8 @@ outil({
       return tete + (debut ? " · à partir du caractère " + debut : "") + "\n" + borner(texte.slice(debut), 90000);
     }
     if (EXT_TEXTE.test(chemin) || pareTexte(o)) {
-      const texte = nettoyer(sansMasques(srv, new TextDecoder().decode(o)));
+      if (o.length > TEXTE_MAX) throw new ErreurOutil("Texte trop gros pour être lu ici (" + taille(o.length) + ").");
+      const texte = nettoyer(sansMasques(srv, texteDes(o)));
       const debut = nombre(a.debut, 0);
       const morceauTexte = texte.slice(debut, debut + 90000);
       return tete + (debut ? " · à partir du caractère " + debut : "") + "\n" + morceauTexte + (debut + 90000 < texte.length ? "\n… suite avec debut = " + (debut + 90000) + " (" + texte.length + " caractères en tout)" : "");

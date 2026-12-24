@@ -1,7 +1,8 @@
 config-version: 8
 settings:
+  # En blocs, au carré, par paquet. Le jeu ne dépasse pas 3,92 par axe (chute, recul), soit 46.
+  moved-too-quickly-threshold: 100.0
   # Entre potes : jamais ramené en arrière par le serveur pour un écart de position.
-  moved-too-quickly-threshold: 10000.0
   moved-wrongly-threshold: 100.0
   restart-on-crash: false
 timings:

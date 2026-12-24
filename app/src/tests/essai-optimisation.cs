@@ -234,6 +234,20 @@ static class EssaiOptimisation
         Appel(dr, "MonterEssai", srv, essai);
         Cas("Geyser sans réglage de signalisation : laissé de côté", !File.Exists(Path.Combine(essai, "plugins", "Geyser-Spigot.jar")) && File.Exists(Path.Combine(essai, "plugins", "floodgate-spigot.jar")));
         Directory.Delete(essai, true);
+        // Sans hébergement, seulement ce que ce PC a déjà lancé.
+        string aot = Path.GetDirectoryName(essai);
+        Func<bool> deja = () => (bool)Appel(dr, "DejaHeberges", srv, aot);
+        bool jamais = deja();
+        Appel(dr, "NoterHeberges", srv, aot);
+        bool apres = deja();
+        File.WriteAllText(Path.Combine(plugins, "recu.jar"), "reçu d'un autre PC");
+        Cas("serveur jetable : seulement les jars déjà hébergés sur ce PC", !jamais && apres && !deja(), jamais + " " + apres);
+        object l = Activator.CreateInstance(dr.GetNestedType("Lancement", BindingFlags.Public | BindingFlags.NonPublic), true);
+        foreach (var c in new[] { new[] { "DossierAot", aot }, new[] { "Cle", "x" }, new[] { "Configuration", Path.Combine(aot, "paper-x.aotconf3") } }) l.GetType().GetField(c[0]).SetValue(l, c[1]);
+        string refus;
+        try { refus = (string)Appel(dr, "Entrainer", srv, "java-absent", "", l, CancellationToken.None); }
+        catch (TargetInvocationException ex) { refus = "lancé : " + ex.InnerException.Message; }
+        Cas("serveur jetable : pas lancé avec un plugin jamais hébergé ici", refus != null && refus.Contains("prochain hébergement") && !Directory.Exists(essai), refus);
         Cas("effacer le serveur jetable ne touche pas aux jars du vrai", File.Exists(Path.Combine(srv, "libraries", "a", "b", "b-1.jar")));
     }
 

@@ -108,7 +108,7 @@ final class Rejouer {
             if (o.salle) {
                 // Un groupe y va d'un bloc : le premier qui clique emmène les autres. Refusé (groupe trop grand,
                 // un membre occupé), il garde son papier.
-                for (UUID u : List.copyOf(o.prets)) if (o.prets.remove(u)) { Player j = Bukkit.getPlayer(u); pvp.attente.entrer(j, o.mode, 0); pvp.accueil.barre(j); }
+                for (UUID u : List.copyOf(o.prets)) if (o.prets.remove(u)) { Player j = Bukkit.getPlayer(u); pvp.attente.emmener(j, o.mode, 0); pvp.accueil.barre(j); }
                 if (fin) fermer(o);
                 continue;
             }

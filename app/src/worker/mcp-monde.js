@@ -32,17 +32,34 @@ export const duree = (secondes) => {
 
 // ------------------------------------------------------------------ fichiers de R2
 
-// Un fichier du monde : gzippé dans R2 sous son sha256 (<id>/objets/<h>).
-export async function octetsObjet(env, id, h) {
+// Un fichier du monde : gzippé dans R2 sous son sha256 (<id>/objets/<h>). Décompressé, plus de « max » octets sont
+// refusés : les plus grosses régions en font 20 Mo, un fichier NBT ou un chunk quelques-uns.
+export const TEXTE_MAX = 16 * 1024 * 1024;
+const OBJET_MAX = 48 * 1024 * 1024, NBT_MAX = 16 * 1024 * 1024, JSON_MAX = 8 * 1024 * 1024;
+const NBT_VALEURS = 1e6;   // valeurs lues dans un fichier NBT
+async function decompresser(flux, max) {
+  const lecteur = flux.pipeThrough(new DecompressionStream("gzip")).getReader(), morceaux = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await lecteur.read();
+    if (done) break;
+    n += value.length;
+    if (n > max) { lecteur.cancel().catch(() => {}); throw new Error("fichier trop gros : plus de " + max / 1048576 + " Mo"); }
+    morceaux.push(value);
+  }
+  const tout = new Uint8Array(n);
+  let i = 0;
+  for (const m of morceaux) { tout.set(m, i); i += m.length; }
+  return tout;
+}
+export async function octetsObjet(env, id, h, max = OBJET_MAX) {
   if (!/^[0-9a-f]{64}$/.test(h || "")) return null;
   const o = await env.SEAU.get(id + "/objets/" + h);
   if (!o) return null;
-  return new Uint8Array(await new Response(o.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+  return decompresser(o.body, max);
 }
 
-export async function gunzip(octets) {
-  return new Uint8Array(await new Response(new Response(octets).body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
-}
+export const gunzip = (octets) => decompresser(new Response(octets).body, NBT_MAX);
 const estGzip = (o) => o && o.length > 2 && o[0] === 0x1f && o[1] === 0x8b;
 
 // Quelques fichiers gardés par instance : une conversation relit souvent la même région.
@@ -68,7 +85,7 @@ export async function octetsGardes(env, id, h) {
 }
 
 export async function texteObjet(env, id, h) {
-  const o = await octetsObjet(env, id, h);
+  const o = await octetsObjet(env, id, h, JSON_MAX);
   return o ? new TextDecoder().decode(o) : null;
 }
 export async function jsonObjet(env, id, h) {
@@ -110,10 +127,13 @@ const DECODEUR = new TextDecoder();
 // comme sur le site.
 export function lireNbt(octets) {
   const d = new DataView(octets.buffer, octets.byteOffset, octets.byteLength);
-  let i = 0;
+  let i = 0, valeurs = 0;
+  // Longueur d'un tableau : négative, ou plus longue que le fichier, elle est refusée.
+  const longueur = (octet) => { const n = d.getInt32(i); i += 4; if (n < 0 || n * octet > octets.length - i) throw new Error("nbt : longueur " + n); return n; };
   const chaine = () => { const n = d.getUint16(i); i += 2; const t = DECODEUR.decode(octets.subarray(i, i + n)); i += n; return t; };
   const valeur = (type, profondeur) => {
     if (profondeur > 512) throw new Error("nbt trop profond");
+    if (++valeurs > NBT_VALEURS) throw new Error("nbt trop gros");
     switch (type) {
       case 1: return d.getInt8(i++);
       case 2: i += 2; return d.getInt16(i - 2);
@@ -121,9 +141,9 @@ export function lireNbt(octets) {
       case 4: { i += 8; const b = d.getBigInt64(i - 8); return b >= -9007199254740991n && b <= 9007199254740991n ? Number(b) : String(b); }
       case 5: i += 4; return d.getFloat32(i - 4);
       case 6: i += 8; return d.getFloat64(i - 8);
-      case 7: { const n = d.getInt32(i); i += 4; const r = octets.subarray(i, i + n); i += n; return r; }
+      case 7: { const n = longueur(1); const r = octets.subarray(i, i + n); i += n; return r; }
       case 8: return chaine();
-      case 9: { const t = d.getInt8(i++); const n = d.getInt32(i); i += 4; const l = new Array(Math.max(0, n)); for (let k = 0; k < n; k++) l[k] = valeur(t, profondeur + 1); return l; }
+      case 9: { const t = d.getInt8(i++); const n = d.getInt32(i); i += 4; const l = []; for (let k = 0; k < n; k++) l.push(valeur(t, profondeur + 1)); return l; }
       case 10: {
         const o = Object.create(null);
         for (;;) {
@@ -134,8 +154,8 @@ export function lireNbt(octets) {
           if (nom !== "EnderItems") o[nom] = v;
         }
       }
-      case 11: { const n = d.getInt32(i); i += 4; const l = new Array(n); for (let k = 0; k < n; k++) { l[k] = d.getInt32(i); i += 4; } return l; }
-      case 12: { const n = d.getInt32(i); i += 4; const r = new Longs(octets.subarray(i, i + 8 * n)); i += 8 * n; return r; }
+      case 11: { const n = longueur(4); const l = new Array(n); for (let k = 0; k < n; k++) { l[k] = d.getInt32(i); i += 4; } return l; }
+      case 12: { const n = longueur(8); const r = new Longs(octets.subarray(i, i + 8 * n)); i += 8 * n; return r; }
       default: throw new Error("nbt : type " + type);
     }
   };
@@ -186,7 +206,7 @@ export function morceau(region, k) {
   const longueur = d.getUint32(debut), sorte = region[debut + 4];
   const brut = region.subarray(debut + 5, Math.min(region.length, debut + 4 + longueur));
   try {
-    if (sorte === 2) return new Uint8Array(inflateSync(brut));
+    if (sorte === 2) return new Uint8Array(inflateSync(brut, { maxOutputLength: NBT_MAX }));
     if (sorte === 3) return brut;
     if (sorte === 1) return null;   // gzip par chunk : jamais vu depuis 1.2, non géré
   } catch (e) { return null; }
@@ -339,9 +359,25 @@ export function compterObjet(p, motif) {
   return n;
 }
 
+// « * » vaut n'importe quelle suite de caractères. Les bouts se cherchent dans l'ordre, sans revenir en
+// arrière.
+export function motifEtoiles(motif) {
+  const bouts = motif.split("*"), debut = bouts.shift(), fin = bouts.pop(), milieu = bouts.filter(Boolean);
+  return { test: (t) => {
+    if (fin === undefined) return t === debut;
+    if (t.length < debut.length + fin.length || !t.startsWith(debut) || !t.endsWith(fin)) return false;
+    let i = debut.length;
+    for (const b of milieu) {
+      const p = t.indexOf(b, i);
+      if (p < 0) return false;
+      i = p + b.length;
+    }
+    return i <= t.length - fin.length;
+  } };
+}
 // Un id tapé par Claude (« spawner », « minecraft:chest », « *_bed ») en motif.
 export function motifId(id) {
   const t = court(String(id || "").trim().toLowerCase());
   if (!t || !/^[a-z0-9_*.\/-]+$/.test(t)) return null;
-  return new RegExp("^" + t.replace(/[.]/g, "\\.").replace(/\*/g, ".*") + "$");
+  return motifEtoiles(t);
 }

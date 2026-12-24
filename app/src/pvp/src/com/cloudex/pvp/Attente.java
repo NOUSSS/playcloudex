@@ -38,6 +38,7 @@ final class Attente {
 
     // Clic sur un mode : on l'ajoute à sa recherche, ou on l'en retire.
     void basculer(Player j, Mode mode, int taille) {
+        if (!pvp.groupes.choisit(j)) return;
         Place p = de(j);
         if (p != null && p.taille == taille && p.modes != null && p.modes.contains(mode)) {
             p.modes.remove(mode);
@@ -48,7 +49,10 @@ final class Attente {
         entrer(j, mode, taille);
     }
 
-    void entrer(Player j, Mode mode, int taille) {
+    void entrer(Player j, Mode mode, int taille) { if (pvp.groupes.choisit(j)) emmener(j, mode, taille); }
+
+    // Avec tout son groupe, chef ou non.
+    void emmener(Player j, Mode mode, int taille) {
         if (mode != null && mode.partie()) taille = 0;
         if (!pvp.libre(j)) { Texte.dire(j, "§cRetourne d'abord au lobby."); return; }
         // Déjà dans cette salle (bouton [Rejoindre] d'un autre) : garder sa place et son « Prêt ».

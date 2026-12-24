@@ -62,7 +62,7 @@ jobs:
     needs: bancs
     # Bancs en échec, ou sautés (autre dépôt, ou lancé à la main sur une autre branche) : rien n'est publié.
     if: ${{ !cancelled() && (github.event_name == 'pull_request' || needs.bancs.result == 'success') }}
-    runs-on: ${{ vars.RUNNER_LEGER || 'windows-latest' }}
+    runs-on: ${{ github.event_name != 'pull_request' && vars.RUNNER_LEGER || 'windows-latest' }}
     timeout-minutes: 30
     steps:
       # Les fichiers publiés gardent leurs fins de ligne du dépôt, comme sur le PC de l'admin

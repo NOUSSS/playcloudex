@@ -38,6 +38,7 @@ tirets) :
 Changer le code d'un serveur (l'ancien ne marche plus, l'appli des joueurs
 demande le nouveau ; les agents IA perdent aussi l'accès) :
     app\src\serveurs.ps1 -Id principal -NouveauCode
+  Palworld : le mot de passe du jeu change aussi, au prochain lancement.
 
 Supprimer un serveur, quand personne ne l'héberge : "Supprimer le serveur"
 dans "Gérer", ou

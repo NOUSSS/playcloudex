@@ -19,7 +19,7 @@ import morceauPilote from "./pilote.html";     // connexion, lien avec les PC du
 import morceauJoueurs from "./joueurs.html";   // expulser, bannir, nommer opérateur
 import morceauGestion from "./gestion.html";   // créer et régler un serveur, sauvegardes
 import morceauMods from "./mods.html";         // mods et plugins
-import { fairePack, ajouterAuZip } from "./pack.js";         // pack des potes (.mrpack)
+import { fairePack, deSonProjet, ajouterAuZip } from "./pack.js";         // pack des potes (.mrpack)
 import morceauConsoles from "./consoles.html"; // jouer depuis une console
 import morceauPoste from "./poste.html";       // ce PC (box, pare-feu), Mon compte
 import pageUtilitaire from "./utilitaire.html"; // /utilitaire : enchantements, minerais, potions, Nether (même page pour tous)
@@ -97,6 +97,21 @@ async function invite(req, env, id, code) {
   } catch (e) { return false; }
 }
 
+// Corps JSON d'une demande, lu par morceaux ; plus de 64 Ko : null, comme un corps illisible.
+async function corpsJson(req) {
+  const decodeur = new TextDecoder();
+  let texte = "", n = 0;
+  try {
+    for (const lecteur = req.body.getReader(); ;) {
+      const { done, value } = await lecteur.read();
+      if (done) return JSON.parse(texte + decodeur.decode());
+      n += value.length;
+      if (n > 65536) { lecteur.cancel().catch(() => {}); return null; }
+      texte += decodeur.decode(value, { stream: true });
+    }
+  } catch (e) { return null; }
+}
+
 async function telecharger(req, env) {
   if (req.method !== "POST") return json({ erreur: "methode" }, 405);
   if (!env.SEAU) return json({ erreur: "absent" }, 404);   // installation guidée : Cloudex se prend dans ses versions publiques
@@ -105,7 +120,7 @@ async function telecharger(req, env) {
     if (!success) return json({ erreur: "trop" }, 429);
   }
   let code = "", id = "", heberger = false;
-  try { ({ code, id, heberger } = await req.json()); } catch {}
+  try { ({ code, id, heberger } = await corpsJson(req)); } catch {}
   const attendu = normaliser(env.CODE_INVITATION);
   const general = !!attendu && await egal(normaliser(code), attendu);
   if (!general && !(await invite(req, env, id, code))) return json({ erreur: "code" }, 403);
@@ -174,7 +189,7 @@ function pageDe(id, s, env, url, chemin) {
   ].join("\n");
   // L'état du serveur dans la page : le premier affichage n'attend pas /api/serveur.
   const etat = '<script type="application/json" id="etatServeur">' + JSON.stringify(s).replace(/</g, "\\u003c") + "</script>";
-  return html.replace("<title>Serveur · Cloudex</title>", "<title>" + echapper(nom) + " · Cloudex</title>\n" + balises + "\n" + etat);
+  return html.replace("<title>Serveur · Cloudex</title>", () => "<title>" + echapper(nom) + " · Cloudex</title>\n" + balises + "\n" + etat);
 }
 async function reponsePage(req, env, id, url, chemin) {
   const html = pageDe(id, await vueServeur(env, id), env, url, chemin);
@@ -290,7 +305,7 @@ async function reperes(req, env, url) {
     const { success } = await env.LIMITE.limit({ key: "reperes:" + ipVisiteur(req) });
     if (!success) return json({ ok: false, erreur: "trop" }, 429);
   }
-  const corps = await req.json().catch(() => null);
+  const corps = await corpsJson(req);
   if (!corps || !ID.test(corps.id || "")) return json({ ok: false, erreur: "code" }, 400);
   const { code, ...reste } = corps;
   // Sans code : le Worker des serveurs regarde si la connexion du visiteur est reconnue (appli ouverte
@@ -377,6 +392,8 @@ async function pack(req, env, url) {
   const r = await versJeu(req, env, "/public/pack?id=" + id);
   if (!r.ok) return json({ erreur: "absent" }, 404);
   const p = await r.json();
+  if (p.modpack && !deSonProjet(p.modpack)) return json({ erreur: "absent" }, 404);
+  p.pack = p.pack.filter(deSonProjet);
   if (!url.pathname.endsWith(".mrpack")) return json({ mods: p.pack.map(({ projet, titre, joueurs }) => ({ projet, titre, joueurs })), modpack: p.modpack });
   // Un modpack a déjà son fichier chez Modrinth. Les mods en plus n'y sont pas : la page les donne à ajouter.
   if (p.modpack) return Response.redirect(p.modpack.url, 302);
@@ -407,7 +424,7 @@ async function compte(req, env, url) {
     r.headers.append("Set-Cookie", poserCookie("", 0));
     return r;
   }
-  const corps = await req.json().catch(() => null);
+  const corps = await corpsJson(req);
   if (!corps || typeof corps !== "object") return json({ ok: false, erreur: "corps" }, 400);
   // Une phrase ou un code tapés : 10 essais par minute et par IP, comme le code d'invitation.
   if (env.LIMITE && (url.pathname === "/api/compte/entrer" || corps.code !== undefined)) {

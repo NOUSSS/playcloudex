@@ -147,6 +147,8 @@ const avecRegions = (gen) => ({
   ["world/players/stats/" + NOUSS + ".json"]: fichier("principal", stats(gen)),
   "plugins/Geyser-Spigot/key.pem": fichier("principal", "-----BEGIN PRIVATE KEY-----\nABC\n-----END PRIVATE KEY-----\n"),
   "plugins/Geyser-Spigot/config.yml": fichier("principal", "bedrock:\n  port: 19132\nfloodgate-key-file: key.pem\nremote:\n  auth-type: floodgate\n"),
+  "plugins/Essai/config.yml": fichier("principal", "a:\r\n  password: secret-un\r\nb:\r\n  token: |\r\n    secret-deux\r\n    secret-trois\r\n  api-keys:\r\n  - secret-quatre\r\n  port: 25565\r\nurl: mysql://moi:secret-cinq@base:3306/x\r\njdbc-url=jdbc:mysql://base/x?user=moi&password=secret-sept\r\nOptionSettings=(AdminPassword=\"secret-huit\",Nom=\"ok\")\r\n"),
+  "plugins/Essai/bloc-notes.yml": fichier("principal", Buffer.from("\ufeffpassword: secret-six\r\nport: 7\r\n", "utf16le")),
   "logs/latest.log": fichier("principal", "[12:00:00] Kenzo92[/82.66.1.23:51234] logged in\n[12:00:01] ip 2a01:e0a:1f2:3450::1 vue\n"),
   "world/icon.png": fichier("principal", Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4a00000000049454e44ae426082", "hex")),
 });
@@ -411,6 +413,10 @@ t = await outil("fichiers", { dossier: "plugins/" });
 verifie("fichiers : la clé est marquée secrète", !t.erreur && /key\.pem[^\n]*\[secret, illisible\]/.test(t.texte), t.texte);
 t = await outil("fichier", { chemin: "plugins/Geyser-Spigot/key.pem" });
 verifie("fichier : clé jamais lue", t.erreur && /jamais lu/.test(t.texte) && !/BEGIN/.test(t.texte), t.texte);
+t = await outil("fichier", { chemin: "plugins/Essai/config.yml" });
+verifie("fichier : secrets cachés (fins de ligne Windows, blocs, listes, adresses), le reste gardé", !t.erreur && !/secret-/.test(t.texte) && /port: 25565/.test(t.texte) && /@base:3306/.test(t.texte), t.texte);
+t = await outil("fichier", { chemin: "plugins/Essai/bloc-notes.yml" });
+verifie("fichier : UTF-16 lu, secret caché", !t.erreur && !/secret-/.test(t.texte) && /password: \(caché\)\nport: 7/.test(t.texte), t.texte);
 t = await outil("fichier", { chemin: "logs/latest.log" });
 verifie("fichier : journal sans IP", !t.erreur && /logged in/.test(t.texte) && !/82\.66/.test(t.texte) && !/2a01:e0a/.test(t.texte), t.texte);
 t = await outil("fichier", { chemin: "world/players/data/" + NOUSS + ".dat" });
@@ -432,8 +438,6 @@ verifie("renouvellement : nouveaux jetons", r.statut === 200 && jetons2.access_t
 r = await appel("/oauth/jeton", { methode: "POST", formulaire: { grant_type: "refresh_token", refresh_token: jetons.refresh_token } });
 verifie("ancien jeton de renouvellement : encore bon 2 min (réponse perdue)", r.statut === 200, r.j);
 decalage += 3 * 60000;
-r = await appel("/oauth/jeton", { methode: "POST", formulaire: { grant_type: "refresh_token", refresh_token: jetons.refresh_token } });
-verifie("ancien jeton de renouvellement : refusé après 2 min", r.statut === 400 && r.j.error === "invalid_grant", r.j);
 r = await appel("/oauth/jeton", { methode: "POST", formulaire: { grant_type: "refresh_token", refresh_token: jetons2.refresh_token, client_id: "cx_autre" } });
 verifie("renouvellement par un autre client : refusé", r.statut === 400, r.j);
 decalage += 3600000;
@@ -496,6 +500,19 @@ verifie("révocation : 200", r.statut === 200, r.statut);
 r = await rpc("tools/list", null, { jeton: jetons4.access_token });
 verifie("révocation : l'agent est coupé", r.statut === 401, r.statut);
 
+// Un ancien jeton de renouvellement qui revient après le délai coupe l'agent.
+b = await autoriserJusquauCode(phrase, ["principal"]);
+r = await appel("/oauth/jeton", { methode: "POST", formulaire: { grant_type: "authorization_code", code: b.lien.searchParams.get("code"), client_id: claude, code_verifier: verificateur } });
+const jetons5 = r.j;
+r = await appel("/oauth/jeton", { methode: "POST", formulaire: { grant_type: "refresh_token", refresh_token: jetons5.refresh_token } });
+const jetons6 = r.j;
+decalage += 86400000;
+await gardien.alarm();
+r = await appel("/oauth/jeton", { methode: "POST", formulaire: { grant_type: "refresh_token", refresh_token: jetons5.refresh_token } });
+verifie("ancien jeton de renouvellement : refusé après 2 min", r.statut === 400 && r.j.error === "invalid_grant", r.j);
+r = await appel("/oauth/jeton", { methode: "POST", formulaire: { grant_type: "refresh_token", refresh_token: jetons6.refresh_token } });
+verifie("ancien jeton revenu après 2 min : l'agent est coupé", r.statut === 400 && r.j.error === "invalid_grant", r.j);
+
 // ------------------------------------------------------------------ autres agents
 
 r = await appel("/oauth/inscription", { methode: "POST", corps: { client_name: "Claude Code (cloudex)", redirect_uris: ["http://localhost/callback"] } });
@@ -511,6 +528,29 @@ verifie("document client dont client_id ne correspond pas : refusé", r.statut =
 r = await appel("/oauth/inscription", { methode: "POST", corps: { client_name: "Cursor", redirect_uris: ["cursor://anysphere.cursor-retrieval/oauth/user-cloudex/callback"] } });
 r = await appel("/autoriser" + qs(demande({ client_id: r.j.client_id, redirect_uri: "cursor://anysphere.cursor-retrieval/oauth/user-cloudex/callback" })));
 verifie("Cursor (schéma d'appli) : reconnu", r.statut === 200 && /Relier Cursor à Cloudex/.test(r.texte), r.texte.slice(0, 300));
+for (const [nom, retour, titre, statut = 201] of [
+  ["Cline", "vscode://saoudrizwan.claude-dev/oauth/callback", "Cline"],
+  ["Visual Studio Code", "https://vscode.dev/redirect", "Visual Studio Code"],
+  ["ChatGPT", "https://chatgpt.com/connector_platform_oauth_redirect", "ChatGPT"],
+  ["Mon appli", "com.exemple.appli:/retour", "Mon appli"],
+  ["Mon site à moi", "https://site.exemple.net/r", "Mon site à moi"],
+  ["Claude", "inconnue://retour", "inconnue"],
+  ["Cl\u0430ude", "https://site.exemple.net/r", "site.exemple.net"],
+  ["C1aude", "https://site.exemple.net/r", "site.exemple.net"],
+  ["n8n", "https://atelier.app.n8n.cloud/rest/oauth2-credential/callback", "atelier.app.n8n.cloud"],
+  ["n8n", "https://oauth.n8n.cloud/oauth2/callback", "n8n"],
+  ["Appli", "appli:retour", "", 400],
+  ["Appli", "appli://ouvrir/https://site.exemple.net/", "", 400],
+  ["Appli", " https://site.exemple.net/", "", 400],
+  ["Appli", "ht\ttps://site.exemple.net/", "", 400],
+]) {
+  r = await appel("/oauth/inscription", { methode: "POST", corps: { client_name: nom, redirect_uris: [retour] } });
+  const inscrit = r.statut;
+  if (inscrit === 201) r = await appel("/autoriser" + qs(demande({ client_id: r.j.client_id, redirect_uri: retour })));
+  verifie("agent « " + nom + " » qui revient à " + JSON.stringify(retour) + " : " + (titre || "refusé"), inscrit === statut && (!titre || r.texte.includes("<h1>Relier " + titre + " à Cloudex</h1>")), (/<h1>.*/.exec(r.texte) || [inscrit])[0]);
+}
+r = await appel("/oauth/inscription", { methode: "POST", corps: { client_name: "x".repeat(200000), redirect_uris: ["https://site.exemple.net/r"] } });
+verifie("inscription de plus de 64 Ko : refusée", r.statut === 400, r.statut);
 
 // ------------------------------------------------------------------ pages, images, empreintes, ménage
 
@@ -537,7 +577,7 @@ r = await appel("/compte/synchro", { methode: "POST", corps: { phrase, appli: "a
 verifie("le compte, lui, reste", r.statut === 200 && r.j.agents.length === 0, r.j);
 
 // Trop de phrases fausses : le réseau qui les envoie est bloqué une heure, les autres non ; venues de
-// beaucoup de réseaux à la fois, tout le monde l'est 10 min.
+// beaucoup de réseaux à la fois, tout le monde l'est 10 min, sauf un compte déjà ouvert depuis ce réseau.
 const fausse = (i) => MOTS[i % 50] + " " + MOTS[(i * 7) % 900] + " " + MOTS[(i * 13) % 900] + " " + MOTS[(i * 31) % 900];
 const depuis = (ip, ph) => appel("/compte/synchro", { methode: "POST", entetes: { "CF-Connecting-IP": ip }, corps: { phrase: ph, appli: "appli-essai-0001", codes: [] } });
 for (let i = 0; i < 20; i++) await depuis("203.0.113." + (i % 5), fausse(i));
@@ -549,10 +589,14 @@ decalage += 61 * 60000;
 r = await depuis("203.0.113.200", phrase);
 verifie("une heure plus tard : rouvert", r.statut === 200, r.j);
 for (let i = 0; i < 1000; i++) await depuis("10." + (i % 250) + "." + Math.floor(i / 250) + ".1", fausse(i));
+r = await depuis("192.0.2.7", phrase);
+verifie("1000 phrases fausses de 1000 réseaux en 10 min : bonne phrase d'un nouveau réseau bloquée", r.statut === 429, r.j);
+r = await depuis("198.51.100.7", fausse(3));
+verifie("… et phrase fausse d'un réseau connu aussi, même réponse", r.statut === 429, r.j);
 r = await depuis("198.51.100.7", phrase);
-verifie("1000 phrases fausses de 1000 réseaux en 10 min : tout le monde bloqué", r.statut === 429, r.j);
+verifie("… mais pas le compte déjà ouvert depuis ce réseau", r.statut === 200, r.j);
 decalage += 11 * 60000;
-r = await depuis("198.51.100.7", phrase);
+r = await depuis("192.0.2.7", phrase);
 verifie("10 min plus tard : rouvert", r.statut === 200, r.j);
 
 console.log("\n" + ok + " réussis, " + ko + " en échec");

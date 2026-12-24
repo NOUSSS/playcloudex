@@ -42,26 +42,29 @@ async function decompresseurOoz() {
 
 // Un .sav vient du PC d'un joueur : abîmé, ou fabriqué. Tailles et nombres d'éléments sont donc bornés avant
 // de réserver de la mémoire ou de boucler. TAILLE_MAX : le Worker a 128 Mo, un Level.sav ouvert en fait près
-// de 50. ELEMENTS_MAX : par fichier (un vrai monde en lit 40 000) ; au-delà, la lecture est abandonnée avec
-// une erreur, pas rendue à moitié.
+// de 50. ELEMENTS_MAX : éléments de listes et propriétés, pour le monde entier (un vrai de 870 pals en compte
+// 325 000) ; au-delà, la lecture est abandonnée avec une erreur, pas rendue à moitié.
 const TAILLE_MAX = 96 * 1024 * 1024;
-const ELEMENTS_MAX = 1e6;
+const ELEMENTS_MAX = 2e6;
 
-// zlib, arrêté dès que la sortie dépasse max octets.
-async function inflate(octets, max) {
-  const lecteur = new Response(octets).body.pipeThrough(new DecompressionStream("deflate")).getReader();
-  const morceaux = [];
-  let total = 0;
+// Le flux continue tant qu'il ne dépasse pas max octets.
+const auPlus = (max) => new TransformStream({ transform(m, suite) {
+  if ((max -= m.length) < 0) throw new Error("taille décompressée inattendue");
+  suite.enqueue(m);
+} });
+// Un flux de zlib ouvert, qui doit faire exactement cette taille : écrit à mesure dans son tableau, sans
+// copie de plus.
+async function inflate(flux, taille) {
+  const lecteur = flux.pipeThrough(new DecompressionStream("deflate")).pipeThrough(auPlus(taille)).getReader();
+  const r = new Uint8Array(taille);
+  let p = 0;
   for (;;) {
     const { done, value } = await lecteur.read();
     if (done) break;
-    total += value.length;
-    if (total > max) { lecteur.cancel().catch(() => {}); throw new Error("taille décompressée inattendue"); }
-    morceaux.push(value);
+    r.set(value, p);
+    p += value.length;
   }
-  const r = new Uint8Array(total);
-  let p = 0;
-  for (const m of morceaux) { r.set(m, p); p += m.length; }
+  if (p !== taille) throw new Error("taille décompressée inattendue");
   return r;
 }
 
@@ -78,17 +81,11 @@ export async function ouvrirSav(octets, ooz) {
   if (magie !== "PlZ" && magie !== "PlM") throw new Error("pas une sauvegarde Palworld (" + magie + ")");
   if (brut > TAILLE_MAX) throw new Error("sauvegarde trop grosse pour être lue ici (" + brut + " octets annoncés)");
   if (magie === "PlZ") {
-    let r;
-    if (sorte === 0x32) {
-      // Anciennes versions du jeu : zlib deux fois, et « comp » est la taille d'après la première
-      // décompression, pas celle des données du fichier, qui vont donc jusqu'au bout.
-      if (comp > TAILLE_MAX) throw new Error("sauvegarde trop grosse pour être lue ici (" + comp + " octets annoncés)");
-      r = await inflate(octets.subarray(d + 12), comp);
-      if (r.length !== comp) throw new Error("taille décompressée inattendue");
-      r = await inflate(r, brut);
-    } else r = await inflate(donnees, brut);
-    if (r.length !== brut) throw new Error("taille décompressée inattendue");
-    return r;
+    if (sorte !== 0x32) return inflate(new Response(donnees).body, brut);
+    // Anciennes versions du jeu : zlib deux fois, et « comp » est la taille d'après la première
+    // décompression, pas celle des données du fichier, qui vont donc jusqu'au bout.
+    if (comp > TAILLE_MAX) throw new Error("sauvegarde trop grosse pour être lue ici (" + comp + " octets annoncés)");
+    return inflate(new Response(octets.subarray(d + 12)).body.pipeThrough(new DecompressionStream("deflate")).pipeThrough(auPlus(comp)), brut);
   }
   const o = ooz || await decompresseurOoz();
   if (o.dernier) { o.free(o.dernier); o.dernier = 0; }
@@ -124,49 +121,50 @@ const hex8 = (n) => (n >>> 0).toString(16).toUpperCase().padStart(8, "0");
 export const GUID_NUL = "00000000000000000000000000000000";
 
 class Lecteur {
-  constructor(octets, garder) {
+  constructor(octets, garder, budget) {
     this.o = octets;
     this.v = new DataView(octets.buffer, octets.byteOffset, octets.byteLength);
     this.p = 0;
+    this.fin = octets.length;       // fin de la propriété en cours : rien n'est lu au-delà
     this.garder = garder || null;   // chemin → faut-il lire cette propriété (sinon sautée)
-    this.elements = ELEMENTS_MAX;   // éléments de listes encore permis dans ce fichier
+    this.budget = budget || { reste: ELEMENTS_MAX };   // éléments et propriétés encore permis
   }
-  // Un octet lu après la fin ne vaut pas « undefined » : c'est une erreur, comme pour les autres lectures.
-  u8() { if (this.p >= this.o.length) throw new RangeError("fin des données"); return this.o[this.p++]; }
+  // Avance de n octets et rend la position d'avant.
+  avance(n) { const p = this.p; if (!(p + n <= this.fin)) throw new RangeError("fin des données"); this.p = p + n; return p; }
+  u8() { return this.o[this.avance(1)]; }
   // Nombre d'éléments annoncé par le fichier. Chacun prend au moins un octet : il ne peut pas
-  // dépasser ce qui reste à lire, ni faire passer le fichier au-delà de ELEMENTS_MAX.
+  // dépasser ce qui reste à lire, ni faire passer le monde au-delà de ELEMENTS_MAX.
   compte(n) {
-    if (n > this.o.length - this.p) throw new RangeError("liste plus longue que le fichier");
-    this.elements -= n;
-    if (this.elements < 0) { this.depasse = true; throw new RangeError("trop d'éléments dans ce fichier"); }
+    if (n > this.fin - this.p) throw new RangeError("liste plus longue que le fichier");
+    if ((this.budget.reste -= n) < 0) throw new RangeError("trop d'éléments dans ce fichier");
     return n;
   }
-  i32() { const x = this.v.getInt32(this.p, true); this.p += 4; return x; }
-  u32() { const x = this.v.getUint32(this.p, true); this.p += 4; return x; }
-  i64() { const x = this.v.getBigInt64(this.p, true); this.p += 8; return Number(x); }
-  u64() { const x = this.v.getBigUint64(this.p, true); this.p += 8; return Number(x); }
-  f32() { const x = this.v.getFloat32(this.p, true); this.p += 4; return x; }
-  f64() { const x = this.v.getFloat64(this.p, true); this.p += 8; return x; }
+  i16() { return this.v.getInt16(this.avance(2), true); }
+  u16() { return this.v.getUint16(this.avance(2), true); }
+  i32() { return this.v.getInt32(this.avance(4), true); }
+  u32() { return this.v.getUint32(this.avance(4), true); }
+  i64() { return Number(this.v.getBigInt64(this.avance(8), true)); }
+  u64() { return Number(this.v.getBigUint64(this.avance(8), true)); }
+  f32() { return this.v.getFloat32(this.avance(4), true); }
+  f64() { return this.v.getFloat64(this.avance(8), true); }
   // Guid : quatre u32 en hexadécimal majuscule, comme les noms de fichiers des joueurs.
-  guid() { const g = hex8(this.v.getUint32(this.p, true)) + hex8(this.v.getUint32(this.p + 4, true)) + hex8(this.v.getUint32(this.p + 8, true)) + hex8(this.v.getUint32(this.p + 12, true)); this.p += 16; return g; }
+  guid() { const p = this.avance(16); return hex8(this.v.getUint32(p, true)) + hex8(this.v.getUint32(p + 4, true)) + hex8(this.v.getUint32(p + 8, true)) + hex8(this.v.getUint32(p + 12, true)); }
   guidOpt() { if (this.u8()) this.p += 16; }
   fstring() {
     const n = this.i32();
     if (n === 0) return "";
     if (n > 0) {
       if (n > 1 << 20) throw new Error("chaîne trop longue");
-      if (n > this.o.length - this.p) throw new RangeError("fin des données");
+      const p = this.avance(n);
       let s = "";
-      const fin = this.p + n - 1;
-      for (let i = this.p; i < fin; i++) s += String.fromCharCode(this.o[i]);
-      this.p += n;
+      for (let i = p; i < p + n - 1; i++) s += String.fromCharCode(this.o[i]);
       return s;
     }
     const m = -n;
     if (m > 1 << 20) throw new Error("chaîne trop longue");
+    const p = this.avance(2 * m);
     let s = "";
-    for (let i = 0; i < m - 1; i++) s += String.fromCharCode(this.v.getUint16(this.p + 2 * i, true));
-    this.p += 2 * m;
+    for (let i = 0; i < m - 1; i++) s += String.fromCharCode(this.v.getUint16(p + 2 * i, true));
     return s;
   }
 
@@ -188,6 +186,7 @@ class Lecteur {
     for (;;) {
       const nom = this.fstring();
       if (nom === "None") return o;
+      this.compte(1);
       const type = this.fstring();
       const taille = this.u64();
       const v = this.propriete(type, taille, chemin + "." + nom);
@@ -204,20 +203,17 @@ class Lecteur {
       case "UInt32Property": this.guidOpt(); return this.u32();
       case "Int64Property": this.guidOpt(); return this.i64();
       case "UInt64Property": this.guidOpt(); return this.u64();
-      case "Int16Property": this.guidOpt(); { const x = this.v.getInt16(this.p, true); this.p += 2; return x; }
-      case "UInt16Property": this.guidOpt(); { const x = this.v.getUint16(this.p, true); this.p += 2; return x; }
-      case "Int8Property": this.guidOpt(); { const x = this.v.getInt8(this.p); this.p += 1; return x; }
+      case "Int16Property": this.guidOpt(); return this.i16();
+      case "UInt16Property": this.guidOpt(); return this.u16();
+      case "Int8Property": this.guidOpt(); return this.v.getInt8(this.avance(1));
       case "FloatProperty": this.guidOpt(); return this.f32();
       case "DoubleProperty": this.guidOpt(); return this.f64();
       case "StrProperty": case "NameProperty": this.guidOpt(); return this.fstring();
-      case "EnumProperty": { this.fstring(); this.guidOpt(); const d = this.p; const s = this.fstring(); this.p = d + taille; return s; }
+      case "EnumProperty": this.fstring(); this.guidOpt(); return this.dans(taille, () => this.fstring());
       case "ByteProperty": {
         const enumNom = this.fstring();
         this.guidOpt();
-        const d = this.p;
-        const x = enumNom === "None" && taille === 1 ? this.u8() : this.fstring();
-        this.p = d + taille;
-        return x;
+        return this.dans(taille, () => (enumNom === "None" && taille === 1 ? this.u8() : this.fstring()));
       }
       case "StructProperty": {
         const st = this.fstring();
@@ -252,14 +248,18 @@ class Lecteur {
     }
   }
 
+  // lire() ne sort pas des « taille » octets annoncés, et la lecture reprend juste après eux.
+  dans(taille, lire) {
+    const debut = this.avance(taille), apres = this.p, fin = this.fin;
+    this.p = debut;
+    this.fin = apres;
+    try { return lire(); }
+    finally { this.p = apres; this.fin = fin; }
+  }
+
   conteneur(taille, chemin, lire) {
-    const debut = this.p;
-    if (this.garder && !this.garder(chemin)) { this.p = debut + taille; return undefined; }
-    let v;
-    try { v = lire(); }
-    catch (e) { v = undefined; }
-    this.p = debut + taille;
-    return v;
+    if (this.garder && !this.garder(chemin)) { this.avance(taille); return undefined; }
+    return this.dans(taille, () => { try { return lire(); } catch (e) { return undefined; } });
   }
 
   structure(st, chemin) {
@@ -280,10 +280,8 @@ class Lecteur {
   tableau(t, taille, chemin) {
     let n = this.u32();
     if (t === "ByteProperty" && taille === n + 4) {
-      if (n > this.o.length - this.p) throw new RangeError("fin des données");
-      const b = this.o.subarray(this.p, this.p + n);
-      this.p += n;
-      return b;
+      const p = this.avance(n);
+      return this.o.subarray(p, p + n);
     }
     n = this.compte(n);
     if (t === "StructProperty") {
@@ -333,13 +331,15 @@ class Lecteur {
   }
 }
 
+// Les conteneurs illisibles sont sautés un à un, mais pas un monde qui dépasse la borne.
+const verifierBudget = (b) => { if (b.reste < 0) throw new Error("trop d'éléments dans ce fichier : lecture abandonnée"); };
+
 // Fichier GVAS complet : ses propriétés (garder : quelles propriétés-conteneurs lire).
-export function lireGvas(octets, garder) {
-  const l = new Lecteur(octets, garder);
+export function lireGvas(octets, garder, budget) {
+  const l = new Lecteur(octets, garder, budget);
   l.entete();
   const p = l.proprietes("");
-  // Les conteneurs illisibles sont sautés un à un, mais pas un fichier qui dépasse la borne.
-  if (l.depasse) throw new Error("trop d'éléments dans ce fichier : lecture abandonnée");
+  verifierBudget(l.budget);
   return p;
 }
 
@@ -348,8 +348,8 @@ const objetDe = (paires) => Object.fromEntries((paires || []).map(([k, v]) => [S
 
 // ------------------------------------------------------------------ données brutes (RawData)
 
-function personnage(raw) {
-  try { return new Lecteur(raw).proprietes(".worldSaveData.CharacterSaveParameterMap.Value.RawData").SaveParameter || null; }
+function personnage(raw, budget) {
+  try { return new Lecteur(raw, null, budget).proprietes(".worldSaveData.CharacterSaveParameterMap.Value.RawData").SaveParameter || null; }
   catch (e) { return null; }
 }
 
@@ -571,6 +571,7 @@ function statuts(sp) {
 export async function lireMondePalworld(lire, fichiers) {
   const ooz = await decompresseurOoz();
   const resultat = { joueurs: [], guildes: [], bases: [], pals: {}, constructions: {} };
+  const budget = { reste: ELEMENTS_MAX };   // le même pour tous les fichiers du monde
 
   // Joueurs d'abord (petits fichiers) : le décompresseur ne garde que le dernier fichier ouvert.
   // conteneursDe : où sont ses objets et son équipe de pals (identifiants des conteneurs du monde).
@@ -581,7 +582,7 @@ export async function lireMondePalworld(lire, fichiers) {
     const brut = await lire(chemin);
     if (!brut) continue;
     try {
-      const sd = (lireGvas(await ouvrirSav(brut, ooz)).SaveData) || {};
+      const sd = (lireGvas(await ouvrirSav(brut, ooz), null, budget).SaveData) || {};
       const rec = sd.RecordData || {};
       const t = sd.LastTransform && sd.LastTransform.Translation;
       const inv = sd.InventoryInfo || {}, idDe = (x) => (x && typeof x.ID === "string" ? x.ID : null);
@@ -626,7 +627,7 @@ export async function lireMondePalworld(lire, fichiers) {
   const meta = fichiers && fichiers["LevelMeta.sav"] ? await lire("LevelMeta.sav") : null;
   if (meta) {
     try {
-      const sd = (lireGvas(await ouvrirSav(meta, ooz)).SaveData) || {};
+      const sd = (lireGvas(await ouvrirSav(meta, ooz), null, budget).SaveData) || {};
       resultat.nomMonde = texte(sd.WorldName, 60);
     } catch (e) { /* sans nom */ }
   }
@@ -640,7 +641,7 @@ export async function lireMondePalworld(lire, fichiers) {
       && !/^\.worldSaveData\.MapObjectSaveData\.MapObjectSaveData\.(ConcreteModel|ModelMap|EffectMap)/.test(chemin)
       && !/\.Model\.(EffectMap|BuildProcess|Connector)/.test(chemin);
   };
-  const w = (lireGvas(await ouvrirSav(level, ooz), garder).worldSaveData) || {};
+  const w = (lireGvas(await ouvrirSav(level, ooz), garder, budget).worldSaveData) || {};
 
   const gt = w.GameTimeSaveData || {};
   resultat.jour = Math.floor(nombre(gt.GameDateTimeTicks) / 1e7 / 86400);
@@ -650,7 +651,7 @@ export async function lireMondePalworld(lire, fichiers) {
   const joueurs = {}, especes = {}, palsParJoueur = {}, meilleurs = [];
   let total = 0, rares = 0, sansProprio = 0;
   for (const [cle, valeur] of w.CharacterSaveParameterMap || []) {
-    const sp = personnage(valeur && valeur.RawData);
+    const sp = personnage(valeur && valeur.RawData, budget);
     if (!sp) continue;
     if (sp.IsPlayer) {
       const uid = String(cle.PlayerUId || "");
@@ -679,6 +680,7 @@ export async function lireMondePalworld(lire, fichiers) {
     meilleurs.push({ espece, alpha, niveau: niv, nom: texte(sp.NickName, 30), rare: !!sp.IsRarePal, proprio, rang: nombre(sp.Rank),
       sp: proprio || anciens.length ? sp : null, place, anciens: proprio ? null : anciens });
   }
+  verifierBudget(budget);
   // Les meilleurs pals de chacun (niveau, puis rang de fusion) : le premier lui sert d'avatar.
   const tri = (a, b) => b.niveau - a.niveau || b.rang - a.rang || a.alpha - b.alpha;
   const equipes = {};

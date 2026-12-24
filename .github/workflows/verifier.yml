@@ -18,9 +18,9 @@ permissions:
 
 jobs:
   bancs:
-    # RUNNER_LEGER à « vps-agents » : le runner du VPS, dont les minutes ne comptent pas. Supprimer la
+    # Une PR tourne toujours chez GitHub. Sinon, RUNNER_LEGER à « vps-agents » : le runner du VPS, dont les minutes ne comptent pas. Supprimer la
     # variable rend le job à GitHub (un job destiné à un runner éteint attend sans échouer).
-    runs-on: ${{ vars.RUNNER_LEGER || 'ubuntu-latest' }}
+    runs-on: ${{ github.event_name != 'pull_request' && vars.RUNNER_LEGER || 'ubuntu-latest' }}
     # Le VPS porte d'autres projets : un job peut y attendre sa place, et cette attente compte.
     timeout-minutes: 30
     steps:

@@ -2052,6 +2052,7 @@
             corps: aRegler(["Ma Freebox", "Demander une adresse IP fixe V4 full-stack"], x.page ? "Espace abonné" : null, "ouvrir") + note("Redémarre ensuite la Freebox.") }
         : { titre: "Tes potes ne peuvent pas entrer", sous: "Ta box n’a pas d’adresse Internet à elle. Ton opérateur la partage, ou une autre box est devant.", essai: true,
             corps: note("Demande une adresse IPv4 dédiée à ton opérateur. " + laisse) };
+      case "adresse-locale": return { titre: "Tes potes ne peuvent pas entrer", sous: "Ta box remplace leur adresse par une adresse locale : Cloudex ne saurait plus qui entre.", essai: true, corps: note(laisse.replace("Ou l", "L")) };
       case "vpn": return { titre: "Coupe ton VPN", sous: "Tes potes ne peuvent pas entrer à travers lui.", essai: true, pc: true, corps: "" };
       case "parefeu": return { titre: "Windows bloque tes potes", sous: "Laisse-le ouvrir le passage, une seule fois sur ce PC.", essai: true, pc: true,
         corps: aRegler(["Accord de Windows"], "Autoriser", "autoriser") };

@@ -40,7 +40,7 @@ final class Corps {
         EntityPlayer e = ((CraftPlayer) j).getHandle();
         Location l = j.getLocation();
         // Au sol, même tué en plein saut.
-        double y = l.getY();
+        double y = Math.min(l.getY(), 256);
         while (y > 1 && !Cachette.plein(l.getWorld().getBlockAt(l.getBlockX(), (int) Math.ceil(y) - 1, l.getBlockZ()).getTypeId())) y = Math.ceil(y) - 1;
         Mort m = new Mort();
         m.id = Cadavre.numero++; m.ou = new Location(l.getWorld(), l.getBlockX(), 1, l.getBlockZ()); m.lit = new BlockPosition(l.getBlockX(), 1, l.getBlockZ());

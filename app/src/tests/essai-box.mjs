@@ -16,7 +16,7 @@ const ssdp = dgram.createSocket("udp4");
 ssdp.on("message", (m, de) => {
   if (!reglage.upnp || !/^M-SEARCH/.test(m.toString())) return;
   journal.push("ssdp");
-  const rep = "HTTP/1.1 200 OK\r\nST: urn:schemas-upnp-org:device:InternetGatewayDevice:1\r\nLOCATION: http://127.0.0.1:" + portHttp + "/desc.xml\r\n\r\n";
+  const rep = "HTTP/1.1 200 OK\r\nST: urn:schemas-upnp-org:device:InternetGatewayDevice:1\r\nLOCATION: http://" + (reglage.autreAppareil ? "127.0.0.2" : "127.0.0.1") + ":" + portHttp + "/desc.xml\r\n\r\n";
   ssdp.send(rep, de.port, de.address);
 });
 ssdp.bind(portSsdp, "127.0.0.1");
@@ -38,8 +38,11 @@ http.createServer((q, r) => {
     // Le Worker (/direct/essai) : se connecte au port d'ici et vérifie le mot ; réponse en deux morceaux.
     if (q.url === "/direct/essai") {
       const d = JSON.parse(corps);
+      // Des connexions qui ne disent rien, arrivées avant la sienne ; il attend 5 s, comme le vrai.
+      for (let i = 0; i < (reglage.muettes || 0); i++) net.connect({ port: d.port, host: "127.0.0.1", allowHalfOpen: true }).on("error", () => {});
       const c = net.connect(d.port, "127.0.0.1");
       let recu = "";
+      c.setTimeout(5000, () => c.destroy());
       c.on("data", (x) => (recu += x));
       c.on("error", () => {});
       c.on("close", () => {
@@ -71,7 +74,7 @@ http.createServer((q, r) => {
     if (action === "DeletePortMapping") { delete redirections[cle]; return r.end(soapRep(action, {})); }
     erreur(401, "Invalid Action");
   });
-}).listen(portHttp, "127.0.0.1");
+}).listen(portHttp);
 
 const pmp = dgram.createSocket("udp4");
 pmp.on("message", (m, de) => {

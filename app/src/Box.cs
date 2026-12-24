@@ -143,7 +143,8 @@ namespace Cloudex
             "urn:schemas-upnp-org:service:WANIPConnection:1", "urn:schemas-upnp-org:service:WANIPConnection:2",
             "urn:schemas-upnp-org:service:WANPPPConnection:1" };
 
-        // Adresses de description annoncées par la box (celle de la passerelle d'abord).
+        // Adresses de description annoncées par la box. Un autre appareil de la maison (répéteur, deuxième routeur)
+        // est laissé de côté : ouvrir chez lui ne servirait à rien.
         static List<string> Chercher(string ipLocale, string passerelle)
         {
             var trouvees = new List<string>();
@@ -160,7 +161,7 @@ namespace Cloudex
                     }
                 var tampon = new byte[2048];
                 DateTime fin = DateTime.UtcNow.AddMilliseconds(2500);
-                while (DateTime.UtcNow < fin)
+                while (DateTime.UtcNow < fin && trouvees.Count < 4)
                 {
                     int reste = (int)(fin - DateTime.UtcNow).TotalMilliseconds;
                     if (reste <= 0 || !s.Poll(reste * 1000, SelectMode.SelectRead)) break;
@@ -170,29 +171,56 @@ namespace Cloudex
                     var m = Regex.Match(Encoding.ASCII.GetString(tampon, 0, n), @"^LOCATION:\s*(\S+)", RegexOptions.IgnoreCase | RegexOptions.Multiline);
                     if (!m.Success || trouvees.Contains(m.Groups[1].Value)) continue;
                     Uri u;
-                    if (!Uri.TryCreate(m.Groups[1].Value, UriKind.Absolute, out u) || u.Scheme != "http") continue;
-                    if (u.Host == passerelle) trouvees.Insert(0, u.ToString()); else trouvees.Add(u.ToString());
-                    // La passerelle a répondu : inutile d'attendre les autres appareils.
-                    if (u.Host == passerelle) fin = DateTime.UtcNow.AddMilliseconds(300);
+                    if (!Uri.TryCreate(m.Groups[1].Value, UriKind.Absolute, out u) || !DeLaBox(u, passerelle) || trouvees.Contains(u.ToString())) continue;
+                    trouvees.Add(u.ToString());
+                    fin = DateTime.UtcNow.AddMilliseconds(300);   // le temps d'une autre annonce de la box
                 }
             }
             return trouvees;
         }
 
-        static string Lire(string url)
+        static bool DeLaBox(Uri u, string passerelle) { return u.Scheme == "http" && u.Host == passerelle; }
+
+        static HttpWebRequest Requete(string url)
         {
             var r = (HttpWebRequest)WebRequest.Create(url);
             r.Proxy = null;
+            r.AllowAutoRedirect = false;
             r.Timeout = r.ReadWriteTimeout = 4000;
-            using (var rep = r.GetResponse())
-            using (var f = new StreamReader(rep.GetResponseStream())) return f.ReadToEnd();
+            return r;
         }
 
+        // 512 Ko et 8 s au plus.
+        static string Texte(WebResponse rep)
+        {
+            using (var f = rep.GetResponseStream())
+            using (var m = new MemoryStream())
+            {
+                DateTime fin = DateTime.UtcNow.AddSeconds(8);
+                var tampon = new byte[8192];
+                int n;
+                while ((n = f.Read(tampon, 0, tampon.Length)) > 0)
+                {
+                    m.Write(tampon, 0, n);
+                    if (m.Length > 512 << 10 || DateTime.UtcNow > fin) throw new IOException("réponse trop longue");
+                }
+                m.Position = 0;
+                using (var t = new StreamReader(m)) return t.ReadToEnd();
+            }
+        }
+
+        static string Lire(string url)
+        {
+            using (var rep = Requete(url).GetResponse()) return Texte(rep);
+        }
+
+        static readonly Regex TypeService = new Regex(@"^urn:[A-Za-z0-9.-]+:service:WAN(IP|PPP)Connection:[0-9]+\z");
+
         // Services WANIPConnection / WANPPPConnection de la description : (contrôle, type).
-        static List<string[]> Services(string adresse)
+        static List<string[]> Services(string adresse, string passerelle)
         {
             var doc = new XmlDocument { XmlResolver = null };
-            doc.LoadXml(Lire(adresse));
+            using (var x = XmlReader.Create(new StringReader(Lire(adresse)), new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null })) doc.Load(x);
             Uri base_ = new Uri(adresse);
             var b = doc.GetElementsByTagName("URLBase");
             if (b.Count > 0 && !string.IsNullOrWhiteSpace(b[0].InnerText)) Uri.TryCreate(b[0].InnerText.Trim(), UriKind.Absolute, out base_);
@@ -207,8 +235,11 @@ namespace Cloudex
                     if (e.LocalName == "controlURL") controle = e.InnerText.Trim();
                 }
                 if (type == null || controle == null) continue;
-                if (type.IndexOf(":WANIPConnection:", StringComparison.Ordinal) < 0 && type.IndexOf(":WANPPPConnection:", StringComparison.Ordinal) < 0) continue;
-                liste.Add(new[] { new Uri(base_, controle).ToString(), type });
+                if (!TypeService.IsMatch(type)) continue;
+                // URLBase d'un autre réseau : l'adresse de la description fait foi.
+                Uri u = new[] { base_, new Uri(adresse) }.Select(x => new Uri(x, controle)).FirstOrDefault(x => DeLaBox(x, passerelle));
+                if (u != null) liste.Add(new[] { u.ToString(), type });
+                if (liste.Count == 8) break;
             }
             return liste;
         }
@@ -228,10 +259,8 @@ namespace Cloudex
                 corps.Append('<').Append(champs[i]).Append('>').Append(System.Security.SecurityElement.Escape(champs[i + 1])).Append("</").Append(champs[i]).Append('>');
             corps.Append("</u:").Append(action).Append("></s:Body></s:Envelope>");
             byte[] octets = Encoding.UTF8.GetBytes(corps.ToString());
-            var r = (HttpWebRequest)WebRequest.Create(controle);
+            var r = Requete(controle);
             r.Method = "POST";
-            r.Proxy = null;
-            r.Timeout = r.ReadWriteTimeout = 4000;
             r.ContentType = "text/xml; charset=\"utf-8\"";
             r.Headers["SOAPAction"] = "\"" + service + "#" + action + "\"";
             r.ContentLength = octets.Length;
@@ -239,13 +268,12 @@ namespace Cloudex
             string texte;
             try
             {
-                using (var rep = r.GetResponse())
-                using (var f = new StreamReader(rep.GetResponseStream())) texte = f.ReadToEnd();
+                using (var rep = r.GetResponse()) texte = Texte(rep);
             }
             catch (WebException ex)
             {
                 if (ex.Response == null) throw;
-                using (var f = new StreamReader(ex.Response.GetResponseStream())) texte = f.ReadToEnd();
+                texte = Texte(ex.Response);
                 var code = Regex.Match(texte, @"<(?:\w+:)?errorCode>\s*(\d+)");
                 var desc = Regex.Match(texte, @"<(?:\w+:)?errorDescription>([^<]*)");
                 throw new ErreurUpnp(code.Success ? int.Parse(code.Groups[1].Value) : 0, desc.Success ? desc.Groups[1].Value : ex.Message);
@@ -280,7 +308,7 @@ namespace Cloudex
             foreach (var adresse in adresses)
             {
                 List<string[]> services;
-                try { services = Services(adresse); }
+                try { services = Services(adresse, passerelle); }
                 catch (Exception ex) { derniere = ex; continue; }
                 foreach (var s in services)
                 {
@@ -291,15 +319,7 @@ namespace Cloudex
                         Soap(controle, service, "GetExternalIPAddress").TryGetValue("NewExternalIPAddress", out ip);
                         // Connexion PPP inactive d'une box qui a les deux : son IP est vide.
                         if (string.IsNullOrEmpty(ip) || ip == "0.0.0.0") { derniere = new Exception("pas d'IP externe"); continue; }
-                        bool laBox = new Uri(controle).Host == passerelle;
-                        // Un autre appareil UPnP de la maison (répéteur, deuxième routeur) derrière la box :
-                        // ouvrir chez lui ne servirait à rien, on passe à la suite.
-                        if (Privee(ip))
-                        {
-                            if (laBox) throw new InvalidOperationException("ip");
-                            derniere = new Exception("appareil UPnP qui n'est pas la box");
-                            continue;
-                        }
+                        if (Privee(ip)) throw new InvalidOperationException("ip");
                         var deja = EntreeUpnp(controle, service, proto, externe);
                         if (deja != null && deja[0] != "" && deja[0] != ipLocale) throw new InvalidOperationException("port-pris");
                         // Redirection faite à la main vers ce PC : on s'en sert sans la remplacer ni l'effacer.

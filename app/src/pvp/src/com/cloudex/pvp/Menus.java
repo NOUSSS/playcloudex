@@ -34,6 +34,7 @@ final class Menus implements Listener {
     }
 
     final Pvp pvp;
+    private final Cadence clics = new Cadence(100, 10);
 
     Menus(Pvp pvp) { this.pvp = pvp; }
 
@@ -42,6 +43,7 @@ final class Menus implements Listener {
         Player j = (Player) e.getWhoClicked();
         if (e.getInventory().getHolder() instanceof Menu m) {
             e.setCancelled(true);
+            if (!clics.passe(j.getUniqueId())) return;
             if (m.edition != null) { m.edition.clic(j, e); return; }
             var a = e.getRawSlot() >= 0 && e.getRawSlot() < m.inv.getSize() ? m.actions.get(e.getRawSlot()) : null;
             // Deux clics rapides en envoient trois : le « double clic » en plus ne compte pas.
@@ -143,7 +145,7 @@ final class Menus implements Listener {
             if (n <= x.max) l.add(salle(j, x));
         } else l.addAll(files(j, x));
         if (g == null) {
-            if (x.carte == Carte.Type.ARENE || x.carte == Carte.Type.SUMO) {
+            if (x.libre()) {
                 Combat c = pvp.combatLibre(x);
                 l.add(new Case(Texte.nomme(new ItemStack(Material.GOLD_AXE), "§6§lCombat libre", "§7On entre et on sort quand on veut", c == null ? null : "§7Dans l'arène §f" + c.combattants.size(), "", "§aClic : entrer"), (q, k) -> { q.closeInventory(); pvp.entrerLibre(q, x); }));
             }
@@ -196,7 +198,7 @@ final class Menus implements Listener {
     }
 
     void libre(Player j) {
-        modes(j, "§8Combat libre", x -> x.carte == Carte.Type.ARENE || x.carte == Carte.Type.SUMO, x -> {
+        modes(j, "§8Combat libre", Mode::libre, x -> {
             Combat c = pvp.combatLibre(x);
             int n = c == null ? 0 : c.combattants.size();
             ItemStack i = icone(x, "§7Dans l'arène §f" + n, "", "§aClic : entrer");

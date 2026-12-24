@@ -86,7 +86,11 @@ impl<'a> Nbt<'a> {
     fn liste(&self) -> &[Nbt<'a>] { if let Nbt::Liste(l) = self { l } else { &[] } }
 }
 
-struct Lecteur<'a> { o: &'a [u8], i: usize }
+// Un chunk ouvert : 16 Mo et un million de valeurs au plus (NBT_MAX, dans cloudex-serveurs.js). Au-delà, il n'est pas dessiné.
+const CHUNK_MAX: u64 = 16 * 1024 * 1024;
+const VALEURS_MAX: usize = 1_000_000;
+
+struct Lecteur<'a> { o: &'a [u8], i: usize, reste: usize }
 
 impl<'a> Lecteur<'a> {
     fn prendre(&mut self, n: usize) -> Option<&'a [u8]> {
@@ -125,6 +129,7 @@ impl<'a> Lecteur<'a> {
 
     fn valeur(&mut self, sorte: u8, fond: u32) -> Option<Nbt<'a>> {
         if fond > 64 { return None; }
+        self.reste = self.reste.checked_sub(1)?;
         Some(match sorte {
             1 => Nbt::Nombre(self.octet()? as i8 as f64),
             2 => Nbt::Nombre(i16::from_be_bytes(self.fixe()?) as f64),
@@ -154,7 +159,7 @@ impl<'a> Lecteur<'a> {
 }
 
 fn lire_nbt(o: &[u8]) -> Option<Nbt<'_>> {
-    let mut l = Lecteur { o, i: 0 };
+    let mut l = Lecteur { o, i: 0, reste: VALEURS_MAX };
     let sorte = l.octet()?;
     l.chaine()?;
     l.valeur(sorte, 0)
@@ -243,11 +248,12 @@ fn decompresser(o: &[u8], k: usize, sortie: &mut Vec<u8>) -> Option<()> {
     let longueur = u32::from_be_bytes(o.get(debut..debut + 4)?.try_into().ok()?) as usize;
     let brut = o.get(debut + 5..(debut + 4).checked_add(longueur)?.min(o.len()))?;
     match o[debut + 4] {
-        2 => flate2::read::ZlibDecoder::new(brut).read_to_end(sortie).ok()?,
-        1 => flate2::read::GzDecoder::new(brut).read_to_end(sortie).ok()?,
+        2 => flate2::read::ZlibDecoder::new(brut).take(CHUNK_MAX + 1).read_to_end(sortie).ok()?,
+        1 => flate2::read::GzDecoder::new(brut).take(CHUNK_MAX + 1).read_to_end(sortie).ok()?,
         3 => { sortie.extend_from_slice(brut); 0 }
         _ => return None,
     };
+    if sortie.len() as u64 > CHUNK_MAX { return None; }
     Some(())
 }
 

@@ -28,6 +28,8 @@ import org.bukkit.event.player.PlayerTeleportEvent;
 final class Voyage implements Listener {
     static final int PRES = 2;   // tronçons autour de l'arrivée
     final Pvp pvp;
+    // Au-delà, le décor arrive au rythme de la 1.8.
+    private final Cadence arrivees = new Cadence(1000, 5);
 
     Voyage(Pvp pvp) { this.pvp = pvp; }
 
@@ -42,6 +44,7 @@ final class Voyage implements Listener {
     // Deux tics après la position, jamais avant ni avec : tant que sa caméra glisse vers l'arrivée, le client 1.8 dessine ce qu'il
     // reçoit au mauvais endroit, ou le met en file derrière tout le reste.
     private void arriver(Player j) {
+        if (!arrivees.passe(j.getUniqueId())) return;
         EntityPlayer e = ((CraftPlayer) j).getHandle();
         boolean vole = e.abilities.isFlying;
         e.abilities.isFlying = true;

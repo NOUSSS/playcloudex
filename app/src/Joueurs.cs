@@ -72,7 +72,7 @@ namespace Cloudex
                 }
                 catch { }
                 string fichier = Path.Combine(cache, f.H);
-                if (!File.Exists(fichier)) Nuage.RecupererObjet(f.H, fichier, null);
+                if (!File.Exists(fichier)) Nuage.RecupererObjet(f.H, fichier, null, null, Math.Max(0, f.T));
                 return File.ReadAllBytes(fichier);
             };
         }
