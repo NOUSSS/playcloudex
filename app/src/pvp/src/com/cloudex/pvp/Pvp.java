@@ -46,7 +46,7 @@ public final class Pvp extends JavaPlugin implements Listener {
     int tic;
     final Random hasard = new Random();
     World monde, fin;                       // fin : le ciel de l'End, pour les cartes où les nuages gêneraient (Carte.fin)
-    String adresse = "pvp.exemple.com";
+    String adresse = "";   // celle du serveur, donnée par l'appli ; vide : rien d'affiché
     final Map<UUID, Combat> combats = new HashMap<>();   // combattants et spectateurs
     final List<Combat> enCours = new ArrayList<>();
     final Map<UUID, Fiche> fiches = new HashMap<>();   // de tous ceux qui sont déjà venus
@@ -76,7 +76,8 @@ public final class Pvp extends JavaPlugin implements Listener {
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        adresse = getConfig().getString("adresse", adresse);
+        String env = System.getenv("CLOUDEX_ADRESSE");
+        adresse = Garde.plein(env) ? env : getConfig().getString("adresse", "");
         recul.lire(getConfig());
         for (Fiche f : Fiche.toutes(dossierJoueurs())) fiches.put(f.id, f);
         try { for (Fiche f : Elo.refaire(journal.dossier(), fiches)) garder(f); }
