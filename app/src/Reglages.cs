@@ -25,7 +25,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
-namespace SurvieGifi
+namespace Cloudex
 {
     // Un changement demandé par la page (ou par un autre PC), vérifié : rien de ce qui en vient n'entre tel
     // quel dans server.properties ni dans une commande.

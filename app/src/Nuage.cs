@@ -23,7 +23,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
-namespace SurvieGifi
+namespace Cloudex
 {
     static class Json
     {
@@ -325,7 +325,7 @@ namespace SurvieGifi
         {
             var req = (HttpWebRequest)WebRequest.Create(Connexion.Url + chemin);
             req.Method = methode;
-            req.UserAgent = "survie-gifi-appli/4";
+            req.UserAgent = "Cloudex/4";
             req.Timeout = delai;
             req.ReadWriteTimeout = delai;
             code = code ?? Connexion.Code;
@@ -406,7 +406,7 @@ namespace SurvieGifi
                 }
                 byte[] donnees = corps == null ? new byte[0] : Encoding.UTF8.GetBytes(Json.Serialiseur.Serialize(corps));
                 code = code ?? Connexion.Code;
-                string tete = methode + " " + u.PathAndQuery + " HTTP/1.1\r\nHost: " + u.Authority + "\r\nUser-Agent: survie-gifi-appli/4\r\nConnection: close\r\n" +
+                string tete = methode + " " + u.PathAndQuery + " HTTP/1.1\r\nHost: " + u.Authority + "\r\nUser-Agent: Cloudex/4\r\nConnection: close\r\n" +
                     (string.IsNullOrEmpty(code) ? "" : "X-Code: " + code + "\r\n") + "X-Salon: " + Connexion.Salon + "\r\n" +
                     "Content-Type: application/json\r\nContent-Length: " + donnees.Length + "\r\n\r\n";
                 byte[] envoi = Encoding.ASCII.GetBytes(tete).Concat(donnees).ToArray();

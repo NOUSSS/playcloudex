@@ -7,7 +7,7 @@
 // (CIMD, client_id https). La page /autoriser le montre et demande la phrase une fois.
 // Tout est dans le Durable Object Gardien, en empreintes seulement : ni phrase, ni code, ni jeton en clair.
 //
-// Liaisons (deployer-mcp.ps1) : SEAU, COORD et JEU (seau, Coordinateur et routes /public/ de survie-gifi),
+// Liaisons (deployer-mcp.ps1) : SEAU, COORD et JEU (seau, Coordinateur et routes /public/ de cloudex-serveurs),
 // GARDIEN, LIMITE et LIMITE_OUTILS (débit), secret POIVRE (clé des empreintes : ne jamais le changer, tous
 // les comptes en dépendent).
 import { MOTS } from "./mcp-mots.js";
@@ -744,7 +744,7 @@ export default {
     try {
       if (requete.method === "OPTIONS") return cors(new Response(null, { status: 204 }));
       if (chemin === "/mcp" || chemin === "/mcp/") return cors(env.CALCUL_A_PART
-        ? await env.GARDIEN.get(env.GARDIEN.idFromName("calcul")).fetch(requete)   // offre gratuite : voir CALCUL_A_PART dans survie-gifi.js
+        ? await env.GARDIEN.get(env.GARDIEN.idFromName("calcul")).fetch(requete)   // offre gratuite : voir CALCUL_A_PART dans cloudex-serveurs.js
         : await routeMcp(requete, env, o));
       if (chemin.startsWith("/.well-known/")) return cors(metadonnees(chemin, o));
       if (chemin === "/oauth/inscription" && post) return cors(await inscription(requete, env));

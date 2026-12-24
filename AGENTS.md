@@ -1,7 +1,7 @@
 # Cloudex : jeux partagés entre potes
 
 Appli Windows `Cloudex.exe` : un groupe de potes héberge à tour de rôle un serveur de jeu sur son
-PC, un seul à la fois. Le monde voyage par Cloudflare R2, le Worker `survie-gifi` sait qui héberge,
+PC, un seul à la fois. Le monde voyage par Cloudflare R2, le Worker `cloudex-serveurs` sait qui héberge,
 et l'adresse reste la même quel que soit le PC (elle vise la box de l'hôte, sans
 rien entre lui et les joueurs). Jeux : Minecraft (Paper, Fabric, NeoForge) et Palworld (serveur dédié).
 Le site est l'écran de Cloudex : on y pilote ses serveurs, dans la fenêtre de l'appli ou un navigateur. Il
@@ -16,7 +16,7 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 ## Où sont les choses
 
 - `app/src/` : sources de l'appli (C#), jamais envoyées aux joueurs ; dedans, `worker/` (Worker
-  `survie-gifi`, son Durable Object `Coordinateur`, un par serveur, et le MCP)
+  `cloudex-serveurs`, son Durable Object `Coordinateur`, un par serveur, et le MCP)
   et `tests/` (les bancs).
 - `site/` : ce que montre la fenêtre de l'appli : accueil (`liste.html`), page d'un serveur (`serveur.html`)
   et ses écrans de pilotage, Utilitaire ; aussi la landing et le Worker `cloudex-site`.
@@ -141,7 +141,7 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   s'appliquaient : ordinateur et téléphone (site), fenêtre large et étroite (appli) ; la page seule,
   dans la fenêtre Cloudex (`chrome.webview`) et dans l'iframe de l'interface locale (`?appli`) ;
   Minecraft et Palworld ; admin ou joueur ; serveur libre, qui démarre, hébergé ici, chez un autre ;
-  données vides ou anciennes ; les copies de la même logique (appli et site, `survie-gifi` et
+  données vides ou anciennes ; les copies de la même logique (appli et site, `cloudex-serveurs` et
   `cloudex-site`, Java et Bedrock).
 - Relecture : avant la PR, faire relire le diff complet par un sous-agent neuf, en lui donnant
   seulement la branche de base, l'objectif en une phrase et la profondeur, jamais son propre

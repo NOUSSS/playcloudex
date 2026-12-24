@@ -1,8 +1,8 @@
 if (!crypto.subtle.timingSafeEqual) crypto.subtle.timingSafeEqual = (a, b) => { const x = new Uint8Array(a.buffer ? a.buffer.slice(a.byteOffset, a.byteOffset + a.byteLength) : a), y = new Uint8Array(b.buffer ? b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) : b); if (x.length !== y.length) throw new TypeError("longueurs"); let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i]; return d === 0; };
-// Banc : repères sans code pour une connexion reconnue (site/worker.js → survie-gifi en mémoire).
+// Banc : repères sans code pour une connexion reconnue (site/worker.js → cloudex-serveurs en mémoire).
 // node banc-reperes.mjs <dépôt>
 const [, , depot] = process.argv;
-const mod = await import(depot + "/app/src/worker/survie-gifi.js");
+const mod = await import(depot + "/app/src/worker/cloudex-serveurs.js");
 import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 const dossier = mkdtempSync(tmpdir() + "/banc-reperes-");
@@ -52,9 +52,9 @@ const hist = [...objets.keys()].filter(k => k.startsWith("petit-bois/reperes-his
 verifie("version d'avant gardée dans l'historique", hist.length === 1 && objets.get(hist[0]).includes("Maison") && !objets.get(hist[0]).includes("Ferme"), hist);
 // Sans le secret : rien
 r = await W.fetch(new Request("https://banc/site/reconnu?id=petit-bois", { headers: { "x-ip-visiteur": "2a01:e0a:1f2:3450::9" } }), env, {});
-verifie("survie-gifi /site sans secret : 403", r.status === 403, r.status);
+verifie("cloudex-serveurs /site sans secret : 403", r.status === 403, r.status);
 r = await W.fetch(new Request("https://banc/site/reperes", { method: "POST", headers: { "x-site-cle": "faux", "x-ip-visiteur": "2a01:e0a:1f2:3450::9" }, body: JSON.stringify({ id: "petit-bois", action: "ajouter", repere }) }), env, {});
-verifie("survie-gifi /site mauvais secret : 403", r.status === 403, r.status);
+verifie("cloudex-serveurs /site mauvais secret : 403", r.status === 403, r.status);
 r = await viaSite("2a01:e0a:1f2:3450::9", "/api/reperes/droit?id=petit-bois", null, { JEU: envSite.JEU });
 verifie("site sans CLE_SITE : pas reconnu", r.j.reconnu === false, r.j);
 r = await viaSite("2a01:e0a:1f2:3450::9", "/api/reperes", { id: "petit-bois", action: "ajouter", repere }, { JEU: envSite.JEU });
@@ -106,7 +106,7 @@ verifie("mes serveurs : connexion inconnue, liste vide", r.statut === 200 && r.j
 r = await viaSite("2a01:e0a:1f2:3450::77", "/api/mes-serveurs", null, { JEU: envSite.JEU });
 verifie("mes serveurs : site sans CLE_SITE, liste vide", r.j.serveurs.length === 0, r.j);
 r = await W.fetch(new Request("https://banc/site/mes-serveurs", { headers: { "x-ip-visiteur": "2a01:e0a:1f2:3450::77" } }), env, {});
-verifie("survie-gifi /site/mes-serveurs sans secret : 403", r.status === 403, r.status);
+verifie("cloudex-serveurs /site/mes-serveurs sans secret : 403", r.status === 403, r.status);
 // Inventaire en direct envoyé par le plugin (code du serveur), lu par le site.
 const U = "0a1b2c3d-1111-4222-8333-444455556666";
 const envoyer = (code, salon, corps) => W.fetch(new Request("https://banc/inventaire", { method: "POST", headers: { "x-code": code, "x-salon": salon, "content-type": "application/json" }, body: JSON.stringify(corps) }), env, {});

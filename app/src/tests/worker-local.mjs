@@ -1,4 +1,4 @@
-// Le vrai Worker survie-gifi servi en local, R2 et Durable Objects en mémoire, pour les essais de
+// Le vrai Worker cloudex-serveurs servi en local, R2 et Durable Objects en mémoire, pour les essais de
 // l'appli compilée (mono) : aucun réseau extérieur. Le serveur « essai » est créé au départ ; le
 // code que l'appli envoie est remplacé par le sien.
 // Routes de l'essai, en plus de celles du Worker :
@@ -6,7 +6,7 @@
 //   POST /essai/mode?m=…      « » normal, « ancien » (Worker sans la différence), « corrompre » (un octet
 //                             des morceaux changé en route : le Worker doit refuser)
 //   POST /essai/effacer?h=…   efface un objet du serveur dans R2
-// Usage : node --import wasm-loader.mjs worker-local.mjs <port> <survie-gifi.js>
+// Usage : node --import wasm-loader.mjs worker-local.mjs <port> <cloudex-serveurs.js>
 import http from "node:http";
 import { gzipSync, gunzipSync } from "node:zlib";
 

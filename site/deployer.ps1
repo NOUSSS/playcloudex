@@ -1,5 +1,5 @@
 ﻿# Met en ligne le site de Cloudex, à l'adresse « site » de reglages.json : bucket R2 « cloudex-site » (Cloudex.zip, fait par
-# app\src\paquet.ps1), Worker « cloudex-site » relié à « survie-gifi » (liaison JEU), et l'adresse rattachée
+# app\src\paquet.ps1), Worker « cloudex-site » relié à « cloudex-serveurs » (liaison JEU), et l'adresse rattachée
 # au Worker. Le code d'invitation est dans site\code-invitation.txt (jamais commité), tiré au sort s'il
 # manque.
 #   -SansZip : ne renvoie pas Cloudex.zip (page et code seulement).

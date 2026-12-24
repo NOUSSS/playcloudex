@@ -62,7 +62,7 @@ static class EssaiPalworld
     {
         Console.OutputEncoding = new UTF8Encoding(false);
         string racine = AppDomain.CurrentDomain.BaseDirectory;
-        var type = Assembly.LoadFrom(Path.Combine(racine, "Cloudex.exe")).GetType("SurvieGifi.Palworld");
+        var type = Assembly.LoadFrom(Path.Combine(racine, "Cloudex.exe")).GetType("Cloudex.Palworld");
         installer = type.GetMethod("Installer");
         steamcmd = (string)type.GetField("SteamCmd").GetValue(null);
         string exe = (string)type.GetField("Exe").GetValue(null), dossier = (string)type.GetField("Dossier").GetValue(null);

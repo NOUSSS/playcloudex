@@ -16,7 +16,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
 
-namespace SurvieGifi
+namespace Cloudex
 {
     class PointSauvegarde
     {
