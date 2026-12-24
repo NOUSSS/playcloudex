@@ -660,11 +660,13 @@ if (tour()) {
 }
 
 // ---------- passer d'un serveur à l'autre : rien ne bouge à l'écran (vu chez nouss), et le souvenir ne survit pas au compte ----------
+// Le PC sait tout ce que l'appli annonce (lu dans son code) : un bouton ajouté pour un nouvel ordre est essayé aussi.
+const SAIT = [...new Set(fs.readdirSync(depot + "/app/src").filter((n) => n.endsWith(".cs")).flatMap((n) => [...fs.readFileSync(depot + "/app/src/" + n, "utf8").matchAll(/ordres\["(\w+)"\] =/g)].map((m) => m[1])))];
 for (const largeur of [1920, 1000, 390]) {
   if (!tour()) continue;
   const c = await contexteNeuf({ viewport: { width: largeur, height: 900 } });
   const liste = ["survie", "pvp", "palpagos"].map((id, i) => ({ id, nom: id, jeu: id === "palpagos" ? "palworld" : "minecraft", majMonde: 1e12 - i, hebergeur: null }));
-  const pc = { pc: "a".repeat(16), nom: "PC", pseudo: "Tom", version: "1", ouvert: true, sait: ["heberger", "creer", "inviter", "reglagesLire", "sauvegardesLire", "modsLire"], serveurs: liste.map((x) => x.id), etat: null };
+  const pc = { pc: "a".repeat(16), nom: "PC", pseudo: "Tom", version: "1", ouvert: true, sait: SAIT, serveurs: liste.map((x) => x.id), etat: null };
   let relie = true, retire = null;   // retire : serveur sorti du compte, toujours connecté
   const lent = (r, o) => setTimeout(() => r.fulfill({ json: o }).catch(() => {}), 300);
   await c.route("**/*", (r) => {
@@ -678,7 +680,7 @@ for (const largeur of [1920, 1000, 390]) {
     return Promise.all([r.fetch().then((x) => x.text()), fetch(B + "/api/serveur?id=" + u.pathname.slice(1)).then((x) => x.text())]).then(([page, etatDit]) =>
       r.fulfill({ contentType: "text/html; charset=utf-8", body: page.replace("</title>", () => '</title><script type="application/json" id="etatServeur">' + etatDit + "</script>") }));
   });
-  await c.routeWebSocket("**/api/canal", (w) => { setTimeout(() => w.send(JSON.stringify({ t: "pcs", pcs: [{ ...pc, serveurs: pc.serveurs.filter((x) => x !== retire), etat: { gestion: { admin: true } } }] })), 300); });
+  await c.routeWebSocket("**/api/canal", (w) => { setTimeout(() => w.send(JSON.stringify({ t: "pcs", pcs: [{ ...pc, serveurs: pc.serveurs.filter((x) => x !== retire), etat: { gestion: { admin: true, peutCreer: true } } }] })), 300); });
   // Ce qui est là pour de bon dès le premier affichage : le menu, la bannière, la barre. (Les joueurs et le fil arrivent après, dans leurs squelettes.)
   await c.addInitScript(() => {
     window.sauts = []; const nom = (n) => n && n.nodeType === 1 && n.closest(".pl-menu, .haut, .banniere, .tuiles, #page") && !n.closest(".colonnes, #pvp, #carte, #progres") ? n.id || n.className : null;
@@ -690,7 +692,8 @@ for (const largeur of [1920, 1000, 390]) {
     await p.goto(B + "/" + id); await attendre(p, 1200);
     sauts[id] = await p.evaluate(() => window.sauts);
   }
-  const la = await p.evaluate(() => [".pl-menu", "#geNouveau", "#poInviter"].filter((s) => !document.querySelector(s)));
+  await p.goto(B + "/survie"); await attendre(p, 1200);
+  const la = await p.evaluate(() => [".pl-menu", "#geNouveau", "#poInviter", "#coConsole"].filter((s) => !document.querySelector(s)));
   verifie("changer de serveur, " + largeur + " px : rien ne bouge", !erreurs.length && !la.length && !Object.values(sauts).flat().length, { sauts, la, erreurs });
   const etatIci = () => p.evaluate(() => ({ menu: !!document.querySelector(".pl-menu"), barres: document.querySelectorAll(".ap-poste").length, adresse: document.getElementById("adresses").textContent.includes("exemple.fr") }));
   retire = "pvp"; await p.goto(B + "/pvp"); await attendre(p, 1500);

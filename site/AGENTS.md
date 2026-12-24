@@ -18,7 +18,7 @@ touche pas aux serveurs.
 - L'adresse d'un serveur ne s'affiche qu'avec son code, ou à un membre reconnu ou connecté (choix de nouss :
   elle donne l'IP de l'hôte) : jamais dans `/public/` ni dans le HTML.
 - `pilote.html`, `joueurs.html`, `gestion.html`, `mods.html`, `poste.html`, `consoles.html` : morceaux ajoutés aux pages par `worker.js`
-  (`{{PILOTE}}`). `FENETRE` dans `worker.js` : le site s'ouvre dans l'appli de tous (`true`),
+  (`{{PILOTE}}`), comme `commun.html` (`{{COMMUN}}`). `FENETRE` dans `worker.js` : le site s'ouvre dans l'appli de tous (`true`),
   de l'admin seul (`"admin"` ; tous sur une installation guidée) ou de personne (`false`), sans la republier.
 - Modpacks montrés d'abord (`PACKS`, `gestion.html`) : seulement ceux qu'un vrai serveur a démarrés avec `Creation.cs`.
 - Modes fun (`MODES_FUN`, `gestion.html`) : versions Modrinth exactes et sha512 de leur fichier, essayées sur un vrai Paper avec deux joueurs. Un
