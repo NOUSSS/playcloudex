@@ -628,7 +628,7 @@
   @media (max-width: 480px) { .adresse { gap: 6px; padding-left: 8px; } .adresse dd { font-size: 13px; } }
   .adresse-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; align-items: end; padding: 12px; background: rgba(22, 20, 18, .92); border: 2px solid var(--filet); border-radius: 8px; }
   .adresse-form label { display: grid; gap: 4px; color: var(--texte-2); font-size: 13px; }
-  .adresse-form input { width: 190px; max-width: 100%; height: 36px; padding: 0 12px; border-radius: 4px; border: 2px solid var(--bord); background: var(--puits); color: var(--texte); font: 15px var(--mono); text-transform: uppercase; }
+  .adresse-form input { width: 190px; max-width: 100%; height: 36px; padding: 0 12px; border-radius: 4px; border: 2px solid var(--bord); background: var(--puits); color: var(--texte); font: 15px var(--mono); }
   .adresse-form input::placeholder { color: var(--texte-3); }
   .adresse-form input:focus { outline: none; border-color: var(--cle); }
   .adresse-form .erreur { grid-column: 1 / -1; color: #ff8a7a; font-size: 13px; }
@@ -1481,33 +1481,34 @@
   const CLE_ADRESSES = "cloudex-adresses";
   const gardees = () => { try { return JSON.parse(localStorage.getItem(CLE_ADRESSES)) || {}; } catch (e) { return {}; } };
   const garderAdresses = (a) => { const g = gardees(); if (JSON.stringify(g[ID]) === JSON.stringify(a)) return; g[ID] = a; try { localStorage.setItem(CLE_ADRESSES, JSON.stringify(g)); } catch (e) {} };
-  let adresses = gardees()[ID] || null, deMemoire = !!adresses, hoteAvant;
+  let adresses = gardees()[ID] || null, deMemoire = !!adresses, hoteAvant, mdpInvite = null;
   async function lireAdresses(code) {
     const garde = code || localStorage.getItem(CLE_CODE) || undefined;
     try {
       const r = await fetch("/api/adresses", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: ID, code: garde }) });
       const j = await r.json();
-      if (j.adresses) { adresses = j.adresses; deMemoire = false; garderAdresses(adresses); if (code) localStorage.setItem(CLE_CODE, code); }
+      if (j.adresses) { adresses = j.adresses; mdpInvite = j.motDePasse || null; deMemoire = false; garderAdresses(adresses); if (code) localStorage.setItem(CLE_CODE, code); }
       // Code gardé que l'admin a changé depuis : la connexion ou le compte suffisent peut-être.
       else if (garde && !code && r.status === 403) { localStorage.removeItem(CLE_CODE); return lireAdresses(); }
       else if (deMemoire && j.erreur === "code") { adresses = deMemoire = false; garderAdresses(); }
       else if (!adresses) adresses = false;
       if (d) dessinerEtat();
-      return j.adresses ? null : r.status === 429 ? "Trop d’essais : attends une minute." : "Ce n’est pas le code de ce serveur.";
+      return j.adresses ? null : r.status === 429 ? "Trop d’essais. Attends une minute." : "Ce n’est pas le code de ce serveur.";
     } catch (e) {
       if (adresses === null) { adresses = false; if (d) dessinerEtat(); }
-      return "Le site ne répond pas : réessaie.";
+      return "Le site ne répond pas. Réessaie.";
     }
   }
   function ouvrirAdresse() {
-    const champ = el("input", { classe: "adresse-code", "aria-label": "Code du serveur", placeholder: "ABCD-EFGH-JKMN", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", maxlength: "80" });
+    const champ = el("input", { classe: "adresse-code", "aria-label": "Lien d’invitation ou code du serveur", placeholder: "Lien ou code", autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "300" });
     const bouton = el("button", { classe: "bouton principal", texte: "Voir" }), erreur = el("p", { classe: "erreur", role: "alert" });
-    const form = el("form", { classe: "adresse-form" }, el("label", {}, "Code du serveur", champ), bouton, erreur);
+    const form = el("form", { classe: "adresse-form" }, el("label", {}, "Lien d’invitation ou code", champ), bouton, erreur);
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
-      if (!champ.value.trim()) return champ.focus();
+      const code = (/#invite\/([0-9A-Za-z@-]+)/.exec(champ.value) || ["", champ.value])[1].replace(/@.*/, "").trim();   // comme codeInvite (poste.html)
+      if (!code) return champ.focus();
       bouton.classList.add("charge"); bouton.disabled = true;
-      const rate = await lireAdresses(champ.value.trim());
+      const rate = await lireAdresses(code);
       bouton.classList.remove("charge"); bouton.disabled = false;
       if (rate) { erreur.textContent = rate; champ.select(); } else $("adresses").parentElement.querySelector("button.copier, .vide")?.focus?.();
     });
@@ -1645,8 +1646,9 @@
       jeuChoisi = i;
       lignes().forEach((l, k) => l.classList.toggle("choisie", k === i));
       const sur = lignes()[i] && lignes()[i].querySelector("dt").textContent;
-      if (pal && mdpAppli) $("astuce").replaceChildren(noeudMdp());   // dans l'appli : le mot de passe lui-même
-      else $("astuce").textContent = !pal || !sur || !adresses ? "" : (sur === "PS5" ? "Serveurs communautaires, puis ce nom." : "Partie multijoueur, puis cette adresse.") + " Mot de passe dans Cloudex.";
+      if (pal && mdpAppli) $("astuce").replaceChildren(noeudMdp(mdpAppli));   // dans l'appli : le mot de passe lui-même
+      else if (!pal || !sur || !adresses) $("astuce").textContent = "";
+      else $("astuce").replaceChildren((sur === "PS5" ? "Serveurs communautaires, puis ce nom." : "Partie multijoueur, puis cette adresse.") + (mdpInvite ? " " : " Mot de passe dans Cloudex."), ...(mdpInvite ? [noeudMdp(mdpInvite)] : []));
       for (const b of $("jeux").children) b.setAttribute("aria-selected", String(+b.dataset.i === i));
     };
     majEnfants($("jeux"), lignes().map((l, i) => {
@@ -3856,10 +3858,10 @@
   // ailleurs la page ne change pas. Les messages ne sont acceptés que de cette origine-là.
   const ORIGINE_APPLI = "https://appli.survie";
   let mdpAppli = null;
-  function noeudMdp() {
+  function noeudMdp(mdp) {
     const copier = el("button", { classe: "bouton", type: "button", texte: "Copier" });
-    copier.addEventListener("click", async () => { try { await navigator.clipboard.writeText(mdpAppli); libelle(copier, "Copié"); setTimeout(() => libelle(copier, "Copier"), 1400); } catch (e) {} });
-    return el("span", { classe: "ap-mdp" }, "Mot de passe ", el("code", { texte: mdpAppli }), copier);
+    copier.addEventListener("click", async () => { try { await navigator.clipboard.writeText(mdp); libelle(copier, "Copié"); setTimeout(() => libelle(copier, "Copier"), 1400); } catch (e) {} });
+    return el("span", { classe: "ap-mdp" }, "Mot de passe ", el("code", { texte: mdp }), copier);
   }
   // La fenêtre de l'appli (iframe), ou le site qui pilote un PC (pilote.html) : les mêmes boutons, bandeaux et
   // console, avec un autre facteur. « appli » reçoit { cloudex: "clic"|"commande", … }.
@@ -3978,7 +3980,7 @@
       garder();
       // Palworld : le mot de passe, que la page publique ne montre jamais, vient de l'appli.
       const mdp = m.palworld && typeof m.palworld.motDePasse === "string" ? m.palworld.motDePasse : null;
-      if (mdp !== mdpAppli) { mdpAppli = mdp; if (mdp) $("astuce").replaceChildren(noeudMdp()); }
+      if (mdp !== mdpAppli) { mdpAppli = mdp; if (mdp) $("astuce").replaceChildren(noeudMdp(mdp)); }
       console_(m.console);
     }
     function console_(c) {

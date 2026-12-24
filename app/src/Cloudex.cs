@@ -2133,7 +2133,7 @@ namespace SurvieGifi
             texte = parties[0];
             string code = texte.ToUpperInvariant();
             if (code.Length == 0) return;
-            if (parties[1] == null && !Connexion.Prete) { ResultatCode("Il manque la fin du code, à partir de @. Redemande-le à ton pote."); return; }
+            if (parties[1] == null && !Connexion.Prete) { ResultatCode("Il manque la fin du code, à partir de @. Demande un nouveau lien d'invitation à ton pote."); return; }
             if (parties[1] != null && parties[1] != Connexion.Installation)
             {
                 if (entreeEnCours) return;
@@ -2187,7 +2187,7 @@ namespace SurvieGifi
 
         void LienRefuse() { relierVers = null; rangerApresLien = false; }
 
-        const string AutreInstallation = "Ce serveur est chez quelqu'un d'autre que tes serveurs actuels : ce Cloudex ne peut pas encore suivre les deux.";
+        const string AutreInstallation = "Ce Cloudex suit les serveurs d'un autre groupe. Il en faut un par groupe, chacun dans son dossier.";
 
         // Un premier code sur un Cloudex tout neuf : son installation existe et le reconnaît. Sinon, le dit.
         async Task<bool> EntrerChez(string code, string texte)

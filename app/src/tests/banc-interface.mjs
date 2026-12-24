@@ -437,10 +437,10 @@ try {
     await page.fill("#champCode", "ABCD-EFGH-JKMN");
     await page.click("#btnRejoindre");
     await page.waitForFunction(() => document.getElementById("aideCode").textContent.includes("@"));
-    await page.fill("#champCode", "abcd-efgh-jkmn@cloudex-7f3k2p");
+    await page.fill("#champCode", "https://cloudex.exemple.fr/survie#invite/abcd-efgh-jkmn@cloudex-7f3k2p");
     await page.click("#btnRejoindre");
     await page.waitForFunction(() => document.getElementById("accueil").hidden, null, { timeout: 45000 }).catch(() => {});
-    verifier("rejoindre : le code entier d'un pote ouvre son serveur", await page.locator("#accueil").isHidden());
+    verifier("rejoindre : le lien d'invitation d'un pote ouvre son serveur", await page.locator("#accueil").isHidden());
     await page.close();
   }
 

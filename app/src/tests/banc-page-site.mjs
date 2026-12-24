@@ -134,7 +134,7 @@ if (tour()) {
   await p.locator(".adresse-form input").fill("AAAA-BBBB-CCCC"); await p.keyboard.press("Enter"); await attendre(p, 200);
   await sonder(p);   // le sondage n'efface pas ce qu'on tape
   const rate = await p.locator(".adresse-form .erreur").innerText(), tape = await p.locator(".adresse-form input").inputValue();
-  await p.locator(".adresse-form input").fill("ABCD-EFGH-JKMN"); await p.keyboard.press("Enter"); await attendre(p, 200);
+  await p.locator(".adresse-form input").fill("https://cloudex.exemple.fr/test#invite/ABCD-EFGH-JKMN@cloudex-7f3k2p"); await p.keyboard.press("Enter"); await attendre(p, 200);
   const vue = await p.locator("#adresses dd").first().innerText();
   await p.reload(); await attendre(p, 800);
   const gardee = await p.locator("#adresses dd").count();

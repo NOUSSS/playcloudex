@@ -130,8 +130,6 @@
   .champ::placeholder { color: var(--texte-3); }
   .champ:focus { outline: none; border-color: var(--cle); }
   .champ:disabled { color: var(--texte-3); border-color: var(--filet); }
-  .champ.code { height: 40px; font: 16px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
-  .champ.code::placeholder { letter-spacing: .08em; }
   select.champ { appearance: none; padding-right: 32px; cursor: pointer;
     background: var(--puits) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%23b0a99e' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 10px center; }
   select.champ:disabled { cursor: default; }
@@ -776,7 +774,7 @@
   .fin { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; }
   .fin .k { font-size: var(--t1); line-height: 16px; font-weight: 500; color: var(--texte-2); }
   .val { display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 16px; background: var(--puits); border: 1px solid var(--bord); border-radius: var(--r); text-align: left; }
-  .val code { font: 20px var(--mono); letter-spacing: .08em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .val code { font: 14px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .val small { margin-left: auto; }
   .val:hover { border-color: var(--texte-2); }
 
@@ -879,13 +877,13 @@
     </svg>
     <h1 class="dymo" id="titreAccueil">Cloudex</h1>
     <div class="tuiles" data-sur="choix">
-      <button class="tuile" id="btnRejoindreDes"><svg viewBox="58.5 33.5 149 202" aria-hidden="true"><use href="#logo-cloudex"/></svg><span><b>Rejoindre des potes</b><small>Avec le code qu’ils t’ont donné</small></span></button>
+      <button class="tuile" id="btnRejoindreDes"><svg viewBox="58.5 33.5 149 202" aria-hidden="true"><use href="#logo-cloudex"/></svg><span><b>Rejoindre des potes</b><small>Avec leur lien ou leur code</small></span></button>
       <button class="tuile" id="btnCreerMes" hidden><svg aria-hidden="true"><use href="#l-cloudflare"/></svg><span><b>Créer mes serveurs</b><small>Avec ton compte Cloudflare</small></span></button>
       <button class="tuile" id="btnRetrouver"><img src="jeux/minecraft.png" alt=""><span><b>Retrouver mes serveurs</b><small>Tu avais déjà Cloudex, ici ou ailleurs</small></span></button>
     </div>
     <div class="attente-navigateur" data-sur="invitation" hidden><span class="roue"></span><b>On ouvre le serveur de tes potes…</b></div>
-    <p data-sur="rejoindre" hidden>Colle le code de leur serveur.</p>
-    <p data-sur="retrouver" hidden>Tape les 4 mots de ta phrase. Elle est dans Mon compte, sur le PC où tu as déjà Cloudex.</p>
+    <p data-sur="rejoindre" hidden>Colle leur lien d’invitation, ou le code de leur serveur.</p>
+    <p data-sur="retrouver" hidden>Tape les 4 mots de ta phrase de compte. Elle est dans Cloudex sur ton autre PC, en bas à gauche, dans Mon compte.</p>
     <p data-sur="connexion" hidden>Tes mondes seront gardés sur ton compte Cloudflare. Cloudex est gratuit. Cloudflare aussi jusqu’à 10 Go, mais il peut te demander une carte bancaire.</p>
     <button class="bouton clair" id="btnConnecter" data-sur="connexion" hidden><svg aria-hidden="true"><use href="#l-cloudflare"/></svg>Se connecter avec Cloudflare</button>
     <small data-sur="connexion" hidden>Pas de compte ? <button class="lien" id="btnInscription">En créer un</button>, puis reviens ici.</small>
@@ -901,10 +899,11 @@
     </div>
     <button class="bouton principal" id="btnPret" data-sur="prete" hidden>Créer mon premier serveur</button>
     <form id="formCode" data-sur="rejoindre retrouver" autocomplete="off" hidden>
-      <input class="champ" id="champCode" maxlength="200" spellcheck="false" placeholder="ABCD-EFGH-JKMN" aria-label="Code du serveur">
+      <input class="champ" id="champCode" maxlength="300" spellcheck="false" placeholder="Lien ou code" aria-label="Lien d’invitation ou code du serveur">
       <button class="bouton principal" id="btnRejoindre">Continuer</button>
     </form>
     <p class="aide" id="aideCode" data-sur="choix rejoindre retrouver"></p>
+    <small data-sur="retrouver" hidden>Pas de phrase ? Demande un lien d’invitation à ton pote<span id="sansPhrase">, ou <button class="lien" id="btnSansPhrase">connecte ton compte Cloudflare</button> si tu avais créé les serveurs</span>.</small>
   </div>
 </section>
 
@@ -1128,8 +1127,8 @@
         </div>
         <div class="rg-tuiles">
           <section class="rg-tuile" id="rangCode" hidden>
-            <h4>Code d’accès</h4>
-            <div class="rg-rang"><code id="codeAcces">—</code><button class="bouton" data-copie="codeAcces" title="Copier le code d’accès"><svg class="ico" aria-hidden="true"><use href="#i-copier"/></svg><span class="indic">Copier</span></button></div>
+            <h4>Code du serveur</h4>
+            <div class="rg-rang"><code id="codeAcces">—</code><button class="bouton" data-copie="codeAcces" title="Copier le code du serveur"><svg class="ico" aria-hidden="true"><use href="#i-copier"/></svg><span class="indic">Copier</span></button></div>
           </section>
           <section class="rg-tuile rg-du-monde pas-pal">
             <h4>Comptes Minecraft<span class="rg-relance" id="comptesRelance" hidden><svg class="ico" aria-hidden="true"><use href="#i-actualiser"/></svg><span></span></span></h4>
@@ -1204,7 +1203,7 @@
     <div>
       <h4>Rejoindre</h4>
       <form id="formAjout" autocomplete="off">
-        <input class="champ" id="champAjout" maxlength="200" spellcheck="false" placeholder="Code du serveur, ou ta phrase de 4 mots" aria-label="Code du serveur ou phrase de compte">
+        <input class="champ" id="champAjout" maxlength="300" spellcheck="false" placeholder="Lien, code du serveur ou phrase de compte" aria-label="Lien d’invitation, code du serveur ou phrase de compte">
         <button class="bouton" id="btnAjout">Rejoindre</button>
       </form>
       <p class="aide" id="aideAjout"></p>
@@ -1230,8 +1229,8 @@
         <label data-jeu="minecraft"><input type="radio" name="creaJeu" value="minecraft" checked><img class="vignette" src="jeux/minecraft.png" alt=""><b>Minecraft</b><span>Serveur Paper, lancé par l’appli</span></label>
         <label data-jeu="palworld"><input type="radio" name="creaJeu" value="palworld"><img class="vignette" src="jeux/palworld.png" alt=""><b>Palworld</b><span>Serveur dédié, lancé par l’appli</span></label>
       </div>
-      <p class="note intro crea-mc">Un serveur Paper neuf, partagé comme les autres : chacun pourra l’héberger avec son code d’accès. Tout se change ensuite dans server.properties ou en jeu (/gamerule).</p>
-      <p class="note intro crea-pal">Un monde Palworld partagé : chacun l’héberge à son tour avec son code d’accès. On y entre avec un mot de passe, sur PC comme sur PS5.</p>
+      <p class="note intro crea-mc">Un serveur neuf, que tes potes peuvent héberger à leur tour. Presque tout se change ensuite dans ses réglages.</p>
+      <p class="note intro crea-pal">Un monde neuf, que tes potes peuvent héberger à leur tour. On y entre avec un mot de passe, sur PC comme sur PS5.</p>
       <section class="groupe">
         <h4>Serveur</h4>
         <div class="grille">
@@ -1244,53 +1243,54 @@
           <label class="coche plein crea-mc"><input type="checkbox" id="creaJoignable" checked> Joignable par internet</label>
         </div>
       </section>
-      <section class="groupe crea-mc neuf">
-        <h4>Monde</h4>
-        <div class="grille">
-          <label class="champ-form">Type de monde<select class="champ" id="creaTypeMonde">
-            <option value="normal">Normal</option><option value="flat">Plat</option>
-            <option value="amplified">Amplifié</option><option value="large_biomes">Grands biomes</option>
-          </select></label>
-          <label class="champ-form">Graine<input class="champ" id="creaGraine" maxlength="64" spellcheck="false" placeholder="Au hasard"></label>
-          <label class="coche plein"><input type="checkbox" id="creaStructures" checked> Villages, temples et autres structures</label>
-        </div>
-      </section>
-      <section class="groupe crea-mc neuf">
-        <h4>Partie</h4>
-        <div class="grille">
-          <label class="champ-form">Mode de jeu<select class="champ" id="creaMode">
-            <option value="survival">Survie</option><option value="creative">Créatif</option>
-            <option value="adventure">Aventure</option><option value="spectator">Spectateur</option>
-          </select></label>
-          <label class="champ-form">Difficulté<select class="champ" id="creaDifficulte">
-            <option value="peaceful">Paisible</option><option value="easy">Facile</option>
-            <option value="normal">Normale</option><option value="hard">Difficile</option>
-          </select></label>
-          <label class="champ-form plein">Pour passer la nuit, doivent dormir<select class="champ" id="creaSommeil">
-            <option value="100">Tous les joueurs connectés</option><option value="50">La moitié des joueurs</option><option value="0">Un seul joueur</option>
-          </select></label>
-        </div>
-        <div class="coches">
-          <label class="coche"><input type="checkbox" id="creaHardcore"> Hardcore (une seule vie)</label>
-          <label class="coche"><input type="checkbox" id="creaPvp" checked> Combat entre joueurs (PvP)</label>
-          <label class="coche"><input type="checkbox" id="creaInventaire"> Garder son inventaire à la mort</label>
-        </div>
-      </section>
-      <section class="groupe crea-mc neuf">
-        <h4>Joueurs</h4>
-        <div class="grille">
-          <label class="champ-form">Joueurs en même temps (max.)<input class="champ" id="creaJoueursMax" type="number" min="1" max="200" value="20"></label>
-          <label class="champ-form">Opérateurs (pseudos Java)<input class="champ" id="creaOps" maxlength="200" spellcheck="false" placeholder="Ton pseudo Java, Pseudo2"></label>
-          <label class="coche plein"><input type="checkbox" id="creaListeBlanche"> Liste blanche : seuls les joueurs autorisés peuvent entrer</label>
-          <label class="champ-form plein" id="blocAutorises" hidden>Joueurs autorisés (pseudos Java, en plus des opérateurs)
-            <textarea class="champ" id="creaAutorises" spellcheck="false" placeholder="Pseudo1, Pseudo2…"></textarea>
-            <span class="note">Joueurs Bedrock : « fwhitelist add Gamertag » dans la console, une fois le serveur en ligne.</span>
-          </label>
-        </div>
-      </section>
       <details class="groupe crea-mc neuf">
-        <summary>Réglages avancés</summary>
+        <summary>Monde, partie et joueurs</summary>
         <div class="corps">
+          <section class="groupe">
+            <h4>Monde</h4>
+            <div class="grille">
+              <label class="champ-form">Type de monde<select class="champ" id="creaTypeMonde">
+                <option value="normal">Normal</option><option value="flat">Plat</option>
+                <option value="amplified">Amplifié</option><option value="large_biomes">Grands biomes</option>
+              </select></label>
+              <label class="champ-form">Graine<input class="champ" id="creaGraine" maxlength="64" spellcheck="false" placeholder="Au hasard"></label>
+              <label class="coche plein"><input type="checkbox" id="creaStructures" checked> Villages, temples et autres structures</label>
+            </div>
+          </section>
+          <section class="groupe">
+            <h4>Partie</h4>
+            <div class="grille">
+              <label class="champ-form">Mode de jeu<select class="champ" id="creaMode">
+                <option value="survival">Survie</option><option value="creative">Créatif</option>
+                <option value="adventure">Aventure</option><option value="spectator">Spectateur</option>
+              </select></label>
+              <label class="champ-form">Difficulté<select class="champ" id="creaDifficulte">
+                <option value="peaceful">Paisible</option><option value="easy">Facile</option>
+                <option value="normal">Normale</option><option value="hard">Difficile</option>
+              </select></label>
+              <label class="champ-form plein">Pour passer la nuit, doivent dormir<select class="champ" id="creaSommeil">
+                <option value="100">Tous les joueurs connectés</option><option value="50">La moitié des joueurs</option><option value="0">Un seul joueur</option>
+              </select></label>
+            </div>
+            <div class="coches">
+              <label class="coche"><input type="checkbox" id="creaHardcore"> Hardcore (une seule vie)</label>
+              <label class="coche"><input type="checkbox" id="creaPvp" checked> Combat entre joueurs (PvP)</label>
+              <label class="coche"><input type="checkbox" id="creaInventaire"> Garder son inventaire à la mort</label>
+            </div>
+          </section>
+          <section class="groupe">
+            <h4>Joueurs</h4>
+            <div class="grille">
+              <label class="champ-form">Joueurs en même temps (max.)<input class="champ" id="creaJoueursMax" type="number" min="1" max="200" value="20"></label>
+              <label class="champ-form">Opérateurs (pseudos Java)<input class="champ" id="creaOps" maxlength="200" spellcheck="false" placeholder="Ton pseudo Java, Pseudo2"></label>
+              <label class="coche plein"><input type="checkbox" id="creaListeBlanche"> Liste blanche : seuls les joueurs autorisés peuvent entrer</label>
+              <label class="champ-form plein" id="blocAutorises" hidden>Joueurs autorisés (pseudos Java, en plus des opérateurs)
+                <textarea class="champ" id="creaAutorises" spellcheck="false" placeholder="Pseudo1, Pseudo2…"></textarea>
+                <span class="note">Joueurs Bedrock : « fwhitelist add Gamertag » dans la console, une fois le serveur en ligne.</span>
+              </label>
+            </div>
+          </section>
+          <h4>Avancé</h4>
           <div class="grille">
             <label class="champ-form plein">Description dans la liste des serveurs<input class="champ" id="creaDescription" maxlength="100" spellcheck="false" placeholder="Le nom du serveur"></label>
             <label class="champ-form">Distance d’affichage (tronçons)<input class="champ" id="creaVue" type="number" min="3" max="32" value="10"></label>
@@ -1314,7 +1314,7 @@
     <div id="creaSuivi" hidden>
       <ol class="etapes" id="creaEtapes"></ol>
       <div class="fin" id="creaFin" hidden>
-        <span class="k">Code d’accès du serveur</span>
+        <span class="k" id="creaCodeNom">Lien d’invitation</span>
         <button class="val" id="creaCode" title="Cliquer pour copier"><code></code><small>Copier</small></button>
       </div>
       <p class="note suite" id="creaTexteFin"></p>
@@ -1627,6 +1627,8 @@
 
   // ---------- serveurs ----------
   // Installation guidée : le code (ou la phrase) porte à la fin le cloud où aller, ABCD-EFGH-JKMN@cloudex-7f3k2p.
+  // Un lien d'invitation du site (…/<serveur>#invite/<code>) porte ce même code.
+  const codeInvite = (t) => { const m = /(?:cloudex-web\.([a-z0-9-]+)\.workers\.dev\/.*)?#invite\/([0-9A-Za-z-]+)(@[a-z0-9-]+)?/.exec(t); return m ? m[2] + (m[3] || (m[1] ? "@" + m[1] : "")) : String(t || "").trim(); };
   const sansInstallation = (t) => String(t || "").replace(/\s*@.*$/, "");
   const normaliserCode = (t) => String(t || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 
@@ -1643,6 +1645,7 @@
     if (e.invitation) { montrerEcran("invitation"); return; }
     if (ecran === "invitation" || (n.pret && ["connexion", "navigateur", "installation"].includes(ecran) && !(installation && installation.fini))) montrerEcran("choix");
     $("btnCreerMes").hidden = !(aMoi || (!n.pret && n.installable));
+    $("sansPhrase").hidden = !!n.pret || !n.installable;
     $("btnCreerMes").querySelector("small").textContent = aMoi ? "Ton Cloudex est prêt" : "Avec ton compte Cloudflare";
     if (!n.pret && (n.installable || n.guidee)) aideAccueil(erreurCode || "", !!erreurCode);
     else if (!n.pret) aideAccueil("Le fichier app\\connexion.txt manque : l’appli ne peut pas joindre le cloud.", true);
@@ -1660,8 +1663,8 @@
     for (const x of $("accueil").querySelectorAll("[data-sur]")) x.hidden = !x.dataset.sur.split(" ").includes(nom);
     if (nom !== "rejoindre" && nom !== "retrouver") return;
     const champ = $("champCode"), phrase = nom === "retrouver";
-    champ.placeholder = phrase ? "loup lune sable vent" : "ABCD-EFGH-JKMN";
-    champ.setAttribute("aria-label", phrase ? "Phrase de compte" : "Code du serveur");
+    champ.placeholder = phrase ? "loup lune sable vent" : "Lien ou code";
+    champ.setAttribute("aria-label", phrase ? "Phrase de compte" : "Lien d’invitation ou code du serveur");
     champ.value = "";
     champ.focus();
   }
@@ -1729,6 +1732,7 @@
     envoyer({ action: "installer" });
   }
   $("btnCreerMes").addEventListener("click", () => { const n = etat.nuage || {}; if (n.pret) ouvrirCreation(); else montrerEcran("connexion"); });
+  $("btnSansPhrase").addEventListener("click", () => $("btnCreerMes").click());
   $("btnRetrouver").addEventListener("click", () => montrerEcran("retrouver"));
   $("btnRejoindreDes").addEventListener("click", () => montrerEcran("rejoindre"));
   $("btnConnecter").addEventListener("click", () => installer($("btnConnecter")));
@@ -1843,9 +1847,9 @@
 
   function modalCode(titre, texte) {
     const valider = () => {
-      const v = $("modalChamp").value.trim();
+      const v = codeInvite($("modalChamp").value);
       if (normaliserCode(sansInstallation(v)).length < 8) {
-        $("modalAide").textContent = "Un code d’accès a 12 caractères, comme ABCD-EFGH-JKMN.";
+        $("modalAide").textContent = "Il faut un lien d’invitation, ou un code comme ABCD-EFGH-JKMN.";
         $("modalAide").className = "aide err";
         return false;
       }
@@ -1857,8 +1861,8 @@
       envoyer({ action: "code", texte: v });
       return false;   // la fenêtre se ferme quand le code est accepté
     };
-    ouvrirModal({ titre: titre || "Ajouter un serveur", texte: texte || "Entre le code d’accès que t’a donné l’admin du serveur.",
-      champ: { placeholder: "XXXX-XXXX-XXXX", aide: "", max: 90, code: true },
+    ouvrirModal({ titre: titre || "Ajouter un serveur", texte: texte || "Colle le lien d’invitation ou le code du serveur.",
+      champ: { placeholder: "Lien ou code", aide: "", max: 300 },
       boutons: [{ texte: "Annuler", action: () => { attenteCode = null; } }, { texte: "Ajouter", style: "vert", action: valider }], garde: true });
     $("modalChamp").onkeydown = (ev) => { if (ev.key === "Enter") valider(); };
   }
@@ -2093,8 +2097,8 @@
     const liste = [];
     const n = e.nuage || {};
     if (!n.pret) liste.push(bandeau("", "Le fichier <b>app\\connexion.txt</b> manque : l’appli ne peut pas savoir qui héberge le serveur."));
-    else if (e.codeRefuse) liste.push(bandeau("", "Le code d’accès de <b>" + esc(e.serveur.nom) + "</b> n’est plus valable : l’admin l’a sans doute changé. Demande-lui le nouveau.",
-      [{ texte: "Entrer le nouveau code", action: () => modalCode("Nouveau code d’accès", "Entre le nouveau code de " + e.serveur.nom + ".") }]));
+    else if (e.codeRefuse) liste.push(bandeau("", "Le code de <b>" + esc(e.serveur.nom) + "</b> a changé. Demande le nouveau à l’admin.",
+      [{ texte: "Entrer le nouveau code", action: () => modalCode("Nouveau code du serveur", "Colle le nouveau lien d’invitation ou le nouveau code de " + e.serveur.nom + ".") }]));
     else if (n.erreur) liste.push(bandeau("", "Le cloud ne répond pas (" + esc(n.erreur) + "). Sans lui, impossible de savoir qui héberge : vérifie ta connexion internet."));
     if (e.alerte) liste.push(bandeau("", esc(e.alerte), [{ texte: "OK", action: () => envoyer({ action: "alerteOk" }) }]));
     // Tes potes ne peuvent pas entrer : ce qui cloche, pourquoi, quoi faire.
@@ -3045,7 +3049,6 @@
       $("modalChamp").value = champ.valeur || "";
       $("modalChamp").placeholder = champ.placeholder || "";
       $("modalChamp").maxLength = champ.max || 16;
-      $("modalChamp").classList.toggle("code", !!champ.code);
       $("modalAide").textContent = champ.aide || "";
     }
     const zone = $("modalBoutons");
@@ -3423,7 +3426,7 @@
     else if (mondeImporte && !pal && infosCrea && !$("creaVersion").value) erreur = "Paper n’existe pas encore pour Minecraft " + mondeImporte.version + " : réessaie plus tard.";
     else if (!pal) erreur = erreurReglages();
     // Domaine pas encore choisi, ou en route : la suite se passe sous l'adresse, sans message en double.
-    if (erreur === null && joignable && choixDomaine() && !domainePret()) erreur = domaine.infos && !domaine.voulu && !domaine.form ? "Choisis un domaine au bout de l’adresse." : "";
+    if (erreur === null && joignable && choixDomaine() && !domainePret()) erreur = domaine.infos && !domaine.voulu && !domaine.form ? "Choisis un domaine au bout de l’adresse. Il y en a un gratuit." : "";
     if (!joignable && !pal)
       attention = "Sans adresse internet, on ne le rejoint que depuis le PC qui l’héberge (localhost). Elle sert juste d’identifiant.";
     else if (!pal && versionEnTest($("creaVersion").value))
@@ -3801,16 +3804,16 @@
       });
 
       $("creaFin").hidden = !crea.fin;
-      if (crea.fin) $("creaCode").querySelector("code").textContent = crea.code || "—";
+      if (crea.fin) {
+        $("creaCodeNom").textContent = crea.site ? "Lien d’invitation" : "Code du serveur";
+        $("creaCode").querySelector("code").textContent = invitationCrea() || "—";
+      }
+      const invite = crea.site && !pal && !crea.adresse ? "Envoie ce lien à tes potes s’ils veulent héberger." : crea.site ? "Envoie ce lien à tes potes. Il leur donne l’adresse, et Cloudex s’ils veulent héberger." : "Donne ce code à tes potes, avec Cloudex.zip s’ils veulent héberger.";
       $("creaTexteFin").textContent = crea.fin && pal
-        ? "Donne ce code à tes potes (avec « Cloudex.zip » s’ils n’ont pas encore l’appli). Le serveur démarre maintenant chez toi pour envoyer son monde dans le cloud ; l’adresse et le mot de passe s’affichent dès qu’il est en ligne. Arrête-le quand tu veux."
+        ? invite + " Le serveur démarre chez toi. Son adresse et son mot de passe s’affichent dès qu’il est en ligne."
         : crea.fin
-        ? "Donne ce code à tes potes (avec « Cloudex.zip » s’ils n’ont pas encore l’appli). Le serveur démarre maintenant chez toi pour envoyer son monde dans le cloud"
-          + (crea.adresse ? " ; son adresse " + crea.adresse + " sera prête dès qu’il sera en ligne." : ".")
-          + " Arrête-le quand tu veux."
+        ? invite + " Le serveur démarre chez toi" + (crea.adresse ? ", à l’adresse " + crea.adresse + "." : ".")
         : "";
-      // La page du serveur (qui héberge, joueurs, stuff), faite en même temps que lui.
-      if (crea.fin && crea.site) $("creaTexteFin").textContent += " Il a aussi sa page, " + crea.site.replace(/^https:\/\//, "") + "\u00a0: qui héberge, les joueurs" + " et leur stuff.";
       const remarques = (crea.fin && crea.remarques) || [];
       $("creaRemarques").textContent = remarques.length ? "À noter : " + remarques.join(" ; ") + "." : "";
       const zone = $("creaBoutons");
@@ -3874,10 +3877,11 @@
     $(id).addEventListener("change", () => { majDependances(); verifierCrea(); });
   for (const id of ["creaJoueursMax", "creaOps", "creaAutorises", "creaVue", "creaSimulation", "creaSpawn"])
     $(id).addEventListener("input", verifierCrea);
+  const invitationCrea = () => (crea.site && crea.code ? crea.site + "#invite/" + (/\.workers\.dev\//.test(crea.site) ? sansInstallation(crea.code) : crea.code) : crea.code);
   $("creaCode").addEventListener("click", () => {
     if (!crea || !crea.code) return;
-    envoyer({ action: "copier", texte: crea.code });
-    toast("Code copié");
+    envoyer({ action: "copier", texte: invitationCrea() });
+    toast(crea.site ? "Lien copié" : "Code copié");
   });
 
   // ---------- adresse d'un serveur (admin) ----------
@@ -4575,7 +4579,7 @@
   $("btnPseudo").addEventListener("click", () => envoyer({ action: "changerPseudo" }));
   // 4 mots sans chiffre : la phrase de compte ; sinon, le code d'un serveur (comme Compte.EstPhrase).
   const estPhrase = (v) => !/\d/.test(v) && (v.match(/\p{L}+/gu) || []).length === 4;
-  const AIDE_CODE = "Il faut les 4 mots de ta phrase, ou un code comme ABCD-EFGH-JKMN.";
+  const AIDE_CODE = "Il faut un lien d’invitation, un code comme ABCD-EFGH-JKMN ou ta phrase de 4 mots.";
   // Plusieurs mots sans chiffre, pas tous de 4 lettres comme les groupes d'un code : phrase mal recopiée.
   const phraseIncomplete = (v) => { const m = v.match(/\p{L}+/gu) || []; return !/\d/.test(v) && m.length > 1 && m.some((x) => x.length !== 4); };
   const codeOuPhrase = (t) => codeOuPhraseSeul(sansInstallation(t));
@@ -4587,7 +4591,7 @@
   $("btnAutreMonde").addEventListener("click", () => envoyer({ action: "choisirMonde" }));
   $("formAjout").addEventListener("submit", (ev) => {
     ev.preventDefault();
-    const v = $("champAjout").value.trim();
+    const v = codeInvite($("champAjout").value);
     if (attenteCode) return;
     if (!codeOuPhrase(v)) { aideAjout(AIDE_CODE, true); return; }
     attenteCode = "ajout";
@@ -4597,7 +4601,7 @@
   });
   $("formCode").addEventListener("submit", (ev) => {
     ev.preventDefault();
-    const v = $("champCode").value.trim();
+    const v = codeInvite($("champCode").value);
     if (!codeOuPhrase(v)) {
       erreurCode = AIDE_CODE;
       aideAccueil(erreurCode, true);

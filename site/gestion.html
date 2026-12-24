@@ -813,12 +813,14 @@
   }
 
   // L'entrée « Nouveau serveur » : sous mes serveurs, en bas du menu (page d'un serveur) et sur l'accueil d'une installation guidée.
+  // Pour qui n'en crée pas, dans le menu : « Ajouter un serveur », celui d'un pote.
   function poserEntree() {
-    const oui = peutCreer(), bas = document.querySelector(".pl-bas .ms-lignes"), liste = document.getElementById("serveurs");
+    const cree = peutCreer(), bas = document.querySelector(".pl-bas .ms-lignes"), liste = document.getElementById("serveurs");
+    const oui = cree || (!!bas && C.ctx().pcs.some((p) => p.ouvert && p.sait.includes("codeAjouter") && p.etat && p.etat.gestion)), nom = cree ? "Nouveau serveur" : "Ajouter un serveur";
     let b = document.getElementById("geNouveau");
     if (!oui) { if (b) b.hidden = true; return; }
-    if (b) { b.hidden = false; return; }
-    if (bas) (bas.parentNode.querySelector(".pl-voir") || bas).after(b = el("button", { type: "button", id: "geNouveau", class: "ge-nouveau", title: "Nouveau serveur", clic: () => { document.body.click(); nouveauServeur(); } }, ico("plus"), el("span", { texte: "Nouveau serveur" })));
+    if (b) { b.hidden = false; b.title = b.querySelector("span").textContent = nom; return; }
+    if (bas) (bas.parentNode.querySelector(".pl-voir") || bas).after(b = el("button", { type: "button", id: "geNouveau", class: "ge-nouveau", title: nom, clic: () => { document.body.click(); if (peutCreer()) nouveauServeur(); else C.actions.ajouterServeur(); } }, ico("plus"), el("span", { texte: nom })));
     else if (liste) {
       const titre = liste.parentNode.querySelector("h2");
       b = bouton("Nouveau serveur", nouveauServeur, "principal", "plus"); b.id = "geNouveau";
