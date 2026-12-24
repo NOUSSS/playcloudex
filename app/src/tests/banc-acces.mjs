@@ -309,6 +309,11 @@ verifie("prendre la main demande « héberger »", r.j.ok === false && r.j.raiso
 await admin("/admin/droits", { id: "petit-bois", qui: await compteDe(lina), droits: { heberger: false } });
 r = await demander("/signal", { jeton: p.j.jeton, etat: "enligne" }, lina);
 verifie("retiré pendant qu'il héberge : pas coupé, et sa place se reprend après un plantage", r.j.ok && (await demander("/prendre", { machine: "pc-lina", pseudo: "Lina", ancien: p.j.jeton }, lina)).j.ok, r.j);
+const ancienPc = { ...code, "x-compte": "c".repeat(64) }, quiChef = await compteDe(ancienPc);
+await admin("/admin/droits", { id: "petit-bois", qui: quiChef, admin: false });
+verifie("l'admin retiré redevient tout le monde", await place(ancienPc, "mods") === "mods");
+r = await demander("/prendre", { machine: "pc-malo", pseudo: "Malo" }, malo);
+verifie("une appli d'avant les permissions reçoit un refus lisible", !r.j.ok && !!r.j.reserve && !!r.j.reserve.pseudo, r.j);
 r = await sansCode("/public/serveur?id=petit-bois");
 verifie("la page publique ne dit rien des permissions", !/droits/.test(JSON.stringify(r.j)), r.j);
 
