@@ -73,6 +73,10 @@
   .pl .ap-dock .ap-dock-corps { display: grid; height: auto; border: 0; }
   .pl-page { position: fixed; margin: 0; inset: var(--pl-haut, 66px) 0 0 208px; z-index: 3; overflow-y: auto; padding: 24px var(--marge); background: var(--puits); }
   .pl-page.pl-cadre { padding: 0; overflow: hidden; } .pl-cadre iframe { display: block; width: 100%; height: 100%; border: 0; }
+  /* Un écran qui couvre la page défile seul : la page dessous rend sa barre de défilement, et rien ne se décale (--pl-barre : sa largeur). */
+  html:is(.pl:not([data-vue="serveur"]), :has(.ge-feuille[open], .po-suite[open])) { overflow: hidden; scrollbar-gutter: auto; }
+  html:is(.pl:not([data-vue="serveur"]), :has(.ge-feuille[open], .po-suite[open])) body { padding-right: var(--pl-barre, 0px); }
+  .pl:is(:not([data-vue="serveur"]), :has(.ge-feuille[open], .po-suite[open])) .haut { margin-right: calc(-1 * var(--pl-barre, 0px)); padding-right: var(--pl-barre, 0px); }
   .pl-vide { display: grid; place-content: center; justify-items: center; gap: 12px; min-height: 100%; color: var(--texte-2); text-align: center; }
   .pl-vide p { margin: 0; }
   @media (max-width: 1180px) { .pl .onglets { display: none; } .pl .ap-poste, .pl .ms { margin-left: 0; } .pl .haut .dymo { margin-right: auto; max-width: 34vw; } }
@@ -509,6 +513,12 @@
   }
 
   // ---------- départ ----------
+  // Le zoom change la largeur de la barre de défilement.
+  const mesurerBarre = () => {
+    const x = el("div", { style: "position: fixed; visibility: hidden; width: 100px; overflow-y: scroll" });
+    document.body.append(x); html.style.setProperty("--pl-barre", x.offsetWidth - x.clientWidth + "px"); x.remove();
+  };
+  addEventListener("resize", mesurerBarre); mesurerBarre();
   const tete = () => document.querySelector(".haut-dedans") || document.querySelector(".haut");
   // Palworld n'a pas de skin : le meilleur pal du joueur, comme sur sa carte de la page, sinon Lamball.
   // Celui de Palworld (Steam, ou tapé) n'est pas un compte Minecraft : sa tête serait celle d'un inconnu.

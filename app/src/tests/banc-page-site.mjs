@@ -531,6 +531,12 @@ for (const [id, visiteur, cadre] of [["survie", "/utilitaire?version=26.2", "/ut
       const b = p.locator(".pl-pages button", { hasText: "Utilitaire" });
       vu = (await b.count()) ? (await b.click(), await attendre(p, 300), await p.locator(".pl-cadre iframe").getAttribute("src")) : null;
     } else vu = await p.evaluate(() => { const a = document.querySelector(".onglets .util"); return a.offsetHeight ? a.getAttribute("href") : null; });
+    if (relie && cadre) {   // sinon deux barres de défilement côte à côte
+      const defile = () => p.evaluate(() => getComputedStyle(document.documentElement).overflowY !== "hidden"), dessous = await defile();
+      await p.locator(".pl-pages button").first().click(); const seule = await defile();
+      await p.locator(".pl-pages button", { hasText: "Utilitaire" }).click();
+      verifie("menu de /" + id + " : un écran ouvert par-dessus la page l'empêche de défiler", !dessous && seule, { dessous, seule });
+    }
     if (relie && cadre) {   // la même page rechargée : la version du monde arrive après
       await p.reload(); await p.locator(".pl-cadre iframe").waitFor({ state: "attached" });
       const encore = await p.locator(".pl-cadre iframe").getAttribute("src");
