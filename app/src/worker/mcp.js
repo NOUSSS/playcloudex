@@ -117,6 +117,12 @@ function lirePhrase(texte) {
 }
 const empreintePhrase = (env, p) => empreinte(env, "phrase:" + p.cle);
 
+// La phrase qui remplace celle-ci, tirée de la graine de l'appli : redemandée après une réponse perdue, c'est la même.
+async function phraseSuivante(env, p, graine) {
+  const h = await empreinte(env, "suivante:" + graine + ":" + p.cle), plafond = 65536 - (65536 % MOTS.length);
+  return h.match(/.{4}/g).map((x) => parseInt(x, 16)).filter((n) => n < plafond).slice(0, 4).map((n) => MOTS[n % MOTS.length]);
+}
+
 // ------------------------------------------------------------------ serveurs d'un compte
 
 // Empreinte du code actuel de chaque serveur du registre (refaite quand le registre change).
@@ -691,8 +697,8 @@ async function routeMcp(requete, env, o) {
 
 // POST /compte/creer { appli, pseudo, codes } ; /compte/synchro { phrase, appli, pseudo, codes } ;
 // /compte/retrouver, comme synchro, rend en plus les codes des serveurs (PC réinstallé), jamais aux agents ;
-// /compte/couper { phrase, agent } ; /compte/quitter { phrase, appli }. Réponse : phrase, adresse MCP,
-// serveurs, agents.
+// /compte/couper { phrase, agent } ; /compte/quitter { phrase, appli } ; /compte/changer { phrase, graine, appli, pseudo,
+// codes } : une phrase neuve remplace l'ancienne. Réponse : phrase, adresse MCP, serveurs, agents.
 async function reponseCompte(env, o, mots, r, avecCodes) {
   const { registre, empreintes } = await empreintesCodes(env);
   const ids = permisDe(r.compte, [], registre, empreintes);
@@ -721,7 +727,7 @@ async function routeCompte(action, requete, env, o) {
   if (!d || typeof d !== "object") return json({ erreur: "JSON attendu." }, 400);
   const appli = typeof d.appli === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(d.appli) ? d.appli : null;
   const pseudo = nomPropre(d.pseudo).slice(0, 40);
-  if (["creer", "synchro", "retrouver", "quitter"].includes(action) && !appli) return json({ erreur: "Identifiant d'appli manquant." }, 400);
+  if (["creer", "synchro", "retrouver", "quitter", "changer"].includes(action) && !appli) return json({ erreur: "Identifiant d'appli manquant." }, 400);
 
   if (action === "creer") {
     const serveurs = await serveursDesCodes(env, d.codes);
@@ -741,11 +747,16 @@ async function routeCompte(action, requete, env, o) {
   if (action === "synchro" || action === "retrouver") r = await gardien(env, action, { phrase, reseau, appli, pseudo, serveurs: await serveursDesCodes(env, d.codes) });
   else if (action === "couper") r = await gardien(env, "couper", { phrase, reseau, agent: String(d.agent || "") });
   else if (action === "quitter") r = await gardien(env, "quitter", { phrase, reseau, appli });
-  else return json({ erreur: "Action inconnue." }, 404);
+  else if (action === "changer") {
+    if (!/^[0-9a-f]{32}$/.test(d.graine || "")) return json({ erreur: "Graine manquante." }, 400);
+    p.mots = await phraseSuivante(env, p, d.graine);
+    r = await gardien(env, "changer", { phrase, reseau, appli, pseudo, nouvelle: await empreintePhrase(env, { cle: p.mots.map(sansAccent).join(" ") }), serveurs: await serveursDesCodes(env, d.codes) });
+    if (r.erreur === "existe") return json({ erreur: "Cette phrase est déjà prise. Réessaie." }, 409);
+  } else return json({ erreur: "Action inconnue." }, 404);
   if (r.erreur === "trop") return json({ erreur: "Trop d'essais en ce moment : réessaie dans quelques minutes." }, 429);
   if (r.erreur) return json({ erreur: "Cette phrase n'ouvre aucun compte." }, 404);
   if (action === "quitter") return json({ ok: true }, 200, SANS_CACHE);
-  return reponseCompte(env, o, p.mots, r, action === "retrouver");
+  return reponseCompte(env, o, p.mots, r, action === "retrouver" || action === "changer");
 }
 
 // ------------------------------------------------------------------ entrée du Worker
@@ -795,7 +806,7 @@ export default {
 // ------------------------------------------------------------------ Gardien (Durable Object)
 
 // Un seul exemplaire (« comptes »). Clés : p:<empreinte phrase> → id du compte ; c:<id> → compte
-// { id, cree, applis: { <appli>: { quand, pseudo, serveurs: { id: empreinte du code } } }, agents, reseaux } ;
+// { id, cree, avant (empreinte de la phrase d'avant), applis: { <appli>: { quand, pseudo, serveurs: { id: empreinte du code } } }, agents, reseaux } ;
 // g:<id> → agent { id, compte, client, qui, exclus, cree, vu } ; o:<code> code d'autorisation ; t:<ticket>
 // page d'autorisation en cours ; a:<jeton> accès ; r:<jeton> renouvellement ; e:<réseau> dates de ses phrases
 // fausses. Codes, tickets, jetons et réseaux : par leur empreinte.
@@ -833,7 +844,7 @@ export class Gardien {
     if (trop && !connu) return { erreur: "trop" };
     if (!compte) return { erreur: "inconnue" };
     if (!connu) { compte.reseaux = [...(compte.reseaux || []), lieu].slice(-RESEAUX_COMPTE); await this.st.put("c:" + compte.id, compte); }
-    return { compte };
+    return { compte, lieu };
   }
 
   async vue(compte) {
@@ -902,6 +913,19 @@ export class Gardien {
         if (erreur) return { erreur };
         if (compte.applis && compte.applis[d.appli]) { delete compte.applis[d.appli]; await this.st.put("c:" + compte.id, compte); }
         return { ok: true };
+      }
+      // Seule l'appli qui change la phrase reste, avec les serveurs de toutes : les autres et les agents n'entrent plus.
+      case "changer": {
+        const id = await this.st.get("p:" + d.nouvelle), deja = id && await this.st.get("c:" + id);
+        if (deja) return deja.avant === d.phrase ? this.vue(deja) : { erreur: "existe" };
+        const { compte, lieu, erreur } = await this.compteDe(d.phrase, d.reseau);
+        if (erreur) return { erreur };
+        const serveurs = Object.assign({}, ...Object.values(compte.applis || {}).sort((x, y) => x.quand - y.quand).map((a) => a.serveurs), d.serveurs);
+        const neuf = { ...compte, avant: d.phrase, applis: { [d.appli]: { quand: maintenant, pseudo: d.pseudo, serveurs } }, agents: [], reseaux: [lieu] };
+        await this.st.put({ ["p:" + d.nouvelle]: compte.id, ["c:" + compte.id]: neuf });
+        await this.st.delete("p:" + d.phrase);
+        for (const agent of compte.agents || []) await this.st.delete("g:" + agent);
+        return this.vue(neuf);
       }
       case "couper": {
         const { compte, erreur } = await this.compteDe(d.phrase, d.reseau);

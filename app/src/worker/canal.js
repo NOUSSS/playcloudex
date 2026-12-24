@@ -14,6 +14,7 @@
 export const COMPTE = "#compte:";
 const SESSION = 180 * 24 * 3600 * 1000;   // durée d'une connexion au site
 const TICKET = 2 * 60 * 1000;
+const VISITE = 3600 * 1000;               // dernière visite d'une connexion : notée une fois par heure au plus
 const SESSIONS_MAX = 20, PCS_MAX = 20;
 const PC_OUBLIE = 90 * 24 * 3600 * 1000;  // PC jamais revu : retiré de la liste
 const PARTIS = ["quitte", "extinction", "session", "veille", "maj", "groupe"];   // pourquoi un PC ne répond plus, dit par lui juste avant
@@ -32,6 +33,7 @@ const ORDRES = {
   // Premier hébergement et compte (CanalPoste.cs).
   parefeu: {}, boxRevoir: {}, boxOuvrir: {}, boxAnnuler: {}, boxPasser: {}, diagnostic: {}, inviter: { sansServeur: true },
   pseudo: { sansServeur: true }, distance: { sansServeur: true }, codeAjouter: { sansServeur: true }, compteLire: { sansServeur: true }, compteRejoindre: { sansServeur: true }, compteCouper: { sansServeur: true },
+  phraseMontrer: { sansServeur: true }, phraseChanger: { sansServeur: true }, adminsLire: { sansServeur: true }, adminRetirer: { sansServeur: true }, lienChanger: { sansServeur: true },
   ticketAppareil: { sansServeur: true }, stockageLire: { sansServeur: true }, stockageJours: { sansServeur: true }, stockageReconnecter: { sansServeur: true }, stockageVider: { sansServeur: true },
   ouvrirIci: { sansServeur: true },
   // Son propre cloud (Groupes.cs) : le PC s'y relance, cette page le perd.
@@ -51,7 +53,7 @@ const sha = async (t) => hex(await crypto.subtle.digest("SHA-256", new TextEncod
 const hasard = () => hex(crypto.getRandomValues(new Uint8Array(32)));
 
 // Les 4 mots de la phrase, comme les lit cloudex-mcp (lirePhrase), en une empreinte. L'appli fait le même
-// calcul (Canal.cs) : un PC ne donne la phrase elle-même que sur demande de la page (compteLire), sans que rien ne la garde ici.
+// calcul (Canal.cs) : un PC ne donne la phrase elle-même qu'après un oui sur ce PC (phraseMontrer), sans que rien ne la garde ici.
 export async function empreintePhrase(texte) {
   const mots = String(texte || "").slice(0, 300).replace(/@.*$/s, "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z]+/).filter(Boolean);
   return mots.length === 4 ? sha("cloudex-site:" + mots.join(" ")) : null;
@@ -81,31 +83,54 @@ export async function canalPc(req, env) {
 const lireSession = (v) => { const m = /^([0-9a-f]{64})\.([0-9a-f]{64})$/.exec(v || ""); return m ? { h: m[1], secret: m[2] } : null; };
 
 // Les serveurs du compte derrière ce témoin, { relie: false } si la connexion n'est pas (ou plus) bonne.
-export async function lireCompte(env, temoin) {
+export async function lireCompte(env, temoin, appareil) {
   const s = lireSession(temoin);
   if (!s) return { relie: false };
-  return (await poster(env, s.h, "/lire", { secret: s.secret })).json();
+  return (await poster(env, s.h, "/lire", { secret: s.secret, appareil })).json();
 }
+
+// Le navigateur d'une connexion au site, d'après son User-Agent : « Chrome sur Windows ». appli : la fenêtre Cloudex.
+function lireAppareil(ua, appli) {
+  const trouver = (l) => (l.find(([, r]) => r.test(ua)) || [])[0];
+  const nom = appli ? "Cloudex" : trouver([["Edge", /Edg(A|iOS)?\//], ["Opera", /OPR\//], ["Samsung Internet", /SamsungBrowser\//], ["Firefox", /Firefox\/|FxiOS\//], ["Chrome", /Chrome\/|CriOS\//], ["Safari", /Safari\//]]);
+  const sur = trouver([["iPhone", /iPhone/], ["iPad", /iPad/], ["Android", /Android/], ["Windows", /Windows/], ["Mac", /Macintosh/], ["Linux", /Linux/]]);
+  if (!nom && !sur) return null;
+  return { nom: (nom || "Navigateur") + (sur ? " sur " + sur : ""), logo: { iPhone: "apple", iPad: "apple", Mac: "apple", Android: "android", Windows: "windows", Linux: "linux" }[sur] || null };
+}
+
+// Les clés d'admin des PC (ADMIN_<…>) : { nom du PC, dernière fois }, dans le même objet que « fausses ».
+export const noterAdmin = (env, id, nom) => poster(env, "admins", "/admins", { id, nom });
+export const lireAdmins = async (env) => (await poster(env, "admins", "/admins", {})).json();
 
 // Routes /site/compte… et /site/canal (CLE_SITE déjà vérifiée par routesSite). reseau : la connexion du visiteur (prefixeIp).
 export async function routesCompte(req, env, url, reseau) {
-  const temoin = req.headers.get("x-session") || "";
+  const temoin = req.headers.get("x-session") || "", ua = (req.headers.get("x-appareil") || "").slice(0, 400);
   if (url.pathname === "/site/canal") {
     const s = lireSession(temoin);
     if (!s) return json({ erreur: "session" }, 401);
     return appeler(env, s.h, "/site", { headers: { upgrade: "websocket", "x-secret": s.secret } });
   }
-  if (url.pathname === "/site/compte" && req.method === "GET") return json(await lireCompte(env, temoin));
+  if (url.pathname === "/site/compte" && req.method === "GET") return json(await lireCompte(env, temoin, lireAppareil(ua)));
+  if (url.pathname === "/site/compte/securite" && req.method === "GET") {
+    const s = lireSession(temoin);
+    return s ? poster(env, s.h, "/connexions", { secret: s.secret }) : json({ erreur: "session" }, 401);
+  }
   if (req.method !== "POST") return json({ erreur: "methode" }, 405);
   if (url.pathname === "/site/compte/sortir") {
     const s = lireSession(temoin);
     return s ? poster(env, s.h, "/sortir", { secret: s.secret }) : json({ ok: true });
   }
-  if (url.pathname !== "/site/compte/entrer") return json({ erreur: "route" }, 404);
   const corps = (await req.json().catch(() => null)) || {};
+  if (url.pathname === "/site/compte/couper") {
+    const s = lireSession(temoin);
+    return s ? poster(env, s.h, "/couper", { secret: s.secret, id: corps.id }) : json({ erreur: "session" }, 401);
+  }
+  if (url.pathname !== "/site/compte/entrer") return json({ erreur: "route" }, 404);
+  const appareil = lireAppareil(ua, corps.appli === true), avant = lireSession(temoin);
+  const ici = (h) => ({ h, appareil, ...(avant && avant.h === h ? { avant: avant.secret } : {}) });   // déjà connecté à ce compte
   if (corps.ticket !== undefined) {
     const t = lireSession(corps.ticket);
-    return t ? poster(env, t.h, "/entrer", { ticket: t.secret, h: t.h }) : json({ ok: false, erreur: "ticket" }, 403);
+    return t ? poster(env, t.h, "/entrer", { ticket: t.secret, ...ici(t.h) }) : json({ ok: false, erreur: "ticket" }, 403);
   }
   const empreinte = await empreintePhrase(corps.phrase);
   if (!empreinte) return json({ ok: false, erreur: "mots" }, 400);
@@ -114,7 +139,7 @@ export async function routesCompte(req, env, url, reseau) {
   // Un même objet compte pour tous les comptes. Site d'avant, qui ne dit pas d'où vient le visiteur : sans limite.
   const fausses = { reseau: reseau && (await sha(env.CLE_SITE + ":" + reseau)).slice(0, 16), phrase: h.slice(0, 8) };
   if (reseau && (await (await poster(env, "fausses", "/fausses", fausses)).json()).trop) return json({ ok: false, erreur: "trop" }, 429);
-  const r = await poster(env, h, "/entrer", { h });
+  const r = await poster(env, h, "/entrer", ici(h));
   if (reseau && r.status === 403) await poster(env, "fausses", "/fausses", { ...fausses, rate: true });
   return r;
 }
@@ -174,6 +199,13 @@ export class CompteSite {
       return bonne;
     });
   }
+  // Une réponse ne va qu'à la page qui a donné l'ordre : elle peut porter la phrase. Un Cloudex d'avant la joint à compteLire,
+  // sans rien demander sur le PC : elle s'arrête ici. Page reconnectée entre-temps : aux autres réponses seulement.
+  repondre(m, pc) {
+    const { phrase, ...reste } = m, permis = (this.c.pcs[pc]?.sait || []).includes("phraseMontrer");
+    const pages = this.pagesOuvertes(), siennes = pages.filter((w) => ((w.deserializeAttachment() || {}).ordres || []).includes(m.n));
+    for (const w of siennes.length ? siennes : pages) this.envoyer(w, { ...reste, ...(phrase !== undefined && permis && siennes.length ? { phrase } : {}), pc });
+  }
   auxSites(m) { for (const w of this.pagesOuvertes()) this.envoyer(w, m); }
 
   // Une prise ouverte. « ping » reçoit « pong » sans réveiller l'objet.
@@ -202,13 +234,49 @@ export class CompteSite {
     return json({ trop: Object.keys(tout[reseau] || {}).length >= PHRASES_FAUSSES });
   }
 
+  async admins({ id, nom }) {
+    const tout = (await this.ctx.storage.get("admins")) || {};
+    if (id) {
+      tout[id] = { nom: court(nom, 40) || (tout[id] && tout[id].nom) || null, vu: Date.now() };
+      await this.ctx.storage.put("admins", tout);
+    }
+    return json(tout);
+  }
+
+  // Une connexion au site sert : quand, et depuis quoi (celles d'avant n'ont que leur fin).
+  async visite(cle, appareil) {
+    const s = this.c.sessions[cle], t = Date.now();
+    if (s.appareil ? t - (s.vu || 0) < VISITE : !appareil) return;
+    s.vu = t;
+    s.appareil = s.appareil || appareil;
+    await this.sauver();
+  }
+  // Jamais le témoin : un bout de son empreinte suffit à la désigner.
+  connexions(ici) {
+    const ouvertes = new Set(this.pagesOuvertes().map((w) => (w.deserializeAttachment() || {}).session));
+    return Object.entries(this.c.sessions).map(([k, s]) => ({ id: k.slice(0, 16), nom: (s.appareil || {}).nom || null, logo: (s.appareil || {}).logo || null, vu: ouvertes.has(k) ? Date.now() : s.vu || s.fin - SESSION, ici: k === ici }))
+      .sort((a, b) => b.ici - a.ici || b.vu - a.vu);
+  }
+
+  // La phrase a changé : plus rien n'entre par l'ancienne, ni navigateur ni PC. Pour toujours.
+  async fermer(ws) {
+    this.c = { ferme: true, pcs: {}, sessions: {}, tickets: {} };
+    this.etats.clear();
+    await this.sauver();
+    this.pagesOuvertes();
+    for (const w of this.ctx.getWebSockets("pc")) try { w.close(w === ws ? 1000 : 4005, "phrase"); } catch (e) {}
+  }
+
   async fetch(req, url) {
+    if (url.pathname === "/compte/admins") return this.admins(await req.json());
     if (url.pathname === "/compte/fausses") return this.fausses(await req.json());
     const c = await this.charger(), t = Date.now(), chemin = url.pathname.slice("/compte".length);
+    if (chemin === "/pc" && c.ferme) return json({ erreur: "phrase" }, 410);
     if (chemin === "/pc") return this.ouvrir("pc", { h: req.headers.get("x-nom") }).reponse;
     if (chemin === "/site") {
       const cle = await sha(req.headers.get("x-secret") || "");
       if (!Object.hasOwn(c.sessions, cle)) return json({ erreur: "session" }, 401);
+      await this.visite(cle);
       const { serveur, reponse } = this.ouvrir("site", { session: cle });
       this.envoyer(serveur, { t: "pcs", pcs: this.pcs() });
       // Chaque PC renvoie son état et sa console : l'objet a pu dormir depuis.
@@ -216,11 +284,22 @@ export class CompteSite {
       return reponse;
     }
     const corps = await req.json().catch(() => ({}));
+    if (chemin === "/connexions" || chemin === "/couper") {
+      const cle = await sha(String(corps.secret));
+      if (!Object.hasOwn(c.sessions, cle)) return json({ erreur: "session" }, 401);
+      if (chemin === "/couper") {
+        for (const k of Object.keys(c.sessions)) if (k !== cle && (corps.id === "autres" || k.slice(0, 16) === corps.id)) delete c.sessions[k];
+        c.tickets = {};   // l'un d'eux rouvrirait une connexion coupée
+        await this.sauver();
+      }
+      return json({ ok: true, connexions: this.connexions(cle) });
+    }
     if (chemin === "/lire" || chemin === "/sortir") {
       const cle = await sha(String(corps.secret));
       const bon = Object.hasOwn(c.sessions, cle);
       if (chemin === "/lire") {
         if (!bon) return json({ relie: false });
+        await this.visite(cle, corps.appareil);
         // Registre effacé : la connexion au site reste bonne, sans serveur le temps qu'il soit refait.
         const serveurs = await this.serveurs().catch(siRegistreAbsent(null));
         return json({ relie: true, pseudo: this.pcs().map((p) => p.pseudo || p.pseudoPalworld).find(Boolean) || null, serveurs: (serveurs || []).map((s) => s.id), pcs: this.pcs(), ...(serveurs ? {} : { erreur: "registre" }) });
@@ -238,10 +317,17 @@ export class CompteSite {
         if (!Object.hasOwn(c.tickets, cle)) return json({ ok: false, erreur: "ticket" }, 403);
         delete c.tickets[cle];
       // Aucun PC relié avec cette phrase : une faute de frappe, ou un Cloudex pas encore à jour. Rien n'est gardé.
-      } else if (!Object.keys(c.pcs).length) return json({ ok: false, erreur: "inconnu" }, 403);
+      } else if (c.ferme || !Object.keys(c.pcs).length) return json({ ok: false, erreur: "inconnu" }, 403);
+      // Cloudex redonne un ticket à chaque ouverture : la même connexion continue, sans pousser dehors celle du téléphone.
+      const deja = corps.avant && await sha(String(corps.avant));
+      if (deja && Object.hasOwn(c.sessions, deja)) {
+        c.sessions[deja] = { ...c.sessions[deja], fin: t + SESSION, vu: t, appareil: corps.appareil || c.sessions[deja].appareil };
+        await this.sauver();
+        return json({ ok: true, session: corps.h + "." + corps.avant, duree: SESSION / 1000 });
+      }
       const secret = hasard(), sessions = Object.entries(c.sessions).sort((a, b) => a[1].fin - b[1].fin);
       for (const [k] of sessions.slice(0, Math.max(0, sessions.length - SESSIONS_MAX + 1))) delete c.sessions[k];
-      c.sessions[await sha(secret)] = { fin: t + SESSION };
+      c.sessions[await sha(secret)] = { fin: t + SESSION, vu: t, appareil: corps.appareil || null };
       await this.sauver();
       this.pagesOuvertes();
       return json({ ok: true, session: corps.h + "." + secret, duree: SESSION / 1000 });
@@ -255,6 +341,7 @@ export class CompteSite {
     try { m = JSON.parse(brut); } catch (e) { return; }
     if (!m || typeof m !== "object" || Array.isArray(m)) return;
     await this.charger();
+    if (this.c.ferme) return ws.close(4005, "phrase");
     const a = ws.deserializeAttachment() || {};
     return a.sorte === "pc" ? this.dePc(ws, a, m) : this.deSite(ws, a, m, brut.length);
   }
@@ -277,7 +364,7 @@ export class CompteSite {
       const valables = await this.serveursDe(codes, true).catch(siRegistreAbsent(null));   // un serveur peut être tout neuf
       // Registre effacé : aucun code ne se vérifie. Ceux déjà rangés restent, le PC se représentera.
       if (!valables) return ws.close(4003, "registre");
-      if ((ws.deserializeAttachment() || {}).pc !== pc) return;   // parti ou remplacé pendant la vérification
+      if ((ws.deserializeAttachment() || {}).pc !== pc || this.c.ferme) return;   // parti, remplacé ou fermé pendant la vérification
       const neuf = { nom: court(m.nom, 40) || "PC", pseudo: court(m.pseudo, 40), pseudoPalworld: court(m.pseudoPalworld, 40), version: court(m.version, 20), vu: Date.now(),
         distance: typeof m.distance === "boolean" ? m.distance : undefined,   // lancement à distance ; absent : appli d'avant
         sait: (Array.isArray(m.sait) ? m.sait : []).filter((x) => typeof x === "string" && x.length <= 40).slice(0, 80), codes: valables.map((s) => s.code), ids: valables.map((s) => s.id) };
@@ -292,6 +379,7 @@ export class CompteSite {
     if (!a.pc) return;   // pas encore dit bonjour
     // Ce PC passe dans un autre compte : celui-ci n'y peut plus rien, et perd les serveurs qu'il apportait.
     if (m.t === "quitter") {
+      if (m.phraseChangee === true) return this.fermer(ws);
       ws.serializeAttachment({ ...a, pc: null });
       delete this.c.pcs[a.pc];
       this.etats.delete(a.pc);
@@ -310,7 +398,7 @@ export class CompteSite {
       this.etats.set(a.pc, m.etat);
       this.auxSites({ t: "etat", pc: a.pc, etat: m.etat });
     } else if (m.t === "console" && Array.isArray(m.lignes)) this.auxSites({ t: "console", pc: a.pc, debut: m.debut === true, lignes: m.lignes });
-    else if (m.t === "reponse") this.auxSites({ ...m, pc: a.pc });
+    else if (m.t === "reponse") this.repondre(m, a.pc);
     else if (m.t === "ticket") {
       const secret = hasard();
       if (Object.keys(this.c.tickets).length >= 10) this.c.tickets = {};
@@ -337,6 +425,7 @@ export class CompteSite {
       if (!siens.some((s) => s.id === m.id)) return refus("serveur");
     }
     const prise = this.prise(m.pc);
+    ws.serializeAttachment({ ...a, ordres: [...(a.ordres || []), m.n].slice(-10) });
     if (pc.parti || !this.ouvert(prise) || !this.envoyer(prise, m)) return refus("ferme");
   }
 

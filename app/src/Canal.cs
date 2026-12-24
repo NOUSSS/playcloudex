@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.WebSockets;
 using System.Security.Cryptography;
 using System.Text;
@@ -30,6 +31,19 @@ namespace Cloudex
 
         public bool Ouvert { get { return ws.State == WebSocketState.Open; } }
         public bool FiniNormalement { get { return ws.CloseStatus == WebSocketCloseStatus.NormalClosure; } }
+
+        // Le site a fermé ce compte : sa phrase a été changée (4005 sur un lien ouvert, 410 à l'ouverture, « fermer » dans canal.js).
+        public static bool CompteFerme(Exception ex)
+        {
+            for (; ex != null; ex = ex.InnerException)
+            {
+                if (ex is CompteFermeException) return true;
+                var web = ex as WebException;
+                var rep = web == null ? null : web.Response as HttpWebResponse;
+                if (rep != null) return rep.StatusCode == HttpStatusCode.Gone;
+            }
+            return false;
+        }
 
         // Empreinte de la phrase de compte : le même calcul que canal.js (empreintePhrase). null : pas 4 mots.
         public static string Empreinte(string phrase)
@@ -62,7 +76,11 @@ namespace Cloudex
                 while (ws.State == WebSocketState.Open)
                 {
                     var r = await ws.ReceiveAsync(new ArraySegment<byte>(morceau), CancellationToken.None).ConfigureAwait(false);
-                    if (r.MessageType == WebSocketMessageType.Close) return;
+                    if (r.MessageType == WebSocketMessageType.Close)
+                    {
+                        if (r.CloseStatus != null && (int)r.CloseStatus.Value == 4005) throw new CompteFermeException();
+                        return;
+                    }
                     message.Write(morceau, 0, r.Count);
                     if (message.Length > TailleMax) throw new InvalidOperationException("message trop long");
                     if (!r.EndOfMessage) continue;
@@ -106,6 +124,8 @@ namespace Cloudex
         }
     }
 
+    class CompteFermeException : Exception { }
+
     // Un ordre refusé, avec la phrase montrée sur le site.
     class OrdreRefuse : Exception
     {
@@ -132,6 +152,8 @@ namespace Cloudex
         string canalDe;   // installation et phrase du lien ouvert
         string canalCode;
         bool departEnCours;
+        string phraseRemplacee;   // installation et phrase que le site n'accepte plus : changée depuis un autre PC
+        bool PhraseRemplacee { get { return phraseRemplacee != null && phraseRemplacee == Connexion.Url + "|" + moi.Phrase; } }
         DateTime prochainDepart;
         string bonjourDit, etatDit;
         Dictionary<string, object> etatSite;
@@ -158,7 +180,7 @@ namespace Cloudex
             if (canal != null && canalDe != Connexion.Url + "|" + moi.Phrase)
             {
                 var c = canal;
-                Dire(new Dictionary<string, object> { { "t", "quitter" } });
+                Dire(MessageDepart(moi.QuitteChange));
                 canalPret = false;
                 canalDe = null;
                 PlusTard(3, c.Couper);
@@ -193,7 +215,11 @@ namespace Cloudex
             canalCode = code;
             string rate = null, url = Connexion.Url;
             try { await Task.Run(() => c.Vivre(url, code, compte, () => Ui(() => { if (canal == c) CanalOuvert(); }), m => Ui(() => { if (canal == c && canalDe == Connexion.Url + "|" + moi.Phrase) MessageDuSite(m); }))); }
-            catch (Exception ex) { rate = ex.Message; }
+            catch (Exception ex)
+            {
+                rate = ex.Message;
+                if (Canal.CompteFerme(ex) && url + "|" + moi.Phrase == canalDe) PhraseChangeeAilleurs(canalDe);
+            }
             c.Couper();
             bool etaitPret = canalPret;
             canal = null;
@@ -208,6 +234,21 @@ namespace Cloudex
             if (rate != null && essaisCanal == 3) Program.JournalFichier("[Appli] Lien avec le site pas ouvert, nouvel essai plus tard : " + rate);
         }
 
+        // Ce PC a gardé l'ancienne phrase : le site ne le voit plus, et la nouvelle se tape dans l'interface locale.
+        void PhraseChangeeAilleurs(string pour)
+        {
+            if (phraseRemplacee == pour) return;
+            phraseRemplacee = pour;
+            Journal("[Appli] La phrase de ton compte Cloudex a changé. Tape la nouvelle dans Mon compte.");
+            ecranVoulu = "phrase";
+            if (pageprete) PosterEcran();
+        }
+
+        static Dictionary<string, object> MessageDepart(bool change)
+        {
+            return new Dictionary<string, object> { { "t", "quitter" }, { "phraseChangee", change } };
+        }
+
         // Le compte d'avant apprend que ce PC l'a quitté, même si le lien était coupé à ce moment-là : par un lien à son nom,
         // juste le temps de le dire. Redit jusqu'à ce qu'il réponde.
         async void DireDepart(string code, string compte)
@@ -217,6 +258,7 @@ namespace Cloudex
             prochainDepart = DateTime.Now.AddMinutes(10);
             var c = new Canal();
             string url = Connexion.Url;
+            bool change = moi.QuitteChange;
             var bonjour = MessageBonjour();
             bonjour["codes"] = bonjour["sait"] = new string[0];
             PlusTard(20, c.Couper);
@@ -225,15 +267,16 @@ namespace Cloudex
                 await Task.Run(() => c.Vivre(url, code, compte, () =>
                 {
                     c.Envoyer(bonjour);
-                    c.Envoyer(new Dictionary<string, object> { { "t", "quitter" } });
+                    c.Envoyer(MessageDepart(change));
                 }, m => { }));
                 dit = c.FiniNormalement;
             }
-            catch (Exception) { }   // redit plus tard
+            catch (Exception ex) { dit = Canal.CompteFerme(ex); }   // sinon, redit plus tard
             c.Couper();
             departEnCours = false;
             if (!dit || moi.Quitte != compte) return;
             moi.Quitte = null;
+            moi.QuitteChange = false;
             moi.Enregistrer();
         }
 

@@ -66,7 +66,38 @@ namespace Cloudex
                 });
                 return attente.Task;
             };
-            foreach (var nom in new[] { "pseudo", "distance", "codeAjouter", "compteLire", "compteRejoindre", "compteCouper", "ticketAppareil" }) ordresSansServeur.Add(nom);
+            foreach (var nom in new[] { "pseudo", "distance", "codeAjouter", "compteLire", "compteRejoindre", "compteCouper", "ticketAppareil", "phraseMontrer", "phraseChanger" }) ordresSansServeur.Add(nom);
+
+            // ---------- sécurité : la phrase ne part vers le site qu'après un oui sur ce PC
+            ordres["phraseMontrer"] = async a =>
+            {
+                await ExigerAccordDuSite("phraseMontrer", "Montrer ta phrase de compte sur le site ?", 60000);
+                if (moi.Phrase == null || moi.Graine != null) VueCompte(await RangerCompte());
+                return VuePhrase();
+            };
+            ordres["phraseChanger"] = async a =>
+            {
+                await ExigerAccordDuSite("phraseChanger", "Changer ta phrase de compte ?", 60000);
+                VueCompte(await ChangerPhrase());
+                return VuePhrase();
+            };
+            ordres["adminsLire"] = a => LireAdmins();
+            ordres["adminRetirer"] = async a =>
+            {
+                ExigerAdmin();
+                string qui = Json.Texte(a, "qui") ?? "", sous = Connexion.Installation;
+                if (sous == null || !Regex.IsMatch(qui, "^[0-9A-F]{12}$")) throw new OrdreRefuse("Ce PC n'est plus dans la liste.");
+                if (qui == Installation.IdAdmin(moi.Machine)) throw new OrdreRefuse("Ce PC ne peut pas se retirer lui-même.");
+                if (!CompteCloudflare.Relie) throw new OrdreRefuse("La connexion à Cloudflare a expiré. Refais-la dans Mon compte, Stockage.");
+                await Task.Run(() => Installation.RetirerAdmin(sous, qui));
+                adminsRetires.Add(qui);
+                Journal("[Appli] Un PC n'est plus admin (Mon compte).");
+                return await LireAdmins();
+            };
+            ordres["lienChanger"] = OrdreLienChanger;
+            foreach (var nom in new[] { "adminsLire", "adminRetirer", "lienChanger" }) ordresSansServeur.Add(nom);
+            ordresSi["adminsLire"] = ordresSi["adminRetirer"] = () => EstAdmin && Connexion.Installation != null;
+            ordresSi["lienChanger"] = () => EstAdmin;
 
             // ---------- annoncé seulement par un PC qui le peut (Annonces)
             ordres["inviter"] = a =>
@@ -198,9 +229,50 @@ namespace Cloudex
             if (!r.Ok) throw new OrdreRefuse(Json.Texte(r.Donnees, "erreur"));
             var d = new Dictionary<string, object>();
             object v;
-            foreach (string k in new[] { "phrase", "mcp", "agents", "exemples" }) if (r.Donnees.TryGetValue(k, out v)) d[k] = v;
-            d["phrase"] = Connexion.Complet(Json.Texte(d, "phrase"));
+            foreach (string k in new[] { "mcp", "agents", "exemples" }) if (r.Donnees.TryGetValue(k, out v)) d[k] = v;
             return d;
+        }
+
+        Dictionary<string, object> VuePhrase() { return new Dictionary<string, object> { { "phrase", Connexion.Complet(moi.Phrase) } }; }
+
+        // ---------------------------------------------------------------- admin d'une installation guidée
+
+        readonly HashSet<string> adminsRetires = new HashSet<string>();   // le Worker met quelques secondes à le savoir
+
+        async Task<Dictionary<string, object>> LireAdmins()
+        {
+            ExigerAdmin();
+            var r = await Task.Run(() => Nuage.Appeler("GET", "/admin/cles", null, null, Admin.Cle, 15000, ""));
+            // Cloud pas encore à jour : pas de liste.
+            var admins = r.Ok ? Json.Dicos(r.Donnees, "admins").Where(x => !adminsRetires.Contains(Json.Texte(x, "id") ?? "")).ToArray() : new Dictionary<string, object>[0];
+            return new Dictionary<string, object> { { "admins", admins } };
+        }
+
+        // Un lien d'invitation neuf : l'ancien n'ouvre plus rien. Jamais pendant qu'un pote héberge, son PC ne pourrait plus
+        // envoyer le monde.
+        async Task<Dictionary<string, object>> OrdreLienChanger(Dictionary<string, object> a)
+        {
+            ExigerAdmin();
+            var s = MesServeurs.Trouver(Json.Texte(a, "id"));
+            if (s == null) throw new OrdreRefuse("Ce PC ne connaît pas ce serveur.");
+            var e = await Task.Run(() => Nuage.Appeler("GET", "/etat", null, s.Id, Admin.Cle, 15000, ""));
+            if (!e.Ok) throw new OrdreRefuse("Le cloud ne répond pas à ce PC. Réessaie dans un instant.");
+            var pris = Json.Dico(e.Donnees, "hebergeur") ?? Json.Dico(e.Donnees, "reserve");
+            if (pris != null && !EstMoi(pris)) throw new OrdreRefuse((Json.Texte(pris, "pseudo") ?? "Quelqu'un") + " héberge ce serveur. Change le lien quand sa partie sera finie.");
+            var corps = new Dictionary<string, object> { { "id", s.Id }, { "nouveauCode", true } };
+            var r = await Task.Run(() => Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, ""));
+            string code = Json.Texte(r.Donnees, "code");
+            if (!r.Ok || string.IsNullOrEmpty(code)) throw new OrdreRefuse("Le cloud n'a pas changé le lien (" + r.Code + "). Réessaie.");
+            var neuf = InfosServeur.Depuis(s.VersJson());
+            neuf.Code = code;
+            var infos = await Task.Run(() => { try { return Nuage.Appeler("GET", "/serveur", null, null, null, 15000, code); } catch (Exception) { return null; } });
+            if (infos != null && infos.Ok) neuf.MajDepuis(infos.Donnees);
+            MesServeurs.Ajouter(neuf);
+            if (actuel != null && actuel.Id == neuf.Id) { actuel = neuf; Connexion.Code = code; codeRefuse = false; }
+            Journal("[Appli] Lien d'invitation de « " + neuf.Nom + " » changé. L'ancien ne marche plus.");
+            DireBonjour();   // le site vérifie les serveurs de ce PC par leur code
+            EnvoyerEtat();
+            return null;
         }
 
         // ---------------------------------------------------------------- relier un navigateur

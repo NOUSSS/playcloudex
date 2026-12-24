@@ -21,7 +21,7 @@
 
 import { lireMondePalworld, especeDe } from "./palworld.js";
 import carteWasm from "./carte.wasm";
-import { canalPc, routesCompte, lireCompte, CompteSite } from "./canal.js";
+import { canalPc, routesCompte, lireCompte, noterAdmin, lireAdmins, CompteSite } from "./canal.js";
 import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 // Connexion directe : le Worker vérifie lui-même que le Minecraft de l'hôte répond avant d'y envoyer les joueurs.
@@ -122,11 +122,27 @@ async function cleEgale(recue, secret) {
 // La clé d'admin : ADMIN (deployer.ps1), ou une par PC, ADMIN_<…> (installation guidée, Installation.cs).
 const CLE_ADMIN = /^ADMIN(_[0-9A-F]{12})?$/;
 const empreinteAdmin = (cle) => createHash("sha256").update("admin:" + cle).digest("hex").slice(0, 16);
+// Le nom de cette clé, null si aucune.
 async function estAdmin(req, env) {
   const recue = req.headers.get("x-admin");
-  if (!recue) return false;
-  for (const nom of Object.keys(env)) if (CLE_ADMIN.test(nom) && await cleEgale(recue, env[nom])) return true;
-  return false;
+  if (!recue) return null;
+  for (const nom of Object.keys(env)) if (CLE_ADMIN.test(nom) && await cleEgale(recue, env[nom])) return nom;
+  return null;
+}
+
+// Les PC admin d'une installation guidée : leur nom et leur dernier appel, notés une fois par heure au plus.
+const adminsNotes = new Map();
+async function voirAdmin(req, env, nom) {
+  if (nom === "ADMIN" || Date.now() - (adminsNotes.get(nom) || 0) < 3600000) return;
+  let pc = "";
+  try { pc = decodeURIComponent(req.headers.get("x-pc") || ""); } catch (e) {}
+  adminsNotes.set(nom, Date.now());
+  await noterAdmin(env, nom.slice(6), pc.replace(/[\p{Cc}\u2028-\u202e\u2066-\u2069]+/gu, " ").trim()).catch(() => adminsNotes.delete(nom));
+}
+async function adminsConnus(env, moi) {
+  const vus = await lireAdmins(env);
+  return Object.keys(env).filter((nom) => nom !== "ADMIN" && CLE_ADMIN.test(nom) && env[nom]).map((nom) => nom.slice(6))
+    .map((id) => ({ id, nom: null, vu: null, ...vus[id], ici: "ADMIN_" + id === moi })).sort((a, b) => b.ici - a.ici || (b.vu || 0) - (a.vu || 0));
 }
 
 function nomSalon(req) {
@@ -3154,7 +3170,8 @@ export default {
     if (url.pathname.startsWith("/site/")) return routesSite(req, env, url);
     // Chemins internes d'un compte (canal.js) : jamais de l'extérieur.
     if (url.pathname.startsWith("/compte/")) return json({ erreur: "route" }, 404);
-    const admin = await estAdmin(req, env);
+    const cleAdmin = await estAdmin(req, env), admin = !!cleAdmin;
+    if (admin) await voirAdmin(req, env, cleAdmin);
     const code = req.headers.get("x-code");
     const demande = nomSalon(req);
     // Ancienne clé partagée (avant les codes) : seulement les salons qui existaient alors, et la
@@ -3190,6 +3207,7 @@ export default {
     }
     if (salon === "registre") return json({ erreur: "salon" }, 400);
 
+    if (url.pathname === "/admin/cles" && req.method === "GET") return admin ? json({ admins: await adminsConnus(env, cleAdmin) }) : json({ erreur: "admin" }, 403);
     if (url.pathname.startsWith("/admin/")) return admin ? routesAdmin(req, env, url).catch(refusConflit) : json({ erreur: "admin" }, 403);
 
     // Le lien permanent d'un PC, pour être piloté depuis le site (canal.js) : avec un vrai code seulement.
@@ -3615,7 +3633,17 @@ export class Coordinateur {
       if (this.cles.size > 500) this.cles.clear();
       this.cles.set(compte, cle);
     }
+    await this.suivrePhrase(s, cle, req.headers.get("x-compte-avant"));
     return { cle, admin, parCle };
+  }
+  // Phrase changée : ce que l'admin a réglé pour cette personne la suit, une fois, et l'ancienne phrase n'en a plus rien.
+  async suivrePhrase(s, cle, avant) {
+    if (!/^[0-9a-f]{64}$/.test(avant || "") || Object.hasOwn(s.droits.gens, cle)) return;
+    const vieille = createHash("sha256").update("droits:" + s.droits.sel + ":" + avant).digest("hex").slice(0, 32);
+    if (!Object.hasOwn(s.droits.gens, vieille)) return;
+    s.droits.gens[cle] = s.droits.gens[vieille];
+    delete s.droits.gens[vieille];
+    await this.sauver();
   }
   // Un compte vu avec une clé d'admin qui sert encore. Sans empreinte : noté avant qu'elle existe.
   estChef(g) {

@@ -602,5 +602,15 @@ decalage += 11 * 60000;
 r = await depuis("192.0.2.7", phrase);
 verifie("10 min plus tard : rouvert", r.statut === 200, r.j);
 
+// Phrase changée : l'ancienne, les autres PC et les agents n'ouvrent plus rien ; une réponse perdue redonne la même.
+{
+  const changer = (graine) => appel("/compte/changer", { methode: "POST", corps: { phrase: vieille, graine, appli: "appli-essai-0101", pseudo: "Tom", codes: [CODES.pal] } });
+  const vieille = (await appel("/compte/creer", { methode: "POST", corps: { appli: "appli-essai-0101", pseudo: "Tom", codes: [CODES.pal] } })).j.phrase;
+  await appel("/compte/synchro", { methode: "POST", corps: { phrase: vieille, appli: "appli-essai-0102", codes: ["NOUV-EAUC-ODE1"] } });
+  const G = "0123456789abcdef".repeat(2), sans = await changer("court"), un = await changer(G), deux = await changer(G), autre = await changer("f".repeat(32));
+  const morte = await appel("/compte/synchro", { methode: "POST", corps: { phrase: vieille, appli: "appli-essai-0102", codes: [] } });
+  verifie("changer la phrase : 4 mots neufs, les serveurs de tous les PC, la même si on redemande", sans.statut === 400 && un.statut === 200 && un.j.phrase.split(" ").length === 4 && un.j.phrase !== vieille && un.j.codes.length === 2 && deux.j.phrase === un.j.phrase, [sans, un, deux]);
+  verifie("phrase changée : l'ancienne n'ouvre plus aucun compte, même pour en changer", morte.statut === 404 && autre.statut === 404 && (await appel("/compte/synchro", { methode: "POST", corps: { phrase: un.j.phrase, appli: "appli-essai-0101", codes: [CODES.pal] } })).statut === 200, [morte, autre]);
+}
 console.log("\n" + ok + " réussis, " + ko + " en échec");
 process.exit(ko ? 1 : 0);
