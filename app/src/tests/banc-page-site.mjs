@@ -561,6 +561,52 @@ for (const largeur of [1100, 390]) {
   await c.close();
 }
 
+// ---------- passer d'un serveur à l'autre : rien ne bouge à l'écran (vu chez nouss), et le souvenir ne survit pas au compte ----------
+for (const largeur of [1920, 1000, 390]) {
+  if (!tour()) continue;
+  const c = await contexteNeuf({ viewport: { width: largeur, height: 900 } });
+  const liste = ["survie", "pvp", "palpagos"].map((id, i) => ({ id, nom: id, jeu: id === "palpagos" ? "palworld" : "minecraft", majMonde: 1e12 - i, hebergeur: null }));
+  const pc = { pc: "a".repeat(16), nom: "PC", pseudo: "Tom", version: "1", ouvert: true, sait: ["heberger", "creer", "inviter", "reglagesLire", "sauvegardesLire", "modsLire"], serveurs: liste.map((x) => x.id), etat: null };
+  let relie = true, retire = null;   // retire : serveur sorti du compte, toujours connecté
+  const lent = (r, o) => setTimeout(() => r.fulfill({ json: o }).catch(() => {}), 300);
+  await c.route("**/*", (r) => {
+    const u = new URL(r.request().url());
+    if (u.origin !== B) return r.abort();
+    if (u.pathname === "/api/compte") return lent(r, relie ? { relie, pseudo: "Tom", serveurs: pc.serveurs.filter((x) => x !== retire), pcs: [{ ...pc, serveurs: pc.serveurs.filter((x) => x !== retire) }] } : { relie });
+    if (u.pathname === "/api/mes-serveurs") return lent(r, { maintenant: 1e12, serveurs: relie ? liste : [] });
+    if (u.pathname === "/api/adresses") return relie && r.request().postDataJSON().id !== retire ? lent(r, { ok: true, adresses: r.request().postDataJSON().id === "palpagos" ? { palworld: "pal.exemple.fr" } : { java: "a.exemple.fr", bedrock: "a.exemple.fr" } }) : lent(r, { ok: false, erreur: "code" });
+    if (r.request().resourceType() !== "document") return r.continue();
+    // L'état du serveur est écrit dans la page, comme le fait worker.js.
+    return Promise.all([r.fetch().then((x) => x.text()), fetch(B + "/api/serveur?id=" + u.pathname.slice(1)).then((x) => x.text())]).then(([page, etatDit]) =>
+      r.fulfill({ contentType: "text/html; charset=utf-8", body: page.replace("</title>", () => '</title><script type="application/json" id="etatServeur">' + etatDit + "</script>") }));
+  });
+  await c.routeWebSocket("**/api/canal", (w) => { setTimeout(() => w.send(JSON.stringify({ t: "pcs", pcs: [{ ...pc, serveurs: pc.serveurs.filter((x) => x !== retire), etat: { gestion: { admin: true } } }] })), 300); });
+  // Ce qui est là pour de bon dès le premier affichage : le menu, la bannière, la barre. (Les joueurs et le fil arrivent après, dans leurs squelettes.)
+  await c.addInitScript(() => {
+    window.sauts = []; const nom = (n) => n && n.nodeType === 1 && n.closest(".pl-menu, .haut, .banniere, .tuiles, #page") && !n.closest(".colonnes, #pvp, #carte, #progres") ? n.id || n.className : null;
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) for (const s of e.sources) if (nom(s.node) && (Math.abs(s.previousRect.x - s.currentRect.x) > 1 || Math.abs(s.previousRect.y - s.currentRect.y) > 1)) window.sauts.push(nom(s.node) + " " + [s.previousRect.x, s.previousRect.y, s.currentRect.x, s.currentRect.y].map(Math.round)); }).observe({ type: "layout-shift", buffered: true });
+  });
+  const p = suivre(await c.newPage()), erreurs = [], sauts = {};
+  p.on("pageerror", (e) => erreurs.push(e.message));
+  for (const id of ["survie", "pvp", "palpagos", "survie", "pvp", "palpagos"]) {   // la première visite de chacun remplit le souvenir
+    await p.goto(B + "/" + id); await attendre(p, 1200);
+    sauts[id] = await p.evaluate(() => window.sauts);
+  }
+  const la = await p.evaluate(() => [".pl-menu", "#geNouveau", "#poInviter"].filter((s) => !document.querySelector(s)));
+  verifie("changer de serveur, " + largeur + " px : rien ne bouge", !erreurs.length && !la.length && !Object.values(sauts).flat().length, { sauts, la, erreurs });
+  const etatIci = () => p.evaluate(() => ({ menu: !!document.querySelector(".pl-menu"), barres: document.querySelectorAll(".ap-poste").length, adresse: document.getElementById("adresses").textContent.includes("exemple.fr") }));
+  retire = "pvp"; await p.goto(B + "/pvp"); await attendre(p, 1500);
+  const sorti = await etatIci();
+  retire = null; await p.goto(B + "/pvp"); await attendre(p, 1500);
+  const rentre = await etatIci();
+  verifie("serveur sorti du compte puis revenu, " + largeur + " px : menu et adresse suivent", !sorti.menu && !sorti.adresse && rentre.menu && rentre.barres === 1 && rentre.adresse && !erreurs.length, { sorti, rentre, erreurs });
+  relie = false;
+  await p.goto(B + "/survie"); await p.locator(".pl-entrer").waitFor({ timeout: 10000 }).catch(() => {}); await attendre(p, 600);
+  const r = await p.evaluate(() => ({ menu: !!document.querySelector(".pl-menu"), entrer: !!document.querySelector(".pl-entrer"), adresse: document.getElementById("adresses").textContent, garde: localStorage.getItem("cloudex-compte") }));
+  verifie("compte coupé, " + largeur + " px : ni menu ni adresse gardés", !r.menu && r.entrer && r.garde === null && !r.adresse.includes("exemple.fr"), r);
+  await c.close();
+}
+
 // ---------- accueil d'une installation guidée : la liste de ses serveurs ----------
 for (const largeur of [1100, 390]) {
   if (!tour()) continue;

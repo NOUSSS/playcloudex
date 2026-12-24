@@ -61,7 +61,9 @@
   h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
   li { list-style: none; }
   [hidden] { display: none !important; }
-  .dymo { display: inline-block; background: var(--ruban); color: var(--texte); font-family: var(--dymo); font-stretch: 125%; font-weight: 800; padding: 2px 10px; box-shadow: 0 1px 2px rgba(0, 0, 0, .5); white-space: nowrap; }
+  /* Le temps que la police arrive : la même largeur (mesurée), sinon le nom rétrécit ou passe à la ligne, et la barre bouge. */
+  @font-face { font-family: "Archivo attente"; font-weight: 800; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Roboto Bold"), local("Roboto-Bold"); size-adjust: 130%; ascent-override: 67.5%; descent-override: 16.2%; line-gap-override: 0%; }
+  .dymo { display: inline-block; background: var(--ruban); color: var(--texte); font-family: "Archivo", "Archivo attente", "Segoe UI", sans-serif; font-stretch: 125%; font-weight: 800; padding: 2px 10px; box-shadow: 0 1px 2px rgba(0, 0, 0, .5); white-space: nowrap; }
 
   /* Barre du haut */
   .haut { position: sticky; top: 0; z-index: 5; background: var(--puits); border-bottom: 2px solid var(--filet); }
@@ -78,7 +80,7 @@
      se montrer : sinon les bandeaux arrivaient après et poussaient toute la page. */
   .dans-appli:not(.ap-pret) main { visibility: hidden; }
   .dans-appli .haut-dedans { max-width: none; min-height: 64px; }   /* hauteur des boutons de l'appli, réservée avant leur arrivée */
-  .dans-appli .haut .dymo { opacity: 1 !important; pointer-events: auto !important; flex: none; max-width: 22vw; font-size: 16px; line-height: 22px; }
+  .dans-appli .haut .dymo { opacity: 1 !important; pointer-events: auto !important; flex: 0 1000 auto; min-width: 0; max-width: 22vw; font-size: 16px; line-height: 22px; }   /* s'il manque de la place, le nom cède avant les boutons : « Gérer » ne bouge pas */
   .dans-appli .onglets { margin-left: 8px; }   /* boutons de l'appli calés à droite : ils ne flottent plus au milieu de la place libre */
   .dans-appli .onglets a { padding: 6px 10px; }
   .ap-poste { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; margin-left: auto; }
@@ -873,7 +875,7 @@
   }
   @keyframes fondu { from { opacity: 0; } }
   /* « Mes serveurs » : menu de la barre, les serveurs où cette connexion est reconnue (appli Cloudex
-     vue ici). Caché tant que la liste est vide. Copie identique dans index.html et serveur.html. */
+     vue ici). Caché tant que la liste est vide. Le même menu est dans index.html, sans le souvenir. */
   .ms { position: relative; flex: none; }
   .ms > button { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border-radius: 4px; border: 2px solid var(--bord); background: var(--survol); color: var(--texte); font: inherit; font-weight: 700; font-size: 15px; cursor: pointer; white-space: nowrap; }
   .ms > button:hover { border-color: var(--texte-3); }
@@ -1467,15 +1469,20 @@
 
   // ---------- adresse ----------
   // null : pas encore de réponse ; false : à demander avec le code ; sinon { java, bedrock… }.
-  let adresses = null, hoteAvant;
+  // Celles de la dernière visite d'abord, pour que la bannière ne bouge pas ; un refus les oublie.
+  const CLE_ADRESSES = "cloudex-adresses";
+  const gardees = () => { try { return JSON.parse(localStorage.getItem(CLE_ADRESSES)) || {}; } catch (e) { return {}; } };
+  const garderAdresses = (a) => { const g = gardees(); if (JSON.stringify(g[ID]) === JSON.stringify(a)) return; g[ID] = a; try { localStorage.setItem(CLE_ADRESSES, JSON.stringify(g)); } catch (e) {} };
+  let adresses = gardees()[ID] || null, deMemoire = !!adresses, hoteAvant;
   async function lireAdresses(code) {
     const garde = code || localStorage.getItem(CLE_CODE) || undefined;
     try {
       const r = await fetch("/api/adresses", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: ID, code: garde }) });
       const j = await r.json();
-      if (j.adresses) { adresses = j.adresses; if (code) localStorage.setItem(CLE_CODE, code); }
+      if (j.adresses) { adresses = j.adresses; deMemoire = false; garderAdresses(adresses); if (code) localStorage.setItem(CLE_CODE, code); }
       // Code gardé que l'admin a changé depuis : la connexion ou le compte suffisent peut-être.
       else if (garde && !code && r.status === 403) { localStorage.removeItem(CLE_CODE); return lireAdresses(); }
+      else if (deMemoire && j.erreur === "code") { adresses = deMemoire = false; garderAdresses(); }
       else if (!adresses) adresses = false;
       if (d) dessinerEtat();
       return j.adresses ? null : r.status === 429 ? "Trop d’essais : attends une minute." : "Ce n’est pas le code de ce serveur.";
@@ -4020,7 +4027,7 @@
 <script>
 // « Mes serveurs » : menu de la barre. Le site demande au Worker des serveurs ceux où cette connexion
 // est reconnue (/api/mes-serveurs : appli Cloudex vue ici, ou joueur accepté depuis là). Rien dans
-// l'appli (?appli) : elle a sa propre liste. Copie identique dans index.html et serveur.html.
+// l'appli (?appli) : elle a sa propre liste. Le même menu est dans index.html, sans le souvenir.
 (() => {
   const menu = document.getElementById("mesServeurs");
   if (!menu || /[?&]appli(=|&|$)/.test(location.search)) return;
@@ -4096,8 +4103,13 @@
   const charger = () => fetch("/api/mes-serveurs").then((r) => r.json()).then((d) => {
     if (!d || !Array.isArray(d.serveurs)) return;
     const j = JSON.stringify(d.serveurs) + Math.floor((d.maintenant || 0) / 60000);
-    if (j !== dite) { dite = j; remplir(d); }
+    if (j === dite) return;
+    dite = j; remplir(d);
+    try { localStorage.setItem(SOUVENIR, JSON.stringify({ serveurs: d.serveurs })); } catch (e) {}
   }).catch(() => {});
+  // La liste de la dernière page d'abord : le menu a déjà sa hauteur quand la vraie arrive.
+  const SOUVENIR = "cloudex-mes-serveurs";
+  try { const m = JSON.parse(localStorage.getItem(SOUVENIR)); if (m && Array.isArray(m.serveurs)) remplir(m); } catch (e) {}
   document.addEventListener("cloudex-serveurs", charger);   // pilote.html : la liste reste visible dans son menu
   const ouvrir = (oui) => {
     bouton.setAttribute("aria-expanded", String(oui)); panneau.hidden = !oui;

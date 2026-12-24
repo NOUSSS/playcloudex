@@ -557,11 +557,13 @@
   let repris = false;
   function suivre() {
     if (!html.classList.contains("pl")) return;
-    if (!repris) { repris = true; reprendre(); }
     html.classList.add("po-membre");
     const x = C.ctx(), e = x.etat;
-    suivreAccord(x.pc, e);
-    suivreBox(x.pc, e);
+    if (x.lu) {
+      if (!repris) { repris = true; reprendre(); }
+      suivreAccord(x.pc, e);
+      suivreBox(x.pc, e);
+    }
     let b = document.getElementById("poInviter");
     const oui = !!pcPour("inviter");
     if (oui && !b) { b = bouton("Inviter un pote", "", inviter); b.id = "poInviter"; document.getElementById("rejoindre").append(b); } else if (!oui && b && !b.disabled) b.remove();
@@ -569,6 +571,7 @@
   if (S) {
     if (localStorage.getItem("cloudex-code-" + S.id)) html.classList.add("po-membre");   // invité, ou code déjà tapé ici
     setInterval(suivre, 500);
+    document.addEventListener("cloudex-pcs", suivre);
     lireInvitation();
   }
 })();

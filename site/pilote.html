@@ -56,7 +56,8 @@
   .pl-bas .pl-compte img { width: 28px; height: 28px; border-radius: 2px; image-rendering: pixelated; }
   .pl .onglets { margin-left: 12px; } .pl .ap-poste { margin-left: auto; }
   @media (min-width: 761px) { .pl .ms { display: none; } }
-  .pl .haut-dedans { max-width: none; }
+  .pl .haut-dedans { max-width: none; min-height: 64px; }   /* avec ou sans boutons, d'un serveur à l'autre */
+  @media (min-width: 901px) { .pl .banniere { min-height: 202px; } }   /* place de « Java, Bedrock », de l'adresse et d'« Inviter un pote » */
   .pl #hebergerHaut, .pl #aideAppli, .pl .ms .ms-texte { display: none; }
   .pl .haut .dymo { max-width: 24vw; }
   .pl main { margin-left: 208px; max-width: none; }
@@ -181,7 +182,7 @@
     const contenu = el("div", {}, el("ul", { class: "pl-pcs" }, pcs.map((p) => lignePc(p))));
     for (const f of surCompte) { const n = f(ctx()); if (n) contenu.append(n); }
     fenetre({ titre: compte.pseudo || "Mon compte", contenu, boutons: [
-      { texte: "Se déconnecter", action: () => { poster("/api/compte/sortir").catch(() => {}).then(() => location.reload()); } }, { texte: "Fermer" }] });
+      { texte: "Se déconnecter", action: () => { oublier(); poster("/api/compte/sortir").catch(() => {}).then(() => location.reload()); } }, { texte: "Fermer" }] });
   }
 
   // ---------- lien avec les PC ----------
@@ -231,11 +232,31 @@
       return;
     }
     if (hote && !prevenu && pcs.some((p) => p.ouvert)) { prevenu = true; hote.postMessage({ fenetre: "prete" }); }
+    if (m.t === "pcs") { compte.serveurs = [...new Set([...compte.serveurs, ...pcs.flatMap((p) => p.serveurs || [])])]; retenir(); }   // un serveur tout juste créé ou ajouté
     redessiner(); pcsLus();
   }
   // Les PC du compte ont changé, ou viennent d'être lus (gestion.html) ; « lu » : /api/compte a répondu.
   let lu = false;
   const pcsLus = () => { lu = true; document.dispatchEvent(new Event("cloudex-pcs")); };
+  // Le compte tel qu'à la dernière page : le menu et les boutons sont là dès le premier affichage, au lieu de pousser la
+  // page en arrivant (nouss, 24/12/2026, en changeant de serveur). /api/compte corrige derrière.
+  const SOUVENIR = "cloudex-compte";
+  const retenir = () => { try { localStorage.setItem(SOUVENIR, JSON.stringify({ pseudo: compte.pseudo, serveurs: compte.serveurs, pcs: pcs.map((p) => ({ ...p, etat: null })) })); } catch (e) {} };
+  // Seulement après un compte : l'adresse et la liste d'un simple joueur reconnu restent.
+  const oublier = () => { try { if (localStorage.getItem(SOUVENIR)) for (const k of [SOUVENIR, "cloudex-mes-serveurs", "cloudex-adresses"]) localStorage.removeItem(k); } catch (e) {} };
+  let ouvert = false;
+  function ouvrir() {
+    ouvert = true;
+    if (S && compte.serveurs.includes(S.id)) ouvrirPilote(); else boutonMoi();
+  }
+  function ouvrirDeMemoire() {
+    if (ENTRER || ouvert || lu || !tete()) return;   // /api/compte a déjà répondu
+    let m = null; try { m = JSON.parse(localStorage.getItem(SOUVENIR)); } catch (e) {}
+    if (!m || !Array.isArray(m.serveurs) || !Array.isArray(m.pcs)) return;
+    compte = { relie: true, pseudo: m.pseudo, serveurs: m.serveurs }; pcs = m.pcs;
+    ouvrir();
+    document.dispatchEvent(new Event("cloudex-pcs"));   // sans « lu » : ce n'est qu'un souvenir
+  }
   const REFUS = { ferme: "Cloudex est fermé sur ce PC : ouvre-le, puis réessaie.", version: "Mets Cloudex à jour sur ce PC : ferme-le et rouvre-le.", pc: "Ce PC n’est plus dans ton compte.",
     serveur: "Ce PC n’a plus le bon code pour ce serveur.", ordre: "Ça n’existe pas encore." };
   // Un ordre pour un PC : sa réponse, ou une erreur avec une phrase à montrer. Le numéro ne sert qu'une fois : le PC ne
@@ -353,7 +374,8 @@
 
   // Une page du menu : { cle, nom, icone (adresse), sait (ordre que le PC doit connaître), jeux (liste, ou rien), dessiner(zone, ctx) }.
   function page(p) { pages.push(p); if (menu) dessinerMenu(); }
-  const visibles = () => { const d = S.donnees() || {}, p = pcActif(); return pages.filter((x) => (!x.jeux || x.jeux.includes(d.jeu || "minecraft")) && (!x.sait || (p && p.sait.includes(x.sait)))); };
+  const visibles = () => { const jeu = jeuIci(), p = pcActif(); return pages.filter((x) => (!x.jeux || x.jeux.includes(jeu)) && (!x.sait || (p && p.sait.includes(x.sait)))); };
+  const jeuIci = () => (S.donnees() || {}).jeu || "minecraft";
   let menuDit = "", hoteDit = null;
   function dessinerMenu() {
     const image = (x) => (typeof x.icone === "function" ? x.icone() : x.icone), l = visibles(), j = l.map((x) => x.cle + image(x)).join() + vue;
@@ -386,7 +408,7 @@
   // ---------- départ ----------
   const tete = () => document.querySelector(".haut-dedans") || document.querySelector(".haut");
   // Palworld n'a pas de skin : le meilleur pal du joueur, comme sur sa carte de la page, sinon Lamball.
-  const avatar = () => S && (S.donnees() || {}).jeu === "palworld" ? S.avatarPal(compte.pseudo) || "/api/pal?id=SheepBall" : "https://mc-heads.net/avatar/" + encodeURIComponent(compte.pseudo && !/^\./.test(compte.pseudo) ? compte.pseudo : "MHF_Steve") + "/32";
+  const avatar = () => S && jeuIci() === "palworld" ? S.avatarPal(compte.pseudo) || "/api/pal?id=SheepBall" : "https://mc-heads.net/avatar/" + encodeURIComponent(compte.pseudo && !/^\./.test(compte.pseudo) ? compte.pseudo : "MHF_Steve") + "/32";
   // Mes serveurs et le compte : en bas du menu ; au téléphone, dans le panneau ouvert depuis la barre du haut.
   function poserBas() {
     const lignes = document.querySelector("#mesServeursListe .ms-lignes"), panneau = document.getElementById("mesServeursListe"), etroit = matchMedia("(max-width: 760px)");
@@ -441,9 +463,8 @@
     const haut = document.querySelector(".haut"), mesurer = () => html.style.setProperty("--pl-haut", haut.offsetHeight + "px");
     new ResizeObserver(mesurer).observe(haut); mesurer();
     poste = S.brancher((m) => { if (m.cloudex === "clic" && ACTIONS[m.cible]) ACTIONS[m.cible](); else if (m.cloudex === "commande") agir("commande", { texte: m.texte }); });
-    const jeu = (S.donnees() || {}).jeu;
-    pages.unshift({ cle: "serveur", nom: "Serveur", icone: () => { const i = document.getElementById("iconeServeur"); return i && i.complete && i.naturalWidth ? i.src : "/api/icone?nom=Grass_Block"; } },
-      { cle: "console", nom: "Console", icone: jeu === "palworld" ? "/api/objet-palworld?id=Material_Computer" : "/api/icone?nom=Diamond_Pickaxe", jeux: ["minecraft", "palworld"] });
+    pages.unshift({ cle: "serveur", nom: "Serveur", icone: () => { const i = document.getElementById("iconeServeur"), l = document.querySelector(".ms-ligne[aria-current] img"); return i && i.complete && i.naturalWidth ? i.src : l && jeuIci() === "palworld" ? l.src : "/api/icone?nom=Grass_Block"; } },
+      { cle: "console", nom: "Console", icone: () => (jeuIci() === "palworld" ? "/api/objet-palworld?id=Material_Computer" : "/api/icone?nom=Diamond_Pickaxe"), jeux: ["minecraft", "palworld"] });
     listePages = el("div", { class: "pl-pages" });
     menu = el("nav", { class: "pl-menu", "aria-label": "Menu du serveur" }, listePages);
     poserBas();
@@ -468,8 +489,14 @@
       return;
     }
     if (!tete()) return;
-    try { compte = await (await fetch("/api/compte")).json(); } catch (e) { return; }
-    if (compte.erreur) return;
+    let c; try { c = await (await fetch("/api/compte")).json(); } catch (e) { c = { erreur: "site" }; }
+    if (c.erreur) { if (ouvert) relier(); return; }
+    // Le souvenir ne vaut plus : déconnecté, ou ce serveur est sorti du compte ; entré, son menu s'ouvre.
+    const avant = ouvert && S && compte.serveurs.includes(S.id);
+    compte = c;
+    if (!c.relie) oublier();
+    if (ouvert && (!c.relie || (avant && !c.serveurs.includes(S.id)))) { if (c.relie) { pcs = c.pcs || []; retenir(); } return location.reload(); }
+    if (ouvert && S && !avant && c.serveurs.includes(S.id)) { document.querySelector(".pl-moi").remove(); ouvert = false; }
     if (!compte.relie) {
       pcsLus();
       if (hote) hote.postMessage({ fenetre: "ticket" });
@@ -479,12 +506,14 @@
       return;
     }
     pcs = compte.pcs || [];
-    if (S && compte.serveurs.includes(S.id)) ouvrirPilote(); else boutonMoi();
+    retenir();
+    if (ouvert) redessiner(); else ouvrir();
     pcsLus();
     relier();
   }
   window.Cloudex = { page, surCompte: (f) => surCompte.push(f), actions: ACTIONS, surRefus, ordre: ordreA, ctx, fenetre, dire, el };
-  // Après les autres morceaux : leurs pages sont déjà inscrites.
+  // Après les autres morceaux : leurs pages sont déjà inscrites. « interactive » passe avant le premier affichage.
+  document.addEventListener("readystatechange", ouvrirDeMemoire, { once: true });
   setTimeout(partirDici, 0);
 })();
 </script>
