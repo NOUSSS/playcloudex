@@ -129,7 +129,7 @@ final class Affichage {
             }
         }
         Rejouer.Offre o = pvp.rejouer.de(j);
-        if (o != null && !o.mode.partie() && !o.prets.isEmpty()) {
+        if (o != null && !o.salle && !o.prets.isEmpty()) {
             l.add("    ");
             l.add("§aRejouer §7" + Texte.temps(Math.max(0, Math.min(o.prevenus ? Long.MAX_VALUE : Rejouer.DUREE, o.jusqua - System.currentTimeMillis())) / 1000));
             l.add(" §f" + o.mode.nom + " §7" + o.compte());
@@ -139,7 +139,7 @@ final class Affichage {
             l.add(" ");
             l.add("§dGroupe §7(" + g.membres.size() + ")");
             // 15 lignes au plus en 1.8.
-            int n = 0, max = o != null && !o.mode.partie() && !o.prets.isEmpty() ? 3 : 5;
+            int n = 0, max = o != null && !o.salle && !o.prets.isEmpty() ? 3 : 5;
             for (Player x : g.joueurs()) if (n++ < max) l.add(" §f" + x.getName() + (g.chef.equals(x.getUniqueId()) ? " §6★" : ""));
             if (g.membres.size() > max) l.add(" §7+" + (g.membres.size() - max));
         }
@@ -160,6 +160,8 @@ final class Affichage {
         int n = Math.min(c.points, 7);
         return e.couleur + "⬤".repeat(Math.min(n, e.points)) + "§7" + "⬤".repeat(Math.max(0, n - e.points));
     }
+
+    static String vies(Combat.Equipe e) { int n = Math.max(0, e.membres.stream().mapToInt(x -> x.present ? x.vies : 0).sum()); return n > 8 ? "❤ " + n : "❤".repeat(n); }
 
     List<String> combat(Player j, Combat c, Combat.Combattant m) {
         List<String> l = new ArrayList<>();
@@ -195,15 +197,15 @@ final class Affichage {
         l.add("");
         switch (c.mode.but) {
             case COUPS -> {
-                int a = moi.membres.stream().mapToInt(x -> x.coups).sum(), b = lui.membres.stream().mapToInt(x -> x.coups).sum(), but = c.mode.coups * moi.membres.size();
+                int a = moi.membres.stream().mapToInt(x -> x.coups).sum(), b = lui.membres.stream().mapToInt(x -> x.coups).sum(), but = c.mode.coups * moi.membres.size(), sien = c.mode.coups * lui.membres.size();
                 l.add("§7Coups " + (a >= b ? "§a(+" : "§c(-") + Math.abs(a - b) + ")");
                 l.add(" §aToi §f" + a + "§7/" + but);
-                l.add(" §cLui §f" + b + "§7/" + but);
+                l.add(" §cLui §f" + b + "§7/" + sien);
                 l.add(m.serie > 1 ? " §e" + m.serie + " à la suite" : " ");
             }
             case PONT, LIT_SAUT -> { l.add(moi.couleur + "[" + moi.nom.charAt(0) + "] " + pastilles(c, moi)); l.add(lui.couleur + "[" + lui.nom.charAt(0) + "] " + pastilles(c, lui)); l.add("§7Tués §f" + m.tues); }
             case LITS -> { for (Combat.Equipe e : List.of(moi, lui)) l.add(e.couleur + e.nom + " §8» " + (e.lit ? "§a✔" : "§f" + e.membres.stream().filter(x -> x.present && (x.vivant || x.retour >= 0)).count()) + (e == moi ? " §7(toi)" : "")); l.add("§7Tués §f" + m.tues); }
-            case VIES -> { for (Combat.Equipe e : List.of(moi, lui)) l.add(e.couleur + e.nom + " §c" + "❤".repeat(Math.max(0, Math.min(8, e.membres.stream().mapToInt(x -> x.present ? x.vies : 0).sum()))) + (e == moi ? " §7(toi)" : "")); }
+            case VIES -> { for (Combat.Equipe e : List.of(moi, lui)) l.add(e.couleur + e.nom + " §c" + vies(e) + (e == moi ? " §7(toi)" : "")); }
             default -> {
                 if (c.points > 1) l.add("§7Manches §a" + moi.points + " §7- §c" + lui.points);
                 if (moi.membres.size() > 1 || !seul) l.add("§7En vie §a" + moi.membres.stream().filter(x -> x.vivant).count() + " §7- §c" + lui.membres.stream().filter(x -> x.vivant).count());

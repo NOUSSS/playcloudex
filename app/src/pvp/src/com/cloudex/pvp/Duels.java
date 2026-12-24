@@ -53,8 +53,9 @@ final class Duels {
         if (d.groupes && pvp.groupes.de(j) != null && pvp.groupes.de(j) == pvp.groupes.de(auteur)) { Texte.dire(j, "§cVous êtes dans le même groupe : lance le combat depuis le groupe."); return; }
         List<Player> a = d.groupes ? pvp.groupes.equipe(auteur) : List.of(auteur), b = d.groupes ? pvp.groupes.equipe(j) : List.of(j);
         for (List<Player> l : List.of(a, b)) for (Player p : l) if (!pvp.libre(p)) { Texte.dire(j, "§c" + p.getName() + " n'est pas au lobby."); Texte.dire(auteur, "§c" + p.getName() + " n'est pas au lobby."); return; }
-        List<List<Player>> camps = d.mode.partie() && d.mode.parEquipe == 1 ? Groupes.separer(List.of(a, b)) : List.of(a, b);
-        if (pvp.lancer(d.mode, camps, false, d.points) == null) { String r = pvp.refus(d.mode, camps); Texte.dire(j, r); Texte.dire(auteur, r); }
+        List<List<Player>> camps = d.mode.partie() && d.mode.parEquipe == 1 && !d.mode.camarades ? Groupes.separer(List.of(a, b)) : List.of(a, b);
+        Combat c = pvp.lancer(d.mode, camps, false, d.points);
+        if (c != null) c.groupe = true; else { String r = pvp.refus(d.mode, camps); Texte.dire(j, r); Texte.dire(auteur, r); }
     }
 
     void refuser(Player j, Player auteur) {

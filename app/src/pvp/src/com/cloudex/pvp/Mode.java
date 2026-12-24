@@ -44,6 +44,7 @@ final class Mode {
     // de parEquipe au plus (1 : chacun pour soi).
     int min = 2, max, parEquipe = 1, equipes = Integer.MAX_VALUE;
     Mode duo;                       // le même jeu par équipes de deux : dans le menu « Jouer », une façon d'y jouer et pas un jeu de plus
+    boolean camarades;              // partie à plusieurs qu'un groupe peut aussi jouer en deux camps de n'importe quelle taille
     boolean clair;                  // vision nocturne pour tous, spectateurs compris : la lumière de la 1.8 n'entre pas sous un toit
     boolean frapper = true;         // faux : on ne peut pas se toucher
     long heure = -1;                // l'heure du ciel pendant la partie (18000 : minuit) ; -1 : celle du serveur
@@ -80,10 +81,15 @@ final class Mode {
     // On peut en jouer plusieurs manches (Menus.manches) : pas une course.
     boolean manches() { return !respawn() && but != But.COUPS && carte != Carte.Type.DEATHRUN; }
 
+    static final int GROUPE = 16;   // joueurs au plus dans une partie « camarades »
+
     // Ces camps peuvent-ils y jouer ? Un défi ou un groupe ne passe pas par la salle d'attente.
     boolean accepte(List<? extends List<?>> camps) {
-        return !partie() || (!secret || camps.stream().mapToInt(List::size).sum() >= min) && camps.size() <= equipes && camps.stream().allMatch(c -> c.size() <= parEquipe) && camps.stream().mapToInt(List::size).sum() <= max;
+        return !partie() || camarades && camps.size() == 2 && camps.stream().mapToInt(List::size).sum() <= GROUPE || (!secret || camps.stream().mapToInt(List::size).sum() >= min) && camps.size() <= equipes && camps.stream().allMatch(c -> c.size() <= parEquipe) && camps.stream().mapToInt(List::size).sum() <= max;
     }
+
+    // Se joue-t-il à deux camps de n'importe quelle taille, égaux ou non ?
+    boolean camps() { return !partie() || camarades; }
 
     // Le rang de la couleur de l'équipe n, dans Combat.TEINTURES.
     int teinte(int n) { return sansBleu && n > 0 ? n + 1 : n; }
@@ -211,8 +217,8 @@ final class Mode {
         Mode spleef = ajouter(new Mode("spleef", "Spleef", Carte.Type.SPLEEF, But.ELIMINATION, o(Material.DIAMOND_SPADE), "Creuse sous ses pieds", d -> { ItemStack[] k = vide(); k[0] = inc(e(o(Material.DIAMOND_SPADE), EFFICACE, 5)); return k; }));
         spleef.degats = false; spleef.figer = true; spleef.construire = true; spleef.points = 2; spleef.remettre = true; spleef.cassables.add(Material.SNOW_BLOCK);
         for (int n = 1; n <= 2; n++) {
-            Mode bw = ajouter(new Mode(n == 1 ? "bedwars" : "bedwarsduo", n == 1 ? "Bedwars" : "Bedwars duo", Carte.Type.BEDWARS, But.LITS, o(Material.BED, n), "Protège ton lit, casse celui des autres", d -> { ItemStack[] k = vide(); cuir(k, d); k[0] = inc(o(Material.WOOD_SWORD)); return k; }));
-            bw.min = n * 2; bw.max = n * 4; bw.parEquipe = n; bw.equipes = 4; bw.limite = 20; bw.jeu = Bedwars::new;
+            Mode bw = ajouter(new Mode(n == 1 ? "bedwars" : "bedwarsduo", n == 1 ? "Bedwars" : "Bedwars en équipes", Carte.Type.BEDWARS, But.LITS, o(Material.BED, n), "Protège ton lit, casse celui des autres", d -> { ItemStack[] k = vide(); cuir(k, d); k[0] = inc(o(Material.WOOD_SWORD)); return k; }));
+            bw.min = n * 2; bw.max = n * 4; bw.parEquipe = n; bw.equipes = 4; bw.camarades = n == 2; bw.limite = 20; bw.jeu = Bedwars::new;
             bw.construire = true; bw.figer = true; bw.recul = "pont"; bw.reapparition = 100; bw.voirSante = true; bw.perle = 1;
             if (n == 2) par("bedwars").duo = bw;
         }
@@ -221,7 +227,7 @@ final class Mode {
         Mode course = ajouter(new Mode("deathrun", "Deathrun", Carte.Type.DEATHRUN, But.ELIMINATION, o(Material.FEATHER), "Le premier au bout, malgré les pièges", d -> vide()));
         course.max = 12; course.limite = 30; course.jeu = Deathrun::new; course.frapper = false; course.clair = true; course.fixe = true; course.degats = false; course.chute = false;
         Mode ciel = ajouter(new Mode("skywars", "Skywars", Carte.Type.SKYWARS, But.ELIMINATION, o(Material.CHEST), "Pille les coffres, reste le dernier", d -> vide()));
-        ciel.max = 8; ciel.limite = 40; ciel.jeter = true; ciel.jeu = Skywars::new; ciel.construire = true; ciel.faim = true; ciel.voirSante = true; ciel.perle = 1;
+        ciel.max = 8; ciel.camarades = true; ciel.limite = 40; ciel.jeter = true; ciel.jeu = Skywars::new; ciel.construire = true; ciel.faim = true; ciel.voirSante = true; ciel.perle = 1;
         Mode props = ajouter(new Mode("prophunt", "Prop Hunt", Carte.Type.MANOIR, But.ELIMINATION, o(Material.BOOKSHELF), "Déguisé en meuble, ne te fais pas trouver", d -> vide()));
         props.min = 3; props.max = 12; props.parEquipe = 11; props.equipes = 2; props.camps = new String[] { "Chercheurs", "Cachés" }; props.roles = PropHunt::roles; props.jeu = PropHunt::new;
         props.chute = false; props.figer = true; props.fixe = true; props.reapparition = 60; props.heure = 18000;

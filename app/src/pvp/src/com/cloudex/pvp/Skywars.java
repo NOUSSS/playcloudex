@@ -51,7 +51,11 @@ final class Skywars extends Jeu {
 
     // ---------- départ ----------
 
-    int ilot(Combat.Combattant m) { return (tour + Math.round(m.equipe.n * (float) Naufrage.ILES / c.equipes.size())) % Naufrage.ILES; }
+    // À deux camps, chacun son îlot, les coéquipiers côte à côte ; un camp a la moitié de la carte, et partage au-delà.
+    int ilot(Combat.Combattant m) {
+        if (!c.chacun) return (tour + m.equipe.n * Naufrage.ILES / 2 + m.equipe.membres.indexOf(m) % (Naufrage.ILES / 2)) % Naufrage.ILES;
+        return (tour + Math.round(m.equipe.n * (float) Naufrage.ILES / c.equipes.size())) % Naufrage.ILES;
+    }
 
     @Override Location depart(Combat.Combattant m) {
         int n = ilot(m), x = c.terrain.ox + Naufrage.cx(n), z = c.terrain.oz + Naufrage.cz(n);
@@ -197,7 +201,8 @@ final class Skywars extends Jeu {
 
     @Override List<String> lignes(Combat.Combattant m) {
         List<String> l = new ArrayList<>();
-        l.add("§7Restants §f" + c.equipes.stream().filter(Combat.Equipe::enVie).count() + "§7/" + c.equipes.size());
+        if (c.chacun) l.add("§7Restants §f" + c.equipes.stream().filter(Combat.Equipe::enVie).count() + "§7/" + c.equipes.size());
+        else for (Combat.Equipe e : c.equipes) l.add(e.couleur + e.nom + " §8» §f" + e.membres.stream().filter(x -> x.present && x.vivant).count() + (m != null && m.equipe == e ? " §7(toi)" : ""));
         if (m != null) l.add("§7Tués §f" + m.tues);
         int s = seconde();
         for (int r : COFFRES) if (s < r) { l.add("§7Coffres pleins §f" + Texte.temps(r - s)); return l; }

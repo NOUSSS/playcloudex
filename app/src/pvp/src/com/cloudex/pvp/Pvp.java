@@ -248,7 +248,7 @@ public final class Pvp extends JavaPlugin implements Listener {
     }
 
     // Pourquoi lancer() n'a rien lancé.
-    String refus(Mode m, List<List<Player>> camps) { return m.accepte(camps) ? "§cToutes les arènes sont prises." : "§c" + m.nom + " : " + (m.secret ? "de " + m.min + " à " + m.max + " joueurs" : m.max + " joueurs au plus") + (m.parEquipe > 1 ? ", par équipes de " + m.parEquipe : "") + "."; }
+    String refus(Mode m, List<List<Player>> camps) { return m.accepte(camps) ? "§cToutes les arènes sont prises." : m.camarades ? "§c" + m.nom + " : " + Mode.GROUPE + " joueurs au plus." : "§c" + m.nom + " : " + (m.secret ? "de " + m.min + " à " + m.max + " joueurs" : m.max + " joueurs au plus") + (m.parEquipe > 1 ? ", par équipes de " + m.parEquipe : "") + "."; }
 
     Combat combatLibre(Mode m) { for (Combat c : enCours) if (c.libre && c.mode == m && c.etat != Combat.Etat.FINI) return c; return null; }
 

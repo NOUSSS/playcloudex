@@ -11,20 +11,22 @@ import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 
 // Rejouer la partie qui vient de finir : mêmes joueurs, mêmes camps, même mode. Un bouton dans le résumé et
-// un papier en main au lobby ; elle repart dès que tous l'ont dit. Une partie à plusieurs (Mode.partie) n'attend
-// personne : chacun retourne dans sa salle d'attente.
+// un papier en main au lobby ; elle repart dès que tous l'ont dit. Une partie venue d'une salle d'attente n'attend
+// personne : chacun y retourne.
 final class Rejouer {
     static final int CASE = 1;    // à côté de « Jouer », sans prendre la place de rien
     static final long DUREE = 30_000;
 
     static final class Offre {
-        final Mode mode; final int points; final boolean classe, file, chacun;
+        final Mode mode; final int points; final boolean classe, file, salle;
         final List<List<UUID>> camps = new ArrayList<>();
         final Set<UUID> prets = new LinkedHashSet<>();
         long jusqua = Long.MAX_VALUE;    // compté depuis le retour au lobby
         boolean prevenus;                // plus d'arène : dit une seule fois
-        Offre(Combat c) { mode = c.mode; points = c.points; classe = c.classe; file = c.file; chacun = c.chacun; }
+        Offre(Combat c) { mode = c.mode; points = c.points; classe = c.classe; file = c.file; salle = c.mode.partie() && !(c.groupe && c.mode.camarades); }
         List<UUID> tous() { return camps.stream().flatMap(List::stream).toList(); }
+        // Encore quelqu'un, de prêt ou non, dans deux camps au moins.
+        boolean jouable(boolean prets) { return camps.stream().filter(c -> c.stream().anyMatch(u -> !prets || this.prets.contains(u))).count() > 1; }
         String compte() { return prets.size() + "/" + tous().size(); }
     }
 
@@ -37,10 +39,10 @@ final class Rejouer {
 
     static List<Player> joueurs(Collection<UUID> l) { return l.stream().map(Bukkit::getPlayer).filter(j -> j != null).toList(); }
 
-    static net.md_5.bungee.api.chat.BaseComponent bouton(Mode m) { return Texte.bouton("§a§l[Rejouer]", "/rejouer", m.partie() ? "§7Attendre une autre partie de §f" + m.nom : "§7Refaire un §f" + m.nom + " §7avec les mêmes joueurs"); }
+    static net.md_5.bungee.api.chat.BaseComponent bouton(Mode m, boolean salle) { return Texte.bouton("§a§l[Rejouer]", "/rejouer", salle ? "§7Attendre une autre partie de §f" + m.nom : "§7Refaire un §f" + m.nom + " §7avec les mêmes joueurs"); }
 
     // À la fin d'un combat. Qui est rentré au lobby avant la fin, ou est revenu regarder, peut rejouer aussi.
-    // En équipes, il faut tout le monde ; à chacun pour soi, deux suffisent.
+    // Classé, il faut tout le monde ; sinon il suffit de quelqu'un dans deux camps.
     void proposer(Combat c) {
         Offre o = new Offre(c);
         List<Player> rentres = new ArrayList<>();
@@ -50,19 +52,19 @@ final class Rejouer {
                 Player j = m.joueur();
                 boolean rentre = m.rentre && pvp.libre(j) && pvp.attente.de(j) == null && de(j) == null, regarde = m.rentre && j != null && pvp.combat(j) == c;
                 if (j != null && (m.present || rentre || regarde)) { l.add(m.id); if (rentre) rentres.add(j); }
-                else if (!c.chacun && !c.mode.partie()) return;
+                else if (c.classe) return;
             }
             if (!l.isEmpty()) o.camps.add(l);
         }
-        if (o.camps.size() < (c.mode.partie() ? 1 : 2)) return;
+        if (o.camps.size() < (o.salle ? 1 : 2)) return;
         offres.add(o);
-        for (Player j : rentres) { pvp.accueil.barre(j); Texte.ligne(j, Texte.PREFIXE + "§b" + c.mode.nom + " §7est fini ", bouton(c.mode)); }
+        for (Player j : rentres) { pvp.accueil.barre(j); Texte.ligne(j, Texte.PREFIXE + "§b" + c.mode.nom + " §7est fini ", bouton(c.mode, o.salle)); }
     }
 
     void pret(Player j) {
         Offre o = de(j);
         if (o == null) { Texte.dire(j, "§cPas de partie à rejouer."); return; }
-        if (o.mode.partie()) {
+        if (o.salle) {
             o.prets.add(j.getUniqueId());
             if (!rentres(o)) { Texte.son(j, Sound.CLICK, 1, 1.2f); Texte.barre(j, "§aTu rejoues dès que la partie est finie"); }
             return;
@@ -74,7 +76,7 @@ final class Rejouer {
         for (Player x : joueurs(o.tous())) {
             pvp.accueil.barre(x);
             if (o.prets.contains(x.getUniqueId())) continue;
-            Texte.ligne(x, Texte.PREFIXE + "§b" + j.getName() + " §7veut rejouer §f" + o.compte() + " ", bouton(o.mode));
+            Texte.ligne(x, Texte.PREFIXE + "§b" + j.getName() + " §7veut rejouer §f" + o.compte() + " ", bouton(o.mode, false));
             Texte.son(x, Sound.NOTE_PLING, 1, 1.5f);
         }
     }
@@ -86,7 +88,7 @@ final class Rejouer {
             List<Player> l = partis.stream().filter(j -> o.tous().contains(j.getUniqueId())).toList();
             if (l.isEmpty()) continue;
             for (Player j : l) { o.prets.remove(j.getUniqueId()); for (List<UUID> c : o.camps) c.remove(j.getUniqueId()); }
-            boolean fini = o.mode.partie() ? o.tous().isEmpty() : !o.chacun || o.camps.stream().filter(c -> !c.isEmpty()).count() < 2;
+            boolean fini = o.salle ? o.tous().isEmpty() : o.classe || !o.jouable(false);
             if (fini) for (Player x : joueurs(o.prets)) Texte.dire(x, "§c" + l.get(0).getName() + " ne rejoue pas.");
             if (fini) fermer(o); else for (Player x : joueurs(o.tous())) pvp.accueil.barre(x);
             for (Player j : l) pvp.accueil.barre(j);
@@ -104,14 +106,14 @@ final class Rejouer {
             if (!rentres(o)) continue;
             if (o.jusqua == Long.MAX_VALUE) o.jusqua = System.currentTimeMillis() + DUREE;
             boolean fin = System.currentTimeMillis() > o.jusqua;
-            if (o.mode.partie()) {
+            if (o.salle) {
                 // Un groupe y va d'un bloc : le premier qui clique emmène les autres. Refusé (groupe trop grand,
                 // un membre occupé), il garde son papier.
                 for (UUID u : List.copyOf(o.prets)) if (o.prets.remove(u)) { Player j = Bukkit.getPlayer(u); pvp.attente.entrer(j, o.mode, 0); pvp.accueil.barre(j); }
                 if (fin) fermer(o);
                 continue;
             }
-            if (o.prets.size() == o.tous().size() || (fin || o.prevenus) && o.chacun && o.prets.size() > 1) {
+            if (o.prets.size() == o.tous().size() || (fin || o.prevenus) && !o.classe && o.jouable(true)) {
                 if (lancer(o)) { fermer(o); continue; }
                 if (!o.prevenus) {
                     for (Player j : joueurs(o.prets)) Texte.dire(j, "§cToutes les arènes sont prises§7, la partie part dès qu'une se libère.");
@@ -130,7 +132,7 @@ final class Rejouer {
         for (List<UUID> e : o.camps) { List<Player> l = joueurs(e.stream().filter(o.prets::contains).toList()); if (!l.isEmpty()) camps.add(l); }
         Combat c = pvp.lancer(o.mode, camps, o.classe, o.points);
         if (c == null) return false;
-        c.file = o.file;
+        c.file = o.file; c.groupe = !o.salle && !o.file;
         return true;
     }
 }

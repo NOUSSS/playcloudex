@@ -136,7 +136,8 @@ final class Groupes {
         if (!pret(j)) return;
         List<List<Player>> c = camps(de(j));
         if (c.get(0).isEmpty() || c.get(1).isEmpty()) { Texte.dire(j, "§cIl faut quelqu'un dans chaque équipe."); return; }
-        if (pvp.lancer(m, c, false, 0) == null) Texte.dire(j, pvp.refus(m, c));
+        Combat k = pvp.lancer(m, c, false, 0);
+        if (k != null) k.groupe = true; else Texte.dire(j, pvp.refus(m, c));
     }
 
     void chacunPourSoi(Player j, Mode m) {

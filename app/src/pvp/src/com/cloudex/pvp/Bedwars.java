@@ -147,7 +147,10 @@ final class Bedwars extends Jeu implements Listener {
         return new Location(w, ox + a + .5, Chantier.SOL + h, oz + b + .5, q * 90, 0);
     }
 
-    static Location apparition(World w, int ox, int oz, int equipe, int equipes, int rang, int combien) { return lieu(w, ox, oz, ILES[equipe], (rang - (combien - 1) / 2.0) * 1.5, 1, -BaieKraken.DEPART); }
+    static Location apparition(World w, int ox, int oz, int equipe, int equipes, int rang, int combien) {
+        rang %= 8; combien = Math.min(combien, 8);
+        return lieu(w, ox, oz, ILES[equipe], (rang - (combien - 1) / 2.0) * 1.5, 1, -BaieKraken.DEPART);
+    }
 
     Location forge(Camp k) { return lieu(k.q, 0, 1, -BaieKraken.FORGE); }
 

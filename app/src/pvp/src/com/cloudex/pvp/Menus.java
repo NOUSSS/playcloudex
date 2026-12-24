@@ -147,9 +147,16 @@ final class Menus implements Listener {
                 Combat c = pvp.combatLibre(x);
                 l.add(new Case(Texte.nomme(new ItemStack(Material.GOLD_AXE), "§6§lCombat libre", "§7On entre et on sort quand on veut", c == null ? null : "§7Dans l'arène §f" + c.combattants.size(), "", "§aClic : entrer"), (q, k) -> { q.closeInventory(); pvp.entrerLibre(q, x); }));
             }
-        } else if (n > 1) {
+        }
+        if (n == 1 && x.camps()) l.add(new Case(Texte.nomme(new ItemStack(Material.CAKE), "§d§lEn équipes", "§72v1, 5v4, 5v5… le nombre que vous voulez", "", g == null ? "§aClic : ouvrir un groupe" : "§aClic : voir ton groupe"), (q, k) -> {
+            if (pvp.groupes.de(q) != null) { groupe(q); return; }
+            q.closeInventory();
+            pvp.groupes.ouvrir(q);
+            Texte.dire(q, "Quand tout le monde est là, choisis §b" + x.nom + "§f, puis §dEntre nous§f.");
+        }));
+        if (n > 1) {
             int a = pvp.groupes.camps(g).get(0).size();
-            boolean camps = !x.partie() || x.parEquipe > 1 && n <= 2 * x.parEquipe;
+            boolean camps = x.camps() ? !x.partie() || n <= Mode.GROUPE : x.parEquipe > 1 && n <= 2 * x.parEquipe;
             if (camps) {
                 l.add(new Case(Texte.nomme(new ItemStack(Material.CAKE), "§d§lEntre nous" + (x.roles == null ? " §7· §f" + Math.max(a, n - a) + "v" + Math.min(a, n - a) : ""), "§7Ton groupe en deux camps", "", "§aClic : lancer"), (q, k) -> { q.closeInventory(); pvp.groupes.equipes(q, x); }));
             }
@@ -204,7 +211,7 @@ final class Menus implements Listener {
         if (l.isEmpty()) m.inv.setItem(13, Texte.nomme(new ItemStack(Material.STAINED_GLASS_PANE, 1, (short) 7), "§7Aucun combat en cours"));
         for (int i = 0; i < l.size() && i < 28; i++) {
             Combat c = l.get(i);
-            String qui = c.libre ? "§7Combat libre §8· §f" + c.combattants.size() : c.chacun ? "§f" + c.equipes.size() + " §7joueurs" : c.equipes.size() > 2 ? "§f" + c.equipes.size() + " §7équipes" : c.equipes.get(0).couleur + c.equipes.get(0).noms() + " §7contre " + c.equipes.get(1).couleur + c.equipes.get(1).noms();
+            String qui = c.libre ? "§7Combat libre §8· §f" + c.combattants.size() : c.chacun ? "§f" + c.equipes.size() + " §7joueurs" : c.equipes.size() > 2 ? "§f" + c.equipes.size() + " §7équipes" : c.equipes.get(0).couleur + c.equipes.get(0).court() + " §7contre " + c.equipes.get(1).couleur + c.equipes.get(1).court();
             m.bouton(place(i), icone(c.mode, qui, "§7" + c.terrain.carte.nom + " §8· §7" + Texte.temps(c.duree()), "", "§aClic : regarder"), (p, k) -> { p.closeInventory(); pvp.regarder(p, c); });
         }
         j.openInventory(m.inv);

@@ -65,10 +65,11 @@ final class Resultats {
                 for (UUID u : c.spectateurs) if (Bukkit.getPlayer(u) != null) s.append(s.length() == 0 ? "" : ", ").append(Bukkit.getPlayer(u).getName());
                 j.sendMessage("  §7Spectateurs §8» §f" + s);
             }
-            boolean rejouer = pvp.rejouer.de(j) != null, seul = c.equipes.size() == 2 && c.combattants.size() == 2 && !c.mode.partie();
+            Rejouer.Offre o = pvp.rejouer.de(j);
+            boolean rejouer = o != null, seul = c.equipes.size() == 2 && c.combattants.size() == 2 && !c.mode.partie();
             if (m != null && (rejouer || seul)) {
                 List<Object> l = new ArrayList<>(List.of("  "));
-                if (rejouer) l.addAll(List.of(Rejouer.bouton(c.mode), "  "));
+                if (rejouer) l.addAll(List.of(Rejouer.bouton(c.mode, o.salle), "  "));
                 if (seul) l.add(Texte.bouton("§e[Autre adversaire]", "/file " + c.mode.id, "§7Chercher un autre " + c.mode.nom));
                 Texte.ligne(j, l.toArray());
             }

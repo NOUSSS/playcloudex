@@ -36,6 +36,8 @@ final class Combat {
         boolean enVie() { return membres.stream().anyMatch(m -> m.present && (m.vivant || m.retour >= 0)); }
         boolean presente() { return membres.stream().anyMatch(m -> m.present); }
         String noms() { StringBuilder s = new StringBuilder(); for (Combattant m : membres) s.append(s.length() == 0 ? "" : ", ").append(m.nom); return s.toString(); }
+        // À l'écran, trois noms ne tiennent plus.
+        String court() { return membres.size() < 3 ? noms() : "Équipe " + nom.toLowerCase(); }
     }
 
     static final class Combattant {
@@ -74,6 +76,7 @@ final class Combat {
     final Set<Long> poses = new HashSet<>();
     final boolean classe, libre, chacun;       // chacun : chacun pour soi
     boolean file;                              // trouvé par la file
+    boolean groupe;                            // des camps formés par un groupe ou un défi, pas par une salle d'attente
     int points;
     Etat etat = Etat.DECOMPTE;
     int reste;                                 // tics avant la suite (décompte, entre deux manches, fin)
@@ -86,7 +89,7 @@ final class Combat {
     // sinon c'est quand il y a plus de deux camps.
     Combat(Pvp pvp, Mode mode, Terrain terrain, List<List<Player>> camps, boolean classe, int points, boolean libre) {
         this.pvp = pvp; this.mode = mode; this.terrain = terrain; this.classe = classe && !mode.partie(); this.libre = libre; this.points = points > 0 && mode.roles == null ? points : mode.points;
-        chacun = libre || (mode.partie() ? mode.parEquipe == 1 : camps.size() > 2);
+        chacun = libre || (mode.partie() ? mode.parEquipe == 1 && camps.stream().allMatch(l -> l.size() == 1) : camps.size() > 2);
         terrain.prendre();
         int n = 0;
         for (List<Player> c : camps) {
@@ -313,7 +316,7 @@ final class Combat {
         e.points++;
         if (e.points >= points) { finir(e); return; }
         etat = Etat.ENTRE; reste = 30;
-        for (Player p : presents()) Texte.titre(p, e.couleur + (chacun ? e.nom : e.noms()), chacun || equipes.size() > 2 ? "§7remporte la manche" : score(), 0, 25, 5);
+        for (Player p : presents()) Texte.titre(p, e.couleur + (chacun ? e.nom : e.court()), chacun || equipes.size() > 2 ? "§7remporte la manche" : score(), 0, 25, 5);
         son(Sound.LEVEL_UP, 1.4f);
         if (tombe != null) fantome(tombe, true);
     }
@@ -381,13 +384,13 @@ final class Combat {
             if (m.vivant || m.sac == null) garder(m, j);
             figer(j, false);
             boolean gagne = m.equipe == e;
-            Texte.titre(j, e == null ? "§eÉgalité" : gagne ? "§6§lVICTOIRE" : "§c§lDÉFAITE", jeu.fin() != null ? jeu.fin() : e == null ? "" : e.couleur + (chacun ? e.nom : e.noms()) + " §7l'emporte", 0, 50, 10);
+            Texte.titre(j, e == null ? "§eÉgalité" : gagne ? "§6§lVICTOIRE" : "§c§lDÉFAITE", jeu.fin() != null ? jeu.fin() : e == null ? "" : e.couleur + (chacun ? e.nom : e.court()) + " §7l'emporte", 0, 50, 10);
             Texte.son(j, gagne ? Sound.LEVEL_UP : Sound.NOTE_BASS, 1, gagne ? 1 : .6f);
             if (m.vivant && e != null && !gagne) fantome(j, false);
             else if (gagne) { j.setHealth(j.getMaxHealth()); j.setFireTicks(0); j.setAllowFlight(true); }
             else if (!m.vivant) fantome(j, false);
         }
-        for (UUID u : spectateurs) { Player j = Bukkit.getPlayer(u); if (j != null && e != null) Texte.titre(j, e.couleur + (chacun ? e.nom : e.noms()), jeu.fin() != null ? jeu.fin() : "§7remporte le combat", 0, 50, 10); }
+        for (UUID u : spectateurs) { Player j = Bukkit.getPlayer(u); if (j != null && e != null) Texte.titre(j, e.couleur + (chacun ? e.nom : e.court()), jeu.fin() != null ? jeu.fin() : "§7remporte le combat", 0, 50, 10); }
         pvp.resultats.terminer(this);
         pvp.journal.combat(this, combattants.values().stream().anyMatch(m -> m.abandon) ? "abandon" : e == null ? "egalite" : "victoire");
         jeu.fini();

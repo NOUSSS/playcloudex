@@ -32,11 +32,11 @@ final class Cartes {
         for (String[] c : new String[][] { { "ponton", "Le Ponton", "7" }, { "fosse", "Fosse Ardente", "7" }, { "mangrove", "La Mangrove", "5" }, { "aiguilles", "Les Aiguilles", "5" } }) {
             int r = Integer.parseInt(c[2]);
             Carte k = carte(c[0], c[1], Type.SUMO, ch -> Decors.sumo(ch, c[0], r));
-            k.departZ = r > 5 ? 4 : 3; k.ecart = 1.6; k.cercleX = k.cercleZ = r - 2.5; k.zoneX = k.zoneZ = r + 1; k.borneX = 84; k.borneZ = 80; k.yMort = SOL - 3; k.grande = r > 5;
+            k.departZ = r > 5 ? 4 : 3; k.ecart = 1.6; k.parRang = r > 5 ? 7 : 5; k.cercleX = k.cercleZ = r - 2.5; k.zoneX = k.zoneZ = r + 1; k.borneX = 84; k.borneZ = 80; k.yMort = SOL - 3; k.grande = r > 5;
         }
         for (String[] c : new String[][] { { "albatre", "Pont d’Albâtre" }, { "canaux", "Les Canaux" }, { "marches", "Les Cent Marches" } }) {
             Carte k = carte(c[0], c[1], Type.PONT, ch -> Decors.pont(ch, c[0]));
-            k.departZ = 37; k.departY = SOL + 1 + DecorsPont.TERRASSE; k.zoneX = 20; k.zoneZ = 42; k.borneX = 96; k.borneZ = 80; k.yMort = SOL - 8; k.yMin = SOL - 8; k.yMax = SOL + 8;
+            k.departZ = 37; k.parRang = 9; k.departY = SOL + 1 + DecorsPont.TERRASSE; k.zoneX = 20; k.zoneZ = 42; k.borneX = 96; k.borneZ = 80; k.yMort = SOL - 8; k.yMin = SOL - 8; k.yMax = SOL + 8;
             // Un bloc de plus que le trou, d'un côté comme de l'autre : le miroir se fait autour de 0, les blocs autour de 0,5.
             k.but = new Zone(-3, SOL - 12, -31, 3, SOL - .2, -25);
             k.dedans = (x, z) -> Math.abs(x) <= 19 && Math.abs(z) <= 40;
@@ -51,7 +51,7 @@ final class Cartes {
         }
         for (String[] c : new String[][] { { "hameau", "Le Hameau" }, { "safran", "Port Safran" } }) {
             Carte k = carte(c[0], c[1], Type.LITS, ch -> Decors.lits(ch, c[0]));
-            k.departZ = 26; k.zoneX = 26; k.zoneZ = 46; k.borneX = 96; k.borneZ = 80; k.yMort = SOL - 8; k.yMin = SOL - 8; k.yMax = SOL + 14; k.litZ = 34;
+            k.departZ = 26; k.parRang = 9; k.zoneX = 26; k.zoneZ = 46; k.borneX = 96; k.borneZ = 80; k.yMort = SOL - 8; k.yMin = SOL - 8; k.yMax = SOL + 14; k.litZ = 34;
             k.dedans = (x, z) -> Math.abs(x) <= 25 && Math.abs(z) <= 45;
             // Le lit et sa protection, et l'allée de bois.
             k.fragile = (x, y, z) -> Math.abs(x) <= 2 && (y > SOL ? Math.abs(z) >= 31 && Math.abs(z) <= 36 : Math.abs(z) <= 18);
@@ -64,14 +64,14 @@ final class Cartes {
         b.dedans = (x, z) -> Math.abs(x) <= 13 && Math.abs(z) <= 19;
         b.departs = (w, ox, oz, equipe, equipes, rang, combien) -> equipes == 2 ? b.depart(w, ox, oz, equipe, rang, combien) : enLigne(w, ox, oz, equipe * combien + rang, equipes * combien, 12);
         Carte e = carte("falaise", "Falaise Rouge", Type.PERLES, Decors::perles);
-        e.departZ = 14; e.cercleX = e.cercleZ = 14; e.zoneX = e.zoneZ = 28; e.borneX = 88; e.borneZ = 88; e.yMort = SOL - 12; e.yMax = SOL + 8;
+        e.departZ = 14; e.parRang = 9; e.cercleX = e.cercleZ = 14; e.zoneX = e.zoneZ = 28; e.borneX = 88; e.borneZ = 88; e.yMort = SOL - 12; e.yMax = SOL + 8;
         e.dedans = (x, z) -> Math.abs(x) <= 27 && Math.abs(z) <= 27;
         // Hikabrain, aux mesures de Funcraft : 39 blocs entre les lits à deux, 47 à quatre ; pont à 64, rien au-delà
         // de 69, mort à 52. On pose jusque contre les murs, à quatre aussi : Funcraft l'y refusait, nouss non.
         for (String[] c : new String[][] { { "detroit", "Le Détroit Noir", "21" }, { "fort", "Fort Obsidienne", "25" } }) {
             int lit = Integer.parseInt(c[2]);
             Carte k = carte(c[0], c[1], Type.HIKA, ch -> Decors.hika(ch, c[0], lit));
-            k.litZ = lit; k.departZ = lit - 1; k.departY = SOL + 6; k.ecart = 1; k.parRang = 3; k.grande = lit > 21;
+            k.litZ = lit; k.departZ = lit - 1; k.departY = SOL + 6; k.ecart = 1; k.parRang = 3; k.places = 9; k.grande = lit > 21;
             k.zoneX = 8; k.zoneZ = lit + 2; k.borneX = 80; k.borneZ = 62; k.yMort = SOL - 12; k.yMin = SOL - 11; k.yMax = SOL + 5;
             k.dedans = (x, z) -> Math.abs(x - .5) <= 5.5 && Math.abs(z - .5) <= lit + .5;
         }
