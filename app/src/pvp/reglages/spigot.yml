@@ -1,5 +1,7 @@
 config-version: 8
 settings:
+  # Le port ne s'ouvre qu'une fois le plugin en place, donc la garde à l'entrée.
+  late-bind: true
   # En blocs, au carré, par paquet. Le jeu ne dépasse pas 3,92 par axe (chute, recul), soit 46.
   moved-too-quickly-threshold: 100.0
   # Entre potes : jamais ramené en arrière par le serveur pour un écart de position.

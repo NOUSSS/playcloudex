@@ -330,7 +330,7 @@ namespace Cloudex
             catch (UnauthorizedAccessException) { }
             if (e.Manquants.ContainsKey(relatif)) return null;
             string recu = Path.Combine(Travail, f.H);
-            Nuage.RecupererObjet(f.H, recu, null);
+            Nuage.RecupererObjet(f.H, recu, null, null, Math.Min(Math.Max(0, f.T), 64 << 20));
             return File.ReadAllBytes(recu);
         }
 

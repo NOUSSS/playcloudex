@@ -103,9 +103,10 @@ namespace Cloudex
         public static bool Prete { get { return !string.IsNullOrEmpty(Url); } }
 
         // Installation guidée (Installation.cs) : le nom workers.dev du compte qui l'héberge, tiré de
-        // https://cloudex.<nom>.workers.dev. null : installation faite avec les scripts.
+        // https://cloudex.<nom>.workers.dev, reconnu même à plusieurs étages : l'appli n'en vient jamais (Versions.ParLeCloud).
+        // null : installation faite avec les scripts.
         static readonly System.Text.RegularExpressions.Regex Guidee =
-            new System.Text.RegularExpressions.Regex(@"^https://cloudex\.([a-z0-9-]{1,63})\.workers\.dev$");
+            new System.Text.RegularExpressions.Regex(@"^https://cloudex\.([a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63})*)\.workers\.dev$");
         public static string Installation { get { return InstallationDe(Url); } }
 
         public static string InstallationDe(string url)
@@ -114,12 +115,30 @@ namespace Cloudex
             return m.Success ? m.Groups[1].Value : null;
         }
 
+        // Le même cloud, sous l'ancien ou le nouveau nom du Worker des scripts.
+        public static bool MemeCloud(string url) { return MemeCloud(url, Url); }
+        public static bool MemeCloud(string url, string autre)
+        {
+            Func<string, string> neuf = u => (u ?? "").Replace("https://" + Compte.Workers[1], "https://" + Compte.Workers[0]);
+            return neuf(url) == neuf(autre);
+        }
+
+        // Le cloud d'une installation faite avec les scripts : son adresse vient du paquet, jamais d'un code tapé (AdresseDe).
+        static readonly System.Text.RegularExpressions.Regex CompteWorkers =
+            new System.Text.RegularExpressions.Regex(@"^[a-z0-9-]{1,63}\.workers\.dev$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        public static bool ParScripts
+        {
+            get { return Compte.Workers.Any(w => (Url ?? "").StartsWith("https://" + w, StringComparison.OrdinalIgnoreCase) && CompteWorkers.IsMatch(Url.Substring(8 + w.Length))); }
+        }
+
         public static string AdresseDe(string installation) { return "https://cloudex." + installation + ".workers.dev"; }
 
         // Après l'« @ » d'un code ou d'un lien : l'installation, ou le site d'une installation faite avec les scripts
-        // (cloudex.exemple.fr). Vrai si c'est ici.
-        public static bool Ici(string chez) { return chez == Installation || (chez != null && chez == Instance.Site); }
-        public static bool EstSite(string chez) { return chez != null && System.Text.RegularExpressions.Regex.IsMatch(chez, @"\.[a-z][a-z0-9-]*$"); }
+        // (cloudex.exemple.fr). Vrai si c'est ici. Le site compte pour le cloud d'où vient l'appli ; ailleurs, c'est le
+        // site qui dit son cloud (DemanderAdresse).
+        public static bool Ici(string chez) { return chez == Installation || (chez != null && Installation == null && Chemins.Groupe == null && chez == Instance.Site); }
+        // Un nom à point n'est jamais une installation.
+        public static bool EstSite(string chez) { return chez != null && chez.IndexOf('.') >= 0; }
 
         // Le cloud derrière un site : lui seul le sait, et ne le dit qu'à qui a un bon code. null : code refusé.
         // Jamais l'adresse d'un programme : celui de ce PC ne vient pas de là (Groupes.UrlAppli).
@@ -130,7 +149,7 @@ namespace Cloudex
             req.Timeout = req.ReadWriteTimeout = 15000;
             req.AllowAutoRedirect = false;
             req.Headers["X-Code"] = code;
-            var r = Nuage.Lire(req);
+            var r = Nuage.Lire(req, 64 << 10, 30);
             if (r.Code == 403) return null;
             if (r.Code == 429) throw new Exception("Trop d'essais. Attends une minute.");
             string url = Json.Texte(r.Donnees, "url");
@@ -238,10 +257,13 @@ namespace Cloudex
         // On passe à une autre installation : son domaine et son site ne sont pas ceux d'avant.
         public static void Oublier()
         {
-            Domaine = Site = Cloud = null;
+            Domaine = Site = SiteConfirme = Cloud = null;
             siteSur = DateTime.MinValue;
             try { File.Delete(Chemins.Instance); } catch { }
         }
+
+        // Le site que le cloud a donné pendant ce lancement : le seul à qui un ticket de connexion est confié.
+        public static string SiteConfirme;
 
         // Le site vient de changer d'adresse (AdresseSite) : le cloud peut encore donner l'ancienne une demi-minute.
         static DateTime siteSur;
@@ -252,11 +274,19 @@ namespace Cloudex
             siteSur = DateTime.UtcNow.AddSeconds(60);
         }
 
+        // Le site d'un autre cloud, d'après lui ; null s'il ne le dit pas.
+        public static string SiteDuCloud(string code, string cloud)
+        {
+            try { return Propre(Json.Texte(Nuage.Appeler("GET", "/etat", null, null, null, 15000, code, cloud).Donnees, "site")); }
+            catch (Exception) { return null; }
+        }
+
         // Réponse de /etat : retient ce qu'elle donne (un ancien Worker ne donne rien : on garde ce qu'on a).
         public static void Retenir(Dictionary<string, object> etat)
         {
             Cloud = Json.Texte(etat, "version") ?? Cloud;
             string d = Propre(Json.Texte(etat, "domaine")), s = DateTime.UtcNow < siteSur ? null : Propre(Json.Texte(etat, "site"));
+            if (s != null) SiteConfirme = s;
             if ((d == null || d == Domaine) && (s == null || s == Site)) return;
             if (d != null) Domaine = d;
             if (s != null) Site = s;
@@ -284,7 +314,9 @@ namespace Cloudex
         public string Machine, Pseudo, Pc;
         public string PseudoPalworld;   // pris de Steam ou tapé pour Palworld : jamais présenté à un serveur Minecraft
         public string Lanceur;       // dernier pseudo lu dans le launcher (null : jamais lu)
+        public string Quitte;        // empreinte du compte d'avant, tant que le site ne sait pas que ce PC l'a quitté (Canal.cs)
         public bool Distance;   // lancement à distance autorisé (Fenetre.cs)
+        public List<string> AQuitter = new List<string>();   // phrases des comptes d'avant, tant que le cloud n'a pas confirmé le départ
         string phrase;
         // La phrase du compte dit aussi au Worker qui appelle (Droits.cs).
         public string Phrase { get { return phrase; } set { phrase = value; Nuage.Compte = Canal.Empreinte(value); } }
@@ -301,7 +333,9 @@ namespace Cloudex
                 moi.Phrase = Json.Texte(d, "phrase");
                 moi.Lanceur = Json.Texte(d, "lanceur");
                 moi.PseudoPalworld = Json.Texte(d, "pseudoPalworld");
+                moi.Quitte = Json.Texte(d, "quitte");
                 moi.Distance = Json.Vrai(d, "distance");
+                moi.AQuitter = Json.Textes(d, "aQuitter");
             }
             catch { }
             // Ne vaut que pour ce PC et ce dossier : une copie donnée à un pote en tire un nouveau, sinon
@@ -311,8 +345,9 @@ namespace Cloudex
             {
                 moi.Machine = Guid.NewGuid().ToString("N");
                 moi.Pc = ici;
-                moi.Phrase = moi.Lanceur = null;
+                moi.Phrase = moi.Lanceur = moi.Quitte = null;
                 moi.Distance = false;
+                moi.AQuitter.Clear();
                 moi.Enregistrer();
             }
             return moi;
@@ -350,7 +385,7 @@ namespace Cloudex
 
         public void Enregistrer()
         {
-            try { Json.Ecrire(Chemins.Moi, new Dictionary<string, object> { { "machine", Machine }, { "pseudo", Pseudo }, { "pseudoPalworld", PseudoPalworld }, { "pc", Pc }, { "phrase", Phrase }, { "lanceur", Lanceur }, { "distance", Distance } }); }
+            try { Json.Ecrire(Chemins.Moi, new Dictionary<string, object> { { "machine", Machine }, { "pseudo", Pseudo }, { "pseudoPalworld", PseudoPalworld }, { "pc", Pc }, { "phrase", Phrase }, { "lanceur", Lanceur }, { "quitte", Quitte }, { "distance", Distance }, { "aQuitter", AQuitter.ToArray() } }); }
             catch { }
         }
     }
@@ -470,11 +505,29 @@ namespace Cloudex
                 req.ContentLength = donnees.Length;
                 using (var flux = req.GetRequestStream()) flux.Write(donnees, 0, donnees.Length);
             }
-            return Lire(req);
+            return Lire(req, cloud == null ? ReponseMax : 1 << 20);
+        }
+
+        const int ReponseMax = 256 << 20;   // la liste des fichiers d'un très gros monde tient largement dedans
+
+        // Une réponse trop longue, ou qui n'en finit pas, est coupée. secondes : pour toute la lecture (0 : sans limite).
+        public static string LireTexte(Stream flux, int max, int secondes = 0)
+        {
+            var fin = DateTime.UtcNow.AddSeconds(secondes);
+            var recu = new MemoryStream();
+            var tampon = new byte[16384];
+            int n;
+            while ((n = flux.Read(tampon, 0, tampon.Length)) > 0)
+            {
+                if (recu.Length + n > max || (secondes > 0 && DateTime.UtcNow > fin)) throw new IOException("réponse trop longue");
+                recu.Write(tampon, 0, n);
+            }
+            recu.Position = 0;
+            using (var lecteur = new StreamReader(recu, Encoding.UTF8)) return lecteur.ReadToEnd();
         }
 
         // La réponse du Worker (JSON), y compris pour un code d'erreur.
-        public static ReponseNuage Lire(HttpWebRequest req)
+        public static ReponseNuage Lire(HttpWebRequest req, int max = ReponseMax, int secondes = 0)
         {
             HttpWebResponse rep;
             try { rep = (HttpWebResponse)req.GetResponse(); }
@@ -484,10 +537,8 @@ namespace Cloudex
                 rep = (HttpWebResponse)ex.Response;
             }
             using (rep)
-            using (var lecteur = new StreamReader(rep.GetResponseStream(), Encoding.UTF8))
-            {
-                return Comprendre((int)rep.StatusCode, lecteur.ReadToEnd());
-            }
+            using (var flux = rep.GetResponseStream())
+                return Comprendre((int)rep.StatusCode, LireTexte(flux, max, secondes));
         }
 
         static ReponseNuage Comprendre(int statut, string brut)
@@ -1023,12 +1074,16 @@ namespace Cloudex
             return true;
         }
 
-        // Chemin venu d'un manifeste du cloud : refusé s'il sortirait du dossier (« .. », chemin absolu).
+        // Chemin venu d'un manifeste du cloud : refusé s'il sortirait du dossier (« .. », chemin absolu), ou si Windows
+        // l'écrirait ailleurs (point ou espace final).
         public void Verifier(string relatif)
         {
             bool sur = relatif.Length > 0 && relatif.IndexOfAny(new[] { ':', '\\' }) < 0
-                && relatif.Split('/').All(s => s.Length > 0 && s != "." && s != "..");
-            if (!sur || !Path.GetFullPath(Chemin(relatif)).StartsWith(Path.GetFullPath(Racine).TrimEnd(Separateur) + Separateur, StringComparison.OrdinalIgnoreCase))
+                && relatif.Split('/').All(s => s.Length > 0 && !s.EndsWith(".") && !s.EndsWith(" "));
+            // Écrit tel quel, jamais sous un autre nom du même fichier (nom court de Windows).
+            string ecrit = sur ? Path.GetFullPath(Chemin(relatif)) : "";
+            if (!ecrit.StartsWith(Path.GetFullPath(Racine).TrimEnd(Separateur) + Separateur, StringComparison.OrdinalIgnoreCase)
+                || !ecrit.EndsWith(relatif.Replace('/', Separateur), StringComparison.OrdinalIgnoreCase))
                 throw new Exception("chemin refusé dans le manifeste : " + relatif);
         }
 
@@ -1511,7 +1566,7 @@ namespace Cloudex
 
         static List<Fichier> Objets(List<KeyValuePair<string, Fichier>> aTelecharger)
         {
-            return aTelecharger.GroupBy(e => e.Value.H, StringComparer.OrdinalIgnoreCase).Select(g => g.First().Value).ToList();
+            return aTelecharger.GroupBy(e => e.Value.H, StringComparer.OrdinalIgnoreCase).Select(g => g.OrderByDescending(e => e.Value.T).First().Value).ToList();
         }
 
         // Le premier temps de Recuperer seul, pendant que personne n'héberge : le monde n'est pas touché.
@@ -1539,10 +1594,10 @@ namespace Cloudex
             return true;
         }
 
-        // Chaque chemin compte, même quand plusieurs ont le même contenu (copié à chacun).
+        // Chaque chemin compte, même quand plusieurs ont le même contenu (copié à chacun, à la plus grande taille annoncée).
         void VerifierPlace(List<KeyValuePair<string, Fichier>> aRecevoir)
         {
-            double total = aRecevoir.Sum(e => (double)Math.Max(0, e.Value.T));
+            double total = aRecevoir.GroupBy(e => e.Value.H, StringComparer.OrdinalIgnoreCase).Sum(g => (double)g.Count() * Math.Max(0, g.Max(e => e.Value.T)));
             if (Directory.Exists(Reception)) total -= new DirectoryInfo(Reception).GetFiles().Sum(f => f.Length);   // déjà là
             long libre;
             try { libre = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(Ici.Dossier))).AvailableFreeSpace; }
@@ -1897,6 +1952,8 @@ namespace Cloudex
             var manquants = Manquants(fichiers.Keys);
             if (manquants.Count > 0)
                 throw new Exception("il manque " + string.Join(", ", manquants) + " dans ce dossier (antivirus ? dossier incomplet ?) : rien n'est publié");
+            // Cette clé est celle du cloud d'où vient l'appli, jamais celle d'une installation guidée.
+            if (!Versions.ParLeCloud) throw new Exception("ce dossier ne suit pas le cloud qui publie l'appli : rien n'est publié");
             string admin = File.ReadAllText(Chemins.CleAdmin).Trim();
             // Le même exe sous les anciens noms, les seuls que les versions 29 et d'avant mettent à jour.
             Fichier exe;

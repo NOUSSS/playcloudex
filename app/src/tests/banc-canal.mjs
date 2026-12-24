@@ -88,6 +88,14 @@ verifie("PC passé dans un autre compte : plus dans l'ancien, plus d'ordre", (aw
   verifie("registre effacé : la page reste reliée, et le compte retrouve ses serveurs ensuite", quatre.ferme === 4003 && sans.relie && sans.erreur === "registre" && !sans.serveurs.length && avec.serveurs.join() === "survie", [quatre.ferme, sans, avec]);
 }
 // L'admin change le code : ce compte perd le serveur tout de suite.
+{
+  const de = (ip, phrase) => site("/site/compte/entrer", { method: "POST", headers: { "x-ip-visiteur": ip }, corps: { phrase } }).then((r) => r.status);
+  const mot = (i) => String.fromCharCode(97 + i), vus = [];
+  for (let i = 0; i < 25; i++) vus.push(await de("2001:db8:1:2::" + i, "loup lune sable nuit"));   // un PC pas encore dans le compte : la page redonne sa phrase
+  for (let i = 0; i < 19; i++) vus.push(await de("2001:db8:1:2::" + i, "loup lune sable " + mot(i)));
+  const trop = await de("2001:db8:1:2:9::1", TOM), voisin = await de("2001:db8:1:3::1", TOM);
+  verifie("20 phrases fausses d'un même réseau : même la bonne attend, ailleurs elle ouvre", vus.every((x) => x === 403) && trop === 429 && voisin === 200, [vus, trop, voisin]);
+}
 registre.serveurs.survie.code = "NEUF-NEUF-NEUF"; await relier(TOM, "NEUF-NEUF-NEUF");
 const c = await (await site("/site/compte", { headers: { "x-session": e.session } })).json();
 verifie("code changé par l'admin : plus d'ordre, plus dans le compte", (await ordre(page, A, "arreter", "survie")).erreur === "serveur" && c.relie && !c.serveurs.length, c);

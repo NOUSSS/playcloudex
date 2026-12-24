@@ -40,6 +40,11 @@ for f in app/src/worker/cloudex-serveurs.js app/src/worker/canal.js app/src/work
          app/src/coop/coop.js site/worker.js site/pack.js app/src/navigateur/hote-factice.js app/src/navigateur/servir.mjs; do
   node --check "$D/$f"
 done
+# Fichier généré, aux lignes trop longues pour être relues : rien que des données.
+node -e 'require("fs").readFileSync(process.argv[1], "utf8").split(/[\r\n\u2028\u2029]+/).forEach((l, i) => {
+  const m = /^export const [A-Z]+ = (.*);$/.exec(l);
+  try { if (m) JSON.parse(m[1]); else if (l && !l.startsWith("//")) throw 0; } catch (e) { console.error("palworld-donnees.js, bloc " + (i + 1) + " : autre chose que des données"); process.exit(1); }
+})' "$D/app/src/worker/palworld-donnees.js"
 node "$ICI/scripts-des-pages.mjs" "$D/app/ui/index.html" "$D/site/index.html" "$D/site/liste.html" "$D/site/serveur.html" "$D/site/utilitaire.html" \
   "$D/site/pilote.html" "$D/site/joueurs.html" "$D/site/gestion.html" "$D/site/mods.html" "$D/site/poste.html" "$D/site/consoles.html"
 

@@ -4,8 +4,8 @@
 # WebAssembly à la volée).
 # Le jeton Cloudflare se passe par la variable d'environnement CLOUDFLARE_API_TOKEN :
 # il ne doit jamais être écrit dans un fichier de ce dossier.
-#   -Secrets : renvoie aussi au Worker la clé partagée (app\connexion.txt)
-#              et la clé d'admin (app\src\cle-admin.txt).
+#   -Secrets : renvoie aussi au Worker la clé d'admin (app\src\cle-admin.txt). Jamais l'ancienne clé
+#              partagée (CLE) : une fois retirée chez Cloudflare, elle ne revient pas.
 # Compte, domaine et site : reglages.json à la racine du dépôt (voir app\src\reglages.ps1).
 #   -JetonDns : crée un jeton Cloudflare qui ne peut que modifier le DNS du domaine
 #              et le donne au Worker (secret CF_DNS) : il y écrit l'adresse des serveurs
@@ -83,12 +83,8 @@ Verifier (EnvoyerJson POST "$api/workers/scripts/$nom/subdomain" @{ enabled = $t
 Verifier (EnvoyerJson PUT "$api/workers/scripts/$nom/schedules" @(@{ cron = '17 4 * * *' })) 'Ménage quotidien'
 
 if ($Secrets) {
-    $connexion = Get-Content (Join-Path $racine 'app\connexion.txt')
-    $cle = ($connexion | Where-Object { $_ -like 'cle=*' }) -replace '^cle=', ''
     $admin = (Get-Content (Join-Path $racine 'app\src\cle-admin.txt') -Raw).Trim()
-    foreach ($s in @(@{ name = 'CLE'; text = $cle }, @{ name = 'ADMIN'; text = $admin })) {
-        Verifier (EnvoyerJson PUT "$api/workers/scripts/$nom/secrets" @{ name = $s.name; text = $s.text; type = 'secret_text' }) ("Secret " + $s.name)
-    }
+    Verifier (EnvoyerJson PUT "$api/workers/scripts/$nom/secrets" @{ name = 'ADMIN'; text = $admin; type = 'secret_text' }) 'Secret ADMIN'
 }
 
 if ($JetonDns) {

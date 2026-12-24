@@ -32,6 +32,7 @@ const RESERVE = 5 * 60 * 1000;     // après un passage de main, la place est ga
 const HOTE_MUET = 60 * 1000;       // hébergeur sans signal depuis 1 min (il en donne toutes les 20 s) : « ne répond plus »
 const RAISONS_ARRET = ["arret", "passage", "vide", "extinction", "session", "plantage"];   // pourquoi l'hôte a rendu sa place
 const SERVEUR_LANCE = ["demarrage", "enligne", "arret", "envoi"];   // états où le monde de l'hébergeur a pu changer
+const ETATS_HEBERGEMENT = ["demarrage", "enligne", "arret"];        // jamais ceux d'un entretien, qui prépare et envoie seulement
 const CANDIDAT_MUET = 60 * 1000;  // repreneur dont l'appli donne des nouvelles (battement) : sans elles pendant 1 min, il a disparu
 // Opérateur de la connexion (numéro d'AS) : l'appli montre à l'hôte les réglages de sa box.
 const FAI = { 12322: "free", 3215: "orange", 15557: "sfr", 21502: "sfr", 5410: "bouygues", 51207: "free-mobile" };
@@ -48,11 +49,14 @@ const AVIS_LU = 10 * 60 * 1000;              // avertissement lu : le temps de s
 const ACCES_OUBLI = 60 * 1000;               // après un changement de code : le temps que l'ancien soit refusé partout (cache du registre)
 const ACCES_IPS = 8;                         // connexions gardées par joueur
 const ACCES_JOUEURS_MAX = 300;
+const ACCES_PREVENUS_MAX = 200, ACCES_IPS_MAX = 500;   // avertissements et connexions retenus, les plus récents
+const ACCES_PASSAGE = 24 * 3600 * 1000;      // venu moins longtemps que ça, seul : il cède sa place quand la liste est pleine
 const ACCES_NOUVEAUX_PAR_IP = 3;             // nouveaux pseudos qui entrent seuls depuis une même IP, par jour
-// Java : lettres, chiffres, « _ » ; Bedrock (Floodgate) : le même, précédé d'un point.
+const ACCES_PROVISOIRES = 50;                 // entrés avant que la liste soit faite
 const ACCES_ESSAIS = 10;                     // derniers refus montrés dans la page Joueurs
 const ACCES_MEME = 30 * 24 * 3600 * 1000;    // un pseudo neuf sur la connexion d'un joueur vu depuis moins que ça : peut-être lui
-const PSEUDO_ACCES = /^\.?[A-Za-z0-9_]{1,16}$/;
+// Java : lettres sans accent, chiffres, « _ » ; Bedrock (Floodgate) : un point, puis des lettres de toute langue.
+const PSEUDO_ACCES = /^(?:[A-Za-z0-9_]{1,16}|\.[\p{L}\p{M}\p{N}_]{1,16})$/u;
 // Salons d'avant les codes d'accès, les seuls que l'ancienne clé partagée (X-Cle) ouvre encore.
 const ANCIENS_SALONS = ["principal", "test", "appli"];
 const GARDER_DERNIERES = 30;       // générations du monde gardées quoi qu'il arrive (une heure de jeu)
@@ -77,6 +81,7 @@ function lireReglages(env) {
 // empreinte de sa phrase) : l'identifiant de son PC se lit dans /etat, il ne prouve rien. Sans compte, ou jamais vue :
 // les permissions de tout le monde. L'admin a toujours tout. « console » et « inviter » ne se vérifient que dans l'appli.
 const DROITS = { heberger: true, reglages: true, sauvegardes: true, joueurs: true, console: true, mods: false, inviter: false };
+const PANNE_COURTE = 60 * 60 * 1000;   // retirer la permission ne coupe pas une partie en cours
 // Ce pour quoi une appli prend la place (/prendre) : la permission qu'il faut, null si c'est l'entretien du serveur.
 const POUR = { heberger: "heberger", reglages: "reglages", sauvegardes: "sauvegardes", mods: "mods", plugins: null, rattrapage: null, reparation: null };
 const PERSONNES_MAX = 200;
@@ -115,10 +120,12 @@ async function cleEgale(recue, secret) {
 }
 
 // La clé d'admin : ADMIN (deployer.ps1), ou une par PC, ADMIN_<…> (installation guidée, Installation.cs).
+const CLE_ADMIN = /^ADMIN(_[0-9A-F]{12})?$/;
+const empreinteAdmin = (cle) => createHash("sha256").update("admin:" + cle).digest("hex").slice(0, 16);
 async function estAdmin(req, env) {
   const recue = req.headers.get("x-admin");
   if (!recue) return false;
-  for (const nom of Object.keys(env)) if (/^ADMIN(_[0-9A-F]{12})?$/.test(nom) && await cleEgale(recue, env[nom])) return true;
+  for (const nom of Object.keys(env)) if (CLE_ADMIN.test(nom) && await cleEgale(recue, env[nom])) return true;
   return false;
 }
 
@@ -157,13 +164,17 @@ function hashesDe(manifeste) {
 const compterFichiers = (fichiers, absents) => Object.values(fichiers).filter((f) => absents.has(f.h)).length;
 
 // Un manifeste ne cite que des chemins relatifs qui restent dans le dossier (ni « .. », ni
-// chemin absolu) et des sha256 valides : il est appliqué tel quel sur le PC de chacun.
-function manifesteValide(fichiers) {
+// chemin absolu) et des sha256 valides : il est appliqué tel quel sur le PC de chacun. Windows retire le point et l'espace
+// à la fin d'un nom : seulement ceux d'un monde déjà publié (« deja », ses fichiers).
+function manifesteValide(fichiers, deja) {
   return Object.entries(fichiers).every(([chemin, f]) =>
     chemin.length > 0 && chemin.length <= 400 && !/[:\\]/.test(chemin) &&
-    chemin.split("/").every((s) => s && s !== "." && s !== "..") &&
+    chemin.split("/").every((s) => /[^. ]/.test(s)) && (!/[. ](\/|$)/.test(chemin) || propre(deja, chemin) !== undefined) &&
     f && /^[0-9a-f]{64}$/.test(f.h));
 }
+
+// Un manifeste se lit en entier, ici et dans cloudex-mcp : bien au-delà d'un vrai monde, il est refusé.
+const MANIFESTE_FICHIERS = 100000, MANIFESTE_MAX = 20 * 1024 * 1024;
 
 // Un gzip, une fois décompressé, a bien ce sha256.
 async function gzipConforme(gz, attendu) {
@@ -215,6 +226,19 @@ function prendrePlace() {
   const place = { depuis: maintenant };
   places.add(place);
   return place;
+}
+
+// Différences en cours de réception : leurs octets tiennent en mémoire jusqu'au bout. Même délai qu'une place.
+const RECEPTIONS_MAX = 48 * 1024 * 1024;
+const receptions = new Set();
+function recevoir(octets) {
+  const maintenant = Date.now();
+  let total = octets;
+  for (const r of receptions) if (maintenant - r.depuis > 120000) receptions.delete(r); else total += r.octets;
+  if (total > RECEPTIONS_MAX && receptions.size) return null;
+  const reception = { depuis: maintenant, octets };
+  receptions.add(reception);
+  return reception;
 }
 
 // Empreintes des secteurs des dernières régions vues : l'envoi suivant (2 min plus tard) compare sans relire
@@ -271,9 +295,13 @@ async function routeDifference(req, env, salon, cible) {
   }
   const n = Math.ceil(taille / SECTEUR);
   // Le corps d'abord, sans tenir de place : sur une ligne lente, il arrive sans rien d'autre en mémoire.
+  const annonce = Number(req.headers.get("content-length")), max = req.method === "POST" ? n * EMPREINTE : 2 * (4 + 4 * n + taille) + 65536;
+  const reception = recevoir(annonce > 0 && annonce <= max ? annonce : max);
+  if (!reception) { await ignorer(); return json({ erreur: "occupe" }, 429); }
   let corps;
-  try { corps = await lireBorne(req.body, req.method === "POST" ? n * EMPREINTE : 2 * (4 + 4 * n + taille) + 65536); }
+  try { corps = await lireBorne(req.body, reception.octets); }
   catch (e) { return json({ erreur: "corps" }, 413); }
+  finally { receptions.delete(reception); }
   if (req.method === "POST" && corps.length !== n * EMPREINTE) return json({ erreur: "empreintes" }, 400);
   const comparer = (a) => {
     const manquants = [];
@@ -610,11 +638,14 @@ function adressesSelonBedrock(s) {
   const { bedrock, portBedrock, nethernet, console: xbox, ...reste } = s.adresses || {};
   return reste;
 }
+// Ce que peut celui qui appelle, demandé au Coordinateur de ce serveur.
+async function droitsDuServeur(req, env, id, admin) {
+  return (await (await env.COORD.get(env.COORD.idFromName(id)).fetch(new Request("https://coordinateur/droits", {
+    headers: { "x-salon": id, "x-compte": req.headers.get("x-compte") || "", "x-est-admin": admin ? "1" : "" } }))).json()).droits;
+}
 async function routeBedrock(req, env, id, admin) {
   const corps = await req.json().catch(() => ({}));
-  const { droits } = await (await env.COORD.get(env.COORD.idFromName(id)).fetch(new Request("https://coordinateur/droits", {
-    headers: { "x-salon": id, "x-compte": req.headers.get("x-compte") || "", "x-est-admin": admin ? "1" : "" } }))).json();
-  if (!droits.reglages) return json({ ok: false, refusDroit: "reglages" }, 409);
+  if (!(await droitsDuServeur(req, env, id, admin)).reglages) return json({ ok: false, refusDroit: "reglages" }, 409);
   if (typeof corps.actif !== "boolean") return json({ erreur: "actif" }, 400);
   const registre = await lireRegistre(env, true), s = registre.serveurs[id];
   if (!s) return json({ erreur: "absent" }, 404);
@@ -853,7 +884,7 @@ async function refaireRegistre(env, corps) {
     const code = typeof c.code === "string" ? c.code.replace(/@.*$/s, "").trim() : "", n = normaliserCode(code);
     if (n.length < 8 || code.length > 40 || codes.has(n)) return refus("code");
     codes.add(n);
-    const s = { cree: quand, maj: quand, nom: c.nom.trim().slice(0, 40), code };
+    const s = { cree: quand, maj: quand, nom: c.nom.trim().slice(0, 40), code, codeChange: quand };   // l'ancienne clé partagée n'ouvre plus rien
     if (c.jeu != null && !JEUX.includes(c.jeu)) return refus("jeu");
     if (c.jeu && c.jeu !== "minecraft") s.jeu = c.jeu;
     if (s.jeu === "palworld" && c.palworld != null) {
@@ -1174,7 +1205,7 @@ async function noterConsole(env, id, pseudo) {
 // rien.
 async function routesSite(req, env, url) {
   if (!(await cleEgale(req.headers.get("x-site-cle"), env.CLE_SITE))) return json({ erreur: "site" }, 403);
-  if (url.pathname === "/site/canal" || url.pathname.startsWith("/site/compte")) return routesCompte(req, env, url);
+  if (url.pathname === "/site/canal" || url.pathname.startsWith("/site/compte")) return routesCompte(req, env, url, prefixeIp(req.headers.get("x-ip-visiteur") || ""));
   const ip = req.headers.get("x-ip-visiteur") || "";
   const registre = await lireRegistre(env);
   if (url.pathname === "/site/mes-serveurs" && req.method === "GET") return mesServeurs(env, registre, ip, req.headers.get("x-session"));
@@ -1209,8 +1240,8 @@ async function mesServeurs(env, registre, ip, temoin) {
         method: "POST", headers: { "x-salon": id, "content-type": "application/json" }, body: JSON.stringify({ ip }),
       }));
       const v = await r.json().catch(() => ({}));
-      if (v.reconnu && v.vue) return resumeServeur(id, s, v.vue);
-      return siens.has(id) ? resumeServeur(id, s, await etatDe(env, id)) : null;
+      if (v.reconnu && v.vue) return await resumeServeur(env, id, s, v.vue);
+      return siens.has(id) ? await resumeServeur(env, id, s, await etatDe(env, id)) : null;
     } catch (e) { return null; }
   }));
   return json({ maintenant: Date.now(), serveurs: liste.filter(Boolean) });
@@ -1252,14 +1283,14 @@ async function adressesPour(req, env, registre, ip) {
 }
 
 // Un serveur en une ligne ou une carte (menu « Mes serveurs », accueil d'une installation guidée).
-function resumeServeur(id, s, vue) {
-  const h = vue.hebergeur;
+async function resumeServeur(env, id, s, vue) {
+  const h = vue.hebergeur, tus = h ? await nomsCaches(env, id, s, vue.generation) : null;
   return {
     id, nom: s.nom, jeu: s.jeu || "minecraft",
     hebergeur: h ? {
       pseudo: texteCourt(h.pseudo, 40), etat: texteCourt(h.etat, 20), depuis: nombreOuNull(h.depuis),
       muet: Number.isFinite(h.signal) && vue.maintenant - h.signal > HOTE_MUET,
-      joueurs: Array.isArray(h.joueurs) ? h.joueurs.slice(0, 20).map((j) => texteCourt(j, 40)) : [],
+      joueurs: Array.isArray(h.joueurs) ? sansCaches(h.joueurs, tus).slice(0, 20).map((j) => texteCourt(j, 40)) : [],
     } : null,
     majMonde: nombreOuNull(vue.majMonde), parQui: texteCourt(vue.parQui, 40),
   };
@@ -1272,7 +1303,7 @@ async function tousLesServeurs(env, registre) {
   const ids = Object.keys(registre.serveurs || {}).filter((id) => serveurPublic(registre, id)).slice(0, 60);
   const serveurs = await Promise.all(ids.map(async (id) => {
     const s = registre.serveurs[id];
-    try { return resumeServeur(id, s, await etatDe(env, id)); }
+    try { return await resumeServeur(env, id, s, await etatDe(env, id)); }
     catch (e) { return { id, nom: s.nom, jeu: s.jeu || "minecraft", panne: true }; }
   }));
   return json({ maintenant: Date.now(), serveurs });
@@ -1283,7 +1314,9 @@ function connexionReconnue(a, ipVisiteur) {
   const ip = prefixeIp(ipVisiteur);
   // Un joueur entré tout seul (par : null) n'ouvre rien sur le site : n'importe qui peut taper l'adresse. Ni un joueur
   // d'avant le dernier changement de code (oublie).
-  const connues = [...Object.keys(a.applis), ...Object.values(a.joueurs).filter((j) => j.par != null && !j.oublie).flatMap((j) => Object.keys(j.ips || {}))];
+  // Une connexion change de mains : seule compte celle d'où il est venu il y a peu.
+  const t = Date.now(), siennes = (j) => Object.entries(j.ips || {}).filter(([, q]) => t - q < ACCES_MEME).map(([x]) => x);
+  const connues = [...Object.keys(a.applis), ...Object.values(a.joueurs).filter((j) => j.par != null && !j.oublie).flatMap(siennes)];
   return !!ip && connues.some((x) => prefixeIp(x) === ip);
 }
 
@@ -1358,15 +1391,19 @@ function fermerConnexions(a, cle, ips, t) {
   return [...partage];
 }
 
+// Ce qu'un joueur était avant d'être refusé, pour le redevenir : qui l'a fait entrer, et s'il était reconnu.
+const avantRefus = (connu) => (connu ? { parAvant: connu.par ?? null, ...(connu.oublie ? { oublie: true } : {}) } : {});
+
 function bannirAcces(a, cle, pseudo, t, plus) {
   const connu = propre(a.joueurs, cle), ips = { ...((connu && connu.ips) || {}) };
-  a.refuses[cle] = { pseudo: connu ? connu.pseudo : pseudo, par: null, quand: t, ip: null, ips, ...(connu && connu.oublie ? { oublie: true } : {}), ...plus };
+  a.refuses[cle] = { pseudo: connu ? connu.pseudo : pseudo, par: null, quand: t, ip: null, ips, ...avantRefus(connu), ...plus };
   delete a.joueurs[cle];
   delete a.demandes[cle];
   return fermerConnexions(a, cle, Object.keys(ips), t);
 }
 
-// Débanni : il retrouve ses connexions ; sans aucune, il redevient un inconnu, sinon son pseudo lui serait fermé.
+// Débanni : il redevient ce qu'il était, connexions et pseudo gardé compris. Jamais venu : il redevient un inconnu, sinon son
+// pseudo lui serait fermé.
 // « essais » : connexions d'où quelqu'un a tapé son pseudo pendant le bannissement, rouvertes sans lui être données.
 function debannirAcces(a, cle, par, t) {
   const r = propre(a.refuses, cle);
@@ -1376,7 +1413,35 @@ function debannirAcces(a, cle, par, t) {
   if (r.ip && siennes[r.ip] === undefined) siennes[r.ip] = t;
   const encore = Object.values(a.refuses).flatMap((x) => [...Object.keys(x.ips || {}), ...Object.keys(x.essais || {}), x.ip]);
   for (const ip of [...Object.keys(siennes), ...Object.keys(r.essais || {})]) if (!encore.includes(ip)) delete a.ipsRefusees[ip];
-  if (Object.keys(siennes).length && Object.keys(a.joueurs).length < ACCES_JOUEURS_MAX) a.joueurs[cle] = { pseudo: r.pseudo, ips: siennes, par: par || null, quand: t, ...(r.oublie ? { oublie: true } : {}) };
+  const etait = r.parAvant !== undefined;   // absent : refusé avant que ce soit noté, ou jamais venu
+  if ((etait || Object.keys(siennes).length) && Object.keys(a.joueurs).length < ACCES_JOUEURS_MAX)
+    a.joueurs[cle] = { pseudo: r.pseudo, ips: siennes, par: etait ? r.parAvant : par || null, quand: t, ...(r.oublie ? { oublie: true } : {}) };
+}
+
+// Tables qui se remplissent toutes seules : les plus récents restent. Les connexions d'un banni partent les dernières.
+function bornerAcces(a) {
+  const garder = (table, max, rang) => {
+    const cles = Object.keys(table || {});
+    if (cles.length > max) for (const k of cles.sort((x, y) => rang(y) - rang(x)).slice(max)) delete table[k];
+  };
+  garder(a.prevenus, ACCES_PREVENUS_MAX, (k) => a.prevenus[k]);
+  garder(a.nouveaux, ACCES_IPS_MAX, (k) => a.nouveaux[k].nb * 1e14 + a.nouveaux[k].depuis);
+  if (Object.keys(a.ipsRefusees || {}).length > ACCES_IPS_MAX) {
+    const bannies = new Set(Object.values(a.refuses).flatMap((r) => [...Object.keys(r.ips || {}), r.ip]));
+    garder(a.ipsRefusees, ACCES_IPS_MAX, (k) => (bannies.has(k) ? 1e14 : 0) + a.ipsRefusees[k]);
+  }
+}
+
+// La liste est-elle pleine ? Un pseudo entré seul, venu une seule fois et pas aujourd'hui, laisse d'abord sa place.
+function listePleine(s, t) {
+  const a = s.acces, trop = Object.keys(a.joueurs).length - ACCES_JOUEURS_MAX + 1;
+  if (trop <= 0) return false;
+  const enJeu = new Set(((s.verrou && s.verrou.joueurs) || []).map((x) => String(x).toLowerCase()));
+  const passage = Object.entries(a.joueurs).map(([k, j]) => ({ k, j, vu: Math.max(0, ...Object.values(j.ips || {})) }))
+    .filter(({ k, j, vu }) => j.par == null && !j.renomme && !enJeu.has(k) && vu && vu - (j.quand || 0) < ACCES_PASSAGE && t - vu > ACCES_PASSAGE)
+    .sort((x, y) => x.vu - y.vu).slice(0, trop);
+  for (const { k } of passage) delete a.joueurs[k];
+  return passage.length < trop;
 }
 
 // Pseudos à garder pour leur joueur, même s'il n'est jamais entré par Internet : l'hôte, les opérateurs.
@@ -1386,6 +1451,15 @@ function reserverPseudos(a, noms, t) {
     if (!/^[A-Za-z0-9_]{1,16}$/.test(nom) || !cleSure(cle) || propre(a.refuses, cle) || propre(a.joueurs, cle)) continue;
     if (Object.keys(a.joueurs).length < ACCES_JOUEURS_MAX) a.joueurs[cle] = { pseudo: nom, ips: {}, par: null, quand: t };
   }
+}
+
+// Entré avant que la liste soit faite : un pseudo jamais vu garde sa connexion, qui l'y attend (amorcerAcces).
+function noterProvisoire(s, pseudo, ip, t) {
+  const cle = pseudo.toLowerCase(), p = s.provisoires || {}, deja = Object.values(p);
+  if (propre(s.connus, cle) || propre(p, cle) || deja.length >= ACCES_PROVISOIRES || deja.filter((x) => x.ip === ip).length >= ACCES_NOUVEAUX_PAR_IP) return false;
+  p[cle] = { pseudo, ip, quand: t };
+  s.provisoires = p;
+  return true;
 }
 
 function noterConnus(s, noms) {
@@ -1481,7 +1555,7 @@ async function routesAdmin(req, env, url) {
       const nom = corps.dns + "." + domaine, z = zoneDe(env, registre, nom);
       if (!z || z.domaine !== domaine) return json({ erreur: "jeton-dns" }, 409);
       // « j-survie » est aussi le nom que prend l'IPv6 de « survie ».
-      const autre = Object.entries(registre.serveurs).find(([i, x]) => i !== corps.id && (x.dns === nom || (x.dns && nomDirect(x.dns) === nom && avant.dns !== nom)));
+      const autre = Object.entries(registre.serveurs).find(([i, x]) => i !== corps.id && x.dns && (x.dns === nom || avant.dns !== nom && (nomDirect(x.dns) === nom || x.dns === nomDirect(nom))));
       let libre;
       try { libre = !autre && await dnsLibre(z, corps.id, nom, avant.dns === nom); }
       catch (e) { return json({ erreur: "dns", detail: String(e && e.message || e) }, 409); }
@@ -1506,6 +1580,8 @@ async function routesAdmin(req, env, url) {
     derniereSynchroDns.delete(corps.id);
     registre.serveurs[corps.id] = s;
     await ecrireRegistre(env, registre);
+    // Son nom d'avant ne vise plus personne.
+    if (avant.dns && avant.dns !== s.dns) await effacerDns(zoneDe(env, registre, avant.dns), corps.id, avant.dns).catch((e) => console.error("ancien nom : " + (e && e.message || e)));
     const oubli = !codeChange || await oublierConnexions(env, corps.id);
     return json({ ok: true, id: corps.id, ...s, ...(oubli ? {} : { connexionsGardees: true }) });
   }
@@ -1573,6 +1649,11 @@ async function routesAdmin(req, env, url) {
     if (supprimes[corps.id].jeu && !JEUX.includes(supprimes[corps.id].jeu)) return json({ erreur: "jeu" }, 409);
     const { supprime, relaisAvant, ...s } = supprimes[corps.id];
     if (relaisAvant && !s.relais && !Object.values({ ...supprimes, ...registre.serveurs }).some((x) => x.relais === relaisAvant)) s.relais = relaisAvant;
+    // Son nom a servi à un autre depuis : il revient sans adresse.
+    if (s.dns && Object.values(registre.serveurs).some((x) => x.dns && (x.dns === s.dns || nomDirect(x.dns) === s.dns || x.dns === nomDirect(s.dns)))) {
+      delete s.dns; delete s.relais;
+      s.adresses = {};
+    }
     if (!s.code) do s.code = nouveauCode(); while (codePris(registre, s.code));   // inconnu de refaireRegistre
     registre.serveurs[corps.id] = { ...s, maj: Date.now() };
     delete supprimes[corps.id];
@@ -1677,7 +1758,7 @@ async function vuePublique(env, id, s) {
     memo = { generation: v.generation, quand: Date.now(), liste: (m && m.generations) || [] };
     if (m) generationsGardees.set(id, memo);   // une liste qui n'a pas pu être lue n'est pas gardée
   }
-  const h = v.hebergeur;
+  const h = v.hebergeur, tus = h ? await nomsCaches(env, id, s, v.generation) : null;
   const c = h && h.passage && h.passage.candidat;
   return {
     id, nom: s.nom, jeu: s.jeu || "minecraft", genre: v.genre || s.genre,
@@ -1686,7 +1767,7 @@ async function vuePublique(env, id, s) {
       pseudo: texteCourt(h.pseudo, 40), depuis: nombreOuNull(h.depuis), etat: texteCourt(h.etat, 20),
       muet: Number.isFinite(h.signal) && v.maintenant - h.signal > HOTE_MUET,
       veille: h.veille === true,
-      joueurs: Array.isArray(h.joueurs) ? h.joueurs.slice(0, 100).map((j) => texteCourt(j, 40)) : [],
+      joueurs: Array.isArray(h.joueurs) ? sansCaches(h.joueurs, tus).slice(0, 100).map((j) => texteCourt(j, 40)) : [],
       passage: h.passage ? { depuis: nombreOuNull(h.passage.depuis), candidat: c ? texteCourt(c.pseudo, 40) : null } : null,
       avancement: h.avancement && h.etat !== "enligne" ? { texte: texteCourt(h.avancement.texte, 40), part: nombreOuNull(h.avancement.part) || 0 } : null,
       souci: h.souci && h.souci.texte ? { code: texteCourt(h.souci.code, 20), texte: texteCourt(h.souci.texte, 120) } : null,
@@ -1707,9 +1788,15 @@ async function octetsDuMonde(env, id, h, max = OBJET_MAX) {
   try { return await lireBorne(o.body.pipeThrough(new DecompressionStream("gzip")), max); }
   catch (e) { return null; }
 }
-async function jsonDuMonde(env, id, h) {
-  const b = await octetsDuMonde(env, id, h, JSON_MAX);
+async function jsonDuMonde(env, id, h, max = JSON_MAX) {
+  const b = await octetsDuMonde(env, id, h, max);
   try { return b ? JSON.parse(new TextDecoder().decode(b)) : null; } catch (e) { return null; }
+}
+// Une fiche par joueur : quelques-unes à la fois. Une vraie fait quelques centaines de Ko au plus.
+async function fichesDuMonde(env, id, hashes) {
+  const r = [];
+  for (let i = 0; i < hashes.length; i += 8) r.push(...await Promise.all(hashes.slice(i, i + 8).map((h) => jsonDuMonde(env, id, h, 2 * 1024 * 1024))));
+  return r;
 }
 
 // Lecteur NBT minimal (level.dat) : listes et petits tableaux d'entiers en tableaux, longs en Number.
@@ -1819,7 +1906,7 @@ async function mondeMinecraft(env, id, fichiers) {
     .filter((j) => j.uuid !== "00000000-0000-0000-0000-000000000000" && noms[j.uuid])
     .sort((x, y) => (noms[y.uuid].derniere || 0) - (noms[x.uuid].derniere || 0))
     .slice(0, JOUEURS_PUBLICS_MAX);
-  const stats = await Promise.all(liste.map((j) => jsonDuMonde(env, id, j.h)));
+  const stats = await fichesDuMonde(env, id, liste.map((j) => j.h));
   if (stats.some((x) => !x)) resultat.partiel = true;
   resultat.joueurs = liste.map((j, i) => ({
     // Joueurs Bedrock (Floodgate) : uuid en 00000000-0000-0000-…, pseudo précédé d'un point.
@@ -1836,6 +1923,11 @@ async function mondeMinecraft(env, id, fichiers) {
 // Relus à chaque publication dans cloudex-mods.json, qui voyage avec le monde : revenir à une sauvegarde ramène
 // aussi le logiciel de ce jour-là. « inconnu » (fichier illisible) compte comme autre chose que Paper.
 const LISTE_MODS = "cloudex-mods.json";
+// Un fichier rangé chez Modrinth sous le projet annoncé (même règle que deSonProjet, site/pack.js).
+function deSonProjet(m) {
+  const u = typeof m.url === "string" && URL.canParse(m.url) ? new URL(m.url).href : "", [, projet, reste] = /^https:\/\/cdn\.modrinth\.com\/data\/([A-Za-z0-9]{8})\/versions\/([^/?#]+\/[^/?#]+)$/.exec(u) || [];
+  return !!projet && projet === m.projet && !/%(2f|5c)/i.test(reste);
+}
 async function modsDuMonde(env, id, h) {
   const d = await jsonDuMonde(env, id, h).catch(() => null);
   if (!d || typeof d !== "object") return { h, logiciel: "inconnu", minecraft: null, chargeur: null, pack: [] };
@@ -1844,7 +1936,7 @@ async function modsDuMonde(env, id, h) {
   const modpack = modpackSur(d.modpack, mods.filter((m) => m.duPack).length), liste = modpack ? mods.filter((m) => !m.duPack) : mods;
   // Même règle que ListeMods.Pack : rien à installer tant qu'aucun mod n'est obligatoire chez les joueurs.
   const pack = d.logiciel === "paper" || !liste.some((m) => m.joueurs === "requis" || m.joueurs === "envie") ? [] : liste.filter((m) => m.joueurs !== "non"
-    && /^[^/\\:*?"<>|\x00-\x1f]{1,150}\.jar$/.test(m.fichier) && String(m.url).startsWith("https://cdn.modrinth.com/")
+    && /^[^/\\:*?"<>|\x00-\x1f]{1,150}\.jar$/.test(m.fichier) && deSonProjet(m)
     && /^[0-9a-f]{40}$/.test(m.sha1) && /^[0-9a-f]{128}$/.test(m.sha512) && Number.isSafeInteger(m.taille) && m.taille > 0)
     .map((m) => ({ chemin: "mods/" + m.fichier, projet: texteCourt(m.projet, 8) || null, titre: texteCourt(m.titre, 80) || m.fichier, 
       // Pas obligatoire : au choix du joueur (« envie »), sauf s'il sert à un autre mod (« option »).
@@ -1854,7 +1946,7 @@ async function modsDuMonde(env, id, h) {
   const cle = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(m)))).slice(0, 8)].map((x) => x.toString(16).padStart(2, "0")).join("");
   return { h, cle, ...m };
 }
-const modpackSur = (p, mods) => (p && typeof p === "object" && /^[A-Za-z0-9]{8}$/.test(p.projet) && /^[A-Za-z0-9]{8}$/.test(p.version) && String(p.url).startsWith("https://cdn.modrinth.com/")
+const modpackSur = (p, mods) => (p && typeof p === "object" && /^[A-Za-z0-9]{8}$/.test(p.projet) && /^[A-Za-z0-9]{8}$/.test(p.version) && deSonProjet(p)
   && /^[0-9a-f]{128}$/.test(p.sha512) && Number.isSafeInteger(p.taille) && p.taille > 0
   ? { projet: p.projet, version: p.version, numero: texteCourt(p.numero, 40) || null, titre: texteCourt(p.titre, 80) || "Modpack", url: p.url, sha512: p.sha512, taille: p.taille, joueurs: ["requis", "envie", "non"].includes(p.joueurs) ? p.joueurs : "requis", mods } : null);
 // Un modpack qui ne sert que sur le serveur ne concerne pas les joueurs.
@@ -1916,33 +2008,55 @@ function combatPublic(ligne) {
   return c;
 }
 
-// Les combats d'un mois. Un mois passé ne change plus : gardé en cache sous son sha256.
+// La fin d'un journal : ses derniers octets, à partir d'une ligne entière. Le plugin écrit des fichiers plus petits que
+// JOURNAL_MAX (Journal.java, FICHIER_MAX) : seul un journal d'avant est coupé.
+const JOURNAL_MAX = 12 * 1024 * 1024, COMBATS_LUS = 60000, JOURNAUX_LUS = 120;
+async function finDuTexte(flux, max) {
+  const morceaux = [];
+  let n = 0, coupe = false;
+  for (const lecteur = flux.getReader(); ;) {
+    const { done, value } = await lecteur.read();
+    if (done) break;
+    morceaux.push(value);
+    n += value.length;
+    while (n - morceaux[0].length >= max) { n -= morceaux.shift().length; coupe = true; }
+  }
+  const d = new TextDecoder(), t = morceaux.map((m) => d.decode(m, { stream: true })).join("") + d.decode();
+  return { texte: coupe ? t.slice(t.indexOf("\n") + 1) : t, coupe };
+}
+
+// Les combats d'un journal, et s'il en manque le début (« coupe »). Un mois passé ne change plus : gardé en cache sous son sha256.
 async function combatsDuMois(env, id, h) {
-  const cache = typeof caches !== "undefined" ? caches.default : null, cle = "https://cache.cloudex-serveurs/combats/v2/" + id + "/" + h;
+  const cache = typeof caches !== "undefined" ? caches.default : null, cle = "https://cache.cloudex-serveurs/combats/v3/" + id + "/" + h;
   const deja = cache && await cache.match(cle);
   if (deja) return deja.json();
-  const o = await octetsDuMonde(env, id, h);
-  if (!o) return null;
-  const liste = new TextDecoder().decode(o).split("\n").filter(Boolean).map(combatPublic).filter(Boolean);
-  if (cache) await cache.put(cle, new Response(JSON.stringify(liste), { headers: { "cache-control": "max-age=604800" } }));
-  return liste;
+  const o = /^[0-9a-f]{64}$/.test(h || "") ? await env.SEAU.get(id + "/objets/" + h) : null;
+  const fin = o && await finDuTexte(o.body.pipeThrough(new DecompressionStream("gzip")), JOURNAL_MAX).catch(() => null);
+  if (!fin) return null;
+  const lus = { coupe: fin.coupe, combats: fin.texte.split("\n").filter(Boolean).map(combatPublic).filter(Boolean) };
+  if (cache) await cache.put(cle, new Response(JSON.stringify(lus), { headers: { "cache-control": "max-age=604800" } }));
+  return lus;
 }
 
 // Bilans par mode et ELO global (Fiche.java du plugin ; classes 0 : fiche d'avant, sans global), face à face et combats.
 async function mondePvp(env, id, fichiers) {
   const resultat = { genre: "pvp", monde: { jour: null, version: "1.8.8" }, joueurs: [], pvp: { total: 0, parMode: {}, combats: [] } };
   const chemins = Object.keys(fichiers), trouves = (motif) => chemins.map((c) => [motif.exec(c), fichiers[c].h]).filter(([m]) => m);
-  const mois = trouves(/^plugins\/PVP\/combats\/(\d{4}-\d\d)\.jsonl$/i).sort((a, b) => (a[0][1] < b[0][1] ? 1 : -1));
+  // Un gros mois a plusieurs fichiers : 2026-12.jsonl, puis 2026-12.suite02.jsonl… (Journal.java).
+  const mois = trouves(/^plugins\/PVP\/combats\/(\d{4}-\d\d)(?:\.suite(\d{2,3}))?\.jsonl$/i)
+    .sort(([a], [b]) => (a[1] === b[1] ? (b[2] || 0) - (a[2] || 0) : a[1] < b[1] ? 1 : -1)).slice(0, JOURNAUX_LUS);
   const parMois = [];
-  for (const [, h] of mois) parMois.push(await combatsDuMois(env, id, h));   // un à la fois : la mémoire d'un Worker
-  if (parMois.some((x) => !x)) resultat.partiel = true;
-  const combats = parMois.flatMap((x) => x || []).sort((a, b) => b.q - a.q);
+  // Un à la fois, le plus récent d'abord : la mémoire d'un Worker.
+  let nbLus = 0;
+  for (const [, h] of mois) if (nbLus < COMBATS_LUS) { const c = await combatsDuMois(env, id, h); parMois.push(c); nbLus += c ? c.combats.length : 0; }
+  if (parMois.some((x) => !x || x.coupe)) resultat.partiel = true;
+  const combats = parMois.flatMap((x) => (x ? x.combats : [])).sort((a, b) => b.q - a.q);
   // Trop de joueurs pour une lecture : ceux qui ont combattu le plus récemment.
   const recence = new Map();
   for (const c of combats) for (const x of c.e.flat()) if (!recence.has(x.u)) recence.set(x.u, c.q);
   const fiches = trouves(/^plugins\/PVP\/joueurs\/([0-9a-f-]{36})\.json$/i)
     .sort((a, b) => (recence.get(b[0][1].toLowerCase()) || 0) - (recence.get(a[0][1].toLowerCase()) || 0)).slice(0, JOUEURS_PUBLICS_MAX);
-  const lues = await Promise.all(fiches.map(([, h]) => jsonDuMonde(env, id, h)));
+  const lues = await fichesDuMonde(env, id, fiches.map(([, h]) => h));
   if (lues.some((x) => !x)) resultat.partiel = true;
   const parUuid = new Map();
   lues.forEach((f, i) => {
@@ -2228,9 +2342,9 @@ async function parGeneration(nom, id, generation, calcul) {
   const cle = "https://cache.cloudex-serveurs/public/" + nom + "/v1/" + id + "/" + generation;
   const cache = typeof caches !== "undefined" ? caches.default : null;
   if (cache) { const deja = await cache.match(cle); if (deja) return deja.json(); }
-  const r = await calcul();
-  if (cache) await cache.put(cle, new Response(JSON.stringify(r), { headers: { "cache-control": "max-age=604800" } }));
-  return r;
+  const { douteux, valeur } = await calcul().then((x) => (x && x.douteux ? x : { valeur: x }));   // fichier illisible : relu la prochaine fois
+  if (cache && !douteux) await cache.put(cle, new Response(JSON.stringify(valeur), { headers: { "cache-control": "max-age=604800" } }));
+  return valeur;
 }
 
 // Progrès (advancements/<uuid>.json) : pour chaque joueur, les progrès faits et quand (dernier
@@ -2365,6 +2479,21 @@ async function mortsDeGeneration(env, id, h, fichiers, g) {
   return lectures;
 }
 
+// La page déplie une ligne par mort : 1 000 par entrée, 10 000 en tout, les plus récentes d'abord.
+function mortsBornees(morts) {
+  let reste = 10000;
+  return morts.map((m) => {
+    const n = Math.min(m.n || 1, 1000, Math.max(1, reste)), r = { ...m, n };
+    reste -= n;
+    if (m.par) {
+      let libres = n;
+      r.par = {};
+      for (const [e, k] of Object.entries(m.par).sort((a, b) => b[1] - a[1])) { if (libres <= 0) break; r.par[e] = Math.min(k, libres); libres -= r.par[e]; }
+    }
+    return r;
+  });
+}
+
 // /public/morts : l'historique, mis à jour d'abord s'il manque des générations (8 s au plus : le
 // reste à la lecture suivante ; le ménage quotidien le complète aussi).
 async function mortsPubliques(env, id, s, masques) {
@@ -2375,7 +2504,7 @@ async function mortsPubliques(env, id, s, masques) {
   if (!h || h.v !== 1 || (v.generation && v.generation > h.derniere)) ({ h } = await majMorts(env, id, 8000));
   return {
     generation: h.derniere, depuis: h.debut || null,
-    morts: h.morts.filter((m) => !masques.has(m.uuid)).slice(-MORTS_MAX).reverse(),
+    morts: mortsBornees(h.morts.filter((m) => !masques.has(m.uuid)).slice(-MORTS_MAX).reverse()).map(({ tueur, ...m }) => (tueur && !masques.has(tueur) ? { ...m, tueur } : m)),
   };
 }
 
@@ -2488,7 +2617,9 @@ async function cartePublique(env, id, s, masques) {
     }
     return resultat;
   });
-  return { ...r, joueurs: r.joueurs.filter((j) => !masques.has(j.uuid)), reperes: await lireReperes(env, id) };
+  const [reperes, tus] = await Promise.all([lireReperes(env, id), nomsCaches(env, id, s, v.generation)]);
+  return { ...r, joueurs: r.joueurs.filter((j) => !masques.has(j.uuid)),
+    reperes: tus.size ? reperes.map(({ par, ...x }) => (par && !tus.has(par.toLowerCase()) ? { ...x, par } : x)) : reperes };
 }
 
 // Les régions d'une génération (« dimension/rx/rz » → empreinte du fichier), lues une fois par
@@ -2724,18 +2855,16 @@ async function attendreTourDeRendu() {
 // Repères notés à la main (maison, hub du Nether…) : <id>/reperes.json, lus par tous, changés
 // par ceux qui ont le code du serveur (route /reperes).
 const TYPES_REPERE = ["maison", "base", "portail", "hub", "ferme", "mine", "village", "autre"];
+const listeReperes = (r) => (Array.isArray(r && r.reperes) ? r.reperes : []);
 async function lireReperes(env, id) {
-  const r = await lireJson(env.SEAU, id + "/reperes.json").catch(() => null);
-  return Array.isArray(r && r.reperes) ? r.reperes : [];
+  return listeReperes(await lireJson(env.SEAU, id + "/reperes.json").catch(() => null));
 }
-// Avant chaque changement, la version d'avant part dans <id>/reperes-historique/<date>.json
-// (les REPERES_HISTORIQUE dernières gardées) : un repère effacé par erreur se retrouve.
-const REPERES_HISTORIQUE = 200;
-async function garderReperes(env, id) {
-  const avant = await env.SEAU.get(id + "/reperes.json");
-  if (!avant) return;
+// À chaque changement, la version d'avant part dans <id>/reperes-historique/<date>.json : un repère effacé par erreur
+// se retrouve. Restent les REPERES_HISTORIQUE dernières, et la dernière de chacun des REPERES_JOURS derniers jours.
+const REPERES_HISTORIQUE = 200, REPERES_JOURS = 30;
+async function garderReperes(env, id, texte) {
   const prefixe = id + "/reperes-historique/";
-  await env.SEAU.put(prefixe + Date.now() + ".json", await avant.arrayBuffer(), { httpMetadata: { contentType: "application/json" } });
+  await env.SEAU.put(prefixe + Date.now() + ".json", texte, { httpMetadata: { contentType: "application/json" } });
   const cles = [];
   let curseur;
   do {
@@ -2744,7 +2873,9 @@ async function garderReperes(env, id) {
     curseur = l.truncated ? l.cursor : undefined;
   } while (curseur);
   cles.sort();
-  for (const k of cles.slice(0, Math.max(0, cles.length - REPERES_HISTORIQUE))) await env.SEAU.delete(k);
+  const jourDe = (k) => Math.floor(parseInt(k.slice(prefixe.length)) / 86400000), depuis = Math.floor(Date.now() / 86400000) - REPERES_JOURS;
+  const vieilles = cles.filter((k, i) => i < cles.length - REPERES_HISTORIQUE && (jourDe(k) < depuis || jourDe(cles[i + 1]) === jourDe(k)));
+  for (const k of vieilles) await env.SEAU.delete(k);
 }
 function repereValide(r) {
   if (!r || typeof r !== "object") return null;
@@ -2764,27 +2895,41 @@ async function routeReperes(req, env, salon, registre) {
   // La page dit de quel serveur elle parle : un code d'un autre serveur ne change rien ici.
   if (corps.id !== salon) return json({ ok: false, erreur: "code" }, 403);
   if (corps.action === "verifier") return json({ ok: true, id: salon });
-  const reperes = await lireReperes(env, salon);
-  const qui = texteCourt(corps.par, 40);
-  if (corps.action === "ajouter" || corps.action === "modifier") {
-    const r = repereValide(corps.repere);
-    if (!r) return json({ ok: false, erreur: "repere" }, 400);
-    if (corps.action === "ajouter") {
-      if (reperes.length >= 200) return json({ ok: false, erreur: "trop" }, 400);
-      reperes.push({ id: crypto.randomUUID().slice(0, 8), ...r, par: qui || undefined, quand: Date.now() });
-    } else {
-      const i = reperes.findIndex((x) => x.id === corps.repere.id);
-      if (i < 0) return json({ ok: false, erreur: "absent" }, 404);
-      reperes[i] = { ...reperes[i], ...r, par: qui || reperes[i].par, quand: Date.now() };
-    }
-  } else if (corps.action === "supprimer") {
-    const i = reperes.findIndex((x) => x.id === (corps.repere && corps.repere.id));
-    if (i < 0) return json({ ok: false, erreur: "absent" }, 404);
+  // Deux changements en même temps : celui qui arrive second repart de la liste du premier.
+  for (let essai = 0; essai < 5; essai++) {
+    const objet = await env.SEAU.get(salon + "/reperes.json"), texte = objet ? await objet.text() : null;
+    let lus = null;
+    try { lus = texte && JSON.parse(texte); } catch (e) {}
+    const reperes = listeReperes(lus), erreur = changerReperes(reperes, corps);
+    if (erreur === "pareil") return json({ ok: true, reperes });
+    if (erreur) return json({ ok: false, erreur }, erreur === "absent" ? 404 : 400);
+    const si = !objet ? { onlyIf: SI_ABSENT() } : objet.etag ? { onlyIf: { etagMatches: objet.etag } } : {};
+    if (await env.SEAU.put(salon + "/reperes.json", JSON.stringify({ reperes }), { httpMetadata: { contentType: "application/json" }, ...si }) === null) continue;
+    if (texte) await garderReperes(env, salon, texte);
+    return json({ ok: true, reperes });
+  }
+  return json({ ok: false, erreur: "occupe" }, 409);
+}
+// Applique le changement demandé à cette liste. Rend ce qui l'empêche, « pareil » s'il ne change rien.
+function changerReperes(reperes, { action, repere, par }) {
+  const qui = texteCourt(par, 40), i = reperes.findIndex((x) => x.id === (repere && repere.id));
+  if (action === "supprimer") {
+    if (i < 0) return "absent";
     reperes.splice(i, 1);
-  } else return json({ ok: false, erreur: "action" }, 400);
-  await garderReperes(env, salon);
-  await env.SEAU.put(salon + "/reperes.json", JSON.stringify({ reperes }), { httpMetadata: { contentType: "application/json" } });
-  return json({ ok: true, reperes });
+    return null;
+  }
+  if (action !== "ajouter" && action !== "modifier") return "action";
+  const r = repereValide(repere);
+  if (!r) return "repere";
+  if (action === "ajouter") {
+    if (reperes.length >= 200) return "trop";
+    reperes.push({ id: crypto.randomUUID().slice(0, 8), ...r, par: qui || undefined, quand: Date.now() });
+    return null;
+  }
+  if (i < 0) return "absent";
+  if (Object.entries(r).every(([k, v]) => reperes[i][k] === v)) return "pareil";
+  reperes[i] = { ...reperes[i], ...r, par: qui || reperes[i].par, quand: Date.now() };
+  return null;
 }
 
 // La fiche d'un joueur Minecraft (playerdata/<uuid>.dat). Le coffre de l'Ender reste privé : « EnderItems »
@@ -2844,9 +2989,24 @@ async function bannisPublics(env, id, s) {
     const m = await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json");
     const f = m && m.fichiers && m.fichiers["banned-players.json"];
     const liste = f ? await jsonDuMonde(env, id, f.h).catch(() => null) : null;
-    return Array.isArray(liste) ? liste.filter((b) => b && typeof b.uuid === "string").map((b) => b.uuid.toLowerCase()) : [];
+    if (!m || (f && !Array.isArray(liste))) return { douteux: true, valeur: [] };
+    return (liste || []).filter((b) => b && typeof b.uuid === "string").map((b) => b.uuid.toLowerCase());
   });
 }
+
+// Pseudos (en minuscules) des joueurs cachés d'un serveur Minecraft : là où la page nomme quelqu'un sans son UUID.
+const masquesDe = (s) => (Array.isArray(s.joueursMasques) ? s.joueursMasques : []).map((u) => String(u).toLowerCase());
+async function nomsCaches(env, id, s, generation) {
+  const uuids = masquesDe(s);
+  if (!uuids.length || !generation || (s.jeu || "minecraft") !== "minecraft") return new Set();
+  return new Set(await parGeneration("noms-caches/" + createHash("sha256").update(uuids.join()).digest("hex").slice(0, 16), id, generation, async () => {
+    const m = await lireJson(env.SEAU, id + "/mondes/" + generation + ".json"), f = m && m.fichiers && m.fichiers["usercache.json"];
+    const liste = f ? await jsonDuMonde(env, id, f.h) : null;
+    if (!m || (f && !Array.isArray(liste))) return { douteux: true, valeur: [] };
+    return (liste || []).filter((e) => e && typeof e.name === "string" && uuids.includes(String(e.uuid).toLowerCase())).map((e) => e.name.toLowerCase());
+  }).catch(() => []));
+}
+const sansCaches = (noms, tus) => noms.filter((n) => !tus.has(String(n).toLowerCase()));
 
 async function routesPubliques(req, env, url) {
   if (req.method !== "GET") return json({ erreur: "methode" }, 405);
@@ -2861,7 +3021,7 @@ async function routesPubliques(req, env, url) {
   }
   // joueursMasques (registre, par serveur) : UUID cachés de la vue publique (comptes en double de
   // l'admin…), plus les bannis du serveur (banned-players.json). Leurs fichiers restent dans le monde.
-  const masques = new Set((Array.isArray(s.joueursMasques) ? s.joueursMasques : []).map((u) => String(u).toLowerCase()));
+  const masques = new Set(masquesDe(s));
   if (url.pathname !== "/public/tuile") for (const u of await bannisPublics(env, id, s)) masques.add(u);
   if (url.pathname === "/public/progres") return json(await progresPublics(env, id, s, masques));
   if (url.pathname === "/public/morts") return json(await mortsPubliques(env, id, s, masques));
@@ -2876,7 +3036,10 @@ async function routesPubliques(req, env, url) {
       r.pvp = { ...r.pvp, combats: r.pvp.combats.filter((c) => !c.e.flat().some((x) => masques.has(x.u))) };
       r.joueurs = r.joueurs.map((j) => ({ ...j, faces: Object.fromEntries(Object.entries(j.faces).filter(([u]) => !masques.has(u))) }));
     }
-    return json(masques.size && Array.isArray(r.joueurs) ? { ...r, joueurs: r.joueurs.filter((j) => !masques.has(String(j.uuid || j.uid || "").toLowerCase())) } : r);
+    const cache = (uid) => masques.has(String(uid || "").toLowerCase());
+    if (masques.size && r.guildes) r.guildes = r.guildes.map((g) => ({ ...g, admin: cache(g.admin) ? null : g.admin, membres: g.membres.filter((u) => !cache(u)) }));
+    if (masques.size && r.pals && r.pals.meilleurs) r.pals = { ...r.pals, meilleurs: r.pals.meilleurs.filter((p) => !cache(p.proprio)) };
+    return json(masques.size && Array.isArray(r.joueurs) ? { ...r, joueurs: r.joueurs.filter((j) => !cache(j.uuid || j.uid)) } : r);
   }
   // Palworld : la fiche d'un joueur (UID du jeu, 32 chiffres hexadécimaux), lue avec les autres.
   if (url.pathname === "/public/joueur" && s.jeu === "palworld") {
@@ -3034,6 +3197,11 @@ export default {
 
     // Le serveur de ce code : nom, adresses, ports.
     if (url.pathname === "/serveur") {
+      // Palworld : le mot de passe du jeu en vient, juste avant le lancement.
+      if (code && (registre.serveurs[salon] || {}).jeu === "palworld") {
+        registre = await lireRegistre(env, true);
+        if (serveurDuCode(registre, code) !== salon) return json({ erreur: "code" }, 401);
+      }
       const s = registre.serveurs[salon];
       return s ? json(await vueServeurEnJeu(env, salon, s, registre)) : json({ erreur: "absent" }, 404);
     }
@@ -3073,6 +3241,9 @@ export default {
     // L'appli qui héberge : le DNS du serveur suit.
     if (url.pathname === "/dns" && req.method === "POST") {
       const corps = await req.json().catch(() => ({}));
+      // Ce que l'hôte a lu chez Geyser ne se note que de qui peut héberger ; le reste ne change rien au registre.
+      if (corps && ["bedrock", "bedrockIntegre", "console"].some((k) => corps[k] !== undefined) && !(await droitsDuServeur(req, env, salon, admin)).heberger)
+        corps.bedrock = corps.bedrockIntegre = corps.console = undefined;
       let bedrockNote = false;
       if (corps && corps.bedrock !== undefined) {
         const adr = adresseWarden(corps.bedrock);
@@ -3124,6 +3295,8 @@ export default {
 
     // Interne (synchroDns) : l'IP de l'hôte ne sort pas par cette route.
     if (url.pathname === "/direct/cible") return json({ erreur: "route" }, 404);
+    // « appli » range les fichiers de l'appli, ce n'est pas un serveur.
+    if (salon === "appli" && req.method !== "GET") return json({ erreur: "salon" }, 400);
 
     // Le Durable Object lit le salon dans X-Salon : on y met celui qu'on vient d'autoriser.
     const entetes = new Headers(req.headers);
@@ -3372,14 +3545,18 @@ export class Coordinateur {
   }
 
   sauver() {
+    if (this.s.acces) bornerAcces(this.s.acces);
     return this.ctx.storage.put("etat", this.s);
   }
 
   // L'hébergeur qui s'était tu redonne signe de vie avec son jeton : il retrouve sa place si personne ne l'a
-  // prise ni réservée et que le monde du cloud n'a pas bougé. Sinon il l'a perdue, et son appli s'arrête.
-  rendrePlace(s, jeton) {
+  // prise ni réservée et que le monde du cloud n'a pas bougé ; après une longue panne, il lui faut encore la permission.
+  // Sinon il l'a perdue, et son appli s'arrête.
+  rendrePlace(s, jeton, droits) {
     const x = s.silence;
     if (s.verrou || !x || x.verrou.jeton !== jeton || s.reserve || s.generation !== x.generation) return;
+    const pour = POUR[propre(POUR, x.verrou.pour) === undefined ? "heberger" : x.verrou.pour];
+    if (pour && !droits[pour] && Date.now() - x.verrou.signal > PANNE_COURTE) return;
     const p = x.verrou.passage;   // toujours proposé chez l'hôte ; le repreneur, lui, se réinscrira
     s.verrou = { ...x.verrou, signal: Date.now(), passage: p ? { depuis: p.depuis, candidat: null } : null };
     s.silence = null;
@@ -3428,6 +3605,7 @@ export class Coordinateur {
   // ne doit pas pouvoir se retrouver à partir d'elle.
   async quiAppelle(s, req) {
     const admin = req.headers.get("x-est-admin") === "1", compte = req.headers.get("x-compte") || "";
+    const parCle = admin && req.headers.get("x-admin") ? empreinteAdmin(req.headers.get("x-admin")) : null;
     if (!/^[0-9a-f]{64}$/.test(compte)) return { cle: null, admin };
     if (!s.droits) s.droits = { sel: crypto.randomUUID() + crypto.randomUUID(), tous: {}, gens: {} };
     if (!this.cles) this.cles = new Map();
@@ -3437,28 +3615,33 @@ export class Coordinateur {
       if (this.cles.size > 500) this.cles.clear();
       this.cles.set(compte, cle);
     }
-    return { cle, admin };
+    return { cle, admin, parCle };
+  }
+  // Un compte vu avec une clé d'admin qui sert encore. Sans empreinte : noté avant qu'elle existe.
+  estChef(g) {
+    return !!(g && g.admin) && (!g.parCle || Object.keys(this.env).some((nom) => CLE_ADMIN.test(nom) && this.env[nom] && empreinteAdmin(this.env[nom]) === g.parCle));
   }
   // Ses permissions, toutes données. Un autre PC du compte de l'admin les a aussi. La console sait bannir et
   // nommer opérateur : elle ne va pas sans « joueurs ».
   droitsDe(s, qui) {
-    const d = s.droits || { tous: {}, gens: {} }, g = qui.cle ? propre(d.gens, qui.cle) : null, tout = qui.admin || !!(g && g.admin);
+    const d = s.droits || { tous: {}, gens: {} }, g = qui.cle ? propre(d.gens, qui.cle) : null, tout = qui.admin || this.estChef(g);
     const x = Object.fromEntries(Object.entries(DROITS).map(([k, office]) => [k, tout || (propre(g && g.droits, k) ?? propre(d.tous, k) ?? office)]));
     if (!x.joueurs) x.console = false;
     return x;
   }
-  // Vu ici : l'admin le trouve dans sa liste. Ceux dont rien n'est réglé partent les premiers quand elle est pleine.
+  // Vu ici : l'admin le trouve dans sa liste. Pleine, elle perd d'abord ceux dont rien n'est réglé, venus le moins longtemps.
   noterPersonne(s, qui, pseudo) {
     if (!qui.cle) return;
-    const gens = s.droits.gens, avant = propre(gens, qui.cle) || { droits: {} };
-    gens[qui.cle] = { ...avant, pseudo: pseudo || avant.pseudo || null, vu: Date.now(), ...(qui.admin ? { admin: true } : {}) };
-    const cles = Object.keys(gens).filter((k) => k !== qui.cle && !gens[k].admin && !Object.keys(gens[k].droits).length).sort((a, b) => gens[a].vu - gens[b].vu);
+    const gens = s.droits.gens, avant = propre(gens, qui.cle) || { droits: {}, depuis: Date.now() };
+    gens[qui.cle] = { ...avant, pseudo: pseudo || avant.pseudo || null, vu: Date.now(), ...(qui.admin ? { admin: true, ...(qui.parCle ? { parCle: qui.parCle } : {}) } : {}) };
+    const cles = Object.keys(gens).filter((k) => k !== qui.cle && !this.estChef(gens[k]) && !Object.keys(gens[k].droits).length)
+      .sort((a, b) => (gens[a].vu - (gens[a].depuis || 0)) - (gens[b].vu - (gens[b].depuis || 0)) || gens[a].vu - gens[b].vu);
     for (const k of cles.slice(0, Math.max(0, Object.keys(gens).length - PERSONNES_MAX))) delete gens[k];
   }
   vueDroits(s, qui) {
     const d = s.droits || { tous: {}, gens: {} };
     return { ok: true, tous: this.droitsDe(s, { cle: null, admin: false }),
-      gens: Object.entries(d.gens).sort((a, b) => b[1].vu - a[1].vu).map(([cle, g]) => ({ qui: cle, pseudo: g.pseudo, vu: g.vu, admin: !!g.admin, moi: cle === qui.cle, propres: Object.keys(g.droits), droits: this.droitsDe(s, { cle, admin: false }) })) };
+      gens: Object.entries(d.gens).sort((a, b) => b[1].vu - a[1].vu).map(([cle, g]) => ({ qui: cle, pseudo: g.pseudo, vu: g.vu, admin: this.estChef(g), moi: cle === qui.cle, propres: Object.keys(g.droits), droits: this.droitsDe(s, { cle, admin: false }) })) };
   }
 
   // Qui peut entrer, pour l'appli (jamais les IP).
@@ -3494,13 +3677,17 @@ export class Coordinateur {
       const vus = f["usercache.json"] ? await jsonDuMonde(this.env, salon, f["usercache.json"].h) : [];
       for (const e of Array.isArray(vus) ? vus : []) if (e) ajouter(e.name);
     }
-    for (const n of Object.values(s.connus || {})) ajouter(n);
+    for (const [k, n] of Object.entries(s.connus || {})) if (!propre(s.provisoires, k)) ajouter(n);
     const t = Date.now();
     const joueurs = {};
     for (const [k, n] of noms) joueurs[k] = { pseudo: n, ips: {}, par: "déjà venu", quand: t };
     const acces = { actif: true, joueurs, refuses: {}, demandes: {}, applis: {}, ipsRefusees: {} };
     await this.suivreListes(acces, salon, f);
+    if (s.acces) return true;   // faite entre-temps par une autre demande
     if (s.verrou) reserverPseudos(acces, [s.verrou.pseudo], t);
+    for (const [k, p] of Object.entries(s.provisoires || {}))
+      if (!propre(joueurs, k) && !propre(acces.refuses, k)) joueurs[k] = { pseudo: p.pseudo, ips: { [p.ip]: p.quand }, par: null, quand: p.quand };
+    delete s.provisoires;
     s.acces = acces;
     await this.sauver();
     return true;
@@ -3538,12 +3725,10 @@ export class Coordinateur {
     for (const [cle, r] of Object.entries(a.refuses)) if ((r.jeu || r.par === "banni") && !bannis.has(cle)) debannirAcces(a, cle, null, t);
   }
 
-  // Un pseudo jamais vu entre tout seul et se lie à cette connexion ; un pseudo connu
-  // n'entre que depuis une connexion où il a joué, ou où une appli avec le code s'est signalée : sans
-  // vérification des comptes, n'importe qui prendrait sinon le perso d'un pote. « sansDemande » : connexion
-  // par l'IP nue de la box (robot), un pseudo jamais vu est refusé. « verifie » : les comptes sont-ils vérifiés
-  // par Mojang ? undefined pour une garde d'avant, qui ne le dit pas.
-  entree(s, pseudo, ipJoueur, sansDemande, verifie) {
+  // Un pseudo jamais vu entre et se lie à cette connexion ; connu, il vient d'une connexion où il a joué ou d'une appli avec
+  // le code. sansDemande : par l'IP nue de la box (robot). verifie : compte Mojang, undefined pour une garde d'avant.
+  // Bedrock : Xbox dit qui il est, sa connexion ne se note pas ; l'appli de l'hôte l'ajoute à la liste.
+  entree(s, pseudo, ipJoueur, sansDemande, verifie, bedrock) {
     const ip = prefixeIp(ipJoueur);   // IPv6 : l'adresse d'un PC change, son /64 reste
     const a = s.acces, t = Date.now(), cle = pseudo.toLowerCase();
     if (!a.actif) return { entre: true };
@@ -3555,6 +3740,7 @@ export class Coordinateur {
       return { entre: false, raison, ...plus };
     };
     const refus = propre(a.refuses, cle);
+    if (bedrock && refus) return non("refuse", refus.motif ? { motif: refus.motif } : undefined);
     if (refus) {
       // Un banni qui essaie d'ailleurs : cette connexion-là se ferme aussi, sauf si un autre y joue ou si une appli s'y est signalée.
       if (cleConnexion(refus.ips, ip) === undefined && cleConnexion(a.applis, ip) === undefined && !fermerConnexions(a, cle, [ip], t).length) {
@@ -3578,13 +3764,20 @@ export class Coordinateur {
       return { entre: true };
     };
     // Compte vérifié : c'est bien lui, d'où qu'il vienne. Sa connexion n'est pas notée : la garde de Fabric et NeoForge demande
-    // avant que Mojang ait répondu.
-    if (verifie === true && j) return { entre: true };
+    // avant que Mojang ait répondu. Déjà notée, sa date suit.
+    if (verifie === true && j) {
+      if (vue !== undefined) j.ips[vue] = t;
+      return { entre: true };
+    }
     const banni = cleConnexion(a.ipsRefusees, ip), appli = cleConnexion(a.applis, ip) !== undefined;
-    if (banni !== undefined && vue === undefined && !(j && appli)) {
+    if (banni !== undefined && vue === undefined && !(j && (appli || bedrock))) {
       a.ipsRefusees[banni] = t;
       const lequel = Object.values(a.refuses).find((r) => r.ip === banni || cleConnexion(r.ips, ip) !== undefined || cleConnexion(r.essais, ip) !== undefined);
       return non("refuse", { cas: "connexion", ...(lequel ? { autre: lequel.pseudo } : {}) });
+    }
+    if (bedrock) {
+      if (a.essais) a.essais = a.essais.filter((e) => e.pseudo.toLowerCase() !== cle);
+      return { entre: true };
     }
     // Un avertissement se lit une fois, avant que Minecraft ne fasse un personnage neuf ; la fois d'après, le joueur entre.
     const prevenir = (k) => {
@@ -3611,7 +3804,7 @@ export class Coordinateur {
     a.nouveaux = a.nouveaux || {};
     for (const [x, q] of Object.entries(a.nouveaux)) if (t - q.depuis > ACCES_DEMANDE) delete a.nouveaux[x];
     const n = propre(a.nouveaux, ip) || { depuis: t, nb: 0 };
-    if (Object.keys(a.joueurs).length >= ACCES_JOUEURS_MAX && !appli) return non("plein", { cas: "complet" });
+    if (!appli && listePleine(s, t)) return non("plein", { cas: "complet" });
     if (n.nb >= ACCES_NOUVEAUX_PAR_IP && !appli) return non("plein");
     // Un joueur absent jouait sur cette connexion : c'est peut-être lui, sous un autre pseudo.
     if (verifie === false) {
@@ -3633,8 +3826,9 @@ export class Coordinateur {
     if (!d) return;
     try {
       const r = await synchroDns(this.env, d.salon, null);
+      if (this.s.direct !== d) return;   // un autre hôte est arrivé entre-temps
       if (r.ok || r.erreur === "pas-de-dns") { this.s.direct = null; await this.sauver(); return; }
-    } catch (e) {}
+    } catch (e) { if (this.s.direct !== d) return; }
     // Noté « à défaire » : l'alarme ne fait plus que réessayer, et /dns ne revise plus la box.
     d.aDefaire = true;
     await this.sauver();
@@ -3848,20 +4042,19 @@ export class Coordinateur {
     const s = await this.charger();
     const t = Date.now();
     const corps = req.method === "POST" ? await req.json().catch(() => ({})) : {};
-    if (corps.jeton) this.rendrePlace(s, corps.jeton);
     const tient = () => s.verrou && corps.jeton && s.verrou.jeton === corps.jeton;
     const perdu = () => json({ ok: false, perdu: true, ...this.vue(s) }, 409);
-    const texte = (v, n) => String(v == null ? "" : v).slice(0, n);
+    // Une ligne : ni caractère de contrôle, ni sens d'écriture forcé.
+    const texte = (v, n) => String(v == null ? "" : v).slice(0, n).replace(/[\p{Cc}\u2028-\u202e\u2066-\u2069]+/gu, " ");
     const qui = await this.quiAppelle(s, req), droits = this.droitsDe(s, qui);
+    if (corps.jeton) this.rendrePlace(s, corps.jeton, droits);
+    // Place prise pour un entretien (« pour ») : elle ne sert à héberger qu'à qui en a la permission.
+    const entretien = () => (s.verrou.pour || "heberger") !== "heberger" && !droits.heberger;
     const refus = (droit, plus) => json({ ok: false, refusDroit: droit, ...this.vue(s), droits, ...plus }, 409);
 
-    const entreeJava = url.pathname === "/direct/entree";
-    if (url.pathname === "/etat" || url.pathname.startsWith("/acces/") || entreeJava) {
+    if (["/etat", "/direct/entree"].includes(url.pathname) || url.pathname.startsWith("/acces/")) {
       const pret = await this.amorcerAcces(s, salon).catch(() => false);
-      if (!pret && url.pathname !== "/etat") {
-        // Liste pas encore faite (monde illisible pour l'instant) : on laisse entrer, comme avant.
-        return entreeJava ? json({ entre: true, provisoire: true }) : json({ ok: false, erreur: "acces" }, 503);
-      }
+      if (!pret && url.pathname.startsWith("/acces/")) return json({ ok: false, erreur: "acces" }, 503);
     }
 
     switch (url.pathname) {
@@ -3884,11 +4077,11 @@ export class Coordinateur {
         const g = corps.qui === "tous" ? null : propre(s.droits.gens, corps.qui);
         if (corps.qui !== "tous" && !g) return json({ ok: false, erreur: "absent" }, 404);
         if (g && corps.admin === false) {
-          delete g.admin;
+          delete g.admin; delete g.parCle;
           await this.sauver();
           return json(this.vueDroits(s, qui));
         }
-        if (g && g.admin) return json({ ok: false, erreur: "admin" }, 409);
+        if (this.estChef(g)) return json({ ok: false, erreur: "admin" }, 409);
         const neufs = corps.droits && typeof corps.droits === "object" ? Object.entries(corps.droits) : [], table = g ? g.droits : s.droits.tous;
         if (!neufs.length || neufs.some(([k, v]) => !Object.hasOwn(DROITS, k) || (v !== null && typeof v !== "boolean"))) return json({ ok: false, erreur: "droits" }, 400);
         for (const [k, v] of neufs) if (v === null) delete table[k]; else table[k] = v;
@@ -3901,16 +4094,24 @@ export class Coordinateur {
         return json(s.mods ? { logiciel: s.mods.logiciel, minecraft: s.mods.minecraft, chargeur: s.mods.chargeur, pack: s.mods.pack, ...(chezLesJoueurs(s.mods) ? { modpack: s.mods.modpack } : {}) } : { pack: [] });
 
       // Connexion directe : le plugin Cloudex de l'hôte (avec le code du serveur) demande si un joueur
-      // Java qui se connecte peut entrer.
+      // Java qui se connecte peut entrer. bedrock: true : un joueur Bedrock (Floodgate), dont le pseudo commence par un point.
       case "/direct/entree": {
-        const pseudo = corps.pseudo, ip = corps.ip;
-        if (typeof pseudo !== "string" || !/^[A-Za-z0-9_]{1,16}$/.test(pseudo) || !cleSure(pseudo)) return json({ erreur: "pseudo" }, 400);
+        const pseudo = corps.pseudo, ip = corps.ip, bedrock = corps.bedrock === true;
+        if (typeof pseudo !== "string" || !PSEUDO_ACCES.test(pseudo) || pseudo.startsWith(".") !== bedrock || !cleSure(pseudo)) return json({ erreur: "pseudo" }, 400);
         if (!ipValide(ip)) return json({ erreur: "ip" }, 400);
         // L'adresse tapée par le joueur (plugin récent) : un robot vise l'IP nue de la box. Plugin d'avant
         // (sans « nom ») : on ne sait pas, un pseudo jamais vu reste dehors.
         const registre = await lireRegistre(this.env);
-        const r = this.entree(s, pseudo, ip, !nomDuServeur(corps.nom, Object.keys(registre.domaines || {})), typeof corps.verifie === "boolean" ? corps.verifie : undefined);
-        await this.sauver();
+        // Personne n'héberge : la réponse reste la même, mais seul qui gère les joueurs change la liste. Un hôte muet
+        // (panne) héberge encore.
+        const garde = s.verrou || s.silence || droits.joueurs, parNotreNom = nomDuServeur(corps.nom, Object.keys(registre.domaines || {}));
+        // Liste pas encore faite (monde illisible pour l'instant) : on laisse entrer, comme avant.
+        if (!s.acces) {
+          if (garde && parNotreNom && !bedrock && noterProvisoire(s, pseudo, prefixeIp(ip), t)) await this.sauver();
+          return json({ entre: true, provisoire: true });
+        }
+        const r = this.entree(garde ? s : structuredClone(s), pseudo, ip, !parNotreNom, typeof corps.verifie === "boolean" ? corps.verifie : undefined, bedrock);
+        if (garde) await this.sauver();
         return json(r.entre ? r : { ...r, message: messageEntree(r, pseudo, (registre.serveurs[salon] || {}).nom) });
       }
 
@@ -3922,12 +4123,16 @@ export class Coordinateur {
           await this.finDirect();
           return json({ ok: true, direct: false });
         }
+        if (entretien()) return refus("heberger");
         const port = corps.port;
         if (!Number.isInteger(port) || port < 1024 || port > 65535) return json({ erreur: "port" }, 400);
         const vue = req.headers.get("cf-connecting-ip") || "";
         const registre = await lireRegistre(this.env);
-        if (!placeDe(registre, registre.serveurs[salon])) return json({ ok: true, direct: false, raison: "pas-de-dns" });
-        return this.viserHote(s, salon, corps, vue, t);
+        const place = placeDe(registre, registre.serveurs[salon]);
+        if (!place) return json({ ok: true, direct: false, raison: "pas-de-dns" });
+        // Jamais essayé ailleurs qu'aux ports de l'emplacement.
+        if (port !== (corps.udp === true ? place.bedrock : place.java)) { await this.finDirect(); return json({ ok: true, direct: false, raison: "port" }); }
+        return this.viserHote(s, salon, { ...corps, portBedrock: corps.portBedrock === place.bedrock ? place.bedrock : 0 }, vue, t);
       }
 
       // Avant d'héberger, sans rien réserver : le port du serveur est-il ouvert chez celui qui appelle ?
@@ -3946,7 +4151,7 @@ export class Coordinateur {
 
       // Pour synchroDns (route /dns) : la cible de la connexion directe en cours.
       case "/direct/cible":
-        return json({ direct: s.direct && !s.direct.aDefaire ? { ip: s.direct.ip, port: s.direct.port, udp: !!s.direct.udp } : null });
+        return json({ direct: s.direct && !s.direct.aDefaire && s.verrou && s.verrou.jeton === s.direct.jeton ? { ip: s.direct.ip, port: s.direct.port, udp: !!s.direct.udp } : null });
 
       // Le site demande si une IP est reconnue (routesSite) : appli vue là, ou joueur accepté depuis là.
       case "/acces/reconnu":
@@ -3965,7 +4170,7 @@ export class Coordinateur {
         if (a) {
           a.applis = {};
           a.oubli = t;
-          for (const j of Object.values(a.joueurs)) j.oublie = true;
+          for (const j of [...Object.values(a.joueurs), ...Object.values(a.refuses)]) j.oublie = true;
           await this.sauver();
         }
         return json({ ok: true });
@@ -3988,8 +4193,8 @@ export class Coordinateur {
         if (!PSEUDO_ACCES.test(pseudo) || !cleSure(pseudo)) return json({ ok: false, erreur: "pseudo" }, 400);
         const a = s.acces, cle = pseudo.toLowerCase();
         if (propre(a.refuses, cle)) return json({ ok: true, refuse: true, ...this.vue(s) });
-        if (!propre(a.joueurs, cle)) {
-          if (Object.keys(a.joueurs).length >= ACCES_JOUEURS_MAX) return json({ ok: false, erreur: "plein" }, 409);
+        if (!propre(a.joueurs, cle) && (s.verrou || s.silence || droits.joueurs)) {
+          if (listePleine(s, t)) return json({ ok: false, erreur: "plein" }, 409);
           a.joueurs[cle] = { pseudo, ips: {}, par: null, quand: t };
           delete a.demandes[cle];
           await this.sauver();
@@ -4023,22 +4228,23 @@ export class Coordinateur {
           if (cleA !== cle) a.joueurs[cleA] = { pseudo: ancien, ips: {}, par: null, quand: t, renomme: pseudo };
           for (const x of Object.values(a.joueurs)) if (x !== lui && x.renomme && x.renomme.toLowerCase() === cleA) x.renomme = pseudo;
         } else if (decision === "accepter") {
-          if (Object.keys(a.joueurs).length >= ACCES_JOUEURS_MAX && !connu) return json({ ok: false, erreur: "plein" }, 409);
+          if (!connu && listePleine(s, t)) return json({ ok: false, erreur: "plein" }, 409);
           const j = connu || (a.joueurs[cle] = { pseudo: d ? d.pseudo : (refuse || {}).pseudo || pseudo, ips: {}, par, quand: t });
           if (d && d.ip) { j.ips[d.ip] = t; delete a.ipsRefusees[d.ip]; }
           const r = refuse;
           if (r && r.ip) delete a.ipsRefusees[r.ip];
           // Joueur retiré puis repris : ses connexions lui reviennent.
           if (r && r.ips) for (const ip of Object.keys(r.ips)) { j.ips[ip] = r.ips[ip]; delete a.ipsRefusees[ip]; }
+          if (r && r.oublie) j.oublie = true;
           for (const ip of Object.keys((r && r.essais) || {})) delete a.ipsRefusees[ip];
           delete a.demandes[cle];
           delete a.refuses[cle];
         } else if (decision === "refuser") {
-          a.refuses[cle] = { pseudo: d ? d.pseudo : (connu || {}).pseudo || pseudo, par, quand: t, ip: d ? d.ip : null };
+          a.refuses[cle] = { pseudo: d ? d.pseudo : (connu || {}).pseudo || pseudo, par, quand: t, ip: d ? d.ip : null, ...(connu ? { ips: { ...connu.ips } } : {}), ...avantRefus(connu) };
           if (d && d.ip && !Object.values(a.joueurs).some((j) => j.ips && j.ips[d.ip])) a.ipsRefusees[d.ip] = t;
           delete a.demandes[cle];
           // Un joueur connu qui se connecte d'ailleurs : « Non » ne le retire pas de la liste.
-          if (d && d.sorte === "endroit") delete a.refuses[cle];
+          if (d && d.sorte === "endroit") delete a.refuses[cle]; else delete a.joueurs[cle];
         } else if (decision === "retirer") {
           // Sans demande à accepter, un joueur retiré rentrerait tout seul : il passe dans les refusés
           // (« Accepter » l'y reprend).
@@ -4053,9 +4259,9 @@ export class Coordinateur {
       case "/prendre": {
         const machine = texte(corps.machine, 64);
         if (!machine) return json({ erreur: "machine" }, 400);
-        // Reprendre sa propre place après un plantage ne redemande rien. Une appli d'avant ne dit pas pourquoi elle la prend.
-        const pour = propre(POUR, corps.pour) === undefined ? "heberger" : POUR[corps.pour];
-        if (pour && !droits[pour] && !(s.verrou && s.verrou.machine === machine && s.verrou.jeton === corps.ancien)) return refus(pour, corps.pour ? {} : { reserve: RESERVE_PERMISSION });
+        // Même pour reprendre sa propre place après un plantage. Une appli d'avant ne dit pas pourquoi elle la prend.
+        const but = propre(POUR, corps.pour) === undefined ? "heberger" : corps.pour, pour = POUR[but];
+        if (pour && !droits[pour]) return refus(pour, corps.pour ? {} : { reserve: RESERVE_PERMISSION });
         if (!s.verrou && tropVieille(s, corps)) return json({ ok: false, ...this.vue(s), version: true, reserve: RESERVE_A_JOUR }, 409);
         // Reprendre son propre verrou (après un plantage) demande le jeton qu'on avait :
         // l'identifiant de machine est visible de tous dans /etat.
@@ -4071,7 +4277,7 @@ export class Coordinateur {
         // échouer.
         s.verrou = {
           machine, pseudo: texte(corps.pseudo, 40) || "?", jeton: crypto.randomUUID(),
-          depuis: t, signal: t, etat: "synchro", joueurs: [], passage: null,
+          depuis: t, signal: t, etat: "synchro", joueurs: [], passage: null, pour: but,
         };
         s.reserve = s.silence = null;
         finirMods(s);
@@ -4086,6 +4292,7 @@ export class Coordinateur {
 
       case "/signal": {
         if (!tient()) return perdu();
+        if (entretien() && ETATS_HEBERGEMENT.includes(corps.etat)) return refus("heberger");
         s.verrou.signal = t;
         if (typeof corps.etat === "string") s.verrou.etat = texte(corps.etat, 20);
         if (s.verrou.etat !== "enligne") finirMods(s);
@@ -4107,6 +4314,8 @@ export class Coordinateur {
         if (Array.isArray(corps.joueurs)) {
           s.verrou.joueurs = corps.joueurs.slice(0, 100).map((j) => texte(j, 40));
           noterConnus(s, s.verrou.joueurs);
+          // Un joueur du réseau de l'hôte ne passe pas par la garde : son pseudo est retenu ici.
+          if (s.acces && s.verrou.etat === "enligne") reserverPseudos(s.acces, s.verrou.joueurs, t);
         }
         const rg = corps.reglages;
         s.verrou.reglages = rg && typeof rg === "object" && JSON.stringify(rg).length < 4000 ? rg : null;
@@ -4223,7 +4432,7 @@ export class Coordinateur {
       case "/monde/manques": {
         if (req.method !== "POST") return json({ erreur: "methode" }, 405);
         const voulus = corps.fichiers == null ? null : corps.fichiers, generation = s.generation;
-        if (voulus && (typeof voulus !== "object" || !manifesteValide(voulus))) return json({ ok: false, erreur: "chemins" }, 400);
+        if (voulus && (typeof voulus !== "object" || !manifesteValide(voulus, voulus))) return json({ ok: false, erreur: "chemins" }, 400);
         const r = await manquesDuMonde(this.env.SEAU, salon, generation, voulus);
         if (!voulus) await this.noterManques(s, generation, Math.max(Object.keys(r.manquants).length, r.manifeste ? 0 : 1));
         return json({ ok: true, generation, ...r });
@@ -4306,6 +4515,7 @@ export class Coordinateur {
         const gen = gens.length ? Math.max(...gens) : 0;
         const m = gen ? await lireJson(this.env.SEAU, salon + "/mondes/" + gen + ".json") : null;
         const avant = s.generation;
+        s.derniere = Math.max(s.derniere || 0, avant);   // un numéro ne sert jamais deux fois
         s.generation = gen;
         const liste = m && m.fichiers && m.fichiers[LISTE_MODS];
         s.mods = liste ? await modsDuMonde(this.env, salon, liste.h) : null;
@@ -4330,8 +4540,9 @@ export class Coordinateur {
       if (!s.verrou || s.verrou.jeton !== corps.jeton) { reponse = json({ ok: false, perdu: true, ...this.vue(s) }, 409); return; }
       if (corps.base !== s.generation && s.parJeton !== corps.jeton) { reponse = json({ ok: false, conflit: true, ...this.vue(s) }, 409); return; }
       const fichiers = corps.fichiers || {};
-      if (!manifesteValide(fichiers)) { reponse = json({ ok: false, erreur: "chemins" }, 400); return; }
+      if (Object.keys(fichiers).length > MANIFESTE_FICHIERS || JSON.stringify(fichiers).length > MANIFESTE_MAX) { reponse = json({ ok: false, erreur: "trop-de-fichiers" }, 413); return; }
       const avant = s.generation ? await lireJson(this.env.SEAU, salon + "/mondes/" + s.generation + ".json") : null;
+      if (!manifesteValide(fichiers, avant && avant.fichiers)) { reponse = json({ ok: false, erreur: "chemins" }, 400); return; }
       // Une génération sans monde ne remplace jamais une génération qui en a un : chaque PC
       // effacerait le sien en la récupérant (dossier du serveur disparu chez celui qui publie).
       if (avant && aUnMonde(avant.fichiers) && !aUnMonde(fichiers)) { reponse = json({ ok: false, erreur: "monde-absent" }, 400); return; }
@@ -4345,7 +4556,7 @@ export class Coordinateur {
       const mods = !liste ? null : [s.mods, s.modsApres].find((m) => m && m.h === liste.h && m.logiciel !== "inconnu") || await modsDuMonde(this.env, salon, liste.h);
       const enJeu = mods && s.mods && s.mods !== mods && s.mods.logiciel !== "inconnu" && s.verrou.etat === "enligne";
       const t = Date.now();
-      const gen = s.generation + 1;
+      const gen = Math.max(s.generation, s.derniere || 0) + 1;
       const manifeste = { generation: gen, base: s.generation, date: t, par: s.verrou.pseudo, fichiers };
       await this.env.SEAU.put(salon + "/mondes/" + gen + ".json", JSON.stringify(manifeste),
         { customMetadata: { par: String(s.verrou.pseudo || "").slice(0, 64) } });
