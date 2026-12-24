@@ -372,7 +372,16 @@
       if (!lus) return;
       const ligne = (image, nom, petit, droits, clic) => el("li", {}, el(clic ? "button" : "div", clic ? { type: "button", clic } : {}, image, el("span", { class: "nom" }, nom, petit && el("small", { texte: petit })), images(droits), clic && ico("vers")));
       liste.replaceChildren(ligne(imageMc(surPalworld() ? objetPal("GuildChest") : "joueursMax"), "Tout le monde", "Ceux que tu ne règles pas à part", lus.tous, () => regler(null)),
-        ...lus.gens.map((g) => ligne(tete(g.pseudo), g.pseudo || "Sans pseudo", g.admin ? "Admin" : autres(g) ? "Réglé à part" : "Comme tout le monde", g.droits, g.admin ? null : () => regler(g.qui))));
+        ...lus.gens.map((g) => ligne(tete(g.pseudo), g.pseudo || "Sans pseudo", g.admin ? "Admin" : autres(g) ? "Réglé à part" : "Comme tout le monde", g.droits, g.moi && g.admin ? null : () => (g.admin ? retirerAdmin(g) : regler(g.qui)))));
+    }
+    function retirerAdmin(g) {
+      const erreur = el("p", { class: "pl-erreur", role: "alert" });
+      const f = fenetre({ titre: g.pseudo || "Sans pseudo", texte: "Admin de ce serveur, avec toutes les permissions. Un PC qui a encore la clé d’admin le redevient.", contenu: erreur, boutons: [{ texte: "Fermer" }] });
+      const retirer = bouton("Retirer l’admin", async () => {
+        retirer.disabled = true; erreur.textContent = "";
+        try { lus = await c.ordre("droitsChanger", { qui: g.qui, admin: false }, 30000); f.close(); montrer(); } catch (e) { erreur.textContent = "Pas enregistré. " + e.message; retirer.disabled = false; }
+      });
+      f.querySelector(".pl-fin").prepend(retirer);
     }
     function regler(qui) {
       const lu = () => (qui ? lus.gens.find((g) => g.qui === qui) : { droits: lus.tous }), g = lu(), erreur = el("p", { class: "pl-erreur", role: "alert" });
@@ -387,7 +396,7 @@
         try { lus = await c.ordre("droitsChanger", { qui: qui || "tous", droits }, 30000); } catch (e) { erreur.textContent = "Pas enregistré. " + e.message; }
         envoi = false; poser(); montrer();
       }
-      const f = fenetre({ titre: qui ? g.pseudo || "Sans pseudo" : "Tout le monde", texte: qui ? "Vu " + (nomJour(g.vu).charAt(0).toLowerCase() + nomJour(g.vu).slice(1)) + " sur Cloudex." : "Pour ceux que tu ne règles pas à part, et les nouveaux.", contenu: el("div", {}, el("div", { class: "ge-inters" }, lignes.map((l) => l.ligne)), erreur),
+      const f = fenetre({ titre: qui ? g.pseudo || "Sans pseudo" : "Tout le monde", texte: qui ? "Vu " + (nomJour(g.vu).charAt(0).toLowerCase() + nomJour(g.vu).slice(1)) + " sur Cloudex. Avec un nouveau compte, on redevient « Tout le monde »." : "Pour ceux que tu ne règles pas à part, et les nouveaux.", contenu: el("div", {}, el("div", { class: "ge-inters" }, lignes.map((l) => l.ligne)), erreur),
         boutons: [{ texte: "Fermer", style: "principal" }] });
       if (remettre) f.querySelector(".pl-fin").prepend(remettre);
       poser();

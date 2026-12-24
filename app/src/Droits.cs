@@ -77,7 +77,9 @@ namespace SurvieGifi
             {
                 string qui = Json.Texte(a, "qui") ?? "";
                 if (!Regex.IsMatch(qui, "^(tous|[0-9a-f]{32})$")) throw new OrdreRefuse("Cette personne n'est plus dans la liste.");
-                return AppelerDroits(new Dictionary<string, object> { { "id", actuel.Id }, { "qui", qui }, { "droits", Json.Dico(a, "droits") } });
+                var corps = new Dictionary<string, object> { { "id", actuel.Id }, { "qui", qui } };
+                if (a.ContainsKey("admin")) corps["admin"] = false; else corps["droits"] = Json.Dico(a, "droits");
+                return AppelerDroits(corps);
             };
             ordresSi["droitsLire"] = ordresSi["droitsChanger"] = () => EstAdmin;
         }

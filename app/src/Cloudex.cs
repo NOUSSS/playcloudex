@@ -3180,7 +3180,8 @@ namespace SurvieGifi
 
         void Journal(string ligne)
         {
-            historique.Add(ligne);
+            // Gardé d'un serveur à l'autre : une ligne interdite ici se montrerait sur un serveur où la console est permise.
+            historique.AddRange(LignesPermises(new[] { ligne }));
             if (historique.Count > MaxHistorique) historique.RemoveRange(0, historique.Count - MaxHistorique);
             aEnvoyer.Add(ligne);
             ConsolePourSite(ligne);
@@ -4723,7 +4724,7 @@ namespace SurvieGifi
 
         async void SynchroSeule()
         {
-            long generation = await Prendre("Synchro du monde avec le cloud…", "rattrapage");
+            long generation = await Prendre("Synchro du monde avec le cloud…", synchro.EnvoiEnAttente ? "rattrapage" : "heberger");
             if (generation >= 0 && await SynchroniserAvant(generation))
             {
                 await Liberer(false);

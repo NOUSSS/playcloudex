@@ -1570,6 +1570,8 @@ const tropVieille = (s, corps) => !!s.mods && s.mods.logiciel !== "paper" && !(A
 // La liste changée pendant une partie vaut dès que ce serveur-là ne tourne plus.
 const finirMods = (s) => { if (s.modsApres) { s.mods = s.modsApres; delete s.modsApres; } };
 const RESERVE_A_JOUR = { pseudo: "ceux qui ont mis Cloudex à jour", machine: "", jusqua: 0 };
+// Une appli d'avant les permissions ne lit que « reserve » dans un refus.
+const RESERVE_PERMISSION = { pseudo: "ceux que l'admin laisse héberger", machine: "", jusqua: 0 };
 
 const genreDe = (fichiers) => (Object.keys(fichiers || {}).some((c) => /^plugins\/PVP\/(joueurs|combats)\//.test(c)) ? "pvp" : null);
 const COMBATS_MAX = 500, COMBATS_CHACUN = 10;   // les plus récents, donnés à la page ; les comptes portent sur tous
@@ -3479,7 +3481,7 @@ export class Coordinateur {
     const perdu = () => json({ ok: false, perdu: true, ...this.vue(s) }, 409);
     const texte = (v, n) => String(v == null ? "" : v).slice(0, n);
     const qui = await this.quiAppelle(s, req), droits = this.droitsDe(s, qui);
-    const refus = (droit) => json({ ok: false, refusDroit: droit, ...this.vue(s), droits }, 409);
+    const refus = (droit, plus) => json({ ok: false, refusDroit: droit, ...this.vue(s), droits, ...plus }, 409);
 
     const entreeJava = url.pathname === "/direct/entree";
     if (url.pathname === "/etat" || url.pathname.startsWith("/acces/") || entreeJava) {
@@ -3502,12 +3504,18 @@ export class Coordinateur {
         return json({ droits });
 
       // Admin seulement (vérifié par le Worker). POST { qui, droits } : « qui » de la liste, ou « tous » ; une permission à
-      // null redevient celle de tout le monde (pour « tous », celle d'office).
+      // null redevient celle de tout le monde (pour « tous », celle d'office). { qui, admin: false } : n'est plus admin, sauf si
+      // ce compte rappelle avec la clé.
       case "/admin/droits": {
         if (req.method !== "POST") return json(this.vueDroits(s, qui));
         if (!s.droits) s.droits = { sel: crypto.randomUUID() + crypto.randomUUID(), tous: {}, gens: {} };
         const g = corps.qui === "tous" ? null : propre(s.droits.gens, corps.qui);
         if (corps.qui !== "tous" && !g) return json({ ok: false, erreur: "absent" }, 404);
+        if (g && corps.admin === false) {
+          delete g.admin;
+          await this.sauver();
+          return json(this.vueDroits(s, qui));
+        }
         if (g && g.admin) return json({ ok: false, erreur: "admin" }, 409);
         const neufs = corps.droits && typeof corps.droits === "object" ? Object.entries(corps.droits) : [], table = g ? g.droits : s.droits.tous;
         if (!neufs.length || neufs.some(([k, v]) => !Object.hasOwn(DROITS, k) || (v !== null && typeof v !== "boolean"))) return json({ ok: false, erreur: "droits" }, 400);
@@ -3645,7 +3653,7 @@ export class Coordinateur {
         if (!machine) return json({ erreur: "machine" }, 400);
         // Reprendre sa propre place après un plantage ne redemande rien. Une appli d'avant ne dit pas pourquoi elle la prend.
         const pour = propre(POUR, corps.pour) === undefined ? "heberger" : POUR[corps.pour];
-        if (pour && !droits[pour] && !(s.verrou && s.verrou.machine === machine && s.verrou.jeton === corps.ancien)) return refus(pour);
+        if (pour && !droits[pour] && !(s.verrou && s.verrou.machine === machine && s.verrou.jeton === corps.ancien)) return refus(pour, corps.pour ? {} : { reserve: RESERVE_PERMISSION });
         if (!s.verrou && tropVieille(s, corps)) return json({ ok: false, ...this.vue(s), version: true, reserve: RESERVE_A_JOUR }, 409);
         // Reprendre son propre verrou (après un plantage) demande le jeton qu'on avait :
         // l'identifiant de machine est visible de tous dans /etat.
