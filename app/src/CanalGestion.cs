@@ -57,8 +57,10 @@ namespace SurvieGifi
                 string sauvegarde = Json.Texte(a, "sauvegarde") ?? "";
                 if (!IdSauvegarde.IsMatch(sauvegarde)) throw new OrdreRefuse("Sauvegarde inconnue.");
                 ExigerPseudo();
+                // Ici, pas dans RevenirA : son refus répondrait au premier des deux clics (Reponse).
+                if (retourDemande || retourApres != null) throw new OrdreRefuse("Un retour à une sauvegarde est déjà en cours.");
                 Journal("[Appli] Retour à une sauvegarde demandé depuis le site.");
-                Refuser(Json.Texte(await Reponse("retour", () => RevenirA(sauvegarde), 280), "erreur"));
+                Refuser(Json.Texte(await Reponse("retour", () => RevenirA(sauvegarde), Mode() == "moi" ? 580 : 280), "erreur"));
                 return null;
             };
             ordres["serveurSupprimer"] = async a =>
@@ -116,7 +118,7 @@ namespace SurvieGifi
             {
                 { "admin", EstAdmin }, { "peutCreer", EstAdmin && PeutChanger() && serveur == null },
                 { "arretVide", actuel == null || !File.Exists(Ici.ResteAllume) },
-                { "majMonde", Json.Nombre(distant, "majMonde") },
+                { "majMonde", Json.Nombre(distant, "majMonde") }, { "retourEnMarche", true },   // l'hôte revient à une sauvegarde sans arrêter lui-même
                 { "creation", creationSite }, { "mondes", mondesSite },
                 { "cloudExpire", cloudExpire && !CompteCloudflare.Relie && Installation.CloudEnRetard(Instance.Cloud) }
             };
