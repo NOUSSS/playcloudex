@@ -858,6 +858,7 @@
     const catalogue = cataloguePacks({ versions: () => (infos && infos.versions) || [], choisir: (p) => { if (v.jeu !== "modpack" || !choisi) return; v.modpack = p; montrer(); nom.focus(); } }), tuileCatalogue = el("section", { class: "ge-tuile" }, catalogue.zone);
     const nom = el("input", { class: "ge-champ", maxlength: "40", placeholder: "La bande", autocomplete: "off", spellcheck: "false" }), id = el("input", { maxlength: "32", placeholder: "la-bande", autocomplete: "off", autocapitalize: "none", spellcheck: "false" });
     nom.addEventListener("input", () => { v.nom = nom.value; if (!idTape) v.id = id.value = enAdresse(nom.value); montrer(); });
+    nom.addEventListener("blur", () => montrer());
     id.addEventListener("input", () => { idTape = !!id.value; v.id = id.value.trim().toLowerCase(); montrer(); });
     const suffixe = el("span"), domaines = el("select", { class: "ge-champ", "aria-label": "Domaine", hidden: true });
     domaines.addEventListener("change", () => { v.domaine = domaines.value; });
@@ -903,7 +904,7 @@
       if (!gestion().peutCreer) return "Ce PC est occupé. Arrête d’abord le serveur qu’il héberge.";
       if (!v.domaine) return "Il manque un domaine pour l’adresse.";
       if (!v.nom.trim()) return v.id ? "Donne un nom au serveur." : "";
-      if (v.nom.trim().length < 2 && !idTape) return "";   // première lettre : l'adresse suit
+      if (v.nom.trim().length < 2 && !idTape && document.activeElement === nom) return "";   // première lettre : l'adresse suit
       if (v.id.length < 2 || !/^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/.test(v.id)) return "Adresse : 2 à 32 lettres minuscules, chiffres ou tirets.";
       if (RESERVES.includes(v.id)) return "Cette adresse est réservée. Choisis-en une autre.";
       if (infos.ids.includes(v.id)) return "Un serveur a déjà cette adresse.";

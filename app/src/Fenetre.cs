@@ -111,6 +111,7 @@ namespace Cloudex
         DateTime hebergerAvant;       // « Héberger » demandé sur le site avant l'installation : fait d'ici là, ou jamais
         int siteDansSecondes;         // premier serveur sur ce PC : le site prend la suite après ce calme (0 : non)
         bool dossiersMontres;         // app\ui et app\cache servis à la vue
+        int essaiPremier;             // augmente à chaque « Créer mon premier serveur » et à « Retour » : l'attente d'avant s'arrête
         bool siteVide;                // le site s'ouvre sans aucun serveur, pour créer le premier
         string domainePrefere;        // choisi sur l'accueil : proposé d'abord par le site
         string ecranVoulu;            // demandé sur le site : l'interface locale s'ouvre sur cet écran (MontrerLocale)
@@ -192,7 +193,8 @@ namespace Cloudex
         // Le premier serveur se crée sur le site, comme les suivants. Sans lui, le formulaire de l'interface locale.
         async void CreerPremier(string domaine)
         {
-            if (!EstAdmin || (siteVide && passageAuSite)) return;
+            if (!EstAdmin) return;
+            int essai = ++essaiPremier;
             siteVide = passageAuSite = true;
             domainePrefere = domaine;
             prochainCanal = DateTime.MinValue;
@@ -207,15 +209,24 @@ namespace Cloudex
                     if (moi.Phrase == null && !CompteEnCours) prochainCompte = DateTime.MinValue;   // Worker à peine créé : pas 10 min d'attente
                     pret = CanalRelie && await Task.Run(() => FenetreSite.Repond(site, true));
                     if (!pret) await Task.Delay(1000);
-                    if (n != numeroVue || IsDisposed) return;
+                    if (essai != essaiPremier || n != numeroVue || IsDisposed) return;
                 }
+                if (essai != essaiPremier) return;
                 if (pret) { options.CreerSite = true; await AfficherSite(); return; }
             }
             catch (Exception ex) { Program.JournalFichier("[Appli] Site pas affiché : " + ex.Message); }
-            finally { passageAuSite = false; }
+            finally { if (essai == essaiPremier) passageAuSite = false; }
+            if (essai != essaiPremier) return;
             siteVide = false;
+            prochainCompte = DateTime.MinValue;   // refusé pendant l'attente : le premier serveur, lui, crée le compte aussitôt
             Program.JournalFichier("[Appli] Premier serveur créé depuis l'interface locale : le site ne répond pas.");
             Poster(new Dictionary<string, object> { { "type", "ecran" }, { "nom", "creationIci" } });
+        }
+
+        void AnnulerPremier()
+        {
+            essaiPremier++;
+            siteVide = passageAuSite = false;
         }
 
         void AfficherLocale()

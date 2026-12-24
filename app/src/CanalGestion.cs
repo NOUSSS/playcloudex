@@ -329,12 +329,15 @@ namespace Cloudex
             if (id.Length < 2 || !Creation.IdValide.IsMatch(id)) throw new OrdreRefuse("Adresse : des lettres minuscules, des chiffres ou des tirets.");
             if (domaine != null && !Regex.IsMatch(domaine, @"^[a-z0-9.-]{3,80}$")) throw new OrdreRefuse("Domaine inconnu.");
             if (monde != null && !cheminsMondes.TryGetValue(monde, out source)) throw new OrdreRefuse("Ce monde n'est plus sur ce PC. Recommence.");
+            // Pseudo trouvé ou tapé seulement au clic : la page n'a pas pu mettre son créateur opérateur.
+            var reglages = Json.Dico(s, "reglages");
+            if (reglages != null && reglages.ContainsKey("operateurs") && !Json.Textes(reglages, "operateurs").Any()) reglages["operateurs"] = new object[] { moi.Pseudo };
             creationSite = new Dictionary<string, object> { { "id", id }, { "nom", nom }, { "etape", "verif" } };
             creationDuSite = true;
             Creer(new Dictionary<string, object>
             {
                 { "id", id }, { "nom", nom }, { "jeu", pal ? "palworld" : null }, { "genre", pal ? null : Json.Texte(s, "genre") }, { "version", Json.Texte(s, "version") }, { "avecAdresse", true },
-                { "domaine", Connexion.Installation != null ? domaine : null }, { "source", source }, { "reglages", Json.Dico(s, "reglages") }, { "bedrock", s.ContainsKey("bedrock") ? s["bedrock"] : true },
+                { "domaine", Connexion.Installation != null ? domaine : null }, { "source", source }, { "reglages", reglages }, { "bedrock", s.ContainsKey("bedrock") ? s["bedrock"] : true },
                 { "modes", Json.Dicos(s, "modes").Take(5).ToArray() }, { "modpack", pal ? null : Json.Dico(s, "modpack") }
             });
             return Fait();

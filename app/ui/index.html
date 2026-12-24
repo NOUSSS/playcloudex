@@ -1743,7 +1743,7 @@
       }));
       $("comptesCloudflare").hidden = !(m.comptes || []).length;
     }
-    if (m.fini && !m.erreur && !m.serveurs) { montrerAdresse(); return; }
+    if (m.fini && !m.erreur && !m.serveurs) { if ($("creation").hidden) montrerAdresse(); return; }
     // Un compte qui avait déjà ses serveurs : ils reviennent, pas de « premier serveur » à créer.
     if (m.fini) {
       $("btnPret").hidden = !!m.erreur;
@@ -1766,7 +1766,7 @@
   $("btnRetourAccueil").addEventListener("click", () => {
     const ecran = $("accueil").dataset.ecran, enCours = ecran === "navigateur" || ecran === "installation";
     if (enCours) { installationVoulue = false; installation = null; envoyer({ action: "installerAnnuler" }); }
-    if (ecran === "adresse") lacherDomaine(false);
+    if (ecran === "adresse") { lacherDomaine(false); envoyer({ action: "premierAnnuler" }); }
     erreurCode = null;
     aideAccueil("", false);
     if (revientAilleurs() && (ecran === "choix" || ecran === "connexion")) { charger($("btnRetourAccueil"), true); envoyer({ action: "revenirAuGroupe" }); return; }
@@ -3448,7 +3448,7 @@
     if (!etat.peutChanger) erreur = "Ce PC est occupé. Arrête d’abord le serveur qu’il héberge, ou réessaie dans un instant.";
     else if (erreurInfos) erreur = "Impossible de préparer la création : " + erreurInfos;
     else if (!nom) erreur = tape ? "Donne un nom au serveur." : "";
-    else if (nom.length < 2 && !idModifie) erreur = "";   // première lettre : l'adresse suit
+    else if (nom.length < 2 && !idModifie && document.activeElement === $("creaNom")) erreur = "";   // première lettre : l'adresse suit
     else if (id.length < 2 || !ID_VALIDE.test(id)) erreur = (joignable ? "Adresse" : "Identifiant") + " : 2 à 32 lettres minuscules, chiffres ou tirets (pas de tiret au début ni à la fin).";
     else if (RESERVES.includes(id)) erreur = "« " + id + " » est réservé. Choisis " + (joignable ? "une autre adresse." : "un autre identifiant.");
     else if (infosCrea && (infosCrea.ids || []).includes(id)) erreur = "Un serveur a déjà " + champ + " « " + id + " ».";
@@ -3897,6 +3897,7 @@
   $("creaAnnuler").addEventListener("click", fermerCreation);
   $("btnPageServeur").addEventListener("click", (ev) => { if (ev.currentTarget.dataset.url) envoyer({ action: "lien", url: ev.currentTarget.dataset.url }); });
   $("creaCluf").addEventListener("click", () => envoyer({ action: "lien", url: "https://aka.ms/MinecraftEULA" }));
+  $("creaNom").addEventListener("blur", () => verifierCrea());
   $("creaNom").addEventListener("input", () => {
     if (!idModifie) $("creaId").value = slug($("creaNom").value);
     verifierCrea();

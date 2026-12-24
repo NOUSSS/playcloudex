@@ -1407,6 +1407,9 @@ namespace Cloudex
                 case "premierServeur":
                     CreerPremier(Json.Texte(message, "domaine"));
                     break;
+                case "premierAnnuler":
+                    AnnulerPremier();
+                    break;
                 case "revenirAuGroupe":
                     RevenirAuGroupe();
                     break;
