@@ -90,6 +90,13 @@
 
   /* Nouveau serveur : une feuille sur toute la page. */
   .ge-feuille { position: fixed; inset: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; background: var(--mur); color: var(--texte); overflow-y: auto; font: 14px/20px var(--police); }
+  @media (prefers-reduced-motion: no-preference) {
+    .ge-feuille[open] { animation: ge-fondu .15s ease-out; }
+    .vers-creation .ge-feuille[open] { animation-duration: .4s; }
+    .vers-creation .ge-depart { animation: ge-monte .4s ease-out; }
+    @keyframes ge-fondu { from { opacity: 0; } }
+    @keyframes ge-monte { from { transform: translateY(10px); } }
+  }
   .ge-feuille > header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px var(--marge); background: var(--mur); border-bottom: 2px solid var(--filet); }
   .ge-feuille > header > span { background: var(--ruban); font: 800 15px/20px var(--dymo); font-stretch: 125%; padding: 2px 9px; box-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
   .ge-feuille .ge { padding: 24px var(--marge) 40px; max-width: calc(760px + 2 * var(--marge)); }
@@ -922,7 +929,11 @@
       if (tuilePacks.hidden && v.jeu === "modpack") { v.jeu = "minecraft"; v.modpack = null; choisi = false; dire("Mets Cloudex à jour sur " + pc().nom + " pour créer un serveur avec un modpack.", true); }
       if (pvp.hidden && v.jeu === "pvp") { v.jeu = "minecraft"; choisi = false; dire("Mets Cloudex à jour sur " + pc().nom + " pour créer un serveur PvP.", true); }
       const contenu = !choisi ? [depart] : v.jeu === "modpack" && !v.modpack ? [rappel, tuileCatalogue] : formulaire;
-      if (corps.firstChild !== contenu[0] || corps.childNodes[1] !== contenu[1]) corps.replaceChildren(...contenu);
+      if (corps.firstChild !== contenu[0] || corps.childNodes[1] !== contenu[1]) {
+        const suite = corps.firstChild && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+        corps.replaceChildren(...contenu);
+        if (suite) corps.animate({ opacity: [0, 1] }, { duration: 240, easing: "ease-out" });
+      }
       if (!choisi) return;
       const logo = v.modpack ? v.modpack.icone || C.logoModrinth : v.jeu === "modpack" ? C.logoModrinth : logoSorte(v.jeu);
       if (rappelImage.getAttribute("src") !== logo) rappelImage.src = logo;
@@ -1063,6 +1074,7 @@
     if (!quand || !createurs().length) return;
     localStorage.removeItem("cloudex-creer");
     if (Date.now() - quand < 6e5) nouveauServeur();
+    setTimeout(() => document.documentElement.classList.remove("vers-creation"), 500);   // la feuille couvre la liste
   }
   document.addEventListener("cloudex-pcs", reprendreCreation);
   if (document.getElementById("mesServeursListe") || document.getElementById("serveurs")) { document.addEventListener("cloudex-pcs", poserEntree); poserEntree(); }

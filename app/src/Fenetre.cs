@@ -193,6 +193,12 @@ namespace Cloudex
             bool heberger = DateTime.Now < hebergerAvant;
             if (heberger && recu && serveurVu != null) OublierInvitation(); else heberger = false;
             invitation = false;
+            if (siteVide && options.CreerSite)
+            {
+                vue.CoreWebView2.PostWebMessageAsJson("{\"type\":\"versSite\"}");   // l'accueil s'efface avant de laisser la place
+                await Task.Delay(260);
+                if (n != numeroVue || !surSite || IsDisposed) return;
+            }
             vue.CoreWebView2.Navigate(FenetreSite.Adresse(siteAffiche, recu ? ticket.Task.Result : null, serveurVu, heberger, options.CreerSite));
             options.CreerSite = false;
         }

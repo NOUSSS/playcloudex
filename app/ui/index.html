@@ -159,6 +159,8 @@
   .accueil:not([data-ecran="choix"]) .accueil-corps { width: min(480px, 100%); }
   /* Ce qui apparaît entre en douceur ; ce qui reste à l'écran ne rejoue rien. */
   .accueil-corps > :not(.logo, h1), .accueil-corps > #suiteDomaine > * { animation: entree .24s ease-out backwards; }
+  .accueil-corps { transition: opacity .24s; }
+  .accueil.part .accueil-corps { opacity: 0; }   /* le site prend la suite, sur le même fond */
   .accueil-corps > #btnPret { animation-delay: .16s; }
   #adressePrete { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 12px 16px; border-radius: var(--r); background: var(--tableau); }
   #adressePrete[hidden] { display: none; }
@@ -4785,6 +4787,7 @@
       else if (m.type === "stockage") recevoirStockage(m);
       else if (m.type === "site") recevoirSite(m);
       else if (m.type === "ecran") ouvrirEcran(m.nom);
+      else if (m.type === "versSite") $("accueil").classList.add("part");
       else if (m.type === "palsJoueurs") { palsJoueurs = m; appliquer(etat); }
       else if (m.type === "sauvegardes") recevoirSauvegardes(m);
       else if (m.type === "retour") retourFait(m);

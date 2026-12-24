@@ -47,5 +47,10 @@
   :is(.bouton, .pl-bouton).occupe { opacity: .8; }
   :is(.bouton, .pl-bouton).occupe::before { content: ""; flex: none; width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: tourne .7s linear infinite; }
   @keyframes tourne { to { transform: rotate(360deg); } }
+  /* De l'accueil de l'appli à la création : le même fond et une roue, puis la feuille en fondu. */
+  .vers-creation body { background: var(--puits); }
+  .vers-creation body > :not(dialog) { visibility: hidden; }
+  :is(body[data-entrer], .vers-creation body):not(:has(dialog[open]))::after { content: ""; position: fixed; inset: 0; margin: auto; width: 20px; height: 20px; box-sizing: border-box;
+    border: 2px solid var(--texte-2); border-right-color: transparent; border-radius: 50%; animation: tourne .7s linear infinite; }
   @media (prefers-reduced-motion: reduce) { :is(.bouton, .pl-bouton):active:not(:disabled) { transform: none; } }
 </style>

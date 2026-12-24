@@ -13,6 +13,13 @@
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" onload="this.onload=null;this.rel='stylesheet'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet"></noscript>
 <!-- {{COMMUN}} -->
+<script>
+  // La création va s'ouvrir toute seule (gestion.html, reprendreCreation) : la liste ne se montre pas entre-temps.
+  if (Date.now() - localStorage.getItem("cloudex-creer") < 60000) {
+    document.documentElement.classList.add("vers-creation");
+    setTimeout(() => document.documentElement.classList.remove("vers-creation"), 8000);
+  }
+</script>
 <style>
   /* Accueil : tous les serveurs d'une installation guidée. Sinon (body[data-prive], posé par worker.js) :
      ceux du compte connecté ou de la
