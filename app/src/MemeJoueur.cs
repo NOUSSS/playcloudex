@@ -54,12 +54,12 @@ namespace Cloudex
             foreach (var b in Liste("banned-players.json"))
                 foreach (var j in new[] { new[] { de, Ancien }, new[] { vers, Nouveau } })
                     if (!BanFini(b) && (Est(b, j[0]) || string.Equals(Json.Texte(b, "name"), j[1], StringComparison.OrdinalIgnoreCase)))
-                        throw new OrdreRefuse(j[1] + " est banni de ce serveur : son personnage ne se transfère pas. Lève d'abord le bannissement.", "banni");
+                        throw new OrdreRefuse(j[1] + " est banni de ce serveur. Débannis-le, puis recommence.", "banni");
 
             var joueur = fichiers.Select(f => DuJoueur.Match(f)).Where(m => m.Success && Sorte(m) != null).OrderBy(m => Array.IndexOf(Sortes, Sorte(m))).ToList();
             string fiche = fichiers.FirstOrDefault(f => string.Equals(f, FichesPvp + de + ".json", StringComparison.OrdinalIgnoreCase));
             if (fiche == null && !joueur.Any(m => Meme(m.Groups["uuid"].Value, de)))
-                throw new OrdreRefuse(Ancien + " n'a pas de personnage dans ce monde : il n'y a rien à donner à " + Nouveau + ".", "vide");
+                throw new OrdreRefuse(Ancien + " n'a pas de personnage dans ce monde. Rien n'a changé.", "vide");
 
             // Le personnage en entier : ce que le nouveau avait et que l'ancien n'a pas s'en va aussi.
             foreach (var m in joueur.Where(m => Meme(m.Groups["uuid"].Value, vers))) Poser(m.Value, null);

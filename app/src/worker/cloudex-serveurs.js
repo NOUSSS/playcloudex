@@ -1127,21 +1127,21 @@ const ipValide = (ip) => typeof ip === "string" && ip.length <= 45 && (/^\d{1,3}
 // Ce que lit un joueur refusé : ce qui s'est passé, pour qui, et quoi faire. Rédigé ici seulement, les gardes
 // (plugins Paper et PvP, agent Fabric/NeoForge) l'affichent tel quel ; une garde d'avant a ses propres phrases.
 function messageEntree(r, pseudo, nom) {
-  const n = nom || "ce serveur", hote = "(Cloudex, page Joueurs)", ecris = (p) => "Écris " + p + " dans ton launcher, puis reconnecte-toi.";
+  const n = nom || "ce serveur", ecris = (p) => "Écris " + p + " dans ton launcher, puis reconnecte-toi.";
   switch (r.cas || r.raison) {
     case "refuse": return { titre: "Tu es banni de " + n, texte: r.motif ? "Raison : " + r.motif : "Le pseudo " + pseudo + " est banni.",
-      faire: "Pour revenir, demande à l'hôte de te débannir " + hote + "." };
-    case "connexion": return { titre: "Ta connexion est bannie de " + n, texte: (r.autre || "Un joueur") + ", banni, a joué depuis cette connexion Internet.",
-      faire: "Ce n'est pas toi ? Demande à l'hôte de débannir " + (r.autre || "ce joueur") + " " + hote + "." };
+      faire: "Pour revenir, demande à l'hôte de te débannir." };
+    case "connexion": return { titre: "Ta connexion est bannie de " + n, texte: (r.autre || "Un joueur banni") + " a joué depuis cette connexion Internet.",
+      faire: "Ce n'est pas toi ? Demande à l'hôte de débannir " + (r.autre || "ce joueur") + "." };
     case "pris": return { titre: "Le pseudo " + pseudo + " est déjà pris sur " + n, texte: "Son joueur vient d'une autre connexion Internet.",
-      faire: "C'est toi ? Ouvre Cloudex sur ce PC, puis reconnecte-toi.\nPas encore Cloudex ? Demande le lien d'invitation à l'hôte.\nCe n'est pas toi ? Choisis un autre pseudo." };
-    case "garde": return { titre: "Le pseudo " + pseudo + " est réservé sur " + n, texte: "Il est gardé pour l'hôte ou un joueur du serveur, qui n'est jamais entré depuis ta connexion.",
-      faire: "C'est toi ? Ouvre Cloudex sur ce PC, puis reconnecte-toi.\nPas encore Cloudex ? Demande le lien d'invitation à l'hôte.\nCe n'est pas toi ? Choisis un autre pseudo." };
-    case "casse": return { titre: "Ici, tu t'appelles " + r.autre + ", pas " + pseudo,
-      texte: "Pour Minecraft, une majuscule changée fait un autre joueur. Tu arriverais sans ton personnage.", faire: ecris(r.autre) + "\nTu veux garder " + pseudo + " ? Reconnecte-toi, puis demande à l'hôte de te rendre ton personnage." };
-    case "renomme": return { titre: pseudo + " s'appelle maintenant " + r.autre, texte: "Ton personnage a été donné à " + r.autre + ".", faire: ecris(r.autre) + "\nTu veux garder " + pseudo + " ? Reconnecte-toi, tu commences un nouveau personnage." };
+      faire: "C'est toi ? Ouvre Cloudex sur ce PC, puis reconnecte-toi.\nPas encore Cloudex ? Demande le lien d'invitation à l'hôte.\nSinon, choisis un autre pseudo." };
+    case "garde": return { titre: "Le pseudo " + pseudo + " est réservé sur " + n, texte: "Il est gardé pour l'hôte ou un joueur du serveur.",
+      faire: "C'est toi ? Ouvre Cloudex sur ce PC, puis reconnecte-toi.\nPas encore Cloudex ? Demande le lien d'invitation à l'hôte.\nSinon, choisis un autre pseudo." };
+    case "casse": return { titre: "Ici, ton pseudo s'écrit " + r.autre,
+      texte: "Avec " + pseudo + ", tu commences un nouveau personnage.", faire: ecris(r.autre) + "\nPour garder " + pseudo + ", reconnecte-toi, puis demande à l'hôte de transférer ton personnage." };
+    case "renomme": return { titre: "Le personnage de " + pseudo + " est passé à " + r.autre, texte: "Avec " + pseudo + ", tu commences un nouveau personnage.", faire: ecris(r.autre) + "\nPour garder " + pseudo + ", reconnecte-toi." };
     case "nouveau": return { titre: "Tu as changé de pseudo ?", texte: "Cette connexion jouait ici avec " + r.autre + ". Avec " + pseudo + ", tu commences un nouveau personnage.",
-      faire: "Pour garder l'ancien, remets " + r.autre + " dans ton launcher.\nPour le passer à " + pseudo + ", reconnecte-toi puis demande à l'hôte.\nTu es quelqu'un d'autre ? Reconnecte-toi, c'est bon." };
+      faire: "Pour garder l'ancien, remets " + r.autre + " dans ton launcher.\nPour le transférer à " + pseudo + ", reconnecte-toi, puis demande à l'hôte.\nTu n'es pas " + r.autre + " ? Reconnecte-toi." };
     case "plein": return { titre: "Trop de nouveaux pseudos aujourd'hui", texte: "Ta connexion en a déjà créé " + ACCES_NOUVEAUX_PAR_IP + " sur " + n + ".",
       faire: "Reviens avec l'un d'eux, ou réessaie demain." };
     case "complet": return { titre: "La liste des joueurs de " + n + " est pleine", texte: "Aucun nouveau pseudo ne peut entrer.", faire: "Préviens l'hôte." };

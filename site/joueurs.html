@@ -51,11 +51,11 @@
   const REFUS = {
     refuse: () => "Banni. Pour qu’il revienne, débannis-le.",
     connexion: (e) => "Il joue sur la connexion de " + (e.autre || "quelqu’un") + ", banni. Pour qu’il entre, débannis " + (e.autre || "ce joueur") + ".",
-    garde: () => "Ce pseudo est réservé à l’hôte ou à un joueur du serveur. Si c’est bien lui, dis-lui d’ouvrir Cloudex sur son PC, puis de revenir.",
-    pris: () => "Ce pseudo joue d’habitude depuis une autre connexion. Si c’est bien lui, dis-lui d’ouvrir Cloudex sur son PC, puis de revenir.",
-    casse: (e) => "Son pseudo ici s’écrit " + e.autre + ". Il doit le remettre dans son launcher, sinon il commence un nouveau personnage.",
+    garde: () => "Pseudo réservé à l’hôte ou à un joueur du serveur. Si c’est lui, il doit ouvrir Cloudex sur son PC, puis revenir.",
+    pris: () => "Ce pseudo joue d’habitude depuis une autre connexion. Si c’est lui, il doit ouvrir Cloudex sur son PC, puis revenir.",
+    casse: (e) => "Son pseudo s’écrit " + e.autre + ". Il doit le corriger dans son launcher, sinon il commence un nouveau personnage.",
     renomme: (e) => "Son personnage est passé à " + e.autre + ". Il doit mettre ce pseudo dans son launcher, sinon il commence un nouveau personnage.",
-    plein: () => "Trop de nouveaux pseudos créés aujourd’hui depuis sa connexion. Il peut réessayer demain.",
+    plein: () => "Trop de nouveaux pseudos aujourd’hui depuis sa connexion. Il peut réessayer demain.",
     complet: () => "La liste des joueurs du serveur est pleine.",
   };
   const FLECHE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
@@ -84,7 +84,7 @@
       const motif = el("input", { "aria-label": "Raison", placeholder: "Raison (facultatif)", maxlength: "100", autocomplete: "off" });
       const form = el("form", {}, motif, el("div", { class: "pl-fin" }, el("button", { type: "button", class: "pl-bouton", texte: "Annuler", clic: () => f.close() }), el("button", { class: "pl-bouton danger", texte: "Bannir" })));
       form.addEventListener("submit", (ev) => { ev.preventDefault(); f.close(); agir(j, "bannir", motif.value.trim()); });
-      const f = fenetre({ titre: "Bannir " + sansPoint(j.nom), texte: palworld() ? "Tu pourras débannir ici." : "Il ne pourra pas revenir avec un autre pseudo depuis la même connexion. La raison s’affiche sur son écran. Tu pourras débannir ici.", contenu: form });
+      const f = fenetre({ titre: "Bannir " + sansPoint(j.nom), texte: palworld() ? "Tu pourras débannir ici." : "Sa connexion est bannie aussi. Il verra la raison sur son écran. Tu pourras débannir ici.", contenu: form });
       motif.focus();
     }
 
@@ -113,16 +113,16 @@
     function confirmer(ancien, nouveau) {
       const deux = el("div", { class: "jo-deux" }, el("span", {}, S.tete(ancien), ancien.nom), el("span", {}, S.tete(nouveau), nouveau.nom));
       deux.firstChild.insertAdjacentHTML("afterend", FLECHE);
-      fenetre({ titre: "Donner le personnage de " + ancien.nom + " à " + nouveau.nom + " ?", contenu: el("div", {}, deux,
+      fenetre({ titre: "Transférer le personnage de " + ancien.nom + " à " + nouveau.nom + " ?", contenu: el("div", {}, deux,
         el("p", { texte: nouveau.nom + " reprend l’inventaire, la position, les progrès, les stats et les droits de " + ancien.nom + "." }),
-        el("p", { texte: "Ce que " + nouveau.nom + " avait est remplacé. " + "Si " + ancien.nom + " revient, il commence un nouveau personnage. Une copie des deux est gardée sur ton PC avant." })),
-      boutons: [{ texte: "Annuler" }, { texte: "Donner le personnage", style: "principal", action: () => { donner(ancien, nouveau); } }] });
+        el("p", { texte: "Ce que " + nouveau.nom + " avait est remplacé. Une copie des deux reste sur ton PC." })),
+      boutons: [{ texte: "Annuler" }, { texte: "Transférer", style: "principal", action: () => { donner(ancien, nouveau); } }] });
     }
     async function donner(ancien, nouveau) {
       transfert = true; montrer();
       try {
         const r = await c.ordre("memeJoueur", { de: ancien.uuid, vers: nouveau.uuid }, 600000);
-        dire(r.nouveau + " a repris le personnage de " + r.ancien + "." + (r.acces ? "" : " Le cloud n’a pas été prévenu, " + r.nouveau + " peut devoir ouvrir Cloudex pour entrer."));
+        dire(r.nouveau + " a repris le personnage de " + r.ancien + "." + (r.acces ? "" : " S’il n’arrive pas à entrer, il doit ouvrir Cloudex sur son PC."));
         S.relire();
       } catch (e) { dire(e.message, true); }
       transfert = false; montrer();
@@ -132,7 +132,7 @@
       if (!saitDonner()) return null;
       const l = ((c.etat.entrees || {}).peutEtre || []).map((p) => [nomme(p.ancien), nomme(p.nouveau)]).filter(([a, n]) => a && n);
       return l.length > 0 && el("section", {}, el("h2", { texte: "Pseudo changé ?" }), el("ul", {}, l.map(([a, n]) => el("li", { class: "jo-rang jo-peut" }, S.tete(n),
-        el("span", { class: "jo-qui" }, el("b", { texte: n.nom }), el("small", { texte: "Arrivé par la connexion de " + a.nom + "." + (eteint() ? "" : " Si c’est lui, éteins le serveur pour lui rendre son personnage ici.") })),
+        el("span", { class: "jo-qui" }, el("b", { texte: n.nom }), el("small", { texte: "Arrivé par la connexion de " + a.nom + "." + (eteint() ? "" : " Si c’est lui, éteins le serveur pour transférer son personnage.") })),
         eteint() && el("button", { type: "button", class: "pl-bouton", clic: () => confirmer(a, n) }, image("Name_Tag"), "C’est le même joueur")))));
     }
     function refuses() {
@@ -147,10 +147,10 @@
       if (k === dessinee) return;
       dessinee = k;
       zone.querySelectorAll(".pl-vide").forEach((x) => x.remove()); racine.hidden = false;
-      if (transfert) { racine.replaceChildren(el("p", { class: "ge-attend-pc", role: "status" }, el("span", { class: "ge-roue" }), "Le personnage change de pseudo. Garde Cloudex ouvert.")); return; }
+      if (transfert) { racine.replaceChildren(el("p", { class: "ge-attend-pc", role: "status" }, el("span", { class: "ge-roue" }), "Transfert du personnage. Garde Cloudex ouvert.")); return; }
       const tape = document.activeElement === cherche, filtres = l.filter((j) => j.nom.toLowerCase().includes(terme.toLowerCase()));
-      racine.replaceChildren(...[peutEtre(), refuses(), el("section", {}, el("div", { class: "jo-haut" }, el("h2", { texte: "Déjà venus" }), l.length > 1 && el("button", { type: "button", class: "pl-bouton", clic: aChange }, image("Name_Tag"), "Un joueur a changé de pseudo")),
-        el("small", { texte: "Expulser, bannir et nommer opérateur se font serveur allumé." }),
+      racine.replaceChildren(...[peutEtre(), refuses(), el("section", {}, el("div", { class: "jo-haut" }, el("h2", { texte: "Déjà venus" }), l.length > 1 && el("button", { type: "button", class: "pl-bouton", clic: aChange }, image("Name_Tag"), "Transférer un personnage")),
+        el("small", { texte: "Allume le serveur pour expulser, bannir ou nommer opérateur." }),
         l.length > 12 && cherche, el("ul", {}, filtres.map((j) => el("li", { class: "jo-rang" }, S.tete(j), el("span", { class: "jo-qui" }, el("b", { texte: j.nom }), vuLe(j) && el("small", { texte: vuLe(j) }))))))].filter(Boolean));
       if (tape) cherche.focus();
     }

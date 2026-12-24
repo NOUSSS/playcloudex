@@ -3198,7 +3198,7 @@ namespace Cloudex
                 if (!refuse) return;   // réponse inattendue : on laisse jouer
             }
             if (jeton != null && serveur != null && !serveur.HasExited && entreeServeur != null)
-                try { entreeServeur.WriteLine("kick " + nom + " Tu es banni de " + s.Nom + ". Pour revenir, demande à l'hôte de te débannir (Cloudex, page Joueurs)."); } catch { }
+                try { entreeServeur.WriteLine("kick " + nom + " Tu es banni de " + s.Nom + ". Pour revenir, demande à l'hôte de te débannir."); } catch { }
             Journal("[Appli] " + nom + " est refusé sur " + s.Nom + " : expulsé.");
         }
 
