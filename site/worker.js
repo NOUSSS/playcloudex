@@ -15,6 +15,7 @@ import page from "./index.html";
 import pageServeur from "./serveur.html";
 import pageListe from "./liste.html"; // accueil d'une installation guidée : ses serveurs
 // Piloter depuis le site : morceaux de page (style et script) ajoutés aux pages à la place de {{PILOTE}}.
+import commun from "./commun.html";              // couleurs, polices et boutons de toutes les pages, à la place de {{COMMUN}}
 import morceauPilote from "./pilote.html";     // connexion, lien avec les PC du compte, menu, Héberger, console
 import morceauJoueurs from "./joueurs.html";   // expulser, bannir, nommer opérateur
 import morceauGestion from "./gestion.html";   // créer et régler un serveur, sauvegardes
@@ -452,7 +453,8 @@ async function compte(req, env, url) {
 // /entrer : se connecter. La fenêtre Cloudex l'ouvre avec un ticket à usage unique (/entrer#<ticket>/<id>).
 const PAGE_ENTRER = `<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Cloudex</title>
-<style>:root{--puits:#1d1b19;--mur:#2b2926;--tableau:#242220;--survol:#322f2b;--filet:#3d3934;--bord:#5e5850;--texte:#f4f1ea;--texte-2:#c4bdb1;--texte-3:#a59e93;--ok:#6cc28a;--attente:#f0b43c;--erreur:#ff7b6b;--cle:#f0682a;--encre:#141210;--police:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;--mono:"Cascadia Mono",ui-monospace,Consolas,monospace;color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:var(--puits);color:var(--texte);font:14px/20px var(--police)}</style>
+<!-- {{COMMUN}} -->
+<style>*{box-sizing:border-box}body{margin:0;background:var(--puits);color:var(--texte);font:14px/20px var(--police)}</style>
 </head><body data-entrer><!-- {{PILOTE}} --></body></html>`;
 
 // Installation guidée (Installation.cs) : le site s'appelle cloudex-web.<installation>.workers.dev. Son
@@ -563,7 +565,7 @@ function reglee(nom, html, env, url) {
     // EXEMPLE : un serveur montré en exemple sur la landing (« Voir une vraie page ») ; sans lui, pas de bouton.
     const exemple = /^[a-z0-9-]{1,40}$/.test(env.EXEMPLE || "") ? env.EXEMPLE : "";
     const chez = installation(env);
-    r = html.replace("<!-- {{PILOTE}} -->", () => [morceauPilote, morceauJoueurs, morceauGestion, morceauMods, morceauPoste, morceauConsoles].join("\n")).replaceAll("{{SITE}}", site).replaceAll("{{DOMAINE}}", domaine).replaceAll("{{CHEZ}}", chez ? "@" + chez : "");
+    r = html.replace("<!-- {{COMMUN}} -->", () => commun).replace("<!-- {{PILOTE}} -->", () => [morceauPilote, morceauJoueurs, morceauGestion, morceauMods, morceauPoste, morceauConsoles].join("\n")).replaceAll("{{SITE}}", site).replaceAll("{{DOMAINE}}", domaine).replaceAll("{{CHEZ}}", chez ? "@" + chez : "");
     r = exemple ? r.replaceAll("{{EXEMPLE}}", exemple) : r.replace(/<div class="exemple">[^\n]*\{\{EXEMPLE\}\}[^\n]*<\/div>\n?/, "");
     pagesReglees.set(cle, r);
   }

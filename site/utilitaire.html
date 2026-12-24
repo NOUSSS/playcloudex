@@ -12,29 +12,11 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" onload="this.onload=null;this.rel='stylesheet'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet"></noscript>
+<!-- {{COMMUN}} -->
 <style>
   /* Utilitaire : aide de jeu, la même pour tout le monde. Enchantements dans un inventaire du jeu et
      infobulle de Minecraft.
      Aussi dans l'appli (?appli), sans le lien vers le site. Direction : site/DESIGN.md. */
-  :root {
-    --cle: #f0682a;
-    --encre: #141210;
-    --puits: #1d1b19;
-    --tableau: #242220;
-    --survol: #322f2b;
-    --filet: #3d3934;
-    --bord: #5e5850;
-    --texte: #f4f1ea;
-    --texte-2: #c4bdb1;
-    --texte-3: #a59e93;
-    --ruban: #121110;
-    --dymo: "Archivo", "Segoe UI", sans-serif;
-    --police: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
-    --pixel: "Pixelify Sans", "Segoe UI", sans-serif;
-    --mono: "Cascadia Mono", "Cascadia Code", ui-monospace, Consolas, monospace;
-    --marge: clamp(16px, 4vw, 40px);
-    color-scheme: dark;
-  }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; scrollbar-color: var(--bord) var(--puits); }
   body { margin: 0; background: var(--puits); color: var(--texte); font-family: var(--police); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; overflow-x: clip; }
@@ -44,11 +26,11 @@
   li { list-style: none; }
   [hidden] { display: none !important; }
   img { image-rendering: pixelated; }
-  .dans-appli body { background: #2b2926; }   /* le mur de l'appli */
+  .dans-appli body { background: var(--mur); }   /* le mur de l'appli */
   .dans-appli .marque { display: none; }
 
   .haut { position: sticky; top: 0; z-index: 5; background: inherit; border-bottom: 2px solid var(--filet); }
-  .dans-appli .haut { background: #2b2926; }
+  .dans-appli .haut { background: var(--mur); }
   .haut-dedans { max-width: 1320px; margin: 0 auto; padding: 14px var(--marge); display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; }
   .marque { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; flex: none; }
   .marque svg { width: 20px; height: 28px; }
@@ -296,7 +278,7 @@
   .pw-plan { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   .pw-tuiles { position: absolute; inset: 0; display: grid; } .pw-tuiles img { width: 100%; height: 100%; display: block; }
   .pw-zones { position: absolute; inset: 0; width: 100%; height: 100%; shape-rendering: crispEdges; pointer-events: none; }
-  .pw-zones path { fill: #f0682a; fill-opacity: .55; } .pw-zones.nuit path { fill: #6f8bff; }
+  .pw-zones path { fill: var(--cle); fill-opacity: .55; } .pw-zones.nuit path { fill: #6f8bff; }
   .pw-reperes { position: absolute; inset: 0; }
   .pw-repere { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; padding: 0; display: grid; place-items: center; background: rgba(20, 18, 16, .75); border: 2px solid var(--filet); border-radius: 50%; cursor: pointer; }
   .pw-repere img { width: 20px; height: 20px; object-fit: contain; }

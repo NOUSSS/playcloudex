@@ -62,8 +62,8 @@ export function fauxSite(depot) {
         modes: i === 5 ? {} : { sumo: { v: 9 - i, d: i, tues: 9, meilleure: 4, elo: 1100 - i * 30, classes: i === 4 ? 0 : 3 } } })) };
   };
   const json = (res, o, statut = 200) => { res.writeHead(statut, { "content-type": "application/json" }); res.end(JSON.stringify(o)); };
-  // Les morceaux que worker.js ajoute aux pages (compte, menu, console).
-  const lire = (f) => fs.readFileSync(depot + "/site/" + f, "utf8").replace("<!-- {{PILOTE}} -->", () => ["pilote", "joueurs", "gestion", "mods", "poste", "consoles"].map((x) => fs.readFileSync(depot + "/site/" + x + ".html", "utf8")).join("\n"));
+  // Ce que worker.js ajoute aux pages : couleurs et boutons, puis les morceaux (compte, menu, console).
+  const lire = (f) => fs.readFileSync(depot + "/site/" + f, "utf8").replace("<!-- {{COMMUN}} -->", () => fs.readFileSync(depot + "/site/commun.html", "utf8")).replace("<!-- {{PILOTE}} -->", () => ["pilote", "joueurs", "gestion", "mods", "poste", "consoles"].map((x) => fs.readFileSync(depot + "/site/" + x + ".html", "utf8")).join("\n"));
   const page = (id) => lire("serveur.html").replace('<meta name="cloudex-serveur" content="">', '<meta name="cloudex-serveur" content="' + id + '">');
 
   const serveur = http.createServer(async (req, res) => {
@@ -99,7 +99,7 @@ export function fauxSite(depot) {
     if (u.pathname.startsWith("/api/")) { res.writeHead(200, { "content-type": "image/png" }); return res.end(PNG); }
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     if (u.pathname === "/") return res.end(lire("liste.html"));
-    if (u.pathname === "/utilitaire") return res.end(fs.readFileSync(depot + "/site/utilitaire.html", "utf8"));
+    if (u.pathname === "/utilitaire") return res.end(lire("utilitaire.html"));
     res.end(page(u.pathname.slice(1)));
   });
   return { serveur, etat, uuid };
