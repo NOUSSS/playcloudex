@@ -158,10 +158,12 @@ namespace Cloudex
 
         public static readonly Encoding Iso = Encoding.GetEncoding("ISO-8859-1");
 
+        const string Blancs = "[ \\t\\f]*";   // sur la même ligne
+
         public static string Propriete(byte[] proprietes, string cle)
         {
-            var m = Regex.Match(Iso.GetString(proprietes), "(?m)^\\s*" + Regex.Escape(cle) + "\\s*=\\s*(.*?)\\s*$");
-            return m.Success ? m.Groups[1].Value : null;
+            var m = Regex.Match(Iso.GetString(proprietes), "(?m)^" + Blancs + Regex.Escape(cle) + Blancs + "=(.*)$");
+            return m.Success ? m.Groups[1].Value.Trim() : null;
         }
 
         // Valeur de server.properties telle qu'écrite (\uXXXX, \:, \\…) remise en texte. Paper y écrit aussi
@@ -183,7 +185,7 @@ namespace Cloudex
         public static byte[] AvecPropriete(byte[] proprietes, string cle, string valeur)
         {
             string texte = Iso.GetString(proprietes);
-            var re = new Regex("(?m)^\\s*" + Regex.Escape(cle) + "\\s*=.*?(?=\\r?$)");
+            var re = new Regex("(?m)^" + Blancs + Regex.Escape(cle) + Blancs + "=[^\\r\\n]*");
             if (re.IsMatch(texte)) texte = re.Replace(texte, m => cle + "=" + valeur, 1);   // évaluateur : un « $ » de la valeur reste tel quel
             else texte += (texte.Length == 0 || texte.EndsWith("\n") ? "" : "\n") + cle + "=" + valeur + "\n";
             return Iso.GetBytes(texte);

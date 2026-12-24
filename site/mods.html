@@ -395,8 +395,16 @@
     const mp = listePack.modpack;
     const contenu = el("div", { class: "md-pack" }, mp && [el("h3", { texte: "Modpack" }), ligne(mp.projet, { titre: titrePack(mp) }, { texte: mp.numero + ", " + pluriel(mp.mods, "mod", "mods"), seule: true })], obli.length > 0 && [el("h3", { texte: mp ? "En plus" : requis ? "Obligatoires" : "Avec eux" }), ...obli.map(rang)], envie.length > 0 && [el("h3", { texte: "Si tu veux" }), ...envie.map(rang)]);
     const boutons = pc ? [{ texte: e && e.aJour ? "Fermer" : "Annuler" }, (!(e && e.aJour) || choix.size > 0) && { texte: e && e.aJour ? "Enregistrer" : e && e.installe ? "Mettre à jour" : "Installer", style: "principal", action: () => { installer(pc, [...choix].filter(([, c]) => !c.checked).map(([k]) => k)); } }]
-      : [{ texte: "Fermer" }, !TELEPHONE && { texte: "Ouvrir avec Modrinth", style: "principal", action: () => { location.href = "/api/pack/" + id + ".mrpack"; } }];
+      : [{ texte: "Fermer" }, !TELEPHONE && { texte: "Ouvrir avec Modrinth", style: "principal", action: () => ouvrirModrinth(id) }];
     fenetre({ titre: "Mods de " + d.nom, texte: pc || TELEPHONE ? null : "Il te faut l’appli Modrinth, gratuite. Si tu as Cloudex, connecte-toi sur cette page et il les installe pour toi." + (listePack.modpack && l.length ? " Les mods en plus s’ajoutent à la main dans l’appli Modrinth." : ""), contenu, boutons: boutons.filter(Boolean) });
+  }
+  // Un projet que Modrinth ne montre pas (pas publié, ou Modrinth muet) : rien ne s'ouvre.
+  async function ouvrirModrinth(id) {
+    const l = [...listePack.mods, listePack.modpack].filter(Boolean);
+    await lireInfos(l.map((m) => m.projet));
+    const inconnu = l.find((m) => !infos.has(m.projet));
+    if (inconnu) return dire("Modrinth ne reconnaît pas « " + inconnu.titre + " », ou ne répond pas. Réessaie dans un instant.", true);
+    location.href = "/api/pack/" + id + ".mrpack";
   }
   async function installer(pc, sans) {
     demande = true; dessinerJoueur();

@@ -70,10 +70,12 @@ final class Etages extends Jeu {
         int y = (int) Math.floor(l.getY() - .01);
         if (l.getY() - (y + 1) > .02) return null;
         Block b = c.terrain.monde.getBlockAt(l.getBlockX(), y, l.getBlockZ());
-        if (b.getType() != Material.AIR) return b;
-        for (Block x : dessous(l, y, 0, 0)) if (x.getType() != Material.AIR) return x;
+        if (fragile(b)) return b;
+        for (Block x : dessous(l, y, 0, 0)) if (fragile(x)) return x;
         return null;
     }
+
+    private boolean fragile(Block b) { return b.getType() != Material.AIR && c.terrain.remis(b.getLocation()); }
 
     private Set<Block> dessous(Location l, int y, double dx, double dz) {
         Set<Block> s = new LinkedHashSet<>();
@@ -89,7 +91,7 @@ final class Etages extends Jeu {
         if (pas.lengthSquared() > 1) pas = new Vector();
         Set<Block> partent = new LinkedHashSet<>();
         for (double t = 0; t <= 3; t += 1) partent.addAll(dessous(l, y, pas.getX() * t, pas.getZ() * t));
-        for (Block b : partent) if (b.getType() != Material.AIR) {
+        for (Block b : partent) if (fragile(b)) {
             b.getWorld().playEffect(b.getLocation(), Effect.STEP_SOUND, b.getTypeId() | b.getData() << 12);
             b.setTypeIdAndData(0, (byte) 0, false);
         }

@@ -26,12 +26,20 @@ final class Groupes {
 
     final Pvp pvp;
     final Map<UUID, Groupe> tous = new HashMap<>();
+    private final Cadence annonces = new Cadence(30_000, 1), invitations = new Cadence(10_000, 1);
 
     Groupes(Pvp pvp) { this.pvp = pvp; }
 
     Groupe de(Player j) { return tous.get(j.getUniqueId()); }
 
     boolean chef(Player j) { Groupe g = de(j); return g != null && g.chef.equals(j.getUniqueId()); }
+
+    // Le chef choisit le jeu pour tous ; sans groupe, chacun pour soi.
+    boolean choisit(Player j) {
+        if (de(j) == null || chef(j)) return true;
+        Texte.dire(j, "§cSeul le chef du groupe choisit le jeu.");
+        return false;
+    }
 
     List<Player> equipe(Player j) { Groupe g = de(j); return g == null ? List.of(j) : g.joueurs(); }
 
@@ -53,7 +61,7 @@ final class Groupes {
         if (!chef(j)) { Texte.dire(j, "§cSeul le chef peut ouvrir le groupe."); return; }
         g.ouvert = !g.ouvert;
         g.dire(g.ouvert ? "Le groupe est ouvert à tous." : "Le groupe est fermé.");
-        if (g.ouvert) for (Player x : Bukkit.getOnlinePlayers()) if (de(x) != g)
+        if (g.ouvert && annonces.passe(j.getUniqueId())) for (Player x : Bukkit.getOnlinePlayers()) if (de(x) != g)
             Texte.ligne(x, Texte.PREFIXE + "§b" + j.getName() + " §7ouvre un groupe ", Texte.bouton("§a[Rejoindre]", "/groupe rejoindre " + j.getName(), "§7Entrer dans le groupe"));
     }
 
@@ -63,6 +71,7 @@ final class Groupes {
         if (!chef(j)) { Texte.dire(j, "§cSeul le chef peut inviter."); return; }
         if (de(a) == g) { Texte.dire(j, "§c" + a.getName() + " est déjà dans le groupe."); return; }
         g.invites.add(a.getUniqueId());
+        if (!invitations.passe(List.of(j.getUniqueId(), a.getUniqueId()))) { Texte.dire(j, "§7" + a.getName() + " vient d'être invité."); return; }
         g.dire("§b" + a.getName() + " §7est invité.");
         Texte.ligne(a, Texte.PREFIXE + "§b" + j.getName() + " §ft'invite dans son groupe ", Texte.bouton("§a§l[Rejoindre]", "/groupe rejoindre " + j.getName(), "§7Entrer dans le groupe"));
         Texte.son(a, Sound.NOTE_PLING, 1, 1.5f);

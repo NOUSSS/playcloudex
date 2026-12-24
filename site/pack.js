@@ -38,6 +38,9 @@ export function ajouterAuZip(octets, nom, texte) {
   return sortie;
 }
 
+// Un fichier rangé chez Modrinth sous le projet annoncé, celui dont la page montre le nom.
+export const deSonProjet = (m) => /^[A-Za-z0-9]{8}$/.test(m.projet) && String(m.url).startsWith("https://cdn.modrinth.com/data/" + m.projet + "/");
+
 export function fairePack({ nom, minecraft, logiciel, chargeur, pack }) {
   return zip("modrinth.index.json", new TextEncoder().encode(JSON.stringify({
     formatVersion: 1, game: "minecraft", versionId: minecraft + "-" + pack.length, name: nom,

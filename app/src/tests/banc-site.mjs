@@ -383,7 +383,11 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
   envJeu.CLE_SITE = "cle-du-site";
   const guide = { ...envSite, SITE: "cloudex-web.cloudex-7f3k2p.workers.dev", DOMAINE: "", CLE_SITE: "cle-du-site" };
   const lire = async (chemin, env) => { const x = await SitePages.fetch(new Request("https://" + (env.SITE || "cloudex.exemple.fr") + chemin), env, { waitUntil() {} }); return { statut: x.status, t: await x.text(), r: x }; };
-  let x = await lire("/", guide);
+  await jeuAppel("/signal", { methode: "POST", entetes: mc, corps: { jeton, etat: "enligne", joueurs: ["$'$&$$"] } });
+  let x = await lire("/survie", envSite);
+  const etat = JSON.parse((/id="etatServeur">(.*?)<\/script>/.exec(x.t) || [0, "{}"])[1]);
+  verifie("page d'un serveur : un pseudo avec « $ » reste tel quel, une seule fois", x.t.split("</html>").length === 2 && etat.hebergeur && etat.hebergeur.joueurs[0] === "$'$&$$", etat.hebergeur);
+  x = await lire("/", guide);
   const j = JSON.parse(/id="etatServeurs">(.*?)<\/script>/.exec(x.t)[1]);
   const survie = j.serveurs.find((s) => s.id === "survie");
   verifie("installation guidée : l'accueil porte ses serveurs, sans le privé, le supprimé ni celui d'un jeu retiré", x.statut === 200 && j.serveurs.map((s) => s.id).sort().join() === "pal,survie", j.serveurs);

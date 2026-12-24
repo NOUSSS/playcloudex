@@ -28,7 +28,7 @@ final class Terrain {
     // Un bloc de la carte que le jeu laisse casser.
     boolean fragile(Block b) { return carte.fragile.test(b.getX() - ox, b.getY(), b.getZ() - oz); }
 
-    boolean proche(Location l) { return Math.abs(x(l)) <= carte.borneX + 40 && Math.abs(z(l)) <= carte.borneZ + 40; }
+    boolean proche(Location l) { return l.getWorld() == monde && l.getY() < 512 && Math.abs(x(l)) <= carte.borneX + 64 && Math.abs(z(l)) <= carte.borneZ + 64; }
 
     Location centre(double dy) { return new Location(monde, ox + .5, Chantier.SOL + dy, oz + .5); }
 

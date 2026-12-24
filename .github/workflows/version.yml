@@ -30,13 +30,21 @@ permissions:
 jobs:
   fabriquer:
     if: github.event_name == 'pull_request' || (github.ref == 'refs/heads/main' && !github.event.repository.private)
-    runs-on: ${{ vars.RUNNER_LEGER || 'windows-latest' }}
+    runs-on: ${{ github.event_name != 'pull_request' && vars.RUNNER_LEGER || 'windows-latest' }}
     timeout-minutes: 20
+    outputs:
+      sha256: ${{ steps.empreintes.outputs.sha256 }}
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - shell: pwsh
         run: ./app/src/publier-github.ps1 -Sortie "$env:RUNNER_TEMP/version"
+      # Publier ne met en ligne que ces fichiers-là, au caractère près.
+      - id: empreintes
+        shell: pwsh
+        run: |
+          $l = foreach ($n in 'Cloudex.zip', 'maj.zip', 'version.json') { (Get-FileHash "$env:RUNNER_TEMP/version/$n" -Algorithm SHA256).Hash.ToLower() + '  ' + $n }
+          'sha256=' + ($l -join '|') >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v4
         with:
           name: version
@@ -70,6 +78,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: version
+      - run: tr '|' '\n' <<< "$SHA256" | sha256sum --check --strict && [ "$(tr '|' '\n' <<< "$SHA256" | wc -l)" = 3 ]
+        env:
+          SHA256: ${{ needs.fabriquer.outputs.sha256 }}
       - run: gh release create "$(jq -r .etiquette version.json)" Cloudex.zip maj.zip version.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Cloudex $(jq -r '.etiquette[1:]' version.json)" --notes "Télécharge Cloudex.zip, dézippe-le et lance Cloudex.exe. Une appli déjà installée se met à jour toute seule."
         env:
           GH_TOKEN: ${{ github.token }}

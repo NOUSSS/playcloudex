@@ -79,6 +79,12 @@ const CAS = {
     const mo = memoire();
     return p.X !== undefined ? "la liste a été lue" : mo > 300 ? "sautée, mais après " + mo + " Mo de mémoire" : null;
   },
+  "structures qui débordent de leur taille annoncée : sautées": async (pal) => {
+    let dedans = AUCUNE;
+    for (let i = 0; i < 40; i++) dedans = prop("X", "StructProperty", 0, Buffer.concat([fstr("Inconnue"), Buffer.alloc(16), u8(0), dedans]));
+    try { pal.lireGvas(new Uint8Array(gvas(dedans))); } catch (e) { /* illisible : refusé, c'est bon aussi */ }
+    return null;
+  },
   "3 millions de booléens : fichier refusé (trop d'éléments)": async (pal) => {
     try { pal.lireGvas(new Uint8Array(gvas(tableau("X", "BoolProperty", 4 + 3e6, Buffer.concat([u32(3e6), Buffer.alloc(3e6)]))))); return "lu en entier"; }
     catch (e) { return /trop d'éléments/.test(e.message) ? null : "refusé, mais pas pour la bonne raison : " + e.message; }

@@ -41,10 +41,10 @@ namespace Cloudex
             if (aPoser.Count == 0 && retires.Count == 0) return faits;
 
             string reception = sync.Ici.Envoi + "-publiee";
-            Nuage.EnParallele(aPoser.Select(e => e.Value.H).Distinct().ToList(), Nuage.Transferts, h =>
+            Nuage.EnParallele(aPoser.Select(e => e.Value).GroupBy(f => f.H).Select(g => g.First()).ToList(), Nuage.Transferts, f =>
             {
                 annulation.ThrowIfCancellationRequested();
-                Nuage.RecupererObjet(h, Path.Combine(reception, h), null, null, annulation);
+                Nuage.RecupererObjet(f.H, Path.Combine(reception, f.H), null, null, annulation, Math.Max(0, f.T));
             });
             annulation.ThrowIfCancellationRequested();
 

@@ -114,10 +114,10 @@ public final class Pvp extends JavaPlugin implements Listener {
     // Chacun où il doit être : dans la salle du jeu qu'il attend, sinon au lobby. C'est ici qu'on ramène qui
     // quitte sa salle, quelle que soit la façon, et qui est tombé ou parti trop loin.
     void placer(Player j) {
-        Salle s = attente.lieu(j);
-        Location l = j.getLocation();
-        if (s == null ? Lobby.dehors(l) : !s.dedans(l)) accueil.placer(j, s);
+        if (dehors(j)) accueil.placer(j, attente.lieu(j));
     }
+
+    boolean dehors(Player j) { Salle s = attente.lieu(j); Location l = j.getLocation(); return s == null ? Lobby.dehors(l) : !s.dedans(l); }
 
     // ---------- monde ----------
 
@@ -271,6 +271,7 @@ public final class Pvp extends JavaPlugin implements Listener {
     void entrerLibre(Player j, Mode m) {
         if (!libre(j)) return;
         if (m.partie()) { attente.entrer(j, m, 0); return; }
+        if (!m.libre()) { Texte.dire(j, "§c" + m.nom + " ne se joue pas en combat libre."); return; }
         attente.quitter(j, false);
         Combat c = combatLibre(m);
         if (c == null) {

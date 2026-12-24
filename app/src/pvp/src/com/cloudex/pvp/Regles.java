@@ -315,6 +315,8 @@ final class Regles implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void perle(PlayerTeleportEvent e) {
+        // Le menu des spectateurs de la 1.8 : seulement vers qui est dans l'arène qu'il regarde.
+        if (e.getCause() == PlayerTeleportEvent.TeleportCause.SPECTATE) { Combat r = pvp.combat(e.getPlayer()); if (r != null && !r.terrain.proche(e.getTo())) e.setCancelled(true); return; }
         if (e.getCause() != PlayerTeleportEvent.TeleportCause.ENDER_PEARL) return;
         Player j = e.getPlayer();
         Combat.Combattant m = enJeu(j);
@@ -345,6 +347,19 @@ final class Regles implements Listener {
         Location l = m.place.clone(), ici = e.getPlayer().getLocation();
         l.setYaw(ici.getYaw()); l.setPitch(ici.getPitch());
         e.getPlayer().teleport(l);
+    }
+
+    // Rien n'est construit au-delà : on n'y va ni en combat ni en spectateur. Au lobby, qui en est sorti attend qu'on l'y
+    // ramène (Pvp.placer).
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void sortir(PlayerMoveEvent e) {
+        Player j = e.getPlayer();
+        Combat c = pvp.combat(j);
+        if (c == null) { if (j.getGameMode() == GameMode.ADVENTURE && pvp.dehors(j)) e.setCancelled(true); return; }
+        if (c.terrain.proche(e.getTo())) return;
+        Location l = c.terrain.proche(j.getLocation()) ? j.getLocation() : c.terrain.centre(c.terrain.carte.vue);
+        l.setYaw(e.getTo().getYaw()); l.setPitch(e.getTo().getPitch());
+        e.setTo(l);
     }
 
     // Figé pendant le décompte. La vitesse nulle suffit ; ceci ne rattrape que ce qui passe quand même.

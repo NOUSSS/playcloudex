@@ -68,6 +68,9 @@ final class Mode {
 
     boolean partie() { return max > 0; }
 
+    // Se joue-t-il en combat libre ?
+    boolean libre() { return carte == Carte.Type.ARENE || carte == Carte.Type.SUMO; }
+
     // Son rayon, d'après sa carte : un nouveau jeu sur une carte à lui va dans « Fun ».
     Famille famille() {
         return switch (carte) {

@@ -193,7 +193,7 @@ const api = http.createServer(async (req, res) => {
   res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ success: true, result }));
 }).listen(0);   // port libre : deux bancs peuvent tourner sur la même machine
 await new Promise((ok) => api.once("listening", ok));
-env.API_CF = "http://127.0.0.1:" + api.address().port; env.CF_DNS = "jeton";
+env.API_CF = "http://127.0.0.1:" + api.address().port; env.CF_DNS = "jeton"; env.CLE_SITE = "cle-site";
 const ouverts = new Set(["82.66.1.2:25602", "82.66.1.2:25610"]);
 globalThis.connecterFactice = ({ hostname, port }) => {
   const ok = ouverts.has(hostname + ":" + port);
@@ -275,6 +275,12 @@ r = await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.4", ip6
 verifie("IPv6 seulement : SRV vers j-, AAAA seule, A du nom garée", r.j.ipv6 && r.j.joignable && aIpv6().type === "AAAA" && de("j-" + NOM).length === 1 && de(NOM)[0].content === "192.0.2.1" && srvDe().data.target === "j-" + NOM && srvDe().data.port === 25005, [r.j, entrees]);
 r = await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.2", ip6: "2a01:cb00::5" });
 verifie("IPv4 revenue : préférée, AAAA partie", r.j.joignable && !r.j.ipv6 && !aIpv6() && de(NOM)[0].content === "82.66.1.2" && srvDe().data.target === NOM && srvDe().data.port === 25602, [r.j, entrees]);
+ouverts.add("82.66.1.20:25602");
+r = await depuis("82.66.1.21", "/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.20", portBedrock: 19202 });
+verifie("la box dit une autre adresse que celle d'où vient l'hôte, et personne n'y répond : rien d'écrit", r.j.direct === false && r.j.raison === "ip" && garee(), [r.j, entrees]);
+ouverts.add("82.66.1.21:25602");
+r = await depuis("82.66.1.21", "/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.20" });
+verifie("l'adresse d'où vient l'hôte répond : c'est elle, pas celle de la box", r.j.joignable && de(NOM)[0].content === "82.66.1.21", [r.j, entrees]);
 await appel("/liberer", { jeton: p.j.jeton });
 verifie("arrêt : adresse garée, jamais effacée", garee() && !aIpv6(), entrees);
 p = await appel("/prendre", { machine: "pc-hote", pseudo: "Ami" });
@@ -329,11 +335,20 @@ q = await depuis("82.66.1.10", "/direct", { jeton: jp, port: 19205, udp: true },
 verifie("Palworld, une heure plus tard et nouvelle IP de la box : toujours joignable", q.j.joignable === true && de("monde-pal.exemple.fr")[0].content === "82.66.1.10", q.j);
 await depuis("82.66.1.10", "/liberer", { jeton: jp }, codePal);
 r = await depuis("82.66.1.10", "/prendre", { machine: "pc-pal", pseudo: "Ami" }, codePal);
+// Code changé en pleine partie : le mot de passe du jeu change au lancement suivant, partout à la fois.
+const motPal = async (c) => [(await demander("/serveur", null, { "x-code": c })).j.palworld.motDePasse, (await demander("/site/adresses", { id: "monde-pal", code: c }, { "x-site-cle": "cle-site" })).j.motDePasse];
+await admin("/admin/serveur", { id: "monde-pal", palworld: { motDePasse: "mot-du-debut" } });
+let change = (await admin("/admin/serveur", { id: "monde-pal", nouveauCode: true })).j;
+codePal["x-code"] = change.code;
+t = await motPal(change.code);
+verifie("Palworld, code changé en pleine partie : celui du jeu en cours reste montré", change.palworld.motDePasse !== "mot-du-debut" && t.every((m) => m === "mot-du-debut"), [change, t]);
 q = await depuis("82.66.1.10", "/direct", { jeton: r.j.jeton, port: 19205 }, codePal);
 verifie("Palworld sans « udp » : refusé", q.j.direct === false && q.j.raison === "port", q.j);
 q = await depuis("82.66.1.10", "/direct", { jeton: r.j.jeton, port: 19202, udp: true }, codePal);
 verifie("Palworld, port d'un autre emplacement : refusé", q.j.direct === false && q.j.raison === "port", q.j);
 await depuis("82.66.1.10", "/liberer", { jeton: r.j.jeton }, codePal);
+t = await motPal(change.code);
+verifie("... et le nouveau ensuite", t.every((m) => m === change.palworld.motDePasse), t);
 // Ce que /direct refuse, et ce que voient les autres.
 p = await appel("/prendre", { machine: "pc-hote", pseudo: "Ami" });
 r = await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "192.168.1.20" });
@@ -391,6 +406,34 @@ r = await demander("/prendre", { machine: "pc-malo", pseudo: "Malo" }, malo);
 verifie("une appli d'avant les permissions reçoit un refus lisible", !r.j.ok && !!r.j.reserve && !!r.j.reserve.pseudo, r.j);
 r = await sansCode("/public/serveur?id=petit-bois");
 verifie("la page publique ne dit rien des permissions", !/droits/.test(JSON.stringify(r.j)), r.j);
+
+// Changement de code : l'ancienne clé partagée et les connexions des applis valaient pour l'ancien.
+env.CLE = "cle-partagee";
+const vieille = { "x-cle": "cle-partagee", "x-salon": "test" };
+await admin("/admin/serveur", { id: "test", nom: "Essai" });
+const connue = async (ip) => (await (await env.COORD.get("petit-bois").fetch(new Request("https://coordinateur/acces/reconnu", { method: "POST", headers: { "x-salon": "petit-bois" }, body: JSON.stringify({ ip }) }))).json()).reconnu;
+await depuis("5.6.8.1", "/acces/jeton", { pseudo: "Copain" });
+t = await entrer("Copain", { ip: "5.6.8.1" });
+verifie("avant : l'ancienne clé sert, l'appli et le joueur sont reconnus", (await demander("/etat", null, vieille)).statut === 200 && await connue("5.6.8.1") && t.entre === true, t);
+verifie("oublier les connexions : jamais depuis l'extérieur", (await demander("/admin/oublier", {}, code)).statut === 403 && (await admin("/admin/oublier", {})).statut === 404 && await connue("5.6.8.1"));
+await admin("/admin/serveur", { id: "test", nom: "Essai bis" });
+verifie("serveur modifié sans changer son code : l'ancienne clé sert toujours", (await demander("/migration", null, vieille)).statut === 200);
+await admin("/admin/serveur", { id: "test", nouveauCode: true });
+r = await admin("/admin/serveur", { id: "petit-bois", nouveauCode: true });
+const neuf = { "x-code": r.j.code };
+verifie("code changé", r.statut === 200 && r.j.code !== "CODEPAL99" && !r.j.connexionsGardees, r.j);
+verifie("l'ancienne clé ne sert plus un serveur dont le code a changé", (await demander("/migration", null, vieille)).statut === 401 && (await demander("/etat", null, vieille)).statut === 401);
+verifie("elle lit toujours l'appli, pour la mise à jour", (await demander("/appli", null, { ...vieille, "x-salon": "appli" })).statut === 200);
+verifie("la connexion de l'appli n'est plus reconnue", !(await connue("5.6.8.1")));
+t = (await demander("/direct/entree", { pseudo: "Copain", ip: "5.6.8.1", nom: NOM }, neuf)).j;
+verifie("le joueur entre toujours depuis sa connexion", t.entre === true, t);
+for (const decision of ["bannir", "debannir"]) await depuis("5.6.8.9", "/acces/decider", { pseudo: "Copain", decision }, neuf);
+verifie("y jouer, ou être banni puis débanni, ne la fait pas reconnaître de nouveau", !(await connue("5.6.8.1")));
+const vrai = Date.now;
+Date.now = () => vrai() + 5 * 60000;
+await depuis("5.6.8.1", "/acces/jeton", { pseudo: "Copain" }, neuf);
+verifie("l'appli qui a le nouveau code l'est de nouveau", await connue("5.6.8.1"));
+Date.now = vrai;
 
 api.close();
 console.log("\n" + ok + " réussis, " + ko + " en échec");

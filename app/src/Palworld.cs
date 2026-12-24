@@ -284,17 +284,30 @@ namespace Cloudex
         }
 
         // Avant chaque lancement. GameUserSettings.ini : quel monde ouvrir. PalWorldSettings.ini : les
-        // défauts du serveur dédié, ceux du monde par-dessus, puis ce que l'appli fixe à chaque fois.
-        public static void Regler(string dossierMonde, string monde, string nom, string motDePasse, string motAdmin,
+        // défauts du serveur dédié, ceux du monde par-dessus, puis ce que l'appli fixe à chaque fois. Rend les
+        // réglages du monde laissés de côté.
+        public static List<string> Regler(string dossierMonde, string monde, string nom, string motDePasse, string motAdmin,
             int portApi, string ipPublique, int portPublic)
         {
             Directory.CreateDirectory(Config);
             EcrireCle(Path.Combine(Config, "GameUserSettings.ini"), "/Script/Pal.PalGameLocalSettings", "DedicatedServerName", monde);
             string options = LireOptions(Path.Combine(Dossier, "DefaultPalWorldSettings.ini"));
+            var laisses = new List<string>();
             foreach (var e in Elements(LireOptions(Path.Combine(dossierMonde, ReglagesPalworld.Fichier))))
             {
                 int egal = e.IndexOf('=');
-                if (egal > 0) options = Remplacer(options, e.Substring(0, egal).Trim(), e.Substring(egal + 1).Trim());
+                if (egal <= 0) continue;
+                string cle = e.Substring(0, egal).Trim(), valeur = e.Substring(egal + 1).Trim();
+                if (CleSimple.IsMatch(cle) && ValeurSimple.IsMatch(valeur) && !DuServeur.Contains(cle, StringComparer.OrdinalIgnoreCase)) options = Remplacer(options, cle, valeur);
+                else if (!string.Equals(Valeur(options, cle), valeur.Trim('"'), StringComparison.OrdinalIgnoreCase)) laisses.Add(cle.Length > 40 ? cle.Substring(0, 40) + "…" : cle);
+            }
+            // Réglages d'une partie solo : ils passeraient avant tous ceux-ci.
+            string partie = Path.Combine(dossierMonde, "WorldOption.sav");
+            if (File.Exists(partie))
+            {
+                File.Delete(partie + ".ancien");
+                File.Move(partie, partie + ".ancien");
+                laisses.Add("WorldOption.sav");
             }
             var fixes = new List<KeyValuePair<string, string>>
             {
@@ -310,7 +323,14 @@ namespace Cloudex
             };
             foreach (var f in fixes) options = Remplacer(options, f.Key, f.Value);
             File.WriteAllBytes(Path.Combine(Config, "PalWorldSettings.ini"), Ini(options));
+            return laisses;
         }
+
+        // Ce qu'un monde peut régler : un nombre, un mot, un texte sans guillemet ni « \ » dedans, ou une liste de ceux-là.
+        static readonly Regex CleSimple = new Regex(@"^[A-Za-z0-9_]+\z");
+        static readonly Regex ValeurSimple = new Regex(@"^(?:[A-Za-z0-9_.+-]*|""[^""\\]*""|\((?:[A-Za-z0-9_.+-]*|""[^""\\]*"")(?:, *(?:[A-Za-z0-9_.+-]*|""[^""\\]*""))*\))\z");
+        // Jamais ceux du monde : qui peut entrer.
+        static readonly string[] DuServeur = { "bUseAuth", "BanListURL" };
 
         // PalWorldSettings.ini d'un monde importé : les réglages par défaut du serveur dédié, avec ceux
         // de la partie. Un réglage que cette version du serveur ne connaît pas est laissé de côté.
@@ -676,9 +696,13 @@ namespace Cloudex
             Directory.CreateDirectory(dossierMonde);
             if (Directory.EnumerateFileSystemEntries(dossierMonde).Any()) throw new Exception("le dossier du serveur n'est pas vide");
             int n = 0;
-            foreach (var f in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+            source = source.TrimEnd('\\', '/');
+            var liens = new List<string>();
+            var fichiers = DossierApporte.Fichiers(source, liens);
+            DossierApporte.SansLien(liens);
+            foreach (var f in fichiers)
             {
-                string relatif = f.Substring(source.TrimEnd('\\').Length + 1);
+                string relatif = f.Substring(source.Length + 1);
                 if (relatif.StartsWith("backup\\", StringComparison.OrdinalIgnoreCase)) continue;
                 string cible = Path.Combine(dossierMonde, relatif);
                 Directory.CreateDirectory(Path.GetDirectoryName(cible));

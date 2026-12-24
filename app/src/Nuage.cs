@@ -716,14 +716,18 @@ namespace Cloudex
         public static Action Absent = () => { };
 
         // Télécharge un fichier, le décompresse et vérifie son sha256 avant de le mettre en place.
-        public static void RecupererObjet(string hash, string destination, string salon, string code = null)
+        public static void RecupererObjet(string hash, string destination, string salon, string code = null, long taille = -1)
         {
-            RecupererObjet(hash, destination, salon, code, CancellationToken.None);
+            RecupererObjet(hash, destination, salon, code, CancellationToken.None, taille);
         }
+
+        // « taille » : celle du manifeste (-1 : pas vérifiée). Une région d'avant y est notée sans les zéros qui la
+        // complètent : la marge en tient compte.
+        const long MargeTaille = 64 << 10;
 
         // « annulation » : coupe le téléchargement en cours de route ; le fichier à moitié reçu
         // (« .telechargement ») est effacé et « destination » n'est pas touchée.
-        public static void RecupererObjet(string hash, string destination, string salon, string code, CancellationToken annulation)
+        public static void RecupererObjet(string hash, string destination, string salon, string code, CancellationToken annulation, long taille = -1)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(destination));
             string temporaire = destination + ".telechargement";
@@ -732,7 +736,7 @@ namespace Cloudex
                 Reessayer(() =>
                 {
                     annulation.ThrowIfCancellationRequested();
-                    try { RecevoirObjet(hash, temporaire, salon, code, annulation); }
+                    try { RecevoirObjet(hash, temporaire, salon, code, annulation, taille < 0 ? long.MaxValue : taille + MargeTaille); }
                     catch (Exception)
                     {
                         // Requête coupée par l'annulation : pas de nouvel essai (Reessayer attendrait).
@@ -754,7 +758,7 @@ namespace Cloudex
             Remplacer(temporaire, destination);
         }
 
-        static void RecevoirObjet(string hash, string temporaire, string salon, string code, CancellationToken annulation)
+        static void RecevoirObjet(string hash, string temporaire, string salon, string code, CancellationToken annulation, long maxi)
         {
             var req = Requete("GET", "/objet/" + hash, salon, 180000, code);
             string obtenu;
@@ -768,9 +772,11 @@ namespace Cloudex
                 {
                     var tampon = new byte[81920];
                     int n;
+                    long recu = 0;
                     while ((n = gz.Read(tampon, 0, tampon.Length)) > 0)
                     {
                         annulation.ThrowIfCancellationRequested();
+                        if ((recu += n) > maxi) throw new InvalidDataException("un fichier du cloud est plus gros que prévu");
                         crypto.Write(tampon, 0, n);
                     }
                 }
@@ -1522,10 +1528,23 @@ namespace Cloudex
             return true;
         }
 
+        // Chaque chemin compte, même quand plusieurs ont le même contenu (copié à chacun).
+        void VerifierPlace(List<KeyValuePair<string, Fichier>> aRecevoir)
+        {
+            double total = aRecevoir.Sum(e => (double)Math.Max(0, e.Value.T));
+            if (Directory.Exists(Reception)) total -= new DirectoryInfo(Reception).GetFiles().Sum(f => f.Length);   // déjà là
+            long libre;
+            try { libre = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(Ici.Dossier))).AvailableFreeSpace; }
+            catch (Exception) { return; }   // disque réseau, dossier monté : pas su
+            if (total > libre) throw new Exception("pas assez de place sur le disque : il faut " + Math.Ceiling(total / 1073741824.0) + " Go libres");
+        }
+
         public long RecevoirDAvance(Dictionary<string, Fichier> fichiers, Manifeste m, CancellationToken annulation)
         {
             Arbre.Filtrer(m);
-            var objets = Objets(ARecevoir(fichiers, m));
+            var aRecevoir = ARecevoir(fichiers, m);
+            VerifierPlace(aRecevoir);
+            var objets = Objets(aRecevoir);
             Directory.CreateDirectory(Reception);
             // Restes d'une génération remplacée depuis : ils ne serviraient plus.
             var utiles = new HashSet<string>(objets.Select(f => f.H), StringComparer.OrdinalIgnoreCase);
@@ -1541,7 +1560,7 @@ namespace Cloudex
                 annulation.ThrowIfCancellationRequested();
                 string recu = Path.Combine(Reception, f.H);
                 if (File.Exists(recu)) return;
-                Nuage.RecupererObjet(f.H, recu, null, null, annulation);
+                Nuage.RecupererObjet(f.H, recu, null, null, annulation, Math.Max(0, f.T));
                 Interlocked.Add(ref recus, f.T);
             });
             return recus;
@@ -1567,6 +1586,7 @@ namespace Cloudex
                 throw new Exception("la dernière version du cloud n'a pas de monde. Rien n'est changé sur ce PC (reviens à une sauvegarde dans « Gérer », ou préviens l'admin)");
             Arbre.Filtrer(m);
             var aTelecharger = ARecevoir(fichiers, m);
+            VerifierPlace(aTelecharger);
             string reception = Reception;
             Directory.CreateDirectory(reception);
             var objets = Objets(aTelecharger);
@@ -1577,7 +1597,7 @@ namespace Cloudex
                 annulation.ThrowIfCancellationRequested();
                 string recu = Path.Combine(reception, f.H);
                 // Déjà reçu lors d'un essai annulé : un fichier n'y arrive qu'entier et vérifié.
-                if (!File.Exists(recu)) Nuage.RecupererObjet(f.H, recu, null, null, annulation);
+                if (!File.Exists(recu)) Nuage.RecupererObjet(f.H, recu, null, null, annulation, Math.Max(0, f.T));
                 dire("Récupération du monde…", Interlocked.Add(ref fait, f.T), total);
             });
             annulation.ThrowIfCancellationRequested();

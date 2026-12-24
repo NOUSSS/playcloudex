@@ -943,6 +943,7 @@ namespace Cloudex
                 case "injoignable": return "ton PC ne répond pas depuis Internet";
                 case "parefeu": return "Windows ne laisse pas entrer les joueurs";
                 case "pas-de-dns": return "l'adresse de ce serveur est faite à la main";
+                case "adresse-locale": return "ta box remplace l'adresse de tes potes par une adresse locale";
                 case "garde": return "le serveur n'était pas encore prêt pour ça, Cloudex le prépare pour la prochaine fois";
                 default: return "un petit souci passager (" + raison + "), Cloudex réessaiera";
             }
@@ -2715,7 +2716,7 @@ namespace Cloudex
                 SourcePalworld = pal ? Json.Texte(m, "source") : null, SourceMinecraft = pal ? null : Json.Texte(m, "source"),
                 Reglages = ReglagesServeur.Depuis(pal ? null : Json.Dico(m, "reglages")), ReglagesPartie = pal ? Json.Dico(m, "reglages") : null, Bedrock = !m.ContainsKey("bedrock") || Json.Vrai(m, "bedrock"),
                 ModpackProjet = pal || pvp ? null : Json.Texte(Json.Dico(m, "modpack"), "projet"), ModpackVersion = pal || pvp ? null : Json.Texte(Json.Dico(m, "modpack"), "version"),
-                Modes = Json.Dicos(m, "modes").Select(x => new KeyValuePair<string, string>(Json.Texte(x, "projet"), Json.Texte(x, "version"))).ToList()
+                Modes = Json.Dicos(m, "modes").Select(x => new ModeFun { Projet = Json.Texte(x, "projet"), Version = Json.Texte(x, "version"), Sha512 = Json.Texte(x, "sha512") }).ToList()
             };
             annulCreation = new CancellationTokenSource();
             c.Annulation = annulCreation.Token;
@@ -3701,6 +3702,8 @@ namespace Cloudex
         void MajDistant(Dictionary<string, object> d)
         {
             if (d == null || !d.ContainsKey("generation")) return;
+            // Un autre lancement : le mot de passe du jeu a pu changer avec le code.
+            if (EstPalworld && distant != null && Json.Nombre(Json.Dico(d, "hebergeur"), "depuis") != Json.Nombre(Json.Dico(distant, "hebergeur"), "depuis")) prochainesInfos = DateTime.MinValue;
             distant = d;
             if (actuel != null) RetenirDroits(actuel.Id, d);
             if (actuel != null && !actuel.Palworld) SignalerDemandes(actuel.Id, d);
@@ -5018,6 +5021,8 @@ namespace Cloudex
             {
                 aEteEnLigne = true;
                 DireDurees("Paper");
+                string heberge = Ici.Dossier, aot = DossierAot;
+                Task.Run(() => DemarrageRapide.NoterHeberges(heberge, aot));
                 prochaineSynchro = DateTime.Now.Add(IntervalleEnvois());
                 ChangerEtat(Etat.EnLigne, options.SansAdresse ? "Serveur prêt (sans adresse : test)." : AvecAdresse ? "Serveur prêt. Ouverture de l'adresse…" : detail);
                 AppliquerAnnonce();
@@ -5289,7 +5294,8 @@ namespace Cloudex
                 Palworld.Brancher(Ici.Dossier, actuel.Monde, Journal);
                 try { BannisPalworld.Poser(Ici.Dossier); }
                 catch (Exception ex) { Journal("[Appli] Liste des bannis pas remise : " + ex.Message); }
-                Palworld.Regler(Ici.Dossier, actuel.Monde, actuel.Nom, actuel.MotDePasse, motAdmin, portApi, ipPublique, portPublic);
+                var laisses = Palworld.Regler(Ici.Dossier, actuel.Monde, actuel.Nom, actuel.MotDePasse, motAdmin, portApi, ipPublique, portPublic);
+                if (laisses.Count > 0) Journal("[Appli] Réglages du monde laissés de côté : " + string.Join(", ", laisses.Take(10)) + ".");
                 reglagesPalworld = ReglagesPalworld.Lire(LirePartage(Path.Combine(Ici.Dossier, ReglagesPalworld.Fichier)));
                 maxJoueurs = (int)Val.Reel(reglagesPalworld, "ServerPlayerMaxNum", 32);
                 // Sa sortie va au journal telle quelle : les joueurs viennent de l'API.
@@ -6299,6 +6305,11 @@ namespace Cloudex
                 {
                     var l = DemarrageRapide.Preparer(dossier, aot, Chemins.Java, jvm);
                     if (l == null || l.Configuration == null) return null;
+                    if (!DemarrageRapide.DejaHeberges(dossier, aot))
+                    {
+                        Program.JournalFichier("[Appli] Démarrage rapide de Paper : cache fait après le prochain hébergement sur ce PC.");
+                        return null;
+                    }
                     // Avant l'enregistrement : le cache retient la date des jars.
                     long gagnes = Allegement.Jumeler(dossier, Directory.GetDirectories(Chemins.Serveurs).Where(d => !string.Equals(d, dossier, StringComparison.OrdinalIgnoreCase)));
                     if (gagnes > 0) Program.JournalFichier("[Appli] Jars de Paper partagés avec un autre serveur de ce PC : " + (gagnes >> 20) + " Mo de moins.");
@@ -6558,7 +6569,7 @@ namespace Cloudex
                 if (redemarrer)
                 {
                     Journal("[Appli] Mise à jour installée : redémarrage de l'appli.");
-                    var args = Environment.GetCommandLineArgs().Skip(1).Where(a => a != "--redemarrage" && a != "--rangee" && !Groupes.Passage(a) && !(endormie && LienCloudex.Lire(a) != null))
+                    var args = LienCloudex.SeulLeLien(Environment.GetCommandLineArgs()).Skip(1).Where(a => a != "--redemarrage" && a != "--rangee" && !Groupes.Passage(a) && !(endormie && LienCloudex.Lire(a) != null))
                         .Where(a => !LienCloudex.SansFenetre(a) || (!rangee && relierVers != null))   // fenêtre rouverte depuis : elle revient
                         .Concat(rangee && lienOnglet != null ? new[] { relierVers == null ? Regex.Replace(lienOnglet, "relier/", "fond/", RegexOptions.IgnoreCase) : lienOnglet } : new string[0])   // sans rouvrir un onglet déjà connecté
                         .Concat(endormie ? new[] { "--rangee", "--redemarrage" } : new[] { "--redemarrage" });

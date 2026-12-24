@@ -29,11 +29,13 @@ const DUREE_ACCES = 3600;                    // s, jeton d'accès
 const DUREE_RENOUVELLEMENT = 90 * 86400;     // s, jeton de renouvellement (agent pas revenu : retiré)
 const DUREE_CODE = 600000;                   // ms, code d'autorisation et ticket de la page
 const GRACE_ROTATION = 120000;               // ms, ancien jeton de renouvellement encore accepté
+const JETON_SERVI = 30 * 86400000;           // ms, ancien jeton de renouvellement encore reconnu
 const APPLI_OUBLIEE = 180 * 86400000;        // ms, appli plus synchronisée : ses serveurs ne comptent plus
 // Phrases fausses avant de bloquer : celles d'un réseau en une heure (lui seul est bloqué), et celles de tout
 // le monde en 10 min (attaque depuis beaucoup de réseaux).
 const ECHECS_RESEAU = 20;
 const ECHECS_MAX = 1000;
+const RESEAUX_COMPTE = 8;   // réseaux gardés par compte (empreintes)
 
 // ------------------------------------------------------------------ outils communs
 
@@ -173,17 +175,19 @@ async function gardien(env, action, donnees) {
 // ------------------------------------------------------------------ clients OAuth (agents)
 
 const BOUCLES = ["localhost", "127.0.0.1", "[::1]"];
-const SCHEMAS_INTERDITS = ["javascript:", "data:", "file:", "blob:", "about:", "vbscript:", "ftp:", "ws:", "wss:", "filesystem:", "view-source:", "chrome:", "intent:", "mailto:", "tel:", "sms:"];
+const SCHEMAS_INTERDITS = ["javascript:", "data:", "file:", "blob:", "about:", "vbscript:", "ftp:", "ws:", "wss:", "filesystem:", "view-source:", "chrome:", "intent:", "mailto:", "tel:", "sms:",
+  "microsoft-edge:", "googlechrome:", "googlechromes:", "firefox:", "opera:", "brave:", "search-ms:"];   // les derniers ouvrent un site
 
-// Adresse de retour acceptable : https, http sur ce PC seulement, ou schéma d'une appli installée.
+// Adresse de retour acceptable : https, http sur ce PC seulement, ou schéma d'une appli installée (« appli:/… »,
+// sans adresse de site dedans), sans espace ni caractère de contrôle.
 function retourValide(u) {
-  if (typeof u !== "string" || u.length > 500 || u.includes("#")) return false;
+  if (typeof u !== "string" || u.length > 500 || /[\u0000-\u0020\u007f#]/.test(u)) return false;
   let x;
   try { x = new URL(u); } catch (e) { return false; }
   if (x.username || x.password) return false;
   if (x.protocol === "https:") return true;
   if (x.protocol === "http:") return BOUCLES.includes(x.hostname);
-  return /^[a-z][a-z0-9+.-]*:$/.test(x.protocol) && !SCHEMAS_INTERDITS.includes(x.protocol);
+  return /^[a-z][a-z0-9+.-]*:\//i.test(u) && !/https?(:|%3a)/i.test(u) && !SCHEMAS_INTERDITS.includes(x.protocol) && !x.protocol.startsWith("ms-") && !x.protocol.startsWith("x-safari-");
 }
 
 // Retour demandé = retour enregistré ; sur ce PC, le port peut changer à chaque fois (RFC 8252).
@@ -196,11 +200,13 @@ function memeRetour(enregistre, demande) {
   } catch (e) { return false; }
 }
 
-const nomPropre = (n) => String(n || "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 60);
+const nomPropre = (n) => String(n || "").replace(/[\p{Cc}\p{Cf}<>]/gu, "").trim().slice(0, 60);
 const logoPropre = (l) => (typeof l === "string" && /^https:\/\//.test(l) && l.length < 400 ? l : null);
 
-// Corps d'une réponse en texte, ou null s'il dépasse max octets (lu par morceaux, jamais en entier).
+const FORMULAIRE_MAX = 65536, MCP_MAX = 1024 * 1024;   // octets d'un corps reçu
+// Corps d'une réponse ou d'une requête en texte, ou null s'il dépasse max octets (lu par morceaux, jamais en entier).
 async function texteBorne(r, max) {
+  if (!r.body) return "";
   const lecteur = r.body.getReader(), morceaux = [];
   let n = 0;
   for (;;) {
@@ -274,7 +280,7 @@ function metadonnees(chemin, o) {
 async function inscription(requete, env) {
   if (!(await limite(env.LIMITE, "inscription:" + ipDe(requete)))) return json({ error: "slow_down", error_description: "Trop d'inscriptions : réessaie dans une minute." }, 429);
   let d;
-  try { d = await requete.json(); } catch (e) { return json({ error: "invalid_client_metadata", error_description: "JSON attendu." }, 400); }
+  try { d = JSON.parse(await texteBorne(requete, FORMULAIRE_MAX)); } catch (e) { return json({ error: "invalid_client_metadata", error_description: "JSON attendu." }, 400); }
   const retours = d && Array.isArray(d.redirect_uris) ? d.redirect_uris : [];
   if (!retours.length || retours.length > 10 || !retours.every(retourValide))
     return json({ error: "invalid_redirect_uri", error_description: "Adresses de retour : https, http://localhost ou le schéma d'une appli, sans #." }, 400);
@@ -451,7 +457,7 @@ async function autoriser(requete, env, o) {
   if (!get && requete.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "GET, POST" } });
   let params;
   if (get) params = new URL(requete.url).searchParams;
-  else { try { params = await requete.formData(); } catch (e) { params = new URLSearchParams(); } }
+  else params = new URLSearchParams(await texteBorne(requete, FORMULAIRE_MAX) || "");
   const lire = (k) => { const v = params.get(k); return typeof v === "string" ? v.slice(0, 4000) : null; };
 
   // Agent et adresse de retour d'abord : s'ils sont faux, rien ne repart vers l'agent. Un document
@@ -468,7 +474,7 @@ async function autoriser(requete, env, o) {
   // Demande fautive : renvoyée à l'agent s'il est connu ou sur ce PC ; sinon une page, pour que Cloudex
   // ne serve pas à rediriger vers n'importe quel site (l'inscription est ouverte à tous, RFC 9700 §4.11.2).
   const connu = agentDe(client, retour);
-  const versAgent = (champs) => (!/^https:/i.test(retour) || connu.cle
+  const versAgent = (champs) => (new URL(retour).protocol === "http:" || connu.cle
     ? Response.redirect(urlRetour(retour, { ...champs, state, iss: o }), 302)
     : pageErreur("Demande refusée", connu.nom + " a envoyé une demande de connexion incomplète (" + champs.error + "). Relance la connexion depuis l'agent."));
   if (lire("response_type") !== "code") return versAgent({ error: "unsupported_response_type" });
@@ -510,10 +516,11 @@ async function autoriser(requete, env, o) {
 }
 
 async function lireFormulaire(requete) {
+  const texte = await texteBorne(requete, FORMULAIRE_MAX) || "";
   if ((requete.headers.get("Content-Type") || "").includes("application/json")) {
-    try { const d = await requete.json(); return d && typeof d === "object" ? d : {}; } catch (e) { return {}; }
+    try { const d = JSON.parse(texte); return d && typeof d === "object" ? d : {}; } catch (e) { return {}; }
   }
-  return Object.fromEntries(new URLSearchParams(await requete.text()));
+  return Object.fromEntries(new URLSearchParams(texte));
 }
 const erreurOAuth = (code, description, statut = 400) => json({ error: code, error_description: description }, statut, SANS_CACHE);
 const reponseJetons = (t) => json({ access_token: t.acces, token_type: "Bearer", expires_in: DUREE_ACCES, refresh_token: t.renouvellement, scope: "lecture" }, 200, SANS_CACHE);
@@ -662,7 +669,7 @@ async function routeMcp(requete, env, o) {
   if (session && session.trop) return json(rpcErreur(null, -32000, "Trop d'appels : réessaie dans une minute."), 429, { "Retry-After": "60" });
   if (!session || session.invalide) return nonAutorise(o, !!session);
   let corps;
-  try { corps = await requete.json(); } catch (e) { return json(rpcErreur(null, -32700, "JSON illisible."), 400); }
+  try { corps = JSON.parse(await texteBorne(requete, MCP_MAX)); } catch (e) { return json(rpcErreur(null, -32700, "JSON illisible."), 400); }
   if (Array.isArray(corps)) {
     if (!corps.length || corps.length > 20) return json(rpcErreur(null, -32600, "Lot vide ou trop grand."), 400);
     const reponses = [];
@@ -703,7 +710,7 @@ async function routeCompte(action, requete, env, o) {
   if (!env.POIVRE) return json({ erreur: "Le secret POIVRE de cloudex-mcp manque." }, 500);
   if (!(await limite(env.LIMITE, "compte:" + ipDe(requete)))) return json({ erreur: "Trop d'appels : réessaie dans une minute." }, 429);
   let d;
-  try { d = await requete.json(); } catch (e) { d = null; }
+  try { d = JSON.parse(await texteBorne(requete, FORMULAIRE_MAX)); } catch (e) { d = null; }
   if (!d || typeof d !== "object") return json({ erreur: "JSON attendu." }, 400);
   const appli = typeof d.appli === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(d.appli) ? d.appli : null;
   const pseudo = nomPropre(d.pseudo).slice(0, 40);
@@ -780,7 +787,7 @@ export default {
 // ------------------------------------------------------------------ Gardien (Durable Object)
 
 // Un seul exemplaire (« comptes »). Clés : p:<empreinte phrase> → id du compte ; c:<id> → compte
-// { id, cree, applis: { <appli>: { quand, pseudo, serveurs: { id: empreinte du code } } }, agents } ;
+// { id, cree, applis: { <appli>: { quand, pseudo, serveurs: { id: empreinte du code } } }, agents, reseaux } ;
 // g:<id> → agent { id, compte, client, qui, exclus, cree, vu } ; o:<code> code d'autorisation ; t:<ticket>
 // page d'autorisation en cours ; a:<jeton> accès ; r:<jeton> renouvellement. Codes, tickets et jetons : par
 // leur sha256.
@@ -797,7 +804,6 @@ export class Gardien {
   tropDEchecs(reseau) {
     const maintenant = Date.now();
     if (this.echecs.length && this.echecs[0] < maintenant - 600000) this.echecs = this.echecs.filter((t) => t >= maintenant - 600000);
-    if (this.echecs.length >= ECHECS_MAX) return true;
     const recents = (this.echecsReseau.get(reseau) || []).filter((t) => t >= maintenant - 3600000);
     if (recents.length) this.echecsReseau.set(reseau, recents); else this.echecsReseau.delete(reseau);
     return recents.length >= ECHECS_RESEAU;
@@ -815,7 +821,12 @@ export class Gardien {
     if (this.tropDEchecs(reseau)) return { erreur: "trop" };
     const id = typeof phrase === "string" && await this.st.get("p:" + phrase);
     const compte = id && await this.st.get("c:" + id);
+    const lieu = compte && (await empreinte(this.env, "reseau:" + compte.id + ":" + reseau)).slice(0, 24), connu = compte && (compte.reseaux || []).includes(lieu);
+    // Trop d'échecs chez tout le monde : seul un compte déjà ouvert depuis ce réseau l'est encore. Bonne ou fausse,
+    // toute autre phrase reçoit la même réponse.
+    if (this.echecs.length >= ECHECS_MAX && !connu) return { erreur: "trop" };
     if (!compte) { this.noterEchec(reseau); return { erreur: "inconnue" }; }
+    if (!connu) { compte.reseaux = [...(compte.reseaux || []), lieu].slice(-RESEAUX_COMPTE); await this.st.put("c:" + compte.id, compte); }
     return { compte };
   }
 
@@ -920,11 +931,13 @@ export class Gardien {
       }
       case "renouveler": {
         const cle = "r:" + d.jeton, r = await this.st.get(cle);
-        if (!r || !(r.expire > maintenant) || (r.utilise && maintenant - r.utilise > GRACE_ROTATION)) return { erreur: "jeton" };
+        if (!r || !(r.expire > maintenant)) return { erreur: "jeton" };
+        // Un ancien jeton qui revient après ce délai : deux agents se le partagent, l'accès est coupé.
+        if (r.utilise && maintenant - r.utilise > GRACE_ROTATION) { await this.supprimerAgent(r.agent); return { erreur: "jeton" }; }
         const g = await this.st.get("g:" + r.agent);
         if (!g || (d.client && d.client !== g.client)) return { erreur: "jeton" };
         // Rotation : l'ancien jeton vaut encore 2 min (réponse perdue en route), puis plus rien.
-        if (!r.utilise) { r.utilise = maintenant; r.expire = Math.min(r.expire, maintenant + GRACE_ROTATION); await this.st.put(cle, r); }
+        if (!r.utilise) { r.utilise = maintenant; r.expire = Math.min(r.expire, maintenant + JETON_SERVI); await this.st.put(cle, r); }
         return this.jetons(g.id);
       }
       case "jeton": {
@@ -954,7 +967,7 @@ export class Gardien {
       const morts = [...(await this.st.list({ prefix: prefixe }))].filter(([, v]) => !(v && v.expire > maintenant)).map(([k]) => k);
       for (let i = 0; i < morts.length; i += 128) await this.st.delete(morts.slice(i, i + 128));
     }
-    const vivants = new Set([...(await this.st.list({ prefix: "r:" })).values()].map((r) => r.agent));
+    const vivants = new Set([...(await this.st.list({ prefix: "r:" })).values()].filter((r) => !(maintenant - r.utilise > GRACE_ROTATION)).map((r) => r.agent));
     for (const g of (await this.st.list({ prefix: "g:" })).values())
       if (!vivants.has(g.id) && maintenant - g.cree > 86400000) await this.supprimerAgent(g.id);
     await this.st.setAlarm(maintenant + 86400000);

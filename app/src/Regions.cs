@@ -17,6 +17,7 @@ namespace Cloudex
         // Neuf et Copie remplissent la région, ou le tronçon en train d'être refait ; les autres portent sur
         // un tronçon entier : repris de l'ancien, refait d'après lui (ou de rien), ou donné tel quel.
         const byte Neuf = 0, Copie = 1, Repris = 2, Refait = 3, RefaitDeRien = 4, Donne = 5;
+        const long TronconMax = 64 << 20, RegionMax = 2L << 30;   // décompressés ; au-delà, le tronçon est donné tel quel
         static CompressionLevel niveau = CompressionLevel.Optimal;   // le niveau 6 de zlib (changé par l'essai seulement)
 
         // Le tronçon de chaque case de la région : sa longueur (4 octets), sa compression (1), puis ses
@@ -44,18 +45,16 @@ namespace Cloudex
             return places;
         }
 
-        // Vide : pas en zlib, ou illisible.
-        static byte[] Decompresser(byte[] r, Place p)
+        // Vide : pas en zlib, illisible, ou plus gros que « maxi ».
+        static byte[] Decompresser(byte[] r, Place p) { return DecompresserAuPlus(r, p, int.MaxValue); }
+
+        static byte[] DecompresserAuPlus(byte[] r, Place p, long maxi)
         {
             if (p.Longueur < 5 + 8 || r[p.Debut + 4] != 2) return new byte[0];
             try
             {
                 using (var source = new DeflateStream(new MemoryStream(r, p.Debut + 7, p.Longueur - 7), CompressionMode.Decompress))
-                using (var m = new MemoryStream(p.Longueur * 8))
-                {
-                    source.CopyTo(m);
-                    return m.ToArray();
-                }
+                    return Flux.Lire(source, maxi);
             }
             catch (InvalidDataException) { return new byte[0]; }
         }
@@ -161,6 +160,7 @@ namespace Cloudex
             var apres = Array.FindAll(Places(neuf), x => x.Longueur > 0);
             Array.Sort(apres, (x, y) => x.Debut.CompareTo(y.Debut));
             var o = new Ordres();
+            long reste = RegionMax;
             int ici = 0;
             foreach (var t in apres)
             {
@@ -169,9 +169,10 @@ namespace Cloudex
                 ici = t.Debut + t.Longueur;
                 var a = avant[t.Case];
                 if (a.Longueur == t.Longueur && Pareils(neuf, t.Debut, vieux, a.Debut, t.Longueur)) { o.Troncon(Repris, t.Case, 0); continue; }
-                byte[] brut = Decompresser(neuf, t), refait = Compresser(brut);
+                byte[] brut = DecompresserAuPlus(neuf, t, Math.Min(TronconMax, reste)), refait = Compresser(brut);
+                reste -= brut.Length;
                 if (brut.Length == 0 || refait.Length != t.Longueur || !Pareils(refait, 0, neuf, t.Debut, t.Longueur)) { o.Donner(t.Case, neuf, t.Debut, t.Longueur); continue; }
-                byte[] ancien = Decompresser(vieux, a);
+                byte[] ancien = DecompresserAuPlus(vieux, a, TronconMax);
                 o.Troncon(ancien.Length > 0 ? Refait : RefaitDeRien, t.Case, brut.Length);
                 Comparer(ancien, brut, o);
             }

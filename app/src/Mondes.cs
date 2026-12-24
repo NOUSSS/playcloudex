@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -16,22 +17,92 @@ using System.Threading;
 
 namespace Cloudex
 {
+    static class Flux
+    {
+        // Tout le contenu d'un flux ; au-delà de « maxi » octets, c'est un fichier abîmé.
+        public static byte[] Lire(Stream source, long maxi)
+        {
+            using (var m = new MemoryStream())
+            {
+                var tampon = new byte[81920];
+                int n;
+                while ((n = source.Read(tampon, 0, tampon.Length)) > 0)
+                {
+                    if (m.Length + n > maxi) throw new InvalidDataException("contenu trop gros");
+                    m.Write(tampon, 0, n);
+                }
+                return m.ToArray();
+            }
+        }
+    }
+
+    // Les fichiers d'un dossier apporté par quelqu'un. Un lien (jonction, lien symbolique) mène hors du monde : jamais
+    // suivi, seulement noté dans « liens ».
+    static class DossierApporte
+    {
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        static extern IntPtr FindFirstFileW(string chemin, byte[] infos);
+        [DllImport("kernel32.dll")]
+        static extern bool FindClose(IntPtr h);
+
+        // Un fichier de OneDrive ou compressé par Windows a aussi cet attribut : son étiquette dit si c'est un lien.
+        static bool Lien(FileSystemInfo f)
+        {
+            if ((f.Attributes & FileAttributes.ReparsePoint) == 0) return false;
+            var infos = new byte[592];   // WIN32_FIND_DATAW, étiquette à l'octet 36
+            try
+            {
+                IntPtr h = FindFirstFileW(f.FullName, infos);
+                if (h == new IntPtr(-1)) return true;
+                FindClose(h);
+                return (BitConverter.ToUInt32(infos, 36) & 0x20000000) != 0;
+            }
+            catch (DllNotFoundException) { return true; }
+            catch (EntryPointNotFoundException) { return true; }
+        }
+
+        public static List<string> Fichiers(string dossier, List<string> liens = null)
+        {
+            var liste = new List<string>();
+            var aVoir = new Stack<string>();
+            aVoir.Push(dossier);
+            while (aVoir.Count > 0)
+            {
+                string d = aVoir.Pop();
+                foreach (var f in new DirectoryInfo(d).GetFileSystemInfos())
+                {
+                    string chemin = Path.Combine(d, f.Name);
+                    if (Lien(f)) { if (liens != null) liens.Add(chemin.Substring(dossier.Length).TrimStart('\\', '/')); }
+                    else if ((f.Attributes & FileAttributes.Directory) != 0) aVoir.Push(chemin);
+                    else liste.Add(chemin);
+                }
+            }
+            return liste;
+        }
+
+        public static void SansLien(List<string> liens)
+        {
+            if (liens.Count > 0) throw new Exception(Refus(liens));
+        }
+
+        public static string Refus(List<string> liens) { return "« " + liens[0] + " » est un lien vers un autre dossier : mets le vrai à la place"; }
+    }
+
     // Lecture d'un petit fichier NBT (level.dat) : dictionnaires, listes, nombres, textes. Les
     // tableaux de nombres sont sautés (null).
     class Nbt
     {
+        const int TailleMax = 64 << 20, ValeursMax = 2000000;
         readonly byte[] b;
-        int p;
+        int p, valeurs;
 
         Nbt(byte[] octets) { b = octets; }
 
         public static Dictionary<string, object> Lire(string fichier)
         {
             using (var f = new FileStream(fichier, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-            using (var m = new MemoryStream())
             {
-                f.CopyTo(m);
-                try { return Lire(m.ToArray()); }
+                try { return Lire(Flux.Lire(f, TailleMax)); }
                 catch (InvalidDataException ex) { throw new InvalidDataException(ex.Message + " (" + Path.GetFileName(fichier) + ")"); }
             }
         }
@@ -39,11 +110,7 @@ namespace Cloudex
         public static Dictionary<string, object> Lire(byte[] octets)
         {
             if (octets.Length > 2 && octets[0] == 0x1f && octets[1] == 0x8b)
-                using (var m = new MemoryStream())
-                {
-                    using (var z = new GZipStream(new MemoryStream(octets), CompressionMode.Decompress)) z.CopyTo(m);
-                    octets = m.ToArray();
-                }
+                using (var z = new GZipStream(new MemoryStream(octets), CompressionMode.Decompress)) octets = Flux.Lire(z, TailleMax);
             var n = new Nbt(octets);
             if (n.b.Length < 3 || n.b[n.p++] != 10) throw new InvalidDataException("NBT illisible");
             n.Texte();
@@ -76,6 +143,7 @@ namespace Cloudex
         object Valeur(int type, int profondeur)
         {
             if (profondeur > 64) throw new InvalidDataException("NBT trop profond");
+            if (++valeurs > ValeursMax) throw new InvalidDataException("NBT trop gros");
             switch (type)
             {
                 case 1: return Entier(1);
@@ -188,26 +256,23 @@ namespace Cloudex
             if (string.IsNullOrEmpty(version)) refus = "Monde d'avant Minecraft 1.9";
             else if (!Paper.VersionFinale.IsMatch(version)) refus = "Version d'essai de Minecraft (" + version + ")";
             else if (mods != null && BlocDeMod(dossier, 400, CancellationToken.None) != null) refus = "Mods " + mods + " : il perdrait ses blocs";
+            var liens = new List<string>();
+            var fichiers = Fichiers(dossier, liens);
+            if (refus == null && liens.Count > 0) refus = DossierApporte.Refus(liens);
             long date = Val.Entier(d, "LastPlayed");
             if (date <= 0) date = (long)(File.GetLastWriteTimeUtc(Path.Combine(dossier, "level.dat")) - new DateTime(1970, 1, 1)).TotalMilliseconds;
             return new Dictionary<string, object>
             {
                 { "jeu", "minecraft" }, { "chemin", dossier }, { "nom", string.IsNullOrWhiteSpace(nom) ? Path.GetFileName(dossier) : SansCouleurs(nom) },
-                { "version", version }, { "date", date }, { "taille", Taille(dossier) }, { "refus", refus }, { "origine", Origine(dossier, d) }
+                { "version", version }, { "date", date }, { "taille", fichiers.Sum(f => new FileInfo(f).Length) }, { "refus", refus }, { "origine", Origine(dossier, d) }
             };
         }
 
         static string SansCouleurs(string nom) { return Regex.Replace(nom, "\u00a7.", "").Trim(); }
 
-        static long Taille(string dossier)
+        static List<string> Fichiers(string dossier, List<string> liens)
         {
-            return Fichiers(dossier).Sum(f => new FileInfo(f).Length);
-        }
-
-        static IEnumerable<string> Fichiers(string dossier)
-        {
-            return Directory.GetFiles(dossier, "*", SearchOption.AllDirectories)
-                .Where(f => !string.Equals(Path.GetFileName(f), "session.lock", StringComparison.OrdinalIgnoreCase));
+            return DossierApporte.Fichiers(dossier, liens).Where(f => !string.Equals(Path.GetFileName(f), "session.lock", StringComparison.OrdinalIgnoreCase)).ToList();
         }
 
         // Le monde a-t-il déjà tourné avec des mods ? « Fabric » ne veut pas dire que le monde en dépend
@@ -249,8 +314,8 @@ namespace Cloudex
         // null. maxi : tronçons lus au plus (0 : tous) ; un monde moddé en montre un dès les premiers.
         public static string BlocDeMod(string dossier, int maxi, CancellationToken annulation)
         {
-            var regions = Directory.GetFiles(dossier, "*.mca", SearchOption.AllDirectories)
-                .Where(f => string.Equals(Path.GetFileName(Path.GetDirectoryName(f)), "region", StringComparison.OrdinalIgnoreCase))
+            var regions = DossierApporte.Fichiers(dossier)
+                .Where(f => f.EndsWith(".mca", StringComparison.OrdinalIgnoreCase) && string.Equals(Path.GetFileName(Path.GetDirectoryName(f)), "region", StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(f => new FileInfo(f).Length);
             int lus = 0;
             var tete = new byte[4096];
@@ -292,11 +357,7 @@ namespace Cloudex
             if (e[4] == 1 || e[4] == 2)
                 using (var entree = e[4] == 1 ? new MemoryStream(brut) : new MemoryStream(brut, 2, longueur - 2))
                 using (var z = e[4] == 1 ? (Stream)new GZipStream(entree, CompressionMode.Decompress) : new DeflateStream(entree, CompressionMode.Decompress))
-                using (var m = new MemoryStream())
-                {
-                    z.CopyTo(m);
-                    brut = m.ToArray();
-                }
+                    brut = Flux.Lire(z, 16 << 20);
             else if (e[4] != 3) return null;   // LZ4 (réglage de serveur) ou tronçon rangé à part
             for (int i = 0; i + 9 < brut.Length; i++)
             {
@@ -373,8 +434,10 @@ namespace Cloudex
             foreach (var suite in new[] { "_nether", "_the_end" })
                 if (Directory.Exists(source + suite) && File.Exists(Path.Combine(source + suite, "level.dat"))) dossiers.Add(new[] { source + suite, "world" + suite });
             var copies = new List<string[]>();
+            var liens = new List<string>();
             foreach (var d in dossiers)
-                foreach (var f in Fichiers(d[0])) copies.Add(new[] { f, Path.Combine(serveur, d[1], f.Substring(d[0].Length + 1)) });
+                foreach (var f in Fichiers(d[0], liens)) copies.Add(new[] { f, Path.Combine(serveur, d[1], f.Substring(d[0].Length + 1)) });
+            DossierApporte.SansLien(liens);
             var dates = copies.Select(c => File.GetLastWriteTimeUtc(c[0])).ToArray();
             long total = copies.Sum(c => new FileInfo(c[0]).Length), fait = 0;
             var disque = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(serveur)));

@@ -1,8 +1,8 @@
 settings:
   allow-end: false
   warn-on-overload: true
-  # Par le relais, tout le monde arrive de la même adresse.
-  connection-throttle: -1
+  # Entre deux entrées depuis la même box, en millisecondes. Ni l'hôte sur son PC ni la liste des serveurs ne comptent.
+  connection-throttle: 1000
   shutdown-message: Le serveur s'arrête.
 worlds:
   world:

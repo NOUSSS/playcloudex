@@ -4,7 +4,7 @@
 // La version est écrite sans « inheritsFrom », dossier du jeu en dur : TLauncher n'a pas de dossier par
 // version. Le lanceur officiel ne la montre que si elle est aussi dans launcher_profiles*.json.
 //
-// La liste vient du cloud (/public/pack) ; chaque jar est pris chez Modrinth, et vérifié.
+// La liste vient du cloud (/public/pack) ; un jar n'est posé que si Modrinth reconnaît son empreinte dans le projet annoncé.
 
 using System;
 using System.Collections.Generic;
@@ -54,11 +54,11 @@ namespace Cloudex
             // Ces deux-là vont dans des adresses et des noms de fichiers.
             if (!Paper.VersionFinale.IsMatch(p.Minecraft ?? "") || !Regex.IsMatch(p.Chargeur ?? "", @"^[0-9A-Za-z.+-]{1,40}$")) throw new Exception("la liste des mods est illisible");
             p.Modpack = Modpack.Depuis(Json.Dico(d, "modpack"));
-            if (p.Modpack != null && !Regex.IsMatch(p.Modpack.Sha512 ?? "", "^[0-9a-f]{128}$")) throw new Exception("la liste des mods est illisible");
+            if (p.Modpack != null && !Modrinth.EmpreinteSure(p.Modpack.Sha512)) throw new Exception("la liste des mods est illisible");
             foreach (var m in Json.Dicos(d, "pack"))
             {
                 string fichier = (Json.Texte(m, "chemin") ?? "").StartsWith("mods/") ? Json.Texte(m, "chemin").Substring(5) : null;
-                if (!Modrinth.NomSur(fichier)) throw new Exception("la liste des mods est illisible");
+                if (!Modrinth.NomSur(fichier) || !Modrinth.EmpreinteSure(Json.Texte(m, "sha512"))) throw new Exception("la liste des mods est illisible");
                 p.Mods.Add(new ModServeur
                 {
                     Projet = Json.Texte(m, "projet"), Titre = Json.Texte(m, "titre") ?? fichier, Fichier = fichier, Url = Json.Texte(m, "url"),
@@ -70,7 +70,8 @@ namespace Cloudex
 
         // sans : projets que ce joueur ne veut pas, parmi ceux qui n'agissent que chez lui (« envie ») ; null : la liste a
         // changé sans lui, ses choix restent et un mod facultatif jamais vu attend qu'il le demande. cle : version de la liste.
-        public void Installer(string jeu, ICollection<string> sans, string cle, Action<string, long, long> suivre, CancellationToken annulation)
+        // Renvoie les mods laissés, que Modrinth ne reconnaît pas.
+        public List<string> Installer(string jeu, ICollection<string> sans, string cle, Action<string, long, long> suivre, CancellationToken annulation)
         {
             if (!Directory.Exists(jeu)) throw new Exception("Minecraft n'a jamais été lancé sur ce PC. Lance-le une fois, puis réessaie");
             string dossier = Dossier(jeu, Id), mods = Path.Combine(dossier, "mods");
@@ -79,6 +80,8 @@ namespace Cloudex
             if (sans == null) sans = Json.Textes(avant, "sans").Concat(facultatifs.Except(Json.Textes(avant, "vus"))).Distinct().ToList();
             string moteur = Logiciel + " " + Minecraft + " " + Chargeur;
             var voulus = Mods.Where(m => m.Joueurs != "envie" || m.Projet == null || !sans.Contains(m.Projet)).ToList();
+            var laisses = NonReconnus(mods, voulus, Json.Texte(avant, "modpackSha512"));
+            voulus.RemoveAll(laisses.Contains);
 
             string temp = Path.Combine(Chemins.Cache, "modpack-joueur-" + Id);
             try
@@ -105,10 +108,25 @@ namespace Cloudex
                 Json.Ecrire(Path.Combine(dossier, FichierEtat), new Dictionary<string, object>
                 {
                     { "nom", Nom }, { "cloud", Connexion.Url }, { "moteur", moteur }, { "cle", cle }, { "jars", jars.Keys.ToArray() }, { "sans", sans.ToArray() }, { "vus", facultatifs.ToArray() }, { "modpack", Modpack == null ? null : Modpack.Version },
+                    { "modpackSha512", Modpack == null ? null : Modpack.Sha512 },
                     { "fichiers", notes.ToDictionary(n => n.Key, n => (object)n.Value) }
                 });
             }
             finally { try { if (Directory.Exists(temp)) Directory.Delete(temp, true); } catch { } }
+            return laisses.Select(m => m.Titre + " (" + m.Fichier + ")").ToList();
+        }
+
+        // Les mods dont l'empreinte n'est pas celle d'une version publiée de leur projet, d'un seul appel à Modrinth. Un jar
+        // déjà posé n'est pas redemandé. Modpack inconnu ou Modrinth muet : erreur, avant d'avoir rien changé.
+        List<ModServeur> NonReconnus(string mods, List<ModServeur> voulus, string modpackPose)
+        {
+            var neufs = voulus.Where(m => { string f = Path.Combine(mods, m.Fichier); return !File.Exists(f) || Modrinth.Sha512(f) != m.Sha512; }).ToList();
+            bool modpackNeuf = Modpack != null && Modpack.Sha512 != modpackPose;
+            if (neufs.Count == 0 && !modpackNeuf) return neufs;
+            var connus = Modrinth.ParEmpreinte(neufs.Select(m => m.Sha512).Concat(modpackNeuf ? new[] { Modpack.Sha512 } : new string[0]).Distinct());
+            Func<string, string, bool> reconnu = (projet, sha512) => projet != null && connus.ContainsKey(sha512) && Json.Texte(connus[sha512], "project_id") == projet;
+            if (modpackNeuf && !reconnu(Modpack.Projet, Modpack.Sha512)) throw new Exception("Modrinth ne reconnaît pas le modpack " + Modpack.Titre + ", rien n'est changé");
+            return neufs.Where(m => !reconnu(m.Projet, m.Sha512)).ToList();
         }
 
         // Où les modpacks rangent les options du jeu proposées à la première ouverture.
@@ -386,14 +404,14 @@ namespace Cloudex
             EnvoyerEtat();
             try
             {
-                await Task.Run(() =>
+                var laisses = await Task.Run(() =>
                 {
                     var r = Nuage.Appeler("GET", "/public/pack?id=" + Uri.EscapeDataString(id));
                     if (!r.Ok) throw new Exception("la liste des mods n'a pas pu être lue (réponse " + r.Code + ")");
                     var p = PackJoueur.Lire(id, r.Donnees);
                     p.Nom = nom;
                     int dit = -1;
-                    p.Installer(jeu, sans, cle, (texte, fait, total) =>
+                    return p.Installer(jeu, sans, cle, (texte, fait, total) =>
                     {
                         int part = total > 0 ? (int)(100 * fait / total) : 0;
                         if (part == dit && total > 0) return;
@@ -403,7 +421,10 @@ namespace Cloudex
                     }, CancellationToken.None);
                 });
                 Journal("[Appli] Mods de " + nom + " installés dans Minecraft (version cloudex-" + id + ").");
-                return null;
+                if (laisses.Count == 0) return null;
+                string phrase = "Modrinth ne reconnaît pas " + string.Join(", ", laisses) + " : pas installé. Le reste est en place";
+                Journal("[Appli] " + phrase + ".");
+                return phrase;
             }
             catch (Exception ex)
             {

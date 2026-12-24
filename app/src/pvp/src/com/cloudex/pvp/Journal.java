@@ -30,7 +30,11 @@ final class Journal {
     static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
     static final DateTimeFormatter MOIS = DateTimeFormatter.ofPattern("yyyy-MM").withZone(ZoneId.of("Europe/Paris"));
 
+    static final long TAILLE_MAX = 16 << 20;   // d'un mois : au-delà, les combats s'écrivent sans les inventaires
+
     final Pvp pvp;
+    private volatile long taille;   // du mois en cours, à la dernière écriture
+    private final Map<Path, String> enAttente = new java.util.concurrent.ConcurrentHashMap<>();
     final ExecutorService fil = Executors.newSingleThreadExecutor(r -> new Thread(r, "pvp-disque"));
 
     Journal(Pvp pvp) { this.pvp = pvp; }
@@ -38,7 +42,9 @@ final class Journal {
     Path dossier() { return pvp.getDataFolder().toPath().resolve("combats"); }
 
     // fin : « victoire », « egalite », « abandon » (quelqu'un est parti) ou « arret » (serveur arrêté pendant).
+    // Quitté pendant le premier décompte, ce n'est pas un combat, sauf classé : son ELO se relit ici.
     void combat(Combat c, String fin) {
+        if (c.debut == 0 && !c.classe) return;
         Map<String, Object> l = ligne(c, fin);
         List<Object> equipes = new ArrayList<>();
         for (Combat.Equipe e : c.equipes) {
@@ -83,7 +89,10 @@ final class Journal {
         if (m.releves > 0) x.put("ping", Math.round((double) m.pings / m.releves));
         if (m.tenu >= 0) x.put("tenu", m.tenu);
         if (!m.present) x.put("parti", true);
-        if (!c.libre && m.sac != null) { x.put("vie", Math.round(m.sante * 10) / 10.0); x.put("sac", objets(m.sac)); x.put("armure", objets(m.armure)); }
+        if (!c.libre && m.sac != null) {
+            x.put("vie", Math.round(m.sante * 10) / 10.0);
+            if (c.debut > 0 && taille < TAILLE_MAX) { x.put("sac", objets(m.sac)); x.put("armure", objets(m.armure)); }
+        }
         return x;
     }
 
@@ -102,14 +111,15 @@ final class Journal {
         String t = GSON.toJson(ligne) + "\n";
         Path f = dossier().resolve(MOIS.format(Instant.now()) + ".jsonl");
         fil.execute(() -> {
-            try { Files.createDirectories(f.getParent()); Files.writeString(f, t, StandardOpenOption.CREATE, StandardOpenOption.APPEND); }
+            try { Files.createDirectories(f.getParent()); Files.writeString(f, t, StandardOpenOption.CREATE, StandardOpenOption.APPEND); taille = Files.size(f); }
             catch (IOException e) { pvp.getLogger().warning("Combat pas écrit : " + e.getMessage()); }
         });
     }
 
-    // Remplace un fichier entier, sans jamais le laisser à moitié écrit.
-    void ecrire(Path f, String t) {
-        fil.execute(() -> {
+    // Remplace un fichier entier, sans jamais le laisser à moitié écrit. Changé encore avant d'être écrit : une seule fois.
+    void ecrire(Path f, String contenu) {
+        if (enAttente.put(f, contenu) == null) fil.execute(() -> {
+            String t = enAttente.remove(f);
             try {
                 Files.createDirectories(f.getParent());
                 Path n = f.resolveSibling(f.getFileName() + ".tmp");

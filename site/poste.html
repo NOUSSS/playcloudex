@@ -162,6 +162,7 @@
       case "ip": return x.fai === "free"
         ? { titre: "Demande ton adresse complète", sous: "Free partage ton adresse entre plusieurs abonnés. L’adresse complète est gratuite.", essai: true, menus: ["Ma Freebox", "Demander une adresse IP fixe V4 full-stack"], ouvrir: "Espace abonné", note: "Redémarre ensuite la Freebox." }
         : { titre: "Tes potes ne peuvent pas entrer", sous: "Ta box n’a pas d’adresse Internet à elle. Ton opérateur la partage, ou une autre box est devant.", essai: true, note: "Demande une adresse IPv4 dédiée à ton opérateur. Ou laisse un pote héberger, le monde l’attend déjà dans le cloud." };
+      case "adresse-locale": return { titre: "Tes potes ne peuvent pas entrer", sous: "Ta box remplace leur adresse par une adresse locale : Cloudex ne saurait plus qui entre.", essai: true, note: POTE };
       case "vpn": return { titre: "Coupe ton VPN", sous: "Tes potes ne peuvent pas entrer à travers lui.", essai: true, pc: true };
       case "parefeu": return { titre: "Windows bloque tes potes", sous: "Laisse-le ouvrir le passage, une seule fois.", essai: true, pc: true, menus: ["Accord de Windows"], autoriser: true };
       case "ipv6": return { titre: "Certains potes ne pourront pas entrer", sous: "Ta connexion ne reçoit qu’en IPv6. La plupart des box l’ont, pas tous les téléphones ni le Wi-Fi de l’école.", ouvert: true };

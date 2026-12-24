@@ -192,6 +192,7 @@ final class Recul implements Listener {
     // Monté de « h », puis de « dy » au dernier tic, sera-t-il encore en l'air dans ce nombre de tics ? Sa chute continue
     // comme le jeu la calcule.
     static boolean enLair(EntityPlayer n, double h, double dy, int tics) {
+        dy = Math.max(-CHUTE, Math.min(CHUTE, dy));
         AxisAlignedBB b = n.getBoundingBox().c(0, h, 0);
         for (int i = 0; i < Math.min(tics, 10); i++) {
             double y = dy = chute(dy);
@@ -201,6 +202,8 @@ final class Recul implements Listener {
         }
         return true;
     }
+
+    static final double CHUTE = 3.92;   // par tic, au plus : la vitesse où une chute se stabilise
 
     static double chute(double dy) { return (dy - .08) * .98; }
 

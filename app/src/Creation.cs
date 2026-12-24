@@ -462,7 +462,7 @@ namespace Cloudex
         string origine;                                        // … son empreinte, gardée au registre : le même monde n'est pas importé deux fois
         public bool Joignable;                                 // joignable d'Internet, à une adresse
         public bool Bedrock = true;                            // joueurs Bedrock : Geyser et Floodgate installés
-        public List<KeyValuePair<string, string>> Modes = new List<KeyValuePair<string, string>>();   // Minecraft, monde neuf : modes fun (projet et version chez Modrinth)
+        public List<ModeFun> Modes = new List<ModeFun>();      // Minecraft, monde neuf
         public string ModpackProjet, ModpackVersion;           // Minecraft, monde neuf : modpack de Modrinth, à la place de Paper
         public string Domaine;                                 // … le domaine choisi (installation guidée), null : celui des réglages
         public string Adresse { get { return Domaine != null ? Id + "." + Domaine : Instance.Adresse(Id); } }
@@ -1693,6 +1693,35 @@ namespace Cloudex
             }
         }
 
+        // server.jar et plugins du dernier hébergement sur ce PC, par sha256 : hors hébergement, rien d'autre n'est lancé.
+        const string FichierHeberges = "jars-heberges.txt";
+
+        static IEnumerable<string> Jars(string dossier)
+        {
+            string plugins = Path.Combine(dossier, "plugins");
+            return new[] { Path.Combine(dossier, "server.jar") }.Where(File.Exists)
+                .Concat(Directory.Exists(plugins) ? Directory.GetFiles(plugins, "*.jar") : new string[0]).Select(Nuage.HacherFichier);
+        }
+
+        public static void NoterHeberges(string dossier, string dossierAot)
+        {
+            try
+            {
+                var jars = Jars(dossier).ToArray();
+                Directory.CreateDirectory(dossierAot);
+                File.WriteAllLines(Path.Combine(dossierAot, FichierHeberges), jars);
+            }
+            catch (Exception ex) { Program.JournalFichier("[Appli] Jars de cet hébergement pas notés, le démarrage rapide attendra le prochain : " + ex.Message); }
+        }
+
+        public static bool DejaHeberges(string dossier, string dossierAot)
+        {
+            string f = Path.Combine(dossierAot, FichierHeberges);
+            if (!File.Exists(f)) return false;
+            var connus = new HashSet<string>(File.ReadAllLines(f));
+            return Jars(dossier).All(connus.Contains);
+        }
+
         // À chaque tour : des ports libres, sur 127.0.0.1 seulement (pas de fenêtre du pare-feu).
         public static void ReglerEssai(string essai)
         {
@@ -1764,9 +1793,15 @@ namespace Cloudex
             string commun = jvm + " -Dterminal.jline=false -Dterminal.ansi=false ";
             bool reussi = true;
             detail = "";
-            if (!File.Exists(monte) || File.ReadAllText(monte) != l.Cle)
+            if (!File.Exists(monte) || File.ReadAllText(monte) != l.Cle || !DejaHeberges(essai, l.DossierAot))
             {
                 MonterEssai(dossier, essai);
+                // Relu sur les copies : la synchro peut remplacer ceux du serveur pendant ce temps.
+                if (!DejaHeberges(essai, l.DossierAot))
+                {
+                    Directory.Delete(essai, true);
+                    return "cache de démarrage rapide remis au prochain hébergement sur ce PC : les plugins ont changé";
+                }
                 annul.ThrowIfCancellationRequested();
                 reussi = Tour(essai, java, commun + l.Arguments + " --nogui", annul, out detail);
                 if (reussi) File.WriteAllText(monte, l.Cle);

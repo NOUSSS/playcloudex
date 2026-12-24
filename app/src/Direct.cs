@@ -23,6 +23,7 @@ namespace Cloudex
             public string IpBox;                // IPv4 que la box dit avoir, si elle a ouvert
             public string IpVue, Ip6Vue;        // adresses d'où le Worker a vu ce PC
             public bool Joint4, Joint6;         // le Worker est entré, en IPv4 ou en IPv6
+            public bool Locale;                 // ... mais son adresse arrive ici remplacée par une adresse locale
             public string Fai;                  // free, orange, sfr, bouygues, free-mobile ou null
             public bool Vpn, Muet;              // VPN actif ; Muet : le Worker n'a répondu ni en IPv4 ni en IPv6
             public string Passerelle;
@@ -31,9 +32,10 @@ namespace Cloudex
 
         // null : les joueurs peuvent entrer, ou l'essai n'a rien pu dire. Sinon : ipv6 (seulement en IPv6),
         // upnp (réglage de la box), port (pris par un autre appareil), ip (IPv4 partagée par l'opérateur),
-        // mobile, vpn, ferme (ouvert, mais rien n'arrive).
+        // mobile, vpn, ferme (ouvert, mais rien n'arrive), adresse-locale (la garde à l'entrée ne verrait pas qui vient).
         public static string Conclure(Constat c)
         {
+            if (c.Locale) return "adresse-locale";
             if (c.Joint4 || c.Muet) return null;
             if (c.Joint6) return "ipv6";
             if (c.Vpn && (c.IpBox == null || c.IpBox != c.IpVue)) return "vpn";
@@ -53,7 +55,7 @@ namespace Cloudex
         public static string Page(string cas, string fai, string passerelle)
         {
             if (cas == "ip") return fai == "free" ? "https://subscribe.free.fr/login/" : null;
-            if (cas != "upnp" && cas != "port" && cas != "ferme") return null;
+            if (cas != "upnp" && cas != "port" && cas != "ferme" && cas != "adresse-locale") return null;
             if (fai == "free") return "http://mafreebox.freebox.fr/";
             if (fai == "bouygues") return "https://mabbox.bytel.fr/";
             return passerelle == null ? null : "http://" + passerelle + "/";
@@ -76,9 +78,10 @@ namespace Cloudex
             TcpListener ecoute;
             try { ecoute = Ecouter(interne); }
             catch (SocketException) { c.Muet = true; journal("port " + interne + " déjà pris sur ce PC"); return c; }
+            var publiques = new HashSet<AddressFamily>();
             try
             {
-                Task.Run(() => Repondre(ecoute, mot));
+                Task.Run(() => Repondre(ecoute, mot, publiques));
                 var r = Essayer(AddressFamily.InterNetwork, code, externe, mot, journal);
                 bool repondu = r != null;
                 if (r != null) { c.IpVue = Json.Texte(r, "ip"); c.Joint4 = Json.Vrai(r, "joignable"); c.Fai = Json.Texte(r, "fai"); }
@@ -94,6 +97,7 @@ namespace Cloudex
                     }
                 }
                 c.Muet = !repondu;
+                lock (publiques) c.Locale = c.Joint4 && !publiques.Contains(AddressFamily.InterNetwork) || c.Joint6 && !publiques.Contains(AddressFamily.InterNetworkV6);
             }
             finally { ecoute.Stop(); }
             if (!c.Joint4 && !c.Joint6) c.Vpn = DiagnosticAdresse.VpnActif() != null;
@@ -119,25 +123,38 @@ namespace Cloudex
             return l;
         }
 
-        static void Repondre(TcpListener ecoute, string mot)
+        // Donne le mot à chacun sans rien attendre de lui. « publiques » : familles d'où quelqu'un est venu avec une
+        // adresse d'Internet.
+        static void Repondre(TcpListener ecoute, string mot, HashSet<AddressFamily> publiques)
         {
             byte[] octets = Encoding.ASCII.GetBytes(mot + "\n");
-            while (true)
-                try
-                {
-                    using (var client = ecoute.AcceptTcpClient())
+            // Fermés plus tard : le mot arrive avant la fermeture, l'autre bout ferme le premier.
+            var servis = new Queue<Socket>();
+            try
+            {
+                while (true)
+                    try
                     {
-                        client.SendTimeout = client.ReceiveTimeout = 2000;
-                        client.GetStream().Write(octets, 0, octets.Length);
-                        client.Client.Shutdown(SocketShutdown.Send);
-                        // Que le mot arrive avant la fermeture : l'autre bout ferme le premier.
-                        try { client.GetStream().Read(new byte[16], 0, 16); } catch (Exception) { }
+                        var client = ecoute.AcceptSocket();
+                        servis.Enqueue(client);
+                        if (servis.Count > 100) servis.Dequeue().Close();
+                        IPAddress de = ((IPEndPoint)client.RemoteEndPoint).Address;
+                        if (de.IsIPv4MappedToIPv6) de = de.MapToIPv4();
+                        if (Publique(de)) lock (publiques) publiques.Add(de.AddressFamily);
+                        client.SendTimeout = 2000;
+                        client.Send(octets);
+                        client.Shutdown(SocketShutdown.Send);
                     }
-                }
-                catch (SocketException) { return; }              // écoute arrêtée
-                catch (ObjectDisposedException) { return; }
-                catch (InvalidOperationException) { return; }
-                catch (System.IO.IOException) { }                // ce client-là est parti
+                    catch (SocketException) { Thread.Sleep(20); }     // ce client-là est parti, ou écoute arrêtée : dit au tour suivant
+                    catch (InvalidOperationException) { return; }     // écoute arrêtée
+            }
+            finally { foreach (var s in servis) s.Close(); }
+        }
+
+        static bool Publique(IPAddress a)
+        {
+            if (a.AddressFamily == AddressFamily.InterNetwork) return !Box.Privee(a.ToString());
+            return !IPAddress.IsLoopback(a) && !a.IsIPv6LinkLocal && !a.IsIPv6SiteLocal && (a.GetAddressBytes()[0] & 0xFE) != 0xFC;
         }
 
         static Dictionary<string, object> Essayer(AddressFamily famille, string code, int port, string mot, Action<string> journal)
@@ -160,6 +177,7 @@ namespace Cloudex
         Action boxSuite;                         // ce qui attend la box (héberger, prendre la main)
         int boxEssai;                            // change à chaque essai, annulation ou passage outre : l'ancien s'arrête
         bool boxPassee, boxIpv6Accepte, boxPrise;
+        bool boxLocale;                          // dernier essai : les joueurs arriveraient avec une adresse locale
         string boxOutre;                         // « Jouer seul » choisi en prenant la main : pas redemandé au lancement
         string boxIp, boxIp6, boxPour, boxPage;  // adresses vues par le Worker, serveur essayé, page à ouvrir
         DateTime boxQuand;
@@ -216,6 +234,7 @@ namespace Cloudex
                 if (parefeu)
                 {
                     c = await Task.Run(() => EssaiBox.Faire(code, externe, interne, !pal, etapes.Add));
+                    if (pal) c.Locale = false;   // pas de garde à l'entrée : l'adresse des joueurs n'y sert pas
                     cas = EssaiBox.Conclure(c);
                     if (prise && cas == "port" && n == boxEssai) { PasserBox(suite); return; }
                 }
@@ -230,6 +249,7 @@ namespace Cloudex
                 if (cas != dernier || !montree) foreach (var e in etapes) Journal("[Appli] Ta box, " + e);
                 dernier = cas;
                 if (c != null) { boxIp = c.Joint4 ? c.IpVue : null; boxIp6 = c.Joint6 ? c.Ip6Vue : null; }
+                if (c != null && (c.Joint4 || c.Joint6)) boxLocale = c.Locale;
                 if (o != null && (cas != null && cas != "ipv6" || pal)) { var t = Task.Run(() => ConnexionDirecte.Fermer(o)); }
                 else if (o != null) directOuverture = o;
                 if (cas == null || cas == "ipv6" && boxIpv6Accepte)
@@ -349,13 +369,17 @@ namespace Cloudex
             if (!EstPalworld && portBedrock > 0) Task.Run(() => SynchroDns(code, null, null, true));
         }
 
+        // Minecraft : quelqu'un trie à l'entrée, et voit d'où viennent les joueurs. Palworld : son mot de passe suffit.
+        bool GardeEnPlace { get { return EstPalworld || directPrevu && gardeDirect && !boxLocale; } }
+
         // Serveur prêt. « garde » : Windows laisse entrer et le plugin Cloudex trie à l'entrée ; sans elle,
         // le serveur reste fermé à Internet.
         void OuvrirAuxJoueurs(bool garde)
         {
-            if (garde) { EssayerDirect(); SurveillerDirect(serveur); return; }
+            if (garde && GardeEnPlace) { EssayerDirect(); SurveillerDirect(serveur); return; }
+            FermerDirect();
             directEtat = "bloque";
-            directRaison = directRaison == "garde" || directPrevu ? "garde" : "parefeu";
+            directRaison = garde ? "adresse-locale" : directRaison == "garde" || directPrevu ? "garde" : "parefeu";
             directEtape = null;
             souciAdresse = SouciBox(directRaison);
             Journal("[Appli] Tes potes ne peuvent pas entrer : " + ConnexionDirecte.Texte(directRaison) + ".");
@@ -371,7 +395,7 @@ namespace Cloudex
         {
             string j = jeton;
             Process p = serveur;
-            if (j == null || p == null || directEnCours || !AvecAdresse) return;
+            if (j == null || p == null || directEnCours || !AvecAdresse || !GardeEnPlace) return;
             directEnCours = true;
             bool pal = EstPalworld;
             string proto = pal ? "UDP" : "TCP", raison = null;

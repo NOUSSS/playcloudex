@@ -45,6 +45,7 @@ const ACCES_APPLI = 7 * 24 * 3600 * 1000;    // une appli vue sur une connexion 
 const ACCES_DEMANDE = 24 * 3600 * 1000;      // une demande reste 24 h dans les applis
 const ACCES_REFUS_IP = 30 * 24 * 3600 * 1000; // la connexion d'un banni reste fermée 30 jours après son dernier essai
 const AVIS_LU = 10 * 60 * 1000;              // avertissement lu : le temps de se reconnecter quand même
+const ACCES_OUBLI = 60 * 1000;               // après un changement de code : le temps que l'ancien soit refusé partout (cache du registre)
 const ACCES_IPS = 8;                         // connexions gardées par joueur
 const ACCES_JOUEURS_MAX = 300;
 const ACCES_NOUVEAUX_PAR_IP = 3;             // nouveaux pseudos qui entrent seuls depuis une même IP, par jour
@@ -93,6 +94,9 @@ function calculer(env, sorte, salon, req) {
 const dnsPret = (env) => !!(env.CF_DNS && DOMAINE && ZONE_DNS);
 const SOUS_DOMAINES_GARDES = ["www", "mail", "smtp", "ftp", "api", "admin", "minecraft", "bedrock", "send", "relais"];
 const SHA_VIDE = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";   // sha256 d'un fichier vide
+// Tailles décompressées, au plus. Une région pleine fait 9,5 Mo, un Level.sav 3 Mo.
+const OBJET_MAX = 48 * 1024 * 1024, NBT_MAX = 16 * 1024 * 1024, JSON_MAX = 8 * 1024 * 1024;
+const NBT_VALEURS = 1e6;           // valeurs lues dans un fichier NBT
 const GZIP_VIDE = new Uint8Array([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0x0b, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 
 function json(donnees, statut = 200) {
@@ -288,8 +292,8 @@ async function routeDifference(req, env, salon, cible) {
   if (!place) return json({ erreur: "occupe" }, 429);
   try {
     const tete = await env.SEAU.head(salon + "/objets/" + base);
-    let ancien = tete && tete.size <= DIFFERENCE_MAX ? await octetsDuMonde(env, salon, base) : null;
-    if (!ancien || ancien.length > DIFFERENCE_MAX) return json({ erreur: "base" }, 404);
+    let ancien = tete && tete.size <= DIFFERENCE_MAX ? await octetsDuMonde(env, salon, base, DIFFERENCE_MAX) : null;
+    if (!ancien) return json({ erreur: "base" }, 404);
     if (req.method === "POST") {
       const a = empreintesSecteurs(ancien);
       noterEmpreintes(salon + "/" + base, a);
@@ -910,6 +914,19 @@ async function quiHeberge(env, id) {
   return v.hebergeur || v.reserve || null;
 }
 
+// Mot de passe à taper en jeu : celui d'un code changé en pleine partie n'est pris qu'au lancement suivant.
+async function motDePassePalworld(env, id, s) {
+  const { motDePasse, enCours } = s.palworld;
+  if (!enCours) return motDePasse;
+  const h = await quiHeberge(env, id).catch(() => null);
+  return h && h.depuis === enCours.depuis && h.machine === enCours.machine ? enCours.motDePasse : motDePasse;
+}
+async function vueServeurEnJeu(env, id, s, registre) {
+  const v = vueServeur(id, s, registre);
+  if (v.palworld) v.palworld = { monde: s.palworld.monde, motDePasse: await motDePassePalworld(env, id, s) };
+  return v;
+}
+
 const memeIpv6 = (a, b) => a === b || prefixeIp(a) === prefixeIp(b) && finIpv6(a) === finIpv6(b);
 const memeHote = (a, b) => String(a || "").toLowerCase().replace(/\.$/, "") === String(b || "").toLowerCase().replace(/\.$/, "");
 
@@ -1216,7 +1233,7 @@ async function adressesPour(req, env, registre, ip) {
   const s = serveurPublic(registre, corps.id);
   if (!s) return json({ erreur: "absent" }, 404);
   // Le mot de passe Palworld part avec, sauf à une connexion seulement reconnue : un invité joue sans Cloudex.
-  const donner = (invite = true) => json({ ok: true, adresses: adressesDe(s), ...(invite && s.palworld ? { motDePasse: s.palworld.motDePasse } : {}) });
+  const donner = async (invite = true) => json({ ok: true, adresses: adressesDe(s), ...(invite && s.palworld ? { motDePasse: await motDePassePalworld(env, corps.id, s) } : {}) });
   if (corps.code !== undefined) {
     if (typeof corps.code === "string" && serveurDuCode(registre, corps.code) === corps.id) return donner();
     // Code tout juste changé par l'admin : le registre de cette instance est peut-être ancien.
@@ -1264,8 +1281,9 @@ async function tousLesServeurs(env, registre) {
 // Une appli avec le code vue sur cette connexion, ou un joueur accepté depuis là.
 function connexionReconnue(a, ipVisiteur) {
   const ip = prefixeIp(ipVisiteur);
-  // Un joueur entré tout seul (par : null) n'ouvre rien sur le site : n'importe qui peut taper l'adresse.
-  const connues = [...Object.keys(a.applis), ...Object.values(a.joueurs).filter((j) => j.par != null).flatMap((j) => Object.keys(j.ips || {}))];
+  // Un joueur entré tout seul (par : null) n'ouvre rien sur le site : n'importe qui peut taper l'adresse. Ni un joueur
+  // d'avant le dernier changement de code (oublie).
+  const connues = [...Object.keys(a.applis), ...Object.values(a.joueurs).filter((j) => j.par != null && !j.oublie).flatMap((j) => Object.keys(j.ips || {}))];
   return !!ip && connues.some((x) => prefixeIp(x) === ip);
 }
 
@@ -1342,7 +1360,7 @@ function fermerConnexions(a, cle, ips, t) {
 
 function bannirAcces(a, cle, pseudo, t, plus) {
   const connu = propre(a.joueurs, cle), ips = { ...((connu && connu.ips) || {}) };
-  a.refuses[cle] = { pseudo: connu ? connu.pseudo : pseudo, par: null, quand: t, ip: null, ips, ...plus };
+  a.refuses[cle] = { pseudo: connu ? connu.pseudo : pseudo, par: null, quand: t, ip: null, ips, ...(connu && connu.oublie ? { oublie: true } : {}), ...plus };
   delete a.joueurs[cle];
   delete a.demandes[cle];
   return fermerConnexions(a, cle, Object.keys(ips), t);
@@ -1358,7 +1376,7 @@ function debannirAcces(a, cle, par, t) {
   if (r.ip && siennes[r.ip] === undefined) siennes[r.ip] = t;
   const encore = Object.values(a.refuses).flatMap((x) => [...Object.keys(x.ips || {}), ...Object.keys(x.essais || {}), x.ip]);
   for (const ip of [...Object.keys(siennes), ...Object.keys(r.essais || {})]) if (!encore.includes(ip)) delete a.ipsRefusees[ip];
-  if (Object.keys(siennes).length && Object.keys(a.joueurs).length < ACCES_JOUEURS_MAX) a.joueurs[cle] = { pseudo: r.pseudo, ips: siennes, par: par || null, quand: t };
+  if (Object.keys(siennes).length && Object.keys(a.joueurs).length < ACCES_JOUEURS_MAX) a.joueurs[cle] = { pseudo: r.pseudo, ips: siennes, par: par || null, quand: t, ...(r.oublie ? { oublie: true } : {}) };
 }
 
 // Pseudos à garder pour leur joueur, même s'il n'est jamais entré par Internet : l'hôte, les opérateurs.
@@ -1382,6 +1400,17 @@ function noterConnus(s, noms) {
   const cles = Object.keys(c);
   for (const k of cles.slice(0, Math.max(0, cles.length - CONNUS_MAX))) delete c[k];
   return change;
+}
+
+// Code changé : les connexions reconnues avec l'ancien ne le sont plus. Faux si le serveur n'a pas répondu.
+async function oublierConnexions(env, id) {
+  for (let essai = 0; essai < 3; essai++) {
+    try {
+      const r = await env.COORD.get(env.COORD.idFromName(id)).fetch(new Request("https://coordinateur/admin/oublier", { method: "POST", headers: { "x-salon": id }, body: "{}" }));
+      if (r.ok) return true;
+    } catch (e) {}
+  }
+  return false;
 }
 
 async function routesAdmin(req, env, url) {
@@ -1420,8 +1449,12 @@ async function routesAdmin(req, env, url) {
       if (p.motDePasse !== undefined && !motDePassePalworldValide(p.motDePasse)) return json({ erreur: "mot-de-passe" }, 400);
       s.palworld = {
         monde: avantP.monde || p.monde || nouveauMondePalworld(),
-        motDePasse: p.motDePasse || avantP.motDePasse || nouveauCode(),
+        motDePasse: p.motDePasse || (!corps.nouveauCode && avantP.motDePasse) || nouveauCode(),
       };
+      if (avantP.motDePasse && avantP.motDePasse !== s.palworld.motDePasse) {
+        const h = await quiHeberge(env, corps.id).catch(() => null);
+        if (h && h.depuis) s.palworld.enCours = { motDePasse: await motDePassePalworld(env, corps.id, avant), machine: h.machine, depuis: h.depuis };
+      } else if (avantP.enCours) s.palworld.enCours = avantP.enCours;
     }
     // Monde Minecraft importé : l'empreinte que l'appli en a tirée, pour le reconnaître.
     if (corps.origine !== undefined) {
@@ -1465,13 +1498,16 @@ async function routesAdmin(req, env, url) {
     } else if (corps.relais !== undefined) return json({ erreur: "relais" }, 400);
     // essai : tout vérifier sans rien enregistrer (l'appli le fait avant de télécharger quoi que ce soit).
     if (corps.essai) return json({ ok: true, essai: true, modpacks: true });
+    const codeChange = !!s.code && !!corps.nouveauCode;
+    if (codeChange) s.codeChange = Date.now();   // l'ancienne clé partagée n'ouvre plus ce serveur
     if (!s.code || corps.nouveauCode) {
       do s.code = nouveauCode(); while (codePris(registre, s.code));
     }
     derniereSynchroDns.delete(corps.id);
     registre.serveurs[corps.id] = s;
     await ecrireRegistre(env, registre);
-    return json({ ok: true, id: corps.id, ...s });
+    const oubli = !codeChange || await oublierConnexions(env, corps.id);
+    return json({ ok: true, id: corps.id, ...s, ...(oubli ? {} : { connexionsGardees: true }) });
   }
   // Supprime un serveur pour tout le monde. Rien n'est effacé : ses mondes restent, son identifiant reste
   // pris. Personne ne doit l'héberger ; « principal » ne se supprime pas.
@@ -1663,16 +1699,16 @@ async function vuePublique(env, id, s) {
   };
 }
 
-// Un fichier du monde (gzippé dans R2 sous son sha256), en octets ; null s'il manque.
-async function octetsDuMonde(env, id, h) {
+// Un fichier du monde (gzippé dans R2 sous son sha256), en octets ; null s'il manque ou dépasse max.
+async function octetsDuMonde(env, id, h, max = OBJET_MAX) {
   if (!/^[0-9a-f]{64}$/.test(h || "")) return null;
   const o = await env.SEAU.get(id + "/objets/" + h);
   if (!o) return null;
-  try { return new Uint8Array(await new Response(o.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()); }
+  try { return await lireBorne(o.body.pipeThrough(new DecompressionStream("gzip")), max); }
   catch (e) { return null; }
 }
 async function jsonDuMonde(env, id, h) {
-  const b = await octetsDuMonde(env, id, h);
+  const b = await octetsDuMonde(env, id, h, JSON_MAX);
   try { return b ? JSON.parse(new TextDecoder().decode(b)) : null; } catch (e) { return null; }
 }
 
@@ -1681,9 +1717,12 @@ async function jsonDuMonde(env, id, h) {
 const DECODEUR_NBT = new TextDecoder();
 function lireNbt(octets, octetsGardes) {
   const d = new DataView(octets.buffer, octets.byteOffset, octets.byteLength);
-  let i = 0;
+  let i = 0, valeurs = 0;
   const chaine = () => { const n = d.getUint16(i); i += 2; const t = DECODEUR_NBT.decode(octets.subarray(i, i + n)); i += n; return t; };
+  // Longueur d'un tableau : négative, ou plus longue que le fichier, elle est refusée.
+  const longueur = (octet) => { const n = d.getInt32(i); i += 4; if (n < 0 || n * octet > octets.length - i) throw new Error("nbt"); return n; };
   const valeur = (type) => {
+    if (++valeurs > NBT_VALEURS) throw new Error("nbt");
     switch (type) {
       case 1: return d.getInt8(i++);
       case 2: i += 2; return d.getInt16(i - 2);
@@ -1691,12 +1730,12 @@ function lireNbt(octets, octetsGardes) {
       case 4: i += 8; return Number(d.getBigInt64(i - 8));
       case 5: i += 4; return d.getFloat32(i - 4);
       case 6: i += 8; return d.getFloat64(i - 8);
-      case 7: { const n = d.getInt32(i); i += 4 + n; return octetsGardes ? octets.subarray(i - n, i) : null; }
+      case 7: { const n = longueur(1); i += n; return octetsGardes ? octets.subarray(i - n, i) : null; }
       case 8: return chaine();
       case 9: { const t = d.getInt8(i++); const n = d.getInt32(i); i += 4; const l = []; for (let k = 0; k < n; k++) l.push(valeur(t)); return l; }
       case 10: { const o = {}; for (;;) { const t = d.getInt8(i++); if (t === 0) return o; const nom = chaine(); o[nom] = valeur(t); } }
-      case 11: { const n = d.getInt32(i); i += 4; if (n > 16) { i += 4 * n; return null; } const l = []; for (let k = 0; k < n; k++) { l.push(d.getInt32(i)); i += 4; } return l; }
-      case 12: { const n = d.getInt32(i); i += 4 + 8 * n; return octetsGardes ? octets.subarray(i - 8 * n, i) : null; }
+      case 11: { const n = longueur(4); if (n > 16) { i += 4 * n; return null; } const l = []; for (let k = 0; k < n; k++) { l.push(d.getInt32(i)); i += 4; } return l; }
+      case 12: { const n = longueur(8); i += 8 * n; return octetsGardes ? octets.subarray(i - 8 * n, i) : null; }
       default: throw new Error("nbt");
     }
   };
@@ -1706,7 +1745,7 @@ function lireNbt(octets, octetsGardes) {
 }
 
 async function gunzip(octets) {
-  return new Uint8Array(await new Response(new Response(octets).body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+  return lireBorne(new Response(octets).body.pipeThrough(new DecompressionStream("gzip")), NBT_MAX);
 }
 
 function statsJoueur(j) {
@@ -2129,8 +2168,8 @@ async function routeInventaire(req, env, salon, registre) {
   const s = registre.serveurs[salon];
   if (!s || (s.jeu || "minecraft") !== "minecraft") return json({ erreur: "absent" }, 404);
   if (req.method !== "POST") return json({ erreur: "methode" }, 405);
-  const texte = await req.text();
-  if (texte.length > 200000) return json({ erreur: "trop" }, 413);
+  let texte;
+  try { texte = new TextDecoder().decode(await lireBorne(req.body, 200000)); } catch (e) { return json({ erreur: "trop" }, 413); }
   let c;
   try { c = JSON.parse(texte); } catch (e) { return json({ erreur: "json" }, 400); }
   const uuid = String((c && c.uuid) || "").toLowerCase();
@@ -2164,9 +2203,9 @@ async function iconePublique(env, id, s) {
   if (!v.generation) return absent();
   const m = await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json");
   const f = m && m.fichiers && m.fichiers["server-icon.png"];
-  const png = f && await octetsDuMonde(env, id, f.h);
+  const png = f && await octetsDuMonde(env, id, f.h, 256 * 1024);
   const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-  if (!png || png.length > 256 * 1024 || signature.some((o, i) => png[i] !== o)) return absent();
+  if (!png || signature.some((o, i) => png[i] !== o)) return absent();
   return new Response(png, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff" } });
 }
 
@@ -2979,6 +3018,9 @@ export default {
       if (!id && !parti) return json({ erreur: "code" }, 401);
       salon = demande === "appli" ? "appli" : id;
     } else if (admin || ancienneCle) {
+      const parti = ancienneCle && (registre.supprimes || {})[demande];
+      if (parti) return json({ erreur: "supprime", id: demande, nom: parti.nom }, 401);
+      if (ancienneCle && (registre.serveurs[demande] || {}).codeChange) return json({ erreur: "cle" }, 401);
       salon = demande;
     } else {
       return json({ erreur: "cle" }, 401);
@@ -2993,7 +3035,7 @@ export default {
     // Le serveur de ce code : nom, adresses, ports.
     if (url.pathname === "/serveur") {
       const s = registre.serveurs[salon];
-      return s ? json(vueServeur(salon, s, registre)) : json({ erreur: "absent" }, 404);
+      return s ? json(await vueServeurEnJeu(env, salon, s, registre)) : json({ erreur: "absent" }, 404);
     }
 
     if (url.pathname === "/bedrock" && req.method === "POST") return routeBedrock(req, env, salon, admin);
@@ -3626,27 +3668,29 @@ export class Coordinateur {
   // (Palworld) : l'essai fait en TCP avant de lancer (/direct/essai) fait foi.
   async viserHote(s, salon, corps, vue, t) {
     const { port, jeton } = corps, udp = corps.udp === true;
-    const ip4 = ipv4Publique(corps.ip) ? corps.ip : ipv4Publique(vue) ? vue : null;
+    // L'adresse vue d'ici passe avant celle que dit la box. Différentes : il faut que quelqu'un y réponde.
+    const vue4 = ipv4Publique(vue) ? vue : null, ip4 = vue4 || (ipv4Publique(corps.ip) ? corps.ip : null);
+    const desaccord = !!vue4 && ipv4Publique(corps.ip) && corps.ip !== vue4;
     const ip6 = !udp && (ipv6Publique(corps.ip6) ? corps.ip6 : !ip4 && ipv6Publique(vue) ? vue : null);
     // Celui d'avant ce lancement vaut jusqu'à l'arrêt, même si la box change d'IP ; pas d'essai (cloud muet
     // à ce moment-là) : rien ne dit que c'est bloqué.
     const essayeUdp = (ip) => {
       const e = s.essai && s.essai.port === port && (s.essai.jeton === jeton || (s.essai.ip === ip && t - s.essai.quand < DUREE_ESSAI)) ? s.essai : null;
       if (e) e.jeton = jeton;
-      return !e || e.ok;
+      return e ? e.ok : !desaccord;
     };
     let ip = ip4 || ip6, repond = false;
-    if (!ip) {
+    if (ip4) repond = udp ? essayeUdp(ip4) : await joignable(ip4, port);
+    if (!repond && ip6 && await joignable(ip6, PORT_PC)) { ip = ip6; repond = true; }
+    if (!ip || desaccord && !repond) {
       if (s.direct) await this.finDirect();
       return json({ ok: true, direct: false, raison: "ip" });
     }
-    if (ip4) repond = udp ? essayeUdp(ip4) : await joignable(ip4, port);
-    if (!repond && ip6 && await joignable(ip6, PORT_PC)) { ip = ip6; repond = true; }
     const v4 = !ip.includes(":"), portVise = v4 ? port : PORT_PC;   // aucune box ne traduit le port en IPv6
     // En plus du port du serveur : 25565 (jeux qui ignorent le SRV) et le port Bedrock (Geyser), pour l'appli.
     const p25565 = v4 && !udp && port !== 25565 && corps.port25565 === true && await joignable(ip, 25565);
     const pb = corps.portBedrock;
-    const bedrock = v4 && !udp && portValide(pb) && pb >= 1024 && pb !== port && await signalisationJoignable(ip, pb) ? pb : 0;
+    const bedrock = v4 && !udp && !desaccord && portValide(pb) && pb >= 1024 && pb !== port && await signalisationJoignable(ip, pb) ? pb : 0;
     // Le verrou peut être parti pendant les essais : rien n'est écrit pour un hôte d'avant.
     if (!s.verrou || s.verrou.jeton !== jeton) return json({ ok: false, perdu: true, ...this.vue(s) }, 409);
     let r;
@@ -3914,11 +3958,24 @@ export class Coordinateur {
         return json({ reconnu, vue: reconnu ? this.vue(s) : null });
       }
 
+      // Le code vient de changer (oublierConnexions). Un joueur entre toujours en jeu depuis les
+      // connexions où il a joué, mais ni elles ni les applis vues avec l'ancien code n'ouvrent plus rien d'autre.
+      case "/admin/oublier": {
+        const a = s.acces;
+        if (a) {
+          a.applis = {};
+          a.oubli = t;
+          for (const j of Object.values(a.joueurs)) j.oublie = true;
+          await this.sauver();
+        }
+        return json({ ok: true });
+      }
+
       // L'appli se signale depuis sa connexion (en IPv4, puis en IPv6 si elle en a) : la garde à l'entrée
       // et le site la reconnaissent.
       case "/acces/jeton": {
         const ipAppli = req.headers.get("cf-connecting-ip") || "";
-        if (ipValide(ipAppli)) s.acces.applis[prefixeIp(ipAppli)] = { quand: t, pseudo: texte(corps.pseudo, 40) || null };
+        if (ipValide(ipAppli) && !(t - s.acces.oubli < ACCES_OUBLI)) s.acces.applis[prefixeIp(ipAppli)] = { quand: t, pseudo: texte(corps.pseudo, 40) || null };
         this.noterPersonne(s, qui, texte(corps.pseudo, 40));
         await this.sauver();
         return json({ ok: true });
@@ -3960,6 +4017,7 @@ export class Coordinateur {
           if (!PSEUDO_ACCES.test(ancien) || !cleSure(ancien)) return json({ ok: false, erreur: "pseudo" }, 400);
           if (refuse || propre(a.refuses, cleA)) return json({ ok: false, erreur: "banni" }, 409);
           const lui = { pseudo, ips: { ...((av && av.ips) || {}), ...((connu && connu.ips) || {}) }, par: (av && av.par) || (connu && connu.par) || par, quand: t, exact: true };
+          if ((av && av.oublie) || (connu && connu.oublie)) lui.oublie = true;
           for (const vieille of Object.keys(lui.ips).sort((x, y) => lui.ips[y] - lui.ips[x]).slice(ACCES_IPS)) delete lui.ips[vieille];
           a.joueurs[cle] = lui;
           if (cleA !== cle) a.joueurs[cleA] = { pseudo: ancien, ips: {}, par: null, quand: t, renomme: pseudo };
