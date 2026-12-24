@@ -2083,10 +2083,11 @@ function texteMc(v, profondeur = 0) {
 }
 
 const court = (id) => String(id || "").replace(/^minecraft:/, "").slice(0, 60);
+const ID_OBJET = /^[a-z0-9_:.\/-]{1,80}$/;
 
 // Une pile d'objets (format 1.20.5+ « components », ou ancien « tag ») → ce que montre la page.
 function objetPublic(p) {
-  if (!p || typeof p.id !== "string" || /(^|:)air$/.test(p.id)) return null;
+  if (!p || typeof p.id !== "string" || !ID_OBJET.test(p.id) || /(^|:)air$/.test(p.id)) return null;
   const c = p.components || {};
   const o = { id: court(p.id), n: Number.isFinite(p.count) ? p.count : Number.isFinite(p.Count) ? p.Count : 1 };
   const nom = c["minecraft:custom_name"] != null ? texteMc(c["minecraft:custom_name"]) : p.tag && p.tag.display ? texteMc(p.tag.display.Name) : "";
@@ -2095,9 +2096,9 @@ function objetPublic(p) {
   for (const cle of ["minecraft:enchantments", "minecraft:stored_enchantments"]) {
     const e = c[cle];
     const niveaux = e && typeof e === "object" ? (e.levels && typeof e.levels === "object" ? e.levels : e) : null;
-    if (niveaux) for (const [k, n] of Object.entries(niveaux)) if (Number.isFinite(n) && k !== "show_in_tooltip") ench.push([court(k), n]);
+    if (niveaux) for (const [k, n] of Object.entries(niveaux)) if (Number.isFinite(n) && k !== "show_in_tooltip" && ID_OBJET.test(k)) ench.push([court(k), n]);
   }
-  for (const e of (p.tag && (p.tag.Enchantments || p.tag.StoredEnchantments)) || []) if (e && e.id) ench.push([court(e.id), e.lvl | 0]);
+  for (const e of (p.tag && (p.tag.Enchantments || p.tag.StoredEnchantments)) || []) if (e && ID_OBJET.test(e.id)) ench.push([court(e.id), e.lvl | 0]);
   if (ench.length) o.ench = ench.slice(0, 20);
   const degats = Number.isFinite(c["minecraft:damage"]) ? c["minecraft:damage"] : p.tag && Number.isFinite(p.tag.Damage) ? p.tag.Damage : 0;
   if (degats > 0) o.degats = degats;
@@ -2113,7 +2114,7 @@ function objetPublic(p) {
 // il est plus récent que la dernière sauvegarde du monde. Sans le coffre de l'Ender (privé).
 const UUID_MC = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 function objetDirect(o) {
-  if (!o || typeof o !== "object" || typeof o.id !== "string" || !/^[a-z0-9_:.\/-]{1,80}$/.test(o.id)) return null;
+  if (!o || typeof o !== "object" || typeof o.id !== "string" || !ID_OBJET.test(o.id)) return null;
   const entier = (v, max) => (Number.isInteger(v) && v >= 0 && v <= max ? v : null);
   const r = { id: court(o.id), n: entier(o.n, 127) || 1 };
   const nom = texteCourt(o.nom, 60);

@@ -90,7 +90,7 @@ namespace Cloudex
             {
                 var d = Json.Lire(Path.Combine(app, "serveurs.json"));
                 g.Dernier = Json.Texte(d, "dernier");
-                g.Serveurs = Json.Dicos(d, "serveurs").Where(s => Json.Texte(s, "id") != null && Json.Texte(s, "code") != null).Select(InfosServeur.Depuis).Where(s => s.JeuConnu).ToList();
+                g.Serveurs = Json.Dicos(d, "serveurs").Where(s => Creation.IdRecu(s) != null && Json.Texte(s, "code") != null).Select(InfosServeur.Depuis).Where(s => s.JeuConnu).ToList();
             }
             catch (Exception) { }   // pas encore de liste, ou illisible : comme MesServeurs.Charger
             return g;
@@ -312,7 +312,7 @@ namespace Cloudex
             catch (ServeurSupprimeException ex) { return non("« " + (ex.Nom ?? "Ce serveur") + " » a été supprimé par l'admin."); }
             catch (AccesRefuseException) { return non(faux); }
             catch (Exception ex) { return non("Impossible de joindre le cloud de ton pote. " + ex.Message); }
-            string id = Json.Texte(rep.Donnees, "id"), serveurNom = Json.Texte(rep.Donnees, "nom") ?? id;
+            string id = Creation.IdRecu(rep.Donnees), serveurNom = Json.Texte(rep.Donnees, "nom") ?? id;
             if (!rep.Ok || id == null) return non(faux);
             if (!InfosServeur.Depuis(rep.Donnees).JeuConnu) return non("Cloudex ne fait plus tourner le jeu de ce serveur.");
             if (duLien && System.Windows.Forms.MessageBox.Show(this, "Ajouter « " + serveurNom + " » à tes serveurs ?", Chemins.NomAppli,

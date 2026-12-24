@@ -741,6 +741,12 @@ namespace Cloudex
         // Réponse « reparation ». accord : le bilan que le joueur vient d'accepter, ou null.
         async void Reparer(string accord)
         {
+            // Une réparation peut envoyer les sauvegardes de ce PC dans ce cloud.
+            if (ConfianceAFaire())
+            {
+                AvecConfiance(() => Reparer(accord), texte => { var non = Reponse_(false, null); non["erreur"] = texte; Poster(non); });
+                return;
+            }
             string refus = null;
             if (actuel == null || apercu) refus = "pas pour ce serveur";
             else if (reparationEnCours) refus = "la réparation est déjà en cours";

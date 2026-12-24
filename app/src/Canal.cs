@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net.WebSockets;
 using System.Security.Cryptography;
@@ -14,6 +15,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Forms;
+using Timer = System.Threading.Timer;
 
 namespace Cloudex
 {
@@ -397,6 +400,97 @@ namespace Cloudex
             if (!EstAdmin) throw new OrdreRefuse("Seul l'admin du serveur peut faire ça.", "admin");
         }
 
+        // Le serveur d'un pote, sur son cloud à lui : ses plugins et ses mods ne se lancent ici qu'après un oui donné sur ce PC,
+        // une fois par serveur. Demarrer, PrendreRelais, RevenirA et Reparer le vérifient ; ces ordres le demandent d'abord, pour que le
+        // site ait la réponse. Un nouvel ordre qui lance ou pose quelque chose d'un serveur s'ajoute ici.
+        static readonly HashSet<string> OrdresAvecAccord = new HashSet<string> { "heberger", "prendre", "packInstaller", "sauvegardeRevenir", "reparer" };
+
+        readonly HashSet<string> confianceDonnee = new HashSet<string>();
+        string NoteConfiance { get { return Path.Combine(Chemins.EtatsServeurs, actuel.Id, "confiance.txt"); } }
+
+        // La note porte l'adresse du cloud : le même identifiant ailleurs est un autre serveur.
+        bool ConfianceAFaire()
+        {
+            if (actuel == null || EstAdmin || (Connexion.Installation == null && Chemins.Groupe == null)) return false;
+            string pour = actuel.Id + "|" + Connexion.Url;
+            if (confianceDonnee.Contains(pour)) return false;
+            try { if (!File.Exists(NoteConfiance) || File.ReadAllText(NoteConfiance).Trim() != Connexion.Url) return true; }
+            catch (IOException) { return true; }
+            confianceDonnee.Add(pour);
+            return false;
+        }
+
+        // Serveurs déjà pris sur ce PC avant que la question existe : pas reposée. Une seule fois, au lancement.
+        static void ReprendreConfiance()
+        {
+            string fait = Path.Combine(Chemins.EtatsServeurs, "confiance-reprise.txt");
+            try
+            {
+                if (File.Exists(fait)) return;
+                foreach (var s in MesServeurs.Liste)
+                {
+                    string dossier = Path.Combine(Chemins.EtatsServeurs, s.Id);
+                    if (File.Exists(Path.Combine(dossier, "manifeste.json"))) File.WriteAllText(Path.Combine(dossier, "confiance.txt"), Connexion.Url);
+                }
+                Directory.CreateDirectory(Chemins.EtatsServeurs);
+                File.WriteAllText(fait, "");
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        // Pour ce qui part de l'interface de ce PC : la question reste jusqu'à la réponse.
+        async void AvecConfiance(Action suite, Action<string> refus = null)
+        {
+            try { await ExigerConfiance(Timeout.Infinite); }
+            catch (OrdreRefuse ex)
+            {
+                if (refus != null) refus(ex.Message);
+                return;
+            }
+            suite();
+        }
+
+        async Task ExigerConfiance(int attente = 15000)
+        {
+            if (!ConfianceAFaire()) return;
+            var s = actuel;
+            string note = NoteConfiance, cloud = Connexion.Url, nom = Regex.Replace(s.Nom ?? s.Id, @"\s+", " ");
+            await ExigerAccordIci("Faire confiance à « " + (nom.Length > 40 ? nom.Substring(0, 40) + "…" : nom) + " » ?\n\nSon monde, ses plugins et ses mods vont se lancer sur ce PC. "
+                + "Réponds oui si tu connais la personne qui l'a créé.", () =>
+                {
+                    confianceDonnee.Add(s.Id + "|" + cloud);
+                    try { Directory.CreateDirectory(Path.GetDirectoryName(note)); File.WriteAllText(note, cloud); }
+                    catch (IOException) { }   // redemandé au prochain lancement
+                    catch (UnauthorizedAccessException) { }
+                }, attente);
+            if (actuel != s) throw new OrdreRefuse("Ce PC est passé à un autre serveur. Réessaie.");
+        }
+
+        bool accordDemande;
+
+        // Un oui donné sur ce PC même, jamais par le site. Sans réponse à temps, l'ordre est refusé, mais le oui compte encore
+        // pour l'essai suivant (retenir).
+        async Task ExigerAccordIci(string question, Action retenir, int attente)
+        {
+            if (accordDemande) throw new OrdreRefuse("Réponds d'abord à la question posée par Cloudex sur ce PC.", "accord");
+            accordDemande = true;
+            var reponse = new TaskCompletionSource<bool>();
+            Ui(() =>
+            {
+                bool oui = false;
+                try
+                {
+                    // Devant le navigateur (MB_TOPMOST, MB_SETFOREGROUND), et « Non » si une touche part toute seule.
+                    oui = MessageBox.Show(this, question, Chemins.NomAppli, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2, (MessageBoxOptions)0x50000) == DialogResult.Yes;
+                    if (oui) retenir();
+                }
+                finally { accordDemande = false; reponse.TrySetResult(oui); }
+            });
+            if (await Task.WhenAny(reponse.Task, Task.Delay(attente)) != reponse.Task) throw new OrdreRefuse("Réponds à la question posée par Cloudex sur ce PC, puis réessaie.", "accord");
+            if (!reponse.Task.Result) throw new OrdreRefuse("Refusé sur ce PC.", "accord");
+        }
+
         // Personne n'est forcément devant ce PC : ce qui ouvrirait une question dans sa fenêtre est dit au site.
         void ExigerPseudo()
         {
@@ -447,6 +541,7 @@ namespace Cloudex
                 if (!ordresSansServeur.Contains(nom)) await AfficherPourOrdre(id);
                 string droit;
                 if (DroitsDesOrdres.TryGetValue(nom, out droit)) ExigerDroit(droit);
+                if (OrdresAvecAccord.Contains(nom)) await ExigerConfiance();
                 var donnees = await ordre(m);
                 if (donnees != null) foreach (var kv in donnees) reponse[kv.Key] = kv.Value;
                 reponse["ok"] = true;

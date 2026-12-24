@@ -911,6 +911,9 @@ namespace Cloudex
         public string Par;
         public Dictionary<string, Fichier> Fichiers = new Dictionary<string, Fichier>(StringComparer.OrdinalIgnoreCase);
 
+        // Une empreinte nomme un fichier de ce PC et un objet du cloud.
+        static bool EstEmpreinte(string h) { return h.Length == 64 && h.All(c => c >= '0' && c <= '9' || c >= 'a' && c <= 'f'); }
+
         public static Manifeste Depuis(Dictionary<string, object> d)
         {
             var m = new Manifeste
@@ -925,7 +928,9 @@ namespace Cloudex
                 {
                     var f = e.Value as Dictionary<string, object>;
                     string h = Json.Texte(f, "h");
-                    if (h != null) m.Fichiers[e.Key] = new Fichier { H = h, T = Json.Nombre(f, "t") };
+                    if (h == null) continue;
+                    if (!EstEmpreinte(h)) throw new InvalidDataException("liste de fichiers illisible (" + e.Key + ")");
+                    m.Fichiers[e.Key] = new Fichier { H = h, T = Json.Nombre(f, "t") };
                 }
             return m;
         }
