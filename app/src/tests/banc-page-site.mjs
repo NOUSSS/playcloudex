@@ -34,7 +34,7 @@ const attendre = async (p, ms) => {
   if (ms) await p.waitForTimeout(ms);
   const v = enVol.get(p), limite = Date.now() + 20000;
   const dessine = () => p.evaluate(() => new Promise((vu) => requestAnimationFrame(() => requestAnimationFrame(() =>
-    vu(document.getAnimations().some((a) => a.playState === "running" && a.effect.getComputedTiming().endTime < 3000))))));
+    vu(document.getAnimations().some((a) => a.playState === "running" && a.effect.getComputedTiming().endTime < 3000)))))).catch(() => true);   // page qui se recharge : on regarde de nouveau
   let anime;
   // Une page occupée n'a peut-être pas encore lancé sa requête suivante : elle répond d'abord, puis on regarde.
   do { anime = await dessine(); await p.waitForTimeout(50); } while ((anime || v.requetes.size || Date.now() - v.bouge < 250) && Date.now() < limite);
@@ -603,7 +603,7 @@ if (tour()) {
     return u.pathname === "/api/compte" ? r.fulfill({ json: { relie: true, pseudo: "Tom", serveurs: ["survie"], pcs: [pc] } }) : r.continue();
   });
   const p = suivre(await c.newPage());
-  await p.goto(B + "/survie"); await p.locator(".pl-pages > button").first().waitFor(); await attendre(p, 1500);
+  await p.goto(B + "/survie"); await p.locator(".pl-pages > button").first().waitFor(); await attendre(p);
   const r = await p.evaluate(() => {
     const noms = [...document.querySelectorAll(".pl-pages > button")].map((b) => { const g = document.createRange(); g.selectNodeContents(b.lastChild); const x = g.getBoundingClientRect(); return [x.left, x.right]; });
     return { pages: document.querySelectorAll(".pl-pages button:not(.pl-plus)").length, ecart: Math.min(...noms.slice(1).map((x, i) => x[0] - noms[i][1])) };
@@ -611,7 +611,7 @@ if (tour()) {
   verifie("menu au téléphone : au moins 10 px entre deux noms", r.pages > 5 && r.ecart >= 10, r);
   await p.locator(".pl-plus").click(); await p.locator(".pl-suite button", { hasText: "Utilitaire" }).click();
   verifie("menu au téléphone : « Plus » ouvre une page et se referme", await p.evaluate(() => document.documentElement.dataset.vue === "utilitaire" && document.querySelector(".pl-plus").hasAttribute("aria-current") && !document.querySelector(".pl-suite").matches(":popover-open")), null);
-  await p.locator(".pl-plus").click(); await p.touchscreen.tap(60, 300); await attendre(p, 200);
+  await p.locator(".pl-plus").click(); await p.touchscreen.tap(60, 300); await attendre(p);
   verifie("menu au téléphone : toucher l'Utilitaire ferme « Plus »", !(await p.locator(".pl-suite").isVisible()), null);
   await c.close();
 }
