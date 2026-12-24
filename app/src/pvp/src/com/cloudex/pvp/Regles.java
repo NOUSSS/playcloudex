@@ -325,7 +325,7 @@ final class Regles implements Listener {
         if (c.terrain.dedans(to) && to.getY() <= c.terrain.carte.yMax + 8) return;
         e.setCancelled(true);
         m.perle = 0; j.setExp(0); j.setLevel(0);
-        j.getInventory().addItem(new ItemStack(Material.ENDER_PEARL));
+        if (!c.jeu.rendrePerle(m, j)) j.getInventory().addItem(new ItemStack(Material.ENDER_PEARL));
         Texte.barre(j, "§cHors de l'arène : perle rendue");
     }
 

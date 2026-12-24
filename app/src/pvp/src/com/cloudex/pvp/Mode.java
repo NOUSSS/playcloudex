@@ -239,6 +239,8 @@ final class Mode {
         tag.min = 3; tag.max = 12; tag.limite = 40; tag.jeu = TntTag::new; tag.degats = false; tag.chute = false; tag.figer = true; tag.fixe = true;
         Mode puits = ajouter(new Mode("dropper", "Dropper", Carte.Type.DROPPER, But.ELIMINATION, o(Material.HOPPER), "Tombe jusqu'à l'eau sans rien toucher", d -> vide()));
         puits.max = 12; puits.limite = 10; puits.jeu = Dropper::new; puits.frapper = false; puits.figer = true; puits.fixe = true; puits.clair = true;
+        Mode pixel = ajouter(new Mode("pixelparty", "Pixel Party", Carte.Type.BAL, But.ELIMINATION, o(Material.GOLD_RECORD), "Cours sur la bonne couleur, le reste tombe", d -> vide()));
+        pixel.max = 16; pixel.limite = 40; pixel.jeu = PixelParty::new; pixel.frapper = false; pixel.degats = false; pixel.chute = false; pixel.figer = true; pixel.fixe = true; pixel.remettre = true; pixel.clair = true; pixel.heure = 18000; pixel.perle = 1;
     }
 
     static ItemStack[] litsBase(DyeColor d) {

@@ -98,6 +98,9 @@ final class Cartes {
         // Dropper : les neuf puits sur la même carte, chaque partie en tire cinq.
         Carte g = carte("gouffres", "Les Neuf Gouffres", Type.DROPPER, Puits::construire);
         g.exemplaires = 1; g.zoneX = g.zoneZ = 1; g.borneX = g.borneZ = Puits.ECART + 30; g.yMort = g.yVue = 2; g.yMax = 250; g.vue = 100; g.grande = true; g.fin = true;
+        Carte x = carte("bal", "Le Bal des Corsaires", Type.BAL, DecorsBal::construire);
+        x.cercleX = x.cercleZ = 9; x.zoneX = x.zoneZ = 41; x.borneX = 92; x.borneZ = 92; x.yMort = SOL - 9; x.yMax = SOL + 16; x.vue = 15;
+        x.dedans = (dx, dz) -> Math.max(Math.abs(dx - .5), Math.abs(dz - .5)) < PixelParty.GALERIE;   // une perle ne mène pas sur la galerie
         // Deathrun : la carte garde son parcours, que lisent la construction et la partie.
         deathrun("idole", "Temple de l’Idole", Idole.piste(), Idole::construire);
         deathrun("cimes", "Les Cimes Gelées", Cimes.piste(), Cimes::construire);
