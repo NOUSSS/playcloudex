@@ -128,6 +128,7 @@ namespace Cloudex
                 }
                 sha.TransformFinalBlock(tampon, 0, 0);
                 obtenu = Nuage.Hex(sha.Hash);
+                if (total > 0 && fait < total) throw new IOException(Path.GetFileName(destination) + " : téléchargement coupé en route");
             }
             if (!string.Equals(obtenu, sha256, StringComparison.OrdinalIgnoreCase))
             {
@@ -739,7 +740,11 @@ namespace Cloudex
             {
                 Annulation.ThrowIfCancellationRequested();
                 try { action(); }
-                catch (WebException ex) { Program.JournalFichier("[Appli] Création, téléchargement raté : " + ex.Message); throw; }
+                catch (Exception ex)
+                {
+                    if (ex is WebException || ex is IOException) Program.JournalFichier("[Appli] Création, téléchargement raté : " + ex.Message);
+                    throw;
+                }
             });
         }
 
@@ -769,7 +774,7 @@ namespace Cloudex
             Plugins.AFaire via = null;
             Insister(() => via = Plugins.Derniers().First(p => p.Fichier == @"plugins\ViaVersion.jar"));
             AccepterEula(temp);
-            ServeurPvp.Installer(temp, Nom, (texte, fait, total) => Etape("telechargement", texte, fait, total), Annulation);
+            Insister(() => ServeurPvp.Installer(temp, Nom, (texte, fait, total) => Etape("telechargement", texte, fait, total), Annulation));
             Insister(() => Web.Fichier(via.Url, Path.Combine(temp, via.Fichier), via.Sha256, (fait, total) => Etape("telechargement", via.Nom + "…", fait, total), Annulation));
             Performances.MarquerSimulation(temp);
         }
