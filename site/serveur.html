@@ -206,6 +206,8 @@
   .reperes-cote { padding: 14px; height: 560px; display: flex; flex-direction: column; min-width: 0; }
   .reperes-tete { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
   .reperes-tete h3 { font-size: 15px; font-weight: 700; }
+  .repere-en-jeu { margin: 12px 0 0; color: var(--texte-3); font-size: 13px; }
+  .repere-en-jeu code { color: var(--texte-2); font-family: var(--mono); }
   .reperes { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 8px; overflow-y: auto; flex: 1; min-height: 0; }
   .reperes-vide { grid-column: 1 / -1; color: var(--texte-3); font-weight: 500; padding: 4px 0; }
   .repere { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px; background: var(--puits); border: 2px solid var(--filet); border-radius: 8px; }
@@ -1161,6 +1163,7 @@
           <div class="boutons"><button type="submit" class="bouton principal" id="rEnregistrer">Enregistrer</button><button type="button" class="bouton" id="rAnnuler">Annuler</button><button type="button" class="bouton danger" id="rSupprimer" hidden>Supprimer</button><span class="erreur" id="rErreur" role="alert"></span></div>
         </form>
         <ul class="reperes" id="listeReperes"></ul>
+        <p class="repere-en-jeu" id="repereEnJeu">Dans le jeu : <code>/repere ajouter Ma base</code></p>
       </div>
     </div>
   </section>
@@ -1350,9 +1353,16 @@
     $("voirPlus").hidden = tailles.length <= 3;
     limiterJoueurs();
   }
+  // La commande vient du plugin Cloudex, que ni Fabric, ni NeoForge, ni un Minecraft d'avant 26.1 ne chargent.
+  function commandeRepere() {
+    const v = (joueurs && joueurs.monde && joueurs.monde.version) || (d && d.mods && d.mods.minecraft);
+    if (d && (v || d.mods)) retenir("sansCommande", (!!d.mods && d.mods.logiciel !== "paper") || /^1\./.test(v || ""));
+    $("repereEnJeu").hidden = !!forme.sansCommande;
+  }
   // Avant la carte et les progrès du monde (Minecraft) : leur place, onglets compris. La carte a une
   // hauteur fixe ; les progrès montrent d'abord leur première catégorie, dont le nombre est connu.
   function squelettesMonde() {
+    commandeRepere();
     const mc = jeuAttendu() === "minecraft";
     document.body.dataset.jeu = jeuAttendu();
     document.body.dataset.genre = estPvp() ? "pvp" : "";
@@ -1649,6 +1659,7 @@
   function dessinerBanniere() {
     $("banniereNom").textContent = d.nom;
     if (d.jeu === "palworld") { banniereLogo(); majBanniereLigne(); return; }
+    commandeRepere();
     const monde = joueurs && joueurs.monde;
     $("banniereLigne").textContent = "Minecraft" + (monde && monde.version ? " " + monde.version : "");
     if (!iconeChargee) {

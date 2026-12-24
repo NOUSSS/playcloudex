@@ -58,6 +58,13 @@
   button.po-mots span { transition: background .15s, border-color .15s; } button.po-mots:hover span, button.po-mots:focus-visible span { background: var(--survol); }
   .po-mots i { display: grid; place-items: center; } .po-mots svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .po-copie { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+  /* Toute la ligne se copie d'un clic. */
+  .po-lien { display: flex; align-items: center; gap: 8px; width: 100%; height: 40px; margin-top: 16px; padding: 0 12px; background: var(--puits); border: 2px solid var(--filet); border-radius: 4px; color: var(--texte); text-align: left; cursor: pointer; }
+  .po-lien code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 14px/36px var(--police); }
+  .po-lien span { display: flex; align-items: center; gap: 8px; flex: none; color: var(--texte-2); font: 14px/20px var(--police); } .po-lien svg { width: 18px; height: 18px; }
+  .po-lien:is(:hover, :focus-visible, .copie) { background: var(--survol); border-color: var(--texte-2); } .po-lien:is(:hover, :focus-visible, .copie) span { color: var(--texte); }
+  .po-lien.copie svg { color: var(--ok); }
+  .po-lien b { font-weight: 400; } .pl-fen:focus { outline: none; }
   .po-copie code { flex: 1; min-width: 0; height: 36px; padding: 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--puits); border-radius: 4px; font: 14px/36px var(--police); user-select: text; }
   .po-agents { display: grid; gap: 4px; margin: 16px 0 0; padding: 0; }
   .po-agents li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 48px; list-style: none; }
@@ -104,6 +111,7 @@
   const TRAIT = 'fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width=';
   const icone = { check: () => svg("<path " + TRAIT + '"3" d="m5 12.5 4.5 4.5L19 7.5"/>', 24), croix: () => svg("<path " + TRAIT + '"2.2" d="m2.5 2.5 7 7m0-7-7 7"/>', 12), chevron: () => svg("<path " + TRAIT + '"1.5" d="M4.5 2.5 8 6l-3.5 3.5"/>', 12),
     box: () => svg("<g " + TRAIT + '"2"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16.5h.01M11 16.5h.01M17 13V9M8.5 6.5a5 5 0 0 1 7 0M6 3.8a8.6 8.6 0 0 1 12 0"/></g>', 24),
+    copier: () => svg("<g " + TRAIT + '"2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V4h11v1"/></g>', 24),
     inviter: () => svg("<g " + TRAIT + '"2"><circle cx="9.5" cy="8" r="4"/><path d="M2.5 20a7 7 0 0 1 14 0M19 8v6M16 11h6"/></g>', 24) };
   // Logos de l'appli (app/ui/box), Cloudflare : logo officiel.
   const LOGOS = { windows: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4875 4875'%3E%3Cpath fill='%230078d4' d='M0 0h2311v2310H0zm2564 0h2311v2310H2564zM0 2564h2311v2311H0zm2564 0h2311v2311H2564'/%3E%3C/svg%3E",
@@ -129,7 +137,19 @@
     const b = bouton("Copier", style, async () => { try { await navigator.clipboard.writeText(texte); b.firstChild.textContent = "Copié"; setTimeout(() => { b.firstChild.textContent = "Copier"; }, 1400); } catch (e) {} });
     return b;
   }
-  const aCopier = (texte) => el("div", { class: "po-copie" }, el("code", { texte, title: texte }), copier(texte));
+  function aCopier(texte) {
+    const mot = el("b"), signe = el("span", { role: "status" }, icone.copier(), mot);
+    const b = el("button", { type: "button", class: "po-lien", title: "Cliquer pour copier" }, el("code", { texte }), signe);
+    let retour = 0;
+    b.addEventListener("click", async () => {
+      let fait = true;
+      try { await navigator.clipboard.writeText(texte); } catch (e) { fait = false; }
+      mot.textContent = fait ? "" : "Copie refusée"; signe.setAttribute("aria-label", fait ? "Copié" : "Copie refusée");
+      signe.firstChild.replaceWith(fait ? icone.check() : icone.croix()); b.classList.toggle("copie", fait);
+      clearTimeout(retour); retour = setTimeout(() => { mot.textContent = ""; signe.removeAttribute("aria-label"); signe.firstChild.replaceWith(icone.copier()); b.classList.remove("copie"); }, 1400);
+    });
+    return b;
+  }
   // Le PC à qui parler pour le compte : celui du serveur affiché, sinon le premier ouvert qui connaît cet ordre.
   const pcPour = (nom) => { const x = C.ctx(); return [x.pc, ...x.pcs].find((p) => p && p.ouvert && p.sait.includes(nom) && (!["inviter", "lienChanger"].includes(nom) || p.serveurs.includes(S.id))) || null; };
   const auPc = (nom, args, delai) => { const p = pcPour(nom); return p ? C.ordre(p.pc, nom, args, delai) : Promise.reject(new Error("Cloudex est fermé sur ton PC. Ouvre-le, puis réessaie.")); };
@@ -250,14 +270,18 @@
   C.surRefus.pseudo = (p, refaire, jeu) => (p.sait.includes("pseudo") ? changerPseudo(p, refaire, jeu) : dire("Tape d’abord ton pseudo dans Cloudex, sur " + p.nom + ".", true));
 
   // ---------- inviter ----------
+  function montrerInvitation(r, titre, texte) {
+    const lien = lienInvitation(r.code), nom = (S.donnees() || {}).nom || "ce serveur";
+    const partager = telephone && navigator.share ? { texte: "Partager", style: "principal", action: () => { navigator.share({ title: nom, url: lien }).catch(() => {}); return false; } } : null;
+    const f = fenetre({ titre, texte, contenu: el("div", {}, aCopier(lien), r.motDePasse && el("p", { class: "po-note", texte: "Mot de passe du serveur, à taper en jeu : " + r.motDePasse })), boutons: [{ texte: "Fermer" }, partager].filter(Boolean) });
+    f.tabIndex = -1; f.focus();   // pas sur le lien : il aurait l'air survolé
+    return f;
+  }
   async function inviter(b) {
     const erreur = zoneErreur();
     const r = await faire(b, erreur, () => auPc("inviter"));
     if (!r) return dire(erreur.textContent, true);
-    const lien = lienInvitation(r.code), nom = (S.donnees() || {}).nom || "ce serveur";
-    const partager = telephone && navigator.share ? { texte: "Partager", style: "principal", action: () => { navigator.share({ title: nom, url: lien }).catch(() => {}); return false; } } : null;
-    const f = fenetre({ titre: "Inviter", texte: "Avec ce lien, ton pote voit l’adresse du serveur et peut l’héberger à son tour.",
-      contenu: el("div", {}, aCopier(lien), r.motDePasse && el("p", { class: "po-note", texte: "Mot de passe du serveur, à taper en jeu : " + r.motDePasse })), boutons: [{ texte: "Fermer" }, partager].filter(Boolean) });
+    const f = montrerInvitation(r, "Inviter", "Avec ce lien, ton pote voit l’adresse du serveur et peut l’héberger à son tour.");
     if (pcPour("lienChanger")) { const c = bouton("Changer le lien", "", () => changerLien(f)); c.style.marginRight = "auto"; f.querySelector(".pl-fin").prepend(c); }
   }
   function changerLien(avant) {
@@ -272,10 +296,27 @@
     });
     f.append(el("div", { class: "pl-fin" }, bouton("Annuler", "", () => f.close()), b));
   }
+  // Serveur tout juste créé (gestion.html) : sa page montre le lien une fois. Une fenêtre déjà ouverte (Windows, box) passe avant.
+  const CREE = "cloudex-cree";
+  let lienDemande = false;
+  const apresCreation = (id) => localStorage.setItem(CREE, JSON.stringify([id, Date.now()]));
+  async function annoncerCreation() {
+    const [id, quand] = JSON.parse(localStorage.getItem(CREE) || "[]");
+    if (!S || id !== S.id || lienDemande || !pcPour("inviter")) return;
+    if (Date.now() - quand > DUREE) return localStorage.removeItem(CREE);
+    if (document.querySelector("dialog[open]")) return;
+    lienDemande = true;
+    try {
+      const r = await auPc("inviter");
+      if (document.querySelector("dialog[open]")) { lienDemande = false; return; }
+      localStorage.removeItem(CREE);
+      montrerInvitation(r, "Ton serveur est créé", "Envoie ce lien à tes potes. Il leur donne l’adresse, et Cloudex s’ils veulent héberger.");
+    } catch (e) {}   // le bouton « Inviter » reste là
+  }
   const lienInvitation = (code) => location.origin + "/" + S.id + "#invite/" + code + (/\.workers\.dev$/.test(location.hostname) ? "" : CHEZ);
   const peutInviter = () => !!pcPour("inviter") && C.ctx().peut("inviter");
   const boutonInviter = () => { const b = bouton("Inviter", "po-inviter", inviter); b.prepend(icone.inviter()); return b; };
-  C.inviter = { peut: peutInviter, bouton: boutonInviter };   // aussi sur la page Joueurs
+  C.inviter = { peut: peutInviter, bouton: boutonInviter, apresCreation };   // pages Joueurs et gestion.html
   // Le lien reçu : le code est gardé dans ce navigateur, comme s'il l'avait tapé sous « Voir l'adresse », et quitte la barre d'adresse.
   async function lireInvitation() {
     const code = (/^#invite\/([0-9A-Za-z-]{4,40})(?:@[a-z0-9-]{1,63})?$/.exec(location.hash) || [])[1];
@@ -710,6 +751,7 @@
       if (!repris) { repris = true; reprendre(); }
       suivreAccord(x.pc, e);
       suivreBox(x.pc, e);
+      annoncerCreation();
     }
     let b = document.getElementById("poInviter");
     const oui = peutInviter();
