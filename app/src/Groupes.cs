@@ -327,7 +327,6 @@ namespace Cloudex
         async Task<Tuple<string, bool>> AjouterAilleurs(string texte, string installation, bool duLien, bool ouvrir = true)
         {
             Func<string, Tuple<string, bool>> non = e => Tuple.Create(e, false);
-            const string faux = "Ce code ne correspond à aucun serveur. Redemande-le à ton pote.";
             string code = texte.ToUpperInvariant(), site = Connexion.EstSite(installation) ? installation : null, url;
             if (site == null) url = Connexion.AdresseDe(installation);
             else if (Compte.EstPhrase(texte)) return non("Il faut le lien d'invitation du serveur.");
@@ -335,7 +334,7 @@ namespace Cloudex
             {
                 try { url = await Task.Run(() => Connexion.DemanderAdresse(site, code)); }
                 catch (Exception ex) { return non("Impossible de joindre le cloud de ton pote. " + ex.Message); }
-                if (url == null) return non(faux);
+                if (url == null) return non(Connexion.Refusee);
             }
             // Par l'adresse du cloud seulement : un nom de site, chacun peut se le donner.
             var g = AutresGroupes().Where(x => Connexion.MemeCloud(x.Url, url)).OrderByDescending(x => x.Serveurs.Count).FirstOrDefault();
@@ -359,12 +358,12 @@ namespace Cloudex
                 if (site != null && !Connexion.MemeCloud(url)) siteDuCloud = await Task.Run(() => Instance.SiteDuCloud(code, url));
             }
             catch (ServeurSupprimeException ex) { return non("« " + (ex.Nom ?? "Ce serveur") + " » a été supprimé par l'admin."); }
-            catch (AccesRefuseException) { return non(faux); }
+            catch (AccesRefuseException) { return non(Connexion.Refusee); }
             catch (Exception ex) { return non("Impossible de joindre le cloud de ton pote. " + ex.Message); }
             string id = Creation.IdRecu(rep.Donnees), serveurNom = Json.Texte(rep.Donnees, "nom") ?? id;
-            if (!rep.Ok || id == null) return non(faux);
+            if (!rep.Ok || id == null) return non(Connexion.Refusee);
             if (!InfosServeur.Depuis(rep.Donnees).JeuConnu) return non("Cloudex ne fait plus tourner le jeu de ce serveur.");
-            if (duLien && System.Windows.Forms.MessageBox.Show(this, "Ajouter « " + NomCourt(serveurNom) + " » à tes serveurs ?\n\nIl est chez « " + NomCourt(installation) + " ».", Chemins.NomAppli,
+            if (duLien && System.Windows.Forms.MessageBox.Show(this, "Ajouter « " + NomCourt(serveurNom) + " » à tes serveurs ?\n\nIl est chez « " + NomCourt(installation) + " ». Réponds oui si tu connais la personne qui t'a invité.", Chemins.NomAppli,
                     System.Windows.Forms.MessageBoxButtons.YesNo, System.Windows.Forms.MessageBoxIcon.Question, System.Windows.Forms.MessageBoxDefaultButton.Button2) != System.Windows.Forms.DialogResult.Yes)
             {
                 LienRefuse();
@@ -378,6 +377,7 @@ namespace Cloudex
                 AjouterServeur(ici);
                 return Tuple.Create((string)null, false);
             }
+            if (g == null) g = AutresGroupes().FirstOrDefault(x => Connexion.MemeCloud(x.Url, url));   // créé pendant la question
             if (g == null) g = NouveauGroupe(installation, url);
             Groupes.NoterSite(Chemins.Racine, g, siteDuCloud);
             Groupes.Ajouter(Chemins.Racine, g, rep.Donnees, code);

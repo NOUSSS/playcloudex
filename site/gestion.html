@@ -603,7 +603,7 @@
     }
 
     function confirmerSuppression() {
-      confirmerNom({ titre: "Supprimer " + nomDe(c) + " ?", nom: nomDe(c), bouton: "Supprimer", texte: "Il disparaît pour tout le monde et son code ne marche plus. Son monde reste gardé dans le cloud.", action: async () => {
+      confirmerNom({ titre: "Supprimer " + nomDe(c) + " ?", nom: nomDe(c), bouton: "Supprimer", texte: "Il disparaît pour tout le monde et son lien d’invitation ne marche plus. Son monde reste gardé dans le cloud.", action: async () => {
         occuper(supprimer.firstChild, true);
         try { await c.ordre("serveurSupprimer", {}, 70000); location.href = "/"; } catch (e) { occuper(supprimer.firstChild, false); dire(e.message, true); }
       } });

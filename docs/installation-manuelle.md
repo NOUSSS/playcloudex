@@ -42,14 +42,14 @@ sur ton compte Cloudflare. Elle sert à tout monter à la main, à partir de tes
    `runtimes\win-x64\native\WebView2Loader.dll`.
 8. **L'appli.** `app\src\compiler.ps1` fait `Cloudex.exe`. Lance-le une fois, puis `app\src\compiler.ps1 -Publier`
    met cette version dans le cloud : les potes la recevront toute seule.
-9. **Le site** (page de chaque serveur, Utilitaire, téléchargement de l'appli avec un code d'invitation) :
+9. **Le site** (page de chaque serveur, Utilitaire, téléchargement de l'appli) :
    ```powershell
    app\src\paquet.ps1
    site\deployer.ps1
    ```
    Le code d'invitation est tiré au sort et écrit dans `site\code-invitation.txt`.
-10. **Le premier serveur.** Dans Cloudex, crée un serveur (bouton + de la liste). Donne son code d'accès à tes potes,
-    avec le lien du site et le code d'invitation : ils téléchargent l'appli, tapent le code, et c'est tout.
+10. **Le premier serveur.** Dans Cloudex, crée un serveur (bouton + de la liste). Envoie son lien d'invitation à tes
+    potes : ils y trouvent l'adresse du serveur, et l'appli s'ils veulent héberger.
 
 Les notes d'admin (tâches courantes, sauvegardes, options) sont dans `app/src/LISEZ-MOI-admin.txt`.
 
