@@ -611,6 +611,8 @@ if (tour()) {
   verifie("menu au téléphone : au moins 10 px entre deux noms", r.pages > 5 && r.ecart >= 10, r);
   await p.locator(".pl-plus").click(); await p.locator(".pl-suite button", { hasText: "Utilitaire" }).click();
   verifie("menu au téléphone : « Plus » ouvre une page et se referme", await p.evaluate(() => document.documentElement.dataset.vue === "utilitaire" && document.querySelector(".pl-plus").hasAttribute("aria-current") && !document.querySelector(".pl-suite").matches(":popover-open")), null);
+  await p.locator(".pl-plus").click(); await p.touchscreen.tap(60, 300); await attendre(p, 200);
+  verifie("menu au téléphone : toucher l'Utilitaire ferme « Plus »", !(await p.locator(".pl-suite").isVisible()), null);
   await c.close();
 }
 
