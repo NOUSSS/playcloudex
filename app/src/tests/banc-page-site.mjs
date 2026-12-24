@@ -481,6 +481,44 @@ for (const [nom, voulus, inventaire, attendu] of [
   await c.close();
 }
 
+// ---------- mes serveurs, en bas du menu : tout tient, sans barre de défilement (vu chez nouss avec 6 serveurs) ----------
+for (const [largeur, hauteur, nombre] of [[1000, 820, 6], [1000, 600, 12], [1300, 640, 12], [1920, 1000, 6]]) {
+  if (!tour()) continue;
+  const c = await contexteNeuf({ viewport: { width: largeur, height: hauteur } });
+  const liste = [{ id: "survie", nom: "Survie des potes du lycée" }, ...Array.from({ length: nombre - 1 }, (_, i) => ({ id: "s" + i, nom: "Serveur " + i }))].map((x, i) => ({ ...x, jeu: "minecraft", majMonde: 1e12 - i, hebergeur: null }));
+  await c.route("**/*", (r) => {
+    const u = new URL(r.request().url());
+    if (u.origin !== B) return r.abort();
+    if (u.pathname === "/api/compte") return r.fulfill({ json: { relie: true, pseudo: "Tom", serveurs: liste.map((x) => x.id), pcs: [] } });
+    if (u.pathname === "/api/mes-serveurs") return r.fulfill({ json: { maintenant: 1e12, serveurs: liste } });
+    if (u.pathname === "/api/icone-serveur") return r.fulfill({ status: 404 });   // monde sans logo
+    return r.continue();
+  });
+  const p = suivre(await c.newPage()), erreurs = [];
+  p.on("pageerror", (e) => erreurs.push(e.message));
+  await p.goto(B + "/survie");
+  await p.locator(".pl-bas .ms-ligne").first().waitFor({ state: "attached" });
+  await attendre(p, 300);
+  const r = await p.evaluate(() => { const m = document.querySelector(".pl-menu"), l = document.querySelector(".pl-bas .ms-lignes");
+    return { menu: m.scrollHeight - m.clientHeight, liste: l.scrollHeight - l.clientHeight, vus: [...l.children].filter((x) => x.offsetHeight).length, bouton: document.querySelector(".pl-voir")?.innerText.trim() || "" }; });
+  const attendu = largeur < 1181 ? r.vus === 0 && r.bouton === "Survie des potes du lycée" : nombre === 12 ? r.vus > 0 && r.vus < 12 && r.bouton === "Voir les 12" : r.vus === 6 && !r.bouton;
+  verifie("mes serveurs, " + largeur + " × " + hauteur + ", " + nombre + " serveurs : rien ne défile dans le menu", !erreurs.length && r.menu <= 0 && r.liste <= 0 && attendu, { ...r, erreurs });
+  if (r.bouton) {
+    await p.locator(".pl-voir").click(); await attendre(p, 200);
+    const sansRepli = await p.evaluate(() => [...document.querySelectorAll(".pl-tous img, .pl-voir img")].filter((i) => i.offsetHeight && !i.src.endsWith("Grass_Block")).length);
+    verifie("mes serveurs, " + largeur + " × " + hauteur + " : un monde sans logo montre le bloc d'herbe", sansRepli === 0, sansRepli);
+    await p.keyboard.press("Escape");
+    await p.evaluate(() => { for (let i = 0; i < 2; i++) document.querySelector(".pl-pages").append(document.querySelector(".pl-pages button").cloneNode(true)); }); await attendre(p, 200);
+    verifie("mes serveurs, " + largeur + " × " + hauteur + " : deux pages de plus, tout tient encore", await p.evaluate(() => { const m = document.querySelector(".pl-menu"); return m.scrollHeight <= m.clientHeight; }), null);
+    await p.locator(".pl-voir").click();
+    const tous = await p.locator(".pl-tous .ms-ligne:visible").count();
+    await p.locator(".pl-tous .ms-ligne").nth(1).click(); await attendre(p, 300);
+    verifie("mes serveurs, " + largeur + " × " + hauteur + " : au clic, tous les autres, et on y va", tous === nombre && new URL(p.url()).pathname === "/s0", { tous, url: p.url() });
+  }
+  await capture(p, "mes-serveurs-" + largeur);
+  await c.close();
+}
+
 // ---------- accueil d'une installation guidée : la liste de ses serveurs ----------
 for (const largeur of [1100, 390]) {
   if (!tour()) continue;

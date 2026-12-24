@@ -40,7 +40,12 @@
      rubriques de la page et les boutons. */
   .pl-pages { display: grid; gap: 4px; flex: none; }
   .pl-bas { display: flex; flex-direction: column; gap: 4px; min-height: 0; margin-top: auto; padding-top: 12px; }
-  .pl-bas .ms-lignes { display: grid; gap: 2px; min-height: 0; overflow-y: auto; }
+  .pl-bas .ms-lignes { display: grid; gap: 2px; min-height: 0; flex: none; }
+  .pl-bas .ms-ligne.pl-pliee { display: none; }
+  .pl-menu .pl-voir { flex: none; gap: 8px; height: 32px; color: var(--texte-2); } .pl-voir svg { flex: none; width: 10px; height: 10px; } .pl-voir img, .pl-ici { display: none; } .pl-voir > span { display: flex; align-items: center; gap: 8px; }
+  .pl-tous { position: fixed; inset: auto auto 12px 216px; width: 340px; max-height: calc(100vh - 90px); margin: 0; padding: 8px; overflow-y: auto; background: var(--mur); color: var(--texte); border: 2px solid var(--bord); border-radius: 8px; box-shadow: 0 24px 48px rgba(0, 0, 0, .5); }
+  .pl-tous .ms-ligne b svg { display: none; }
+  .pl-tous .ge-nouveau { display: none; align-items: center; gap: 12px; width: 100%; height: 44px; margin-top: 8px; padding: 0 8px; border: 0; border-top: 2px solid var(--filet); background: none; color: var(--texte-2); font: 600 14px/20px var(--police); cursor: pointer; } .pl-tous .ge-nouveau:hover { color: var(--texte); } .pl-tous .ge-nouveau .ge-ico { width: 20px; height: 20px; margin: 0 8px; }
   .pl-menu .ms-ligne { grid-template-columns: 28px minmax(0, 1fr); gap: 10px; padding: 6px 8px; }
   .pl-menu .ms-ligne > img { width: 28px; height: 28px; }
   .pl-menu .ms-ligne b { font-size: 14px; font-weight: 600; line-height: 18px; } .pl-menu .ms-ligne b svg, .pl-menu .ms-tetes, .pl-menu .ms-duree { display: none; }
@@ -67,10 +72,13 @@
     .pl-menu { width: 96px; padding: 12px 8px; } .pl-pages { grid-template-columns: minmax(0, 1fr); }
     .pl-menu button { flex-direction: column; justify-content: center; gap: 4px; height: 56px; padding: 0; font-size: 12px; line-height: 16px; }
     .pl main { margin-left: 96px; }
-    /* Le nom sous le logo, comme les pages du menu : deux serveurs du même jeu ont le même logo. */
-    .pl-menu .ms-ligne { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 4px; padding: 6px 4px; text-align: center; }
-    .pl-menu .ms-ligne div { width: 100%; } .pl-menu .ms-ligne small { display: none; }
-    .pl-menu .ms-ligne b { display: block; font-size: 12px; line-height: 16px; } .pl-menu .ms-ligne b span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+    /* Seulement le serveur ouvert ; un clic montre les autres à côté (choix de nouss, 24/12/2026). */
+    .pl-bas .ms-lignes, .pl-menu .pl-bas .ge-nouveau { display: none; }
+    .pl-menu .pl-voir { height: auto; min-height: 64px; padding: 8px 4px; background: #3a3632; color: var(--texte); } .pl-menu .pl-voir:hover { background: var(--survol); }
+    .pl-menu .pl-voir img { display: block; width: 32px; height: 32px; border-radius: 4px; }
+    .pl-voir .pl-n { display: none; } .pl-voir .pl-ici { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; text-align: center; }
+    .pl-voir > span { display: flex; align-items: center; gap: 4px; max-width: 100%; }
+    .pl-tous { left: 104px; } .pl-tous .ge-nouveau { display: flex; }
     .pl-bas .pl-compte { justify-content: center; padding: 0; } .pl-bas .pl-compte span { display: none; }
     .pl .banniere h1.dymo { font-size: 26px; line-height: 34px; }
     .pl-page { left: 96px; } .pl[data-vue="console"] .ap-dock { left: 96px; }
@@ -380,8 +388,43 @@
     const placer = () => (etroit.matches ? panneau : menu).append(bas);
     etroit.addEventListener("change", placer);
     placer();
+    plierServeurs(lignes, bas, etroit);
     const relire = () => { if (!document.hidden) document.dispatchEvent(new Event("cloudex-serveurs")); };
     setInterval(relire, 30000); document.addEventListener("visibilitychange", relire);
+  }
+  // Menu resserré (fenêtre Cloudex à son ouverture) : le serveur ouvert, les autres au clic. Menu large : tous,
+  // ou ceux qui tiennent puis « Voir les 12 ». Jamais de barre de défilement dans le menu.
+  function plierServeurs(lignes, bas, etroit) {
+    const resserre = matchMedia("(min-width: 761px) and (max-width: 1180px)"), tous = el("div", { class: "pl-tous", id: "plTous", popover: true });
+    const image = el("img", { alt: "" }), ici = el("span", { class: "pl-ici" }), nombre = el("span", { class: "pl-n" }), texte = el("span", {}, ici, nombre);
+    const voir = el("button", { type: "button", class: "pl-voir", popovertarget: "plTous", hidden: true }, image, texte);
+    texte.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M3.5 2 6.5 5 3.5 8" fill="none" stroke="currentColor" stroke-width="2"/></svg>');
+    lignes.after(voir); document.body.append(tous);
+    // Copiée, une image perd son repli (serveur.html, icone) ; « lazy » dans une liste cachée, elle ne se charge jamais.
+    const repli = (ev) => { const i = ev.target; if (i.tagName === "IMG" && !i.src.endsWith("Grass_Block")) i.src = "/api/icone?nom=Grass_Block"; };
+    tous.addEventListener("error", repli, true); image.addEventListener("error", repli);
+    const remplir = () => {
+      const plus = document.getElementById("geNouveau");
+      tous.replaceChildren(...[...lignes.children].map((x) => { const y = x.cloneNode(true); y.classList.remove("pl-pliee"); for (const i of y.querySelectorAll("img")) i.loading = "eager"; return y; }));
+      if (plus && !plus.hidden) { const b = plus.cloneNode(true); b.removeAttribute("id"); b.addEventListener("click", () => { tous.hidePopover(); plus.click(); }); tous.append(b); }
+    };
+    tous.addEventListener("beforetoggle", (ev) => { if (ev.newState === "open") remplir(); });
+    const plier = () => {
+      const l = [...lignes.children], la = l.find((x) => x.hasAttribute("aria-current")), deborde = () => menu.scrollHeight > menu.clientHeight;
+      for (const x of l) x.classList.remove("pl-pliee");
+      voir.hidden = true;
+      if (etroit.matches || !l.length || !resserre.matches && !deborde()) { if (tous.matches(":popover-open")) tous.hidePopover(); return; }
+      voir.hidden = false; voir.title = "Mes serveurs";
+      ici.textContent = la ? la.title : "Mes serveurs"; nombre.textContent = "Voir les " + l.length;
+      const logo = (la || l[0]).querySelector("img"); if (logo && image.dataset.de !== logo.src) image.src = image.dataset.de = logo.src;
+      if (resserre.matches) return;
+      for (const x of l.filter((y) => y !== la).reverse()) { if (!deborde()) break; x.classList.add("pl-pliee"); }
+    };
+    // Refaite à chaque changement de la liste ; « Nouveau serveur » arrive après (gestion.html).
+    new MutationObserver(plier).observe(lignes, { childList: true });
+    new MutationObserver(plier).observe(bas, { childList: true });
+    new MutationObserver(plier).observe(listePages, { childList: true });   // Réglages, Mods… s'ajoutent quand le PC répond
+    new ResizeObserver(plier).observe(menu);
   }
   function boutonMoi() {
     const img = el("img", { alt: "", src: avatar() });
