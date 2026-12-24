@@ -24,7 +24,11 @@ final class Lobby {
     // Victoires, ELO, parkour : devant leur panneau.
     static final int[][] PANNEAUX = { { 12, 12 }, { -12, 12 }, { -17, 19 } };
 
-    static Location classement(int n) { return new Location(org.bukkit.plugin.java.JavaPlugin.getPlugin(Pvp.class).monde, PANNEAUX[n][0] + .5, Y + 3.1, PANNEAUX[n][1] - .4); }
+    // Leur hauteur : celui de l'ELO a une ligne par mode. Plus haut et non plus large : il cacherait l'arche du parkour.
+    static final int[] HAUTS = { 4, 7, 4 };
+
+    // Celui de l'ELO est loin du bois : le texte se tourne vers le joueur, et vu de biais ses longues lignes y entreraient.
+    static Location classement(int n) { return new Location(org.bukkit.plugin.java.JavaPlugin.getPlugin(Pvp.class).monde, PANNEAUX[n][0] + .5, Y + HAUTS[n] - (n == 1 ? .8 : .9), PANNEAUX[n][1] - (n == 1 ? 1.8 : .4)); }
 
     // Au-dessus de l'arche du parkour.
     static Location enseigne() { return new Location(org.bukkit.plugin.java.JavaPlugin.getPlugin(Pvp.class).monde, -10, Y + 10.2, 19.5); }
@@ -120,16 +124,17 @@ final class Lobby {
         Port.fontaine(c, 0, -10);
         for (int[] l : new int[][] { { 4, 13 }, { 13, 4 } }) for (int s = -1; s <= 1; s += 2) for (int t = -1; t <= 1; t += 2) Port.lampadaire(c, s * l[0], SOL + 1, t * l[1]);
         for (int s = -1; s <= 1; s += 2) { Port.banc(c, s * 11, -6, s, 0); Port.banc(c, s * 7, -11, 0, -1); }
-        panneau(c, PANNEAUX[0][0], PANNEAUX[0][1]); panneau(c, PANNEAUX[1][0], PANNEAUX[1][1]);
+        panneau(c, 0); panneau(c, 1);
     }
 
     // Panneau de bois pour un classement, tourné vers la place.
-    private static void panneau(Chantier c, int x, int z) {
+    private static void panneau(Chantier c, int n) {
+        int x = PANNEAUX[n][0], z = PANNEAUX[n][1], haut = HAUTS[n];
         for (int i = -3; i <= 3; i++) {
             boolean poteau = Math.abs(i) == 3;
-            for (int h = 1; h <= 4; h++) if (poteau || h > 1) c.bloc(x + i, SOL + h, z, poteau ? Port.NOIR_BOIS : h == 2 ? CHENE_NOIR : SAPIN);
-            c.bloc(x + i, SOL + 5, z, Port.couche(Port.NOIR_BOIS, true));
-            c.bloc(x + i, SOL + 6, z, Material.WOOD_STEP, 5); c.bloc(x + i, SOL + 5, z - 1, Port.marche(Material.DARK_OAK_STAIRS, 0, 1, false)); c.bloc(x + i, SOL + 5, z + 1, Port.marche(Material.DARK_OAK_STAIRS, 0, -1, false));
+            for (int h = 1; h <= haut; h++) if (poteau || h > 1) c.bloc(x + i, SOL + h, z, poteau ? Port.NOIR_BOIS : h == 2 ? CHENE_NOIR : SAPIN);
+            c.bloc(x + i, SOL + haut + 1, z, Port.couche(Port.NOIR_BOIS, true));
+            c.bloc(x + i, SOL + haut + 2, z, Material.WOOD_STEP, 5); c.bloc(x + i, SOL + haut + 1, z - 1, Port.marche(Material.DARK_OAK_STAIRS, 0, 1, false)); c.bloc(x + i, SOL + haut + 1, z + 1, Port.marche(Material.DARK_OAK_STAIRS, 0, -1, false));
         }
         for (int s = -1; s <= 1; s += 2) c.bloc(x + s * 3, SOL + 3, z - 1, Port.torche(0, -1));
     }
@@ -217,7 +222,7 @@ final class Lobby {
         for (int x : new int[] { -13, -8 }) { c.bloc(x, SOL + 1, 19, BRIQUE); for (int h = 2; h < 7; h++) c.bloc(x, SOL + h, 19, laine(h % 2 == 0 ? 4 : 11)); c.bloc(x, SOL + 9, 19, LUEUR); }
         for (int x = -14; x <= -7; x++) { c.bloc(x, SOL + 7, 19, laine(4)); c.bloc(x, SOL + 8, 19, laine(x % 2 == 0 ? 11 : 4)); if (x > -13 && x < -8) c.bloc(x, SOL + 6, 19, Port.marche(Material.DARK_OAK_STAIRS, x < -10 ? -1 : 1, 0, true)); }
         banniere(c, -13, SOL + 5, 18, 0, -1, false); banniere(c, -8, SOL + 5, 18, 0, -1, false);
-        panneau(c, PANNEAUX[2][0], PANNEAUX[2][1]);
+        panneau(c, 2);
     }
 
     // Le ponton, de la plage au flanc du galion, sous son portique.
