@@ -612,7 +612,7 @@
   .copier { flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; background: none; color: var(--texte-2); cursor: pointer; }
   .copier::after { content: ""; position: absolute; inset: 0; border-radius: 6px; } .copier:focus-visible { outline: none; } .copier:focus-visible::after { outline: 2px solid var(--texte); }
   .copier svg { width: 18px; height: 18px; } .copier.copie { color: var(--ok); }
-  .adresse { transition: background-color .12s; } .adresse:has(.copier:is(:hover, :focus-visible)) { background: var(--survol); }
+  .adresse { transition: background-color .2s, border-color .2s; } .adresse:has(.copier:is(:hover, :focus-visible)) { background: var(--survol); border-color: var(--bord); }
   .rejoindre .vide { max-width: 320px; padding: 10px 14px; text-align: right; background: var(--voile); border: 2px solid var(--filet); border-radius: 8px; color: var(--texte-2); }
   /* Téléphone, serveur ouvert aux consoles : trois jeux et « Inviter » ne tiennent pas sur une ligne. */
   @media (max-width: 480px) { .rejoindre:has(#coConsole) > .ligne-jeu { grid-column: 1 / -1; } .rejoindre:has(#coConsole) > #poInviter { grid-area: auto / 1 / auto / -1; justify-self: start; } }
