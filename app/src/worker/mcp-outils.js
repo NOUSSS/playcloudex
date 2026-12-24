@@ -45,8 +45,8 @@ export async function lireRegistre(env, frais) {
   }
   return registreCache;
 }
-// Les codes se tapent à la main : casse, espaces et tirets ne comptent pas (comme cloudex-serveurs).
-export const normaliserCode = (code) => String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+// Les codes se tapent à la main : casse, espaces et tirets ne comptent pas, ni ce qui suit « @ » (comme cloudex-serveurs).
+export const normaliserCode = (code) => String(code || "").replace(/@.*$/s, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 
 export const NOMS_JEU = { minecraft: "Minecraft", palworld: "Palworld" };
 const simplifier = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();

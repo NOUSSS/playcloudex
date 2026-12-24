@@ -208,7 +208,7 @@ namespace Cloudex
 
         string[] Annonces() { return LesOrdres().Keys.Where(k => !ordresSi.ContainsKey(k) || ordresSi[k]()).ToArray(); }
 
-        string Bonjour() { return SignatureCodes() + "|" + moi.Pseudo + "|" + string.Join(",", Annonces()); }
+        string Bonjour() { return SignatureCodes() + "|" + moi.Pseudo + "|" + string.Join(",", Annonces()) + "|" + moi.Distance; }
 
         void DireBonjour()
         {
@@ -220,7 +220,7 @@ namespace Cloudex
                     // Tiré de l'identifiant de ce PC, sans le donner : il sert de preuve à celui qui héberge.
                     { "pc", Nuage.Hex(sha.ComputeHash(Encoding.UTF8.GetBytes("canal:" + moi.Machine))).Substring(0, 32).ToLowerInvariant() },
                     { "nom", Environment.MachineName }, { "pseudo", moi.Pseudo }, { "version", MajAppli.VersionLocale().ToString() },
-                    { "sait", Annonces() }, { "codes", Compte.Codes() }
+                    { "sait", Annonces() }, { "codes", Compte.Codes() }, { "distance", moi.Distance }
                 });
         }
 
@@ -230,12 +230,30 @@ namespace Cloudex
             if (c != null && canalPret) { var t = c.Envoyer(m); }
         }
 
+        // Pourquoi ce PC ne répondra plus (« quitte », « extinction », « session », « veille », « maj ») : le site le dit à qui
+        // voudrait y lancer son serveur. Coupé net, il ne dit rien, et le site le sait aussi.
+        void DirePourquoi(string raison, int attente)
+        {
+            var c = canal;
+            if (c == null || !canalPret) return;
+            try { c.Envoyer(new Dictionary<string, object> { { "t", "parti" }, { "raison", raison } }).Wait(attente); }
+            catch (AggregateException) { }
+        }
+
+        // Réveil du PC : l'ancien lien est mort sans le savoir.
+        void RefaireLien()
+        {
+            essaisCanal = 0;
+            if (canal != null) canal.Couper(); else prochainCanal = DateTime.Now.AddSeconds(3);
+        }
+
         void MessageDuSite(Dictionary<string, object> m)
         {
             switch (Json.Texte(m, "t"))
             {
                 case "regarde":
                     siteRegarde = Json.Vrai(m, "oui");
+                    if (siteRegarde) SortirDuSommeil();
                     if (minuteurSite == null)
                     {
                         minuteurSite = new System.Windows.Forms.Timer { Interval = 300 };
@@ -253,6 +271,7 @@ namespace Cloudex
                     if (ticketsAttendus.TryGetValue(Json.Texte(m, "n") ?? "", out recu)) recu(Json.Texte(m, "ticket"));
                     break;
                 case "ordre":
+                    SortirDuSommeil();
                     ExecuterOrdre(m);
                     break;
             }
@@ -320,7 +339,12 @@ namespace Cloudex
         {
             if (ordres != null) return ordres;
             ordres = new Dictionary<string, Ordre>();
-            ordres["heberger"] = OrdreHeberger;
+            ordres["heberger"] = async a =>
+            {
+                // L'état lu ici a jusqu'à 10 s : relu avant de dire que la place est prise.
+                if (PrisParUnAutre()) MajDistant((await Task.Run(() => Nuage.Appeler("GET", "/etat", null, null, null, 15000))).Donnees);
+                return await OrdreHeberger(a);
+            };
             ordres["arreter"] = a =>
             {
                 if (demarrageEnCours && !Annulable()) throw new OrdreRefuse("Le démarrage vient de commencer. Réessaie dans deux secondes.");
@@ -358,6 +382,7 @@ namespace Cloudex
             OrdresJoueurs();
             OrdresMods();
             OrdresPoste();
+            OrdresGroupes();
             return ordres;
         }
 
@@ -375,12 +400,15 @@ namespace Cloudex
             throw new OrdreRefuse("Cloudex ne connaît pas encore ton pseudo Minecraft. Tape-le dans Cloudex, sur ce PC.", "pseudo");
         }
 
+        bool PrisParUnAutre() { var h = Hebergeur(); return h != null && !EstMoi(h); }
+
         Task<Dictionary<string, object>> OrdreHeberger(Dictionary<string, object> a)
         {
             if (etat != Etat.Arrete || jeton != null || relais) throw new OrdreRefuse("Ce PC s'occupe déjà d'un serveur.");
             if (majEnCours) throw new OrdreRefuse("Cloudex se met à jour sur ce PC. Réessaie dans une minute.");
             if (creationEnCours) throw new OrdreRefuse("Un serveur est en cours de création sur ce PC.");
             ExigerPseudo();
+            if (PrisParUnAutre()) throw new OrdreRefuse((Json.Texte(Hebergeur(), "pseudo") ?? "Quelqu'un") + " héberge déjà ce serveur.");
             var cp = Json.Dico(distant, "coupure");
             bool malgre = Json.Vrai(a, "malgreCoupure");
             if (cp != null && !EstMoi(cp) && !malgre) throw new OrdreRefuse(Json.Texte(cp, "pseudo") + " n'a pas envoyé son monde.", "coupure");

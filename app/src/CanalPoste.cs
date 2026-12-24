@@ -39,6 +39,13 @@ namespace Cloudex
                 ChangerPseudo(texte);
                 return Fait();
             };
+            ordres["distance"] = a =>
+            {
+                ReglerDistance(Json.Vrai(a, "oui"));
+                DireBonjour();   // avant la réponse : la page relit ce réglage dans la liste des PC
+                // Le premier « Héberger » demande l'accord de Windows, que personne ne donnerait à distance.
+                return Fait(new Dictionary<string, object> { { "accordAFaire", moi.Distance && DirectPropose() } });
+            };
             ordres["codeAjouter"] = OrdreCodeAjouter;
             ordres["compteLire"] = async a => VueCompte(await RangerCompte());
             ordres["compteRejoindre"] = OrdreCompteRejoindre;
@@ -59,7 +66,7 @@ namespace Cloudex
                 });
                 return attente.Task;
             };
-            foreach (var nom in new[] { "pseudo", "codeAjouter", "compteLire", "compteRejoindre", "compteCouper", "ticketAppareil" }) ordresSansServeur.Add(nom);
+            foreach (var nom in new[] { "pseudo", "distance", "codeAjouter", "compteLire", "compteRejoindre", "compteCouper", "ticketAppareil" }) ordresSansServeur.Add(nom);
 
             // ---------- annoncé seulement par un PC qui le peut (Annonces)
             ordres["inviter"] = a =>
@@ -118,10 +125,10 @@ namespace Cloudex
         {
             string code = (Json.Texte(a, "code") ?? "").Trim();
             if (code == "" || code.Length > 200) throw new OrdreRefuse("Tape le code du serveur.");
-            // Une phrase, ou le code d'un autre cloud, changerait de compte : le site perdrait ce PC en route.
+            // Une phrase changerait de compte : le site perdrait ce PC en route.
             var parties = Connexion.Separer(code);
-            if (parties[1] != null && parties[1] != Connexion.Installation) throw new OrdreRefuse(AutreInstallation);
             if (Compte.EstPhrase(parties[0])) throw new OrdreRefuse("C'est une phrase de compte. Il faut le code du serveur.");
+            if (parties[1] != null && !Connexion.Ici(parties[1])) return await OrdreAilleurs(parties, Json.Vrai(a, "ouvrir"));
             if (codeAttendu != null) throw new OrdreRefuse("Un code est déjà en cours d'essai.");
             var attente = new TaskCompletionSource<string>();
             codeAttendu = e => attente.TrySetResult(e);
@@ -144,12 +151,20 @@ namespace Cloudex
         async Task<Dictionary<string, object>> OrdreCompteRejoindre(Dictionary<string, object> a)
         {
             var parties = Connexion.Separer(Json.Texte(a, "phrase"));
-            if (parties[1] != null && parties[1] != Connexion.Installation) throw new OrdreRefuse(AutreInstallation);
             if (!Compte.EstPhrase(parties[0])) throw new OrdreRefuse("Il faut les 4 mots de ta phrase.");
+            if (parties[1] != null && !Connexion.Ici(parties[1])) return await OrdreAilleurs(parties, true);
             var r = await EntrerDansCompte(parties[0]);
             if (!r.Ok) throw new OrdreRefuse(Json.Texte(r.Donnees, "erreur"));
             RamenerApres(r.Donnees);   // jusqu'à 15 s par serveur : la réponse doit partir avant que le lien change de compte
             return null;
+        }
+
+        // Un serveur (ou un compte) d'une autre installation. « ouvre » : Cloudex s'y relance, la page perd ce PC.
+        async Task<Dictionary<string, object>> OrdreAilleurs(string[] parties, bool ouvrir)
+        {
+            var r = await AjouterAilleurs(parties[0], parties[1], false, ouvrir);
+            if (r.Item1 != null) throw new OrdreRefuse(r.Item1);
+            return new Dictionary<string, object> { { "ailleurs", true }, { "ouvre", r.Item2 } };
         }
 
         async void RamenerApres(Dictionary<string, object> compte)

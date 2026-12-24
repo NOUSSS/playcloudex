@@ -106,16 +106,38 @@ namespace Cloudex
         // https://cloudex.<nom>.workers.dev. null : installation faite avec les scripts.
         static readonly System.Text.RegularExpressions.Regex Guidee =
             new System.Text.RegularExpressions.Regex(@"^https://cloudex\.([a-z0-9-]{1,63})\.workers\.dev$");
-        public static string Installation
+        public static string Installation { get { return InstallationDe(Url); } }
+
+        public static string InstallationDe(string url)
         {
-            get
-            {
-                var m = Guidee.Match(Url ?? "");
-                return m.Success ? m.Groups[1].Value : null;
-            }
+            var m = Guidee.Match(url ?? "");
+            return m.Success ? m.Groups[1].Value : null;
         }
 
         public static string AdresseDe(string installation) { return "https://cloudex." + installation + ".workers.dev"; }
+
+        // Après l'« @ » d'un code ou d'un lien : l'installation, ou le site d'une installation faite avec les scripts
+        // (cloudex.exemple.fr). Vrai si c'est ici.
+        public static bool Ici(string chez) { return chez == Installation || (chez != null && chez == Instance.Site); }
+        public static bool EstSite(string chez) { return chez != null && System.Text.RegularExpressions.Regex.IsMatch(chez, @"\.[a-z][a-z0-9-]*$"); }
+
+        // Le cloud derrière un site : lui seul le sait, et ne le dit qu'à qui a un bon code. null : code refusé.
+        // Jamais l'adresse d'un programme : celui de ce PC ne vient pas de là (Groupes.UrlAppli).
+        public static string DemanderAdresse(string site, string code)
+        {
+            var req = (HttpWebRequest)WebRequest.Create("https://" + site + "/api/cloud");
+            req.UserAgent = "cloudex-appli";
+            req.Timeout = req.ReadWriteTimeout = 15000;
+            req.AllowAutoRedirect = false;
+            req.Headers["X-Code"] = code;
+            var r = Nuage.Lire(req);
+            if (r.Code == 403) return null;
+            if (r.Code == 429) throw new Exception("Trop d'essais. Attends une minute.");
+            string url = Json.Texte(r.Donnees, "url");
+            if (!r.Ok || url == null || !System.Text.RegularExpressions.Regex.IsMatch(url, @"^https://[a-z0-9-]{1,63}\.[a-z0-9-]{1,63}\.workers\.dev$"))
+                throw new Exception(site + " ne répond pas comme un site Cloudex.");
+            return url;
+        }
 
         // Ce qu'on donne à un pote : son Cloudex, tout neuf, ne sait pas encore chez qui aller. Le code
         // (ou la phrase de compte) y est donc suivi de l'installation : ABCD-EFGH-JKMN@cloudex-7f3k2p.
@@ -124,10 +146,16 @@ namespace Cloudex
             return string.IsNullOrEmpty(code) || Installation == null ? code : code + "@" + Installation;
         }
 
-        // Le code et l'installation (null s'il n'y en a pas) de ce qui a été tapé.
+        // Le code d'un serveur : comme Complet, et suivi du site si l'installation est faite avec les scripts.
+        public static string CodeComplet(string code)
+        {
+            return string.IsNullOrEmpty(code) || Installation != null || Instance.Site == null ? Complet(code) : code + "@" + Instance.Site;
+        }
+
+        // Le code, et l'installation ou le site (null s'il n'y en a pas) de ce qui a été tapé.
         public static string[] Separer(string texte)
         {
-            var m = System.Text.RegularExpressions.Regex.Match((texte ?? "").Trim(), @"^(.*?)\s*@\s*([A-Za-z0-9-]{1,63})$");
+            var m = System.Text.RegularExpressions.Regex.Match((texte ?? "").Trim(), @"^(.*?)\s*@\s*([A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,5})$");
             return m.Success ? new[] { m.Groups[1].Value.Trim(), m.Groups[2].Value.ToLowerInvariant() } : new[] { (texte ?? "").Trim(), null };
         }
 
@@ -138,19 +166,30 @@ namespace Cloudex
 
         public static void Charger()
         {
+            var c = LireFichier(Chemins.Connexion);
+            string v;
+            if (c.TryGetValue("url", out v)) Url = v;
+            if (c.TryGetValue("cle", out v)) Cle = v;
+            if (c.TryGetValue("salon", out v)) Salon = v;
+        }
+
+        // Les lignes url, cle et salon d'un connexion.txt (celui de ce groupe ou d'un autre, Groupes.cs).
+        public static Dictionary<string, string> LireFichier(string chemin)
+        {
+            var c = new Dictionary<string, string>();
             try
             {
-                foreach (var ligne in File.ReadAllLines(Chemins.Connexion))
+                foreach (var ligne in File.ReadAllLines(chemin))
                 {
                     int i = ligne.IndexOf('=');
                     if (i <= 0) continue;
                     string nom = ligne.Substring(0, i).Trim(), valeur = ligne.Substring(i + 1).Trim();
-                    if (nom == "url") Url = valeur.TrimEnd('/');
-                    else if (nom == "cle") Cle = valeur;
-                    else if (nom == "salon" && valeur.Length > 0) Salon = valeur;
+                    if (nom == "url") c[nom] = valeur.TrimEnd('/');
+                    else if (nom == "cle" || nom == "salon" && valeur.Length > 0) c[nom] = valeur;
                 }
             }
             catch { }
+            return c;
         }
     }
 
@@ -163,6 +202,13 @@ namespace Cloudex
         public static string Cloud;   // installation guidée : la version de ses Workers (Installation.Marque), une fois lue
         static readonly System.Text.RegularExpressions.Regex Nom =
             new System.Text.RegularExpressions.Regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$");
+
+        // Le site noté dans un instance.txt (celui d'un autre groupe, Groupes.cs).
+        public static string SiteDe(string fichier)
+        {
+            try { return File.ReadAllLines(fichier).Where(l => l.StartsWith("site=")).Select(l => Propre(l.Substring(5))).FirstOrDefault(); }
+            catch { return null; }
+        }
 
         static string Propre(string v)
         {
@@ -236,6 +282,7 @@ namespace Cloudex
     class Moi
     {
         public string Machine, Pseudo, Pc;
+        public bool Distance;   // lancement à distance autorisé (Fenetre.cs)
         string phrase;
         // La phrase du compte dit aussi au Worker qui appelle (Droits.cs).
         public string Phrase { get { return phrase; } set { phrase = value; Nuage.Compte = Canal.Empreinte(value); } }
@@ -250,6 +297,7 @@ namespace Cloudex
                 moi.Pseudo = Json.Texte(d, "pseudo");
                 moi.Pc = Json.Texte(d, "pc");
                 moi.Phrase = Json.Texte(d, "phrase");
+                moi.Distance = Json.Vrai(d, "distance");
             }
             catch { }
             // Ne vaut que pour ce PC et ce dossier : une copie donnée à un pote en tire un nouveau, sinon
@@ -260,6 +308,7 @@ namespace Cloudex
                 moi.Machine = Guid.NewGuid().ToString("N");
                 moi.Pc = ici;
                 moi.Phrase = null;
+                moi.Distance = false;
                 moi.Enregistrer();
             }
             return moi;
@@ -276,7 +325,7 @@ namespace Cloudex
 
         public void Enregistrer()
         {
-            try { Json.Ecrire(Chemins.Moi, new Dictionary<string, object> { { "machine", Machine }, { "pseudo", Pseudo }, { "pc", Pc }, { "phrase", Phrase } }); }
+            try { Json.Ecrire(Chemins.Moi, new Dictionary<string, object> { { "machine", Machine }, { "pseudo", Pseudo }, { "pc", Pc }, { "phrase", Phrase }, { "distance", Distance } }); }
             catch { }
         }
     }
@@ -309,6 +358,12 @@ namespace Cloudex
         public bool Ok { get { return Code >= 200 && Code < 300; } }
     }
 
+    // Cloudflare a répondu à la place du Worker : la demande n'y est jamais entrée.
+    class PasEncoreException : Exception
+    {
+        public PasEncoreException() : base("ton cloud ne répond pas encore. S'il vient d'être installé, attends deux minutes et recommence") { }
+    }
+
     static class Nuage
     {
         // Chaque objet coûte au Worker un temps fixe, quelle que soit sa taille : c'est leur nombre à la fois
@@ -327,27 +382,47 @@ namespace Cloudex
 
         // Le code d'accès désigne le serveur ; X-Salon ne sert plus qu'à demander l'appli (« appli »).
         // Sans code (installation d'avant les codes, ou admin), l'ancienne clé et le salon.
-        static HttpWebRequest Requete(string methode, string chemin, string salon, int delai, string code = null)
+        // « appli » : toujours le cloud d'où vient ce programme (Groupes.UrlAppli). cloud : celui d'un autre groupe.
+        static HttpWebRequest Requete(string methode, string chemin, string salon, int delai, string code = null, string cloud = null)
         {
-            var req = (HttpWebRequest)WebRequest.Create(Connexion.Url + chemin);
+            bool appli = salon == "appli";
+            var req = (HttpWebRequest)WebRequest.Create((cloud ?? (appli ? Groupes.UrlAppli : Connexion.Url)) + chemin);
             req.Method = methode;
             req.UserAgent = "Cloudex/4";
             req.Timeout = delai;
             req.ReadWriteTimeout = delai;
-            code = code ?? Connexion.Code;
+            code = code ?? (appli ? Groupes.CodeAppli : Connexion.Code);
+            string cle = cloud != null ? null : appli ? Groupes.CleAppli : Connexion.Cle;
             if (!string.IsNullOrEmpty(code)) req.Headers["X-Code"] = code;
-            else if (!string.IsNullOrEmpty(Connexion.Cle)) req.Headers["X-Cle"] = Connexion.Cle;
+            else if (!string.IsNullOrEmpty(cle)) req.Headers["X-Cle"] = cle;
             req.Headers["X-Salon"] = salon ?? Connexion.Salon;
             return req;
         }
 
+        // Un Worker neuf n'est servi partout qu'au bout de deux minutes au plus (erreur 1042 dans la documentation de
+        // Cloudflare) : après une première bonne réponse, certaines tombent encore à côté. Jusque-là, on les refait.
+        public static DateTime NeufJusqua;
+        public static int PauseNeuf = 500;
+
         public static ReponseNuage Appeler(string methode, string chemin, object corps = null,
-            string salon = null, string admin = null, int delai = 20000, string code = null)
+            string salon = null, string admin = null, int delai = 20000, string code = null, string cloud = null)
         {
-            var req = Requete(methode, chemin, salon, delai, code);
-            if (admin == null && req.Headers["X-Code"] != null) admin = Admin.Cle;   // il a toutes les permissions du serveur
+            while (true)
+            {
+                try { return Appeler1(methode, chemin, corps, salon, admin, delai, code, cloud); }
+                catch (PasEncoreException) { if (DateTime.UtcNow > NeufJusqua) throw; }
+                Thread.Sleep(PauseNeuf);
+            }
+        }
+
+        static ReponseNuage Appeler1(string methode, string chemin, object corps, string salon, string admin, int delai, string code, string cloud)
+        {
+            var req = Requete(methode, chemin, salon, delai, code, cloud);
+            // La clé d'admin et le compte d'ici : jamais dans un autre cloud.
+            bool ici = cloud == null && (salon != "appli" || Chemins.Groupe == null);
+            if (ici && admin == null && req.Headers["X-Code"] != null) admin = Admin.Cle;   // il a toutes les permissions du serveur
             if (admin != null) req.Headers["X-Admin"] = admin;
-            string compte = Compte;
+            string compte = ici ? Compte : null;
             if (compte != null) req.Headers["X-Compte"] = compte;
             if (corps != null)
             {
@@ -360,7 +435,7 @@ namespace Cloudex
         }
 
         // La réponse du Worker (JSON), y compris pour un code d'erreur.
-        static ReponseNuage Lire(HttpWebRequest req)
+        public static ReponseNuage Lire(HttpWebRequest req)
         {
             HttpWebResponse rep;
             try { rep = (HttpWebResponse)req.GetResponse(); }
@@ -378,6 +453,8 @@ namespace Cloudex
 
         static ReponseNuage Comprendre(int statut, string brut)
         {
+            // 1104 : vu sur un Worker neuf, au milieu des 1042.
+            if (Regex.IsMatch(brut, @"^\s*error code: (1042|1104)\s*$")) throw new PasEncoreException();
             var reponse = new ReponseNuage { Code = statut, Brut = brut };
             try { reponse.Donnees = Json.Serialiseur.DeserializeObject(reponse.Brut) as Dictionary<string, object>; }
             catch { }
@@ -466,7 +543,8 @@ namespace Cloudex
                 catch (WebException ex)
                 {
                     var rep = ex.Response as HttpWebResponse;
-                    if (rep != null && (int)rep.StatusCode < 500 && (int)rep.StatusCode != 408 && (int)rep.StatusCode != 429) throw;
+                    bool neuf = rep != null && (int)rep.StatusCode == 404 && DateTime.UtcNow < NeufJusqua;
+                    if (rep != null && !neuf && (int)rep.StatusCode < 500 && (int)rep.StatusCode != 408 && (int)rep.StatusCode != 429) throw;
                     if (essai >= attentes.Length) throw;
                     Thread.Sleep(attentes[essai]);
                 }

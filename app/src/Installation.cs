@@ -50,7 +50,7 @@ namespace Cloudex
 
         public static string Compte, Mail;   // compte Cloudflare choisi et adresse mail de la personne
 
-        static string Fichier { get { return Path.Combine(Chemins.App, "cloudflare.json"); } }
+        static string Fichier { get { return Path.Combine(Chemins.AppGroupe, "cloudflare.json"); } }
 
         public static void Charger()
         {
@@ -455,6 +455,7 @@ namespace Cloudex
             }
             Codes = AttendreCloud(cloud, admin);   // Site aussi, s'il est sur un domaine de la personne
             jeton.ThrowIfCancellationRequested();
+            Nuage.NeufJusqua = DateTime.UtcNow.AddMinutes(2);
             Connexion.Url = cloud;
             Connexion.Enregistrer();
             Finie = true;
@@ -745,7 +746,7 @@ namespace Cloudex
                 catch (ArgumentException) { raison = "réponse illisible"; }   // page d'attente de Cloudflare
                 if (DateTime.UtcNow > fin) throw new Exception("Ton cloud est en place mais ne répond pas encore (" + raison + "). Recommence dans quelques minutes.");
                 OublierNoms();
-                Patienter(Pause);
+                Patienter(Pause / 5);
             }
         }
     }
