@@ -233,6 +233,19 @@ static class EssaiInstallation
         Regler("{\"muet\":true}");
         Cas("stockage : sans les statistiques, la place seule", compteurs() == "mondes=9501000000");
         Statique(exe.GetType("Cloudex.Connexion"), "Url", cloud);
+
+        // ---- Worker neuf, où Cloudflare répond encore parfois à sa place
+        var nuage = exe.GetType("Cloudex.Nuage"); Statique(nuage, "PauseNeuf", 10);
+        Func<string> creer = () => appeler(nuage, "Appeler", new object[] { "POST", "/admin/serveur", new Dictionary<string, object> { { "id", "neuf" }, { "nom", "Neuf" }, { "nouveau", true }, { "essai", true } }, null, cle2, 20000, "", null }) as string ?? "créé";
+        Cas("l'installation laisse deux minutes à son cloud", (DateTime)nuage.GetField("NeufJusqua", Tout).GetValue(null) > DateTime.UtcNow.AddSeconds(30));
+        Regler("{\"pasEncore\":3}");
+        string cree = creer();
+        Cas("Worker neuf : la demande est refaite (" + cree + ")", cree == "créé" && (int)De(Etat(), "pasEncore") == 0);
+        Statique(nuage, "NeufJusqua", DateTime.UtcNow);
+        Regler("{\"pasEncore\":1000}");
+        string muet = creer();
+        Cas("cloud qui ne répond toujours pas : dit clairement (" + muet + ")", muet.StartsWith("ERREUR ton cloud ne répond pas encore"));
+        Regler("{\"pasEncore\":0}");
         rendu = appeler(stockage, "Serveurs", new object[] { null });
         bool jamais = De(rendu, "date") != null && Convert.ToInt32(De(rendu, "jours")) == 30;
         rendu = appeler(stockage, "Serveurs", new object[] { 7 });

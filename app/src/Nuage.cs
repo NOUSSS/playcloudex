@@ -358,6 +358,12 @@ namespace Cloudex
         public bool Ok { get { return Code >= 200 && Code < 300; } }
     }
 
+    // Cloudflare a répondu à la place du Worker : la demande n'y est jamais entrée.
+    class PasEncoreException : Exception
+    {
+        public PasEncoreException() : base("ton cloud ne répond pas encore. S'il vient d'être installé, attends deux minutes et recommence") { }
+    }
+
     static class Nuage
     {
         // Chaque objet coûte au Worker un temps fixe, quelle que soit sa taille : c'est leur nombre à la fois
@@ -393,8 +399,23 @@ namespace Cloudex
             return req;
         }
 
+        // Un Worker neuf n'est servi partout qu'au bout de deux minutes au plus (erreur 1042 dans la documentation de
+        // Cloudflare) : après une première bonne réponse, certaines tombent encore à côté. Jusque-là, on les refait.
+        public static DateTime NeufJusqua;
+        public static int PauseNeuf = 500;
+
         public static ReponseNuage Appeler(string methode, string chemin, object corps = null,
             string salon = null, string admin = null, int delai = 20000, string code = null, string cloud = null)
+        {
+            while (true)
+            {
+                try { return Appeler1(methode, chemin, corps, salon, admin, delai, code, cloud); }
+                catch (PasEncoreException) { if (DateTime.UtcNow > NeufJusqua) throw; }
+                Thread.Sleep(PauseNeuf);
+            }
+        }
+
+        static ReponseNuage Appeler1(string methode, string chemin, object corps, string salon, string admin, int delai, string code, string cloud)
         {
             var req = Requete(methode, chemin, salon, delai, code, cloud);
             // La clé d'admin et le compte d'ici : jamais dans un autre cloud.
@@ -432,6 +453,8 @@ namespace Cloudex
 
         static ReponseNuage Comprendre(int statut, string brut)
         {
+            // 1104 : vu sur un Worker neuf, au milieu des 1042.
+            if (Regex.IsMatch(brut, @"^\s*error code: (1042|1104)\s*$")) throw new PasEncoreException();
             var reponse = new ReponseNuage { Code = statut, Brut = brut };
             try { reponse.Donnees = Json.Serialiseur.DeserializeObject(reponse.Brut) as Dictionary<string, object>; }
             catch { }
@@ -520,7 +543,8 @@ namespace Cloudex
                 catch (WebException ex)
                 {
                     var rep = ex.Response as HttpWebResponse;
-                    if (rep != null && (int)rep.StatusCode < 500 && (int)rep.StatusCode != 408 && (int)rep.StatusCode != 429) throw;
+                    bool neuf = rep != null && (int)rep.StatusCode == 404 && DateTime.UtcNow < NeufJusqua;
+                    if (rep != null && !neuf && (int)rep.StatusCode < 500 && (int)rep.StatusCode != 408 && (int)rep.StatusCode != 429) throw;
                     if (essai >= attentes.Length) throw;
                     Thread.Sleep(attentes[essai]);
                 }
