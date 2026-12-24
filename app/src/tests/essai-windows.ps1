@@ -8,7 +8,7 @@ $ProgressPreference = 'SilentlyContinue'
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw "essai refusé : seulement sur une machine jetable de GitHub" }
 
 # Deux dossiers : deux PC différents pour Cloudex.
-# Pas Expand-Archive : dix fois plus lent dans ce PowerShell.
+# Pas Expand-Archive, bien plus lent dans ce PowerShell.
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 foreach ($pc in 'pc1', 'pc2') { [IO.Compression.ZipFile]::ExtractToDirectory($Zip, (Join-Path $Travail $pc)) }
 
