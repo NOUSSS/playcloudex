@@ -258,7 +258,7 @@
   const AILLEURS = "cloudex-ailleurs";
   const ailleurs = () => {
     if (!hote || html.classList.contains("pl-visiteur")) return [];
-    const p = pcs.find((x) => x.ouvert && x.etat && x.etat.ailleurs && x.sait.includes("ouvrirAilleurs"));
+    const p = pcs.find((x) => x.ouvert && x.etat && x.etat.ailleurs);
     try { if (p) localStorage.setItem(AILLEURS, JSON.stringify(p.etat.ailleurs)); else return JSON.parse(localStorage.getItem(AILLEURS)) || []; } catch (e) { if (!p) return []; }
     return p.etat.ailleurs;
   };

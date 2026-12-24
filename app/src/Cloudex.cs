@@ -3461,7 +3461,7 @@ namespace SurvieGifi
                 if (refus != null) MontrerRefus(refus);
             }
             else if (SansAttache) return true;
-            else if (lien[1] != null && lien[2] != null) AjouterCode(lien[1] + "@" + lien[2], true);
+            else if (lien[1] != null && lien[2] != null) { lienAjoute = brut; AjouterCode(lien[1] + "@" + lien[2], true); }
             else MontrerRefus(Inconnu);
             return true;
         }
@@ -6575,7 +6575,7 @@ namespace SurvieGifi
                 if (redemarrer)
                 {
                     Journal("[Appli] Mise à jour installée : redémarrage de l'appli.");
-                    var args = Environment.GetCommandLineArgs().Skip(1).Where(a => a != "--redemarrage")
+                    var args = Environment.GetCommandLineArgs().Skip(1).Where(a => a != "--redemarrage" && !Groupes.Passage(a))
                         .Where(a => !LienCloudex.SansFenetre(a) || (!rangee && relierVers != null))   // fenêtre rouverte depuis : elle revient
                         .Concat(rangee && lienOnglet != null ? new[] { relierVers == null ? Regex.Replace(lienOnglet, "relier/", "fond/", RegexOptions.IgnoreCase) : lienOnglet } : new string[0])   // sans rouvrir un onglet déjà connecté
                         .Concat(new[] { "--redemarrage" });
@@ -6591,6 +6591,7 @@ namespace SurvieGifi
                 pageprete = false;
                 vue.Reload();
             }
+            catch (AccesRefuseException ex) { Groupes.CodeAppliRefuse(); Journal("[Appli] Mise à jour impossible pour l'instant : " + ex.Message); }
             catch (Exception ex) { Journal("[Appli] Mise à jour impossible pour l'instant : " + ex.Message); }
             finally
             {

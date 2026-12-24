@@ -41,6 +41,8 @@ namespace SurvieGifi
             try
             {
                 if (args.Contains("--publier-appli")) return null;
+                // Lignes de commande de l'admin : la racine, sauf --groupe=, jamais le dernier affiché.
+                bool commande = args.Any(a => a == "--auto" || a == "--synchro-seule" || a.StartsWith("--sortir-sauvegarde="));
                 string lien = args.Skip(1).FirstOrDefault(a => LienCloudex.Lire(a) != null);
                 string demande = args.FirstOrDefault(a => a.StartsWith("--groupe="));
                 if (lien == null && demande != null)
@@ -49,7 +51,7 @@ namespace SurvieGifi
                     return Forme.IsMatch(demande) && Directory.Exists(Dossier(racine, demande)) ? demande : null;
                 }
                 string note = File.Exists(Note(racine)) ? File.ReadAllText(Note(racine)).Trim() : "";
-                if (!Forme.IsMatch(note) || Lire(racine, note).Serveurs.Count == 0) note = null;
+                if (commande || !Forme.IsMatch(note) || Lire(racine, note).Serveurs.Count == 0) note = null;
                 if (lien == null) return note;
                 var vise = PourLien(Tous(racine), note, LienCloudex.Lire(lien));
                 return vise == null ? note : vise.Nom;
@@ -142,10 +144,17 @@ namespace SurvieGifi
             get
             {
                 if (Chemins.Groupe == null) return Connexion.Code;
-                var s = racine.Value.Serveurs.FirstOrDefault(x => x.Id == racine.Value.Dernier) ?? racine.Value.Serveurs.FirstOrDefault();
-                return s == null ? null : s.Code;
+                var codes = racine.Value.Serveurs.OrderBy(x => x.Id == racine.Value.Dernier ? 0 : 1).Select(x => x.Code).ToList();
+                return codes.Count == 0 ? null : codes[refus % codes.Count];
             }
         }
+
+        // Serveur supprimé, ou code changé, depuis la dernière ouverture de la racine : le suivant au prochain essai.
+        static int refus;
+        public static void CodeAppliRefuse() { refus++; }
+
+        // Options qui ne servent qu'à l'arrivée dans un groupe : une mise à jour qui relance Cloudex ne les reprend pas.
+        public static bool Passage(string option) { return option == "--creer-site" || option.StartsWith("--ecran="); }
     }
 
     partial class FenetrePrincipale
@@ -283,11 +292,13 @@ namespace SurvieGifi
             if (!ouvrir || RefusGroupe() != null) return Tuple.Create((string)null, false);
             string vers = g.Nom;
             // La réponse part d'abord vers la page qui l'attend.
-            PlusTard(1, () => { string r = OuvrirGroupe(vers, "--serveur=" + id); if (r != null) MontrerRefus(r); });
+            PlusTard(1, () => { string r = OuvrirGroupe(vers, duLien ? lienAjoute : "--serveur=" + id); if (r != null) MontrerRefus(r); });
             return Tuple.Create((string)null, true);
         }
 
-        const string Inconnu = "Ce Cloudex ne connaît pas encore ce serveur. Demande son code, puis ajoute-le.";
+        string lienAjoute;   // lien cloudex:// qui propose un serveur d'un autre cloud : Cloudex se relance avec lui
+
+        const string Inconnu = "Ce Cloudex ne connaît pas encore ce serveur. Demande un lien d'invitation à ton pote.";
 
         // Ordres du site (CanalPoste.cs). La réponse part avant que Cloudex se relance.
         void OrdresGroupes()
