@@ -116,7 +116,7 @@
   .onglets a { padding: 6px 12px; border-radius: 4px; text-decoration: none; color: var(--texte-2); font-weight: 600; transition: background-color .12s, color .12s; }
   .onglets a:hover { background: var(--survol); color: var(--texte); }
   .onglets a[aria-current] { background: var(--survol); color: var(--texte); }
-  /* Bouton dont le texte change (Héberger / Ouvrir l'appli, Copier / Copié) : tous ses textes
+  /* Bouton dont le texte change (Héberger / Ouvrir l'appli) : tous ses textes
      occupent la même case, seul l'actif se voit ; le bouton garde la largeur du plus long. */
   .libelles { display: inline-grid; }
   .libelles > * { grid-area: 1 / 1; text-align: center; }
@@ -605,10 +605,14 @@
   .jeux button:hover { color: var(--texte); }
   .jeux button[aria-selected="true"] { color: var(--texte); background: var(--survol); }
   .adresse { display: none; align-items: center; gap: 10px; padding: 6px 6px 6px 16px; max-width: 100%; background: var(--voile); border: 2px solid var(--filet); border-radius: 8px; }
-  .adresse.choisie { display: flex; }
+  .adresse.choisie { position: relative; display: flex; }
   .adresse dt { display: none; }
   .adresse dd { flex: 1; min-width: 0; font-family: var(--mono); font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .copier { flex: none; height: 34px; padding: 0 14px; font-size: 13px; }
+  /* Toute la ligne se copie d'un clic : le bouton n'est que l'icône, sa zone couvre l'adresse. */
+  .copier { flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; background: none; color: var(--texte-2); cursor: pointer; }
+  .copier::after { content: ""; position: absolute; inset: 0; border-radius: 6px; } .copier:focus-visible { outline: none; } .copier:focus-visible::after { outline: 2px solid var(--texte); }
+  .copier svg { width: 18px; height: 18px; } .copier.copie { color: var(--ok); }
+  .adresse { transition: background-color .12s; } .adresse:has(.copier:is(:hover, :focus-visible)) { background: var(--survol); }
   .rejoindre .vide { max-width: 320px; padding: 10px 14px; text-align: right; background: var(--voile); border: 2px solid var(--filet); border-radius: 8px; color: var(--texte-2); }
   /* Téléphone, serveur ouvert aux consoles : trois jeux et « Inviter » ne tiennent pas sur une ligne. */
   @media (max-width: 480px) { .rejoindre:has(#coConsole) > .ligne-jeu { grid-column: 1 / -1; } .rejoindre:has(#coConsole) > #poInviter { grid-area: auto / 1 / auto / -1; justify-self: start; } }
@@ -809,7 +813,7 @@
   a.carte { transition: border-color .12s, transform 160ms var(--ease-out); }
   a.carte:active { transform: scale(.985); }
 
-  /* Copier → Copié, Héberger → Ouvrir l'appli : les libellés se croisent (flou bref, léger zoom). */
+  /* Héberger → Ouvrir l'appli : les libellés se croisent (flou bref, léger zoom). */
   .libelles > * { transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out), filter 180ms var(--ease-out), visibility 0s; }
   .libelles > :not(.actif) { opacity: 0; transform: scale(.8); filter: blur(3px); transition-property: opacity, transform, filter, visibility; transition-delay: 0s, 0s, 0s, 180ms; }
 
@@ -1233,6 +1237,9 @@
     femelle: '<g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="9" r="6"/><path d="M12 15v7m-3.5-3.5h7"/></g>',
     etoile: '<path fill="currentColor" d="m12 2.5 2.9 6.1 6.6.8-4.9 4.6 1.3 6.5L12 17.3l-5.9 3.2 1.3-6.5-4.9-4.6 6.6-.8z"/>',
     coeur: '<path fill="currentColor" d="M12 21s-8.5-5.3-8.5-11.2A4.8 4.8 0 0 1 12 6.6a4.8 4.8 0 0 1 8.5 3.2C20.5 15.7 12 21 12 21z"/>',
+    copier: '<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V4h11v1"/></g>',
+    check: '<path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>',
+    croix: '<path d="m5 5 14 14m0-14L5 19" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>',
     // cle, oeil, oeilBarre : key-round, eye, eye-off de Lucide (licence ISC)
     cle: '<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></g>',
     oeil: '<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></g>',
@@ -1403,7 +1410,7 @@
   // Colonne de droite avant l'état du serveur : adresses, texte pour héberger, fil d'activité.
   function squelettesEtat() {
     $("adresses").replaceChildren(el("div", { classe: "adresse choisie squelette", "aria-hidden": "true" },
-      el("dd", { style: "width:260px" }, barre("100%")), el("span", { classe: "bouton copier", style: "visibility:hidden" }, "Copier")));
+      el("dd", { style: "width:260px" }, barre("100%")), el("span", { classe: "copier" })));
     $("fil").replaceChildren(...fois(combien("fil", 4), () => el("li", { classe: "evenement squelette", "aria-hidden": "true" },
       el("span", { classe: "pastille" }), el("p", null, barre("75%"), el("time", null, barre("40%"))))));
   }
@@ -1610,8 +1617,13 @@
     // ne la donne qu'à qui est reconnu, connecté, ou tape le code du serveur (lireAdresses).
     const a = adresses || {}, liste = $("adresses"), neuves = [];
     const adresse = (titre, valeur) => {
-      const b = el("button", { classe: "bouton copier", type: "button", "aria-label": "Copier l’adresse " + titre }, libelles("Copier", "Copié"));
-      b.addEventListener("click", async () => { try { await navigator.clipboard.writeText(valeur); libelle(b, "Copié"); setTimeout(() => libelle(b, "Copier"), 1400); } catch (e) {} });
+      const b = el("button", { classe: "copier", type: "button", title: "Copier " + valeur, "aria-label": "Copier l’adresse " + titre }, svg("copier"));
+      b.addEventListener("click", async () => {
+        let fait = true;
+        try { await navigator.clipboard.writeText(valeur); } catch (e) { fait = false; getSelection().selectAllChildren(b.previousElementSibling); }   // refusé : l'adresse est sélectionnée, prête à copier à la main
+        b.replaceChildren(svg(fait ? "check" : "croix")); b.classList.toggle("copie", fait); b.title = fait ? "Copié" : "Copie refusée";
+        clearTimeout(b.retour); b.retour = setTimeout(() => { b.replaceChildren(svg("copier")); b.classList.remove("copie"); b.title = "Copier " + valeur; }, 1400);
+      });
       neuves.push(el("div", { classe: "adresse" }, el("dt", { texte: titre }), el("dd", { texte: valeur, title: valeur }), b));
     };
     // Palworld : l'adresse sur PC (Rejoindre une partie multijoueur), le nom du serveur sur PS5

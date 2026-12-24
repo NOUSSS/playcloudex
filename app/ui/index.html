@@ -249,7 +249,9 @@
   #btnPhraseAttente { margin-bottom: 20px; }
   .compte-attente { padding: 20px 0; color: var(--texte-2); }
   .compte-attente.err { color: var(--erreur); }
-  .mots { display: flex; gap: 8px; }
+  .mots { display: flex; align-items: center; gap: 8px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+  .mots .ico { flex: none; width: 18px; height: 18px; margin-left: 4px; color: var(--texte-2); } .mots.copie .ico { color: var(--ok); }
+  .mots:hover:not(:disabled) .mot { background: var(--survol); }
   .mot { flex: 1; min-width: 0; height: 48px; display: flex; align-items: center; justify-content: center; padding: 0 6px; overflow: hidden;
     background: var(--puits); border: 2px solid var(--filet); border-radius: var(--r); font-size: var(--t3); white-space: nowrap; user-select: text; }
   .compte-rang { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
@@ -424,10 +426,6 @@
   .copiables[data-choix="consoles"] [data-k="consoles"],
   .copiables[data-choix="pc"] [data-k="pc"], .copiables[data-choix="ps5"] [data-k="ps5"], .copiables [data-k="toujours"] { display: flex; }
   #secPalworld .copiables { display: flex; flex-direction: column; gap: 12px; }
-  /* L'adresse Palworld garde son port en entier : « Copier » ne s'affiche qu'au survol, par-dessus. */
-  #secPalworld .a-copier { padding-right: 12px; }
-  #secPalworld .a-copier .indic { opacity: 0; background: var(--puits); }
-  #secPalworld .a-copier:hover .indic, #secPalworld .a-copier:focus-visible .indic, #secPalworld .a-copier.copie .indic { opacity: 1; }
   .av.sphere { background: var(--puits); }
   .av.sphere svg { width: 100%; height: 100%; }
   .av.pal { width: 30px; height: 30px; margin: -3px 0; border-radius: 50%; background: var(--puits); image-rendering: auto; }
@@ -435,14 +433,16 @@
   .copiable { min-width: 0; flex-direction: column; align-items: stretch; gap: 6px; }
   .copiable > small { font-weight: 500; }
   .copiable .bouton { align-self: flex-start; }
-  .a-copier { position: relative; width: 100%; height: 48px; display: flex; align-items: center; padding: 0 76px 0 16px; background: var(--puits);
-    border: 2px solid var(--filet); border-radius: var(--r); text-align: left; transition: border-color .12s; }
-  .a-copier:hover:not(:disabled) { border-color: var(--bord); }
+  .a-copier { width: 100%; height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: var(--puits);
+    border: 2px solid var(--filet); border-radius: var(--r); text-align: left; transition: background-color .12s; }
+  .a-copier:hover:not(:disabled) { background: var(--survol); }
+  #rangCode .a-copier { height: 36px; }
   .a-copier:disabled { cursor: default; }
-  .a-copier code { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
-  .a-copier .indic { position: absolute; top: 50%; right: 8px; padding: 2px 6px; font-size: var(--t1); line-height: 16px; font-weight: 600; color: var(--texte-2); transform: translateY(-50%); pointer-events: none; }
-  .a-copier.copie { border-color: var(--ok); }
-  .a-copier.copie .indic { color: var(--ok); }
+  .a-copier code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+  .a-copier .indic { flex: none; width: 18px; height: 18px; color: var(--texte-2); }
+  .code-copie { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; border: 0; border-radius: var(--r); background: var(--puits); color: inherit; font: inherit; font-weight: 600; vertical-align: bottom; }
+  .code-copie:hover { background: var(--survol); } .code-copie .ico { width: 14px; height: 14px; }
+  :is(.a-copier, .code-copie).copie .ico { color: var(--ok); }
   .lien.port code { font-size: var(--t1); line-height: 16px; }
   .lien.port.copie { color: var(--ok); }
 
@@ -483,9 +483,6 @@
   .rg-large, #feuille:not([data-jeu="minecraft"]) #rangCode { grid-column: 1 / -1; }
   .rg-tuile h4 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; font-size: var(--t1); font-weight: 500; color: var(--texte-2); }
   .rg-rang { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
-  .rg-rang code { font-size: 18px; letter-spacing: .04em; color: var(--texte); user-select: text; overflow-wrap: anywhere; }
-  #rangCode .rg-rang { flex-wrap: nowrap; }
-  #rangCode code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; letter-spacing: 0; }
   .rg-rang p { color: var(--texte-2); }
   .rg-choix, .rg-bascules, .rg-plugins { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px 16px; }
   .rg-bascules { margin-top: 6px; }
@@ -541,7 +538,6 @@
     .rg-mc-ligne { flex-basis: 100%; }
     .rg-mc-boutons { flex-direction: row; flex-basis: 100%; }
     .rg-mc-boutons > * { flex: 1; }
-    .rg-rang code { font-size: 16px; }
     .rg-barre { grid-template-columns: minmax(0, 1fr); bottom: 12px; }
     .rg-puce .rg-relance span { display: none; }
     .rg-barre-boutons > * { flex: 1; justify-content: center; }
@@ -1011,15 +1007,15 @@
         </div>
         <div class="copiables" id="copiables" data-choix="java">
           <div class="copiable" data-k="java">
-            <button class="a-copier" data-copie="adrJava" title="Copier l’adresse Java"><code id="adrJava">—</code><span class="indic">Copier</span></button>
+            <button class="a-copier" data-copie="adrJava" title="Copier l’adresse Java"><code id="adrJava">—</code><svg class="ico indic" aria-hidden="true"><use href="#i-copier"/></svg></button>
             <small>PC (Java), pas besoin de port</small>
           </div>
           <div class="copiable" data-k="bedrock">
-            <button class="a-copier" data-copie="adrBedrock" title="Copier l’adresse Bedrock"><code id="adrBedrock">—</code><span class="indic">Copier</span></button>
+            <button class="a-copier" data-copie="adrBedrock" title="Copier l’adresse Bedrock"><code id="adrBedrock">—</code><svg class="ico indic" aria-hidden="true"><use href="#i-copier"/></svg></button>
             <small>Téléphone (Bedrock), port <button class="lien port" data-copie="portBedrock" title="Copier le port Bedrock"><code id="portBedrock">—</code></button></small>
           </div>
           <div class="copiable" id="accesConsole" data-k="consoles" hidden>
-            <button class="a-copier" id="btnCopieConsole" data-copie="adrConsole" title="Copier le pseudo Xbox du serveur"><code id="adrConsole">—</code><span class="indic">Copier</span></button>
+            <button class="a-copier" id="btnCopieConsole" data-copie="adrConsole" title="Copier le pseudo Xbox du serveur"><code id="adrConsole">—</code><svg class="ico indic" aria-hidden="true"><use href="#i-copier"/></svg></button>
             <small id="aideConsole">Ajouter ce compte en ami, puis onglet Amis</small>
             <button class="bouton petit" id="btnConsoles" hidden>Ouvrir aux consoles</button>
           </div>
@@ -1038,15 +1034,15 @@
         </div>
         <div class="copiables" id="copiablesPal" data-choix="pc">
           <div class="copiable" data-k="pc">
-            <button class="a-copier" data-copie="adrPalworld" title="Copier l’adresse"><code id="adrPalworld">—</code><span class="indic">Copier</span></button>
+            <button class="a-copier" data-copie="adrPalworld" title="Copier l’adresse"><code id="adrPalworld">—</code><svg class="ico indic" aria-hidden="true"><use href="#i-copier"/></svg></button>
             <small>Rejoindre une partie multijoueur, puis colle l’adresse</small>
           </div>
           <div class="copiable" data-k="ps5">
-            <button class="a-copier" data-copie="nomPalworld" title="Copier le nom du serveur"><code id="nomPalworld">—</code><span class="indic">Copier</span></button>
+            <button class="a-copier" data-copie="nomPalworld" title="Copier le nom du serveur"><code id="nomPalworld">—</code><svg class="ico indic" aria-hidden="true"><use href="#i-copier"/></svg></button>
             <small>Serveurs communautaires, puis cherche ce nom</small>
           </div>
           <div class="copiable" data-k="toujours">
-            <button class="a-copier" data-copie="mdpPalworld" title="Copier le mot de passe"><code id="mdpPalworld">—</code><span class="indic">Copier</span></button>
+            <button class="a-copier" data-copie="mdpPalworld" title="Copier le mot de passe"><code id="mdpPalworld">—</code><svg class="ico indic" aria-hidden="true"><use href="#i-copier"/></svg></button>
             <small>Mot de passe, demandé en entrant</small>
           </div>
         </div>
@@ -1079,7 +1075,7 @@
     </section>
     <section class="compte-bloc" id="blocSite" hidden>
       <h2>Ton site</h2>
-      <button class="a-copier" data-copie="adresseSite" title="Copier l’adresse du site"><code id="adresseSite">—</code><span class="indic">Copier</span></button>
+      <button class="a-copier" data-copie="adresseSite" title="Copier l’adresse du site"><code id="adresseSite">—</code><svg class="ico indic" aria-hidden="true"><use href="#i-copier"/></svg></button>
       <div id="siteChoix">
         <div class="liens" id="siteLiens"></div>
         <form id="siteForm" autocomplete="off" hidden>
@@ -1096,8 +1092,8 @@
       <p class="aide err" id="compteErreur" hidden></p>
       <section class="compte-bloc">
         <h2>Ta phrase de compte</h2>
-        <div class="mots" id="compteMots"></div>
-        <div class="compte-rang" id="phraseActions"><button class="bouton petit" data-copie="comptePhrase" title="Copier la phrase">Copier</button><button class="lien" id="btnAutrePhrase">J’ai déjà une phrase</button><code id="comptePhrase" hidden>—</code></div>
+        <button class="mots" id="compteMots" data-copie="comptePhrase" title="Copier la phrase"></button>
+        <div class="compte-rang" id="phraseActions"><button class="lien" id="btnAutrePhrase">J’ai déjà une phrase</button><code id="comptePhrase" hidden>—</code></div>
         <p class="compte-note" id="phraseNote">Garde-la pour toi : elle ouvre tes serveurs depuis n’importe où.</p>
         <form id="formPhrase" hidden autocomplete="off">
           <input class="champ" id="champPhrase" maxlength="200" spellcheck="false" placeholder="Les 4 mots de ta phrase" aria-label="Ta phrase de compte">
@@ -1109,7 +1105,7 @@
         <h2>Agents</h2>
         <div class="agents" id="compteAgents"></div>
         <p class="compte-aide"><span class="logos" id="compteExemples"></span><span>Ajoute un connecteur personnalisé avec cette adresse.</span></p>
-        <button class="a-copier" data-copie="compteMcp" title="Copier l’adresse du connecteur"><code id="compteMcp">—</code><span class="indic">Copier</span></button>
+        <button class="a-copier" data-copie="compteMcp" title="Copier l’adresse du connecteur"><code id="compteMcp">—</code><svg class="ico indic" aria-hidden="true"><use href="#i-copier"/></svg></button>
       </section>
       <section class="compte-bloc" id="blocServeurs">
         <h2>Dans ton compte</h2>
@@ -1155,7 +1151,7 @@
         <div class="rg-tuiles">
           <section class="rg-tuile" id="rangCode" hidden>
             <h4 id="titreCode">Lien d’invitation</h4>
-            <div class="rg-rang"><code id="codeAcces">—</code><button class="bouton" data-copie="codeAcces" title="Copier l’invitation"><svg class="ico" aria-hidden="true"><use href="#i-copier"/></svg><span class="indic">Copier</span></button></div>
+            <button class="a-copier" data-copie="codeAcces" title="Copier l’invitation"><code id="codeAcces">—</code><svg class="ico indic" aria-hidden="true"><use href="#i-copier"/></svg></button>
           </section>
           <section class="rg-tuile rg-du-monde pas-pal">
             <h4>Comptes Minecraft<span class="rg-relance" id="comptesRelance" hidden><svg class="ico" aria-hidden="true"><use href="#i-actualiser"/></svg><span></span></span></h4>
@@ -2227,10 +2223,9 @@
     // Consoles : MCXboxBroadcast attend qu'on relie le compte Microsoft du serveur (admin seulement).
     const co = e.consoles || {};
     if (co.connexion && e.mode === "moi")
-      liste.push(bandeau("info", "Connecte le compte console du serveur. Ouvre <b>" + esc(co.connexion.lien) + "</b> et entre le code <b>"
-        + esc(co.connexion.code) + "</b>. Utilise le compte Microsoft créé pour le serveur, pas le tien.",
-        [{ texte: "Copier le code", action: () => envoyer({ action: "copier", texte: co.connexion.code }) },
-         { texte: "Ouvrir la page", style: "vert", action: () => envoyer({ action: "lien", url: co.connexion.lien }) }]));
+      liste.push(bandeau("info", "Connecte le compte console du serveur. Ouvre <b>" + esc(co.connexion.lien) + "</b> et entre le code <button class='code-copie' title='Copier le code'>"
+        + esc(co.connexion.code) + "<svg class='ico' aria-hidden='true'><use href='#i-copier'/></svg></button>. Utilise le compte Microsoft créé pour le serveur, pas le tien.",
+        [{ texte: "Ouvrir la page", style: "vert", action: () => envoyer({ action: "lien", url: co.connexion.lien }) }]));
     if (co.alerte === "invisible" && e.mode === "moi")
       liste.push(bandeau("", "Le compte console cache qu’il est en ligne, ses amis ne voient pas le serveur. Sur xbox.com, dans Confidentialité, règle « Les autres peuvent voir si vous êtes en ligne » sur « Tout le monde »."));
     if (co.alerte === "age" && e.mode === "moi")
@@ -2383,10 +2378,11 @@
 
   // Ce que montre l'écran de l'appli (invisible), lu dans son DOM : ainsi rien de sa logique ne change.
   const visible = (n) => n && !n.hidden && !n.closest("[hidden]") && getComputedStyle(n).display !== "none";
+  const CLICS = ".code-copie, .boutons .bouton";   // la page reçoit le texte d'un bandeau sans ses boutons : le code y a le sien
   const ciblesPage = () => {
     const c = {};
     for (const id of ["btnPasser", "btnPrincipal", "btnGerer"]) c[id] = $(id);
-    $("bandeaux").querySelectorAll(".alerte").forEach((a, i) => a.querySelectorAll(".boutons .bouton").forEach((b, j) => { c["b" + i + "." + j] = b; }));
+    $("bandeaux").querySelectorAll(".alerte").forEach((a, i) => a.querySelectorAll(CLICS).forEach((b, j) => { c["b" + i + "." + j] = b; }));
     return c;
   };
   function etatPourPage() {
@@ -2407,7 +2403,7 @@
         texte: a.querySelector("p").textContent, gras: (a.querySelector("p b") || {}).textContent || "",
         sorte: a.classList.contains("demande") ? "demande" : a.classList.contains("ok") ? "ok" : a.classList.contains("info") ? "info" : a.classList.contains("bloque") ? "bloque" : "",
         pseudo: a.dataset.pseudo || "",
-        boutons: [...a.querySelectorAll(".boutons .bouton")].map((b, j) => ({ cible: "b" + i + "." + j, texte: b.textContent, principal: b.classList.contains("principal"), danger: b.classList.contains("danger"), charge: b.classList.contains("charge") })),
+        boutons: [...a.querySelectorAll(CLICS)].map((b, j) => ({ cible: "b" + i + "." + j, texte: b.matches(".code-copie") ? b.title : b.textContent, principal: b.classList.contains("principal"), danger: b.classList.contains("danger"), charge: b.classList.contains("charge") })),
       })),
       prog, palworld: pal,
       console: $("cadre").dataset.vue === "poste" ? { actif: !$("cmd").disabled, aide: $("cmd").placeholder, mc: !estPal(e) } : null,
@@ -2787,7 +2783,7 @@
     $("compteAttente").hidden = $("btnPhraseAttente").hidden = $("compteErreur").hidden = true;
     $("compteContenu").hidden = $("blocAgents").hidden = $("blocServeurs").hidden = false;
     if (m.phraseChangee) montrerFormPhrase(false);
-    $("compteMots").innerHTML = String(m.phrase || "").split(" ").map((w) => '<span class="mot">' + esc(w) + "</span>").join("");
+    $("compteMots").innerHTML = String(m.phrase || "").split(" ").map((w) => '<span class="mot">' + esc(w) + "</span>").join("") + '<svg class="ico" aria-hidden="true"><use href="#i-copier"/></svg>';
     $("comptePhrase").textContent = m.phrase || "—";
     $("compteMcp").textContent = m.mcp || "—";
     document.querySelectorAll("#vueCompte [data-copie]").forEach((b) => { b.disabled = $(b.dataset.copie).textContent === "—"; });
@@ -4752,19 +4748,25 @@
     minuteurToast = setTimeout(() => $("toast").classList.remove("show"), ms || 1500);
   }
 
+  // L'icône d'une ligne qui se copie devient une coche, un instant.
+  function marquerCopie(b) {
+    const trait = b.querySelector(".ico use");
+    b.classList.add("copie"); trait.setAttribute("href", "#i-check");
+    clearTimeout(b.minuteur);
+    b.minuteur = setTimeout(() => { b.classList.remove("copie"); trait.setAttribute("href", "#i-copier"); }, 1500);
+  }
+  document.addEventListener("click", (ev) => {   // le code d'un bandeau, refait à chaque état
+    const b = ev.target.closest(".code-copie");
+    if (b) { envoyer({ action: "copier", texte: b.textContent }); marquerCopie(b); }
+  });
   document.querySelectorAll("[data-copie]").forEach((b) => b.addEventListener("click", () => {
     const texte = $(b.dataset.copie).textContent;
     if (!texte || texte === "—") return;
     envoyer({ action: "copier", texte });
-    // « Copié » un instant : sur le bouton, à sa largeur de départ (rien ne bouge autour), ou sur
-    // l'indication d'une valeur qui se copie d'un clic. Le port passe seulement au vert.
-    const cible = b.querySelector(".indic") || (b.classList.contains("bouton") ? b : null);
-    if (cible && !b.dataset.libelle) b.dataset.libelle = cible.textContent;
-    if (cible === b) b.style.minWidth = b.offsetWidth + "px";
-    b.classList.add("copie");
-    if (cible) cible.textContent = "Copié";
+    if (b.querySelector(".ico")) return marquerCopie(b);
+    b.classList.add("copie");   // le port passe seulement au vert
     clearTimeout(b.minuteur);
-    b.minuteur = setTimeout(() => { b.classList.remove("copie"); if (cible) cible.textContent = b.dataset.libelle; b.style.minWidth = ""; }, 1500);
+    b.minuteur = setTimeout(() => b.classList.remove("copie"), 1500);
   }));
 
   document.querySelectorAll("[data-ouvrir]").forEach((b) =>

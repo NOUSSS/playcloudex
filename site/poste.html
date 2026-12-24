@@ -57,15 +57,13 @@
   button.po-mots { grid-template-columns: repeat(4, minmax(0, 1fr)) 24px; width: 100%; padding: 0; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
   button.po-mots span { transition: background .15s, border-color .15s; } button.po-mots:hover span, button.po-mots:focus-visible span { background: var(--survol); }
   .po-mots i { display: grid; place-items: center; } .po-mots svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .po-copie { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
   /* Toute la ligne se copie d'un clic. */
   .po-lien { display: flex; align-items: center; gap: 8px; width: 100%; height: 40px; margin-top: 16px; padding: 0 12px; background: var(--puits); border: 2px solid var(--filet); border-radius: 4px; color: var(--texte); text-align: left; cursor: pointer; }
   .po-lien code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 14px/36px var(--police); }
   .po-lien span { display: flex; align-items: center; gap: 8px; flex: none; color: var(--texte-2); font: 14px/20px var(--police); } .po-lien svg { width: 18px; height: 18px; }
   .po-lien:is(:hover, :focus-visible, .copie) { background: var(--survol); border-color: var(--texte-2); } .po-lien:is(:hover, :focus-visible, .copie) span { color: var(--texte); }
   .po-lien.copie svg { color: var(--ok); }
-  .po-lien b { font-weight: 400; } .pl-fen:focus { outline: none; }
-  .po-copie code { flex: 1; min-width: 0; height: 36px; padding: 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--puits); border-radius: 4px; font: 14px/36px var(--police); user-select: text; }
+  .po-lien b { font-weight: 400; } .po-lien b:empty { display: none; } .pl-fen:focus { outline: none; }
   .po-agents { display: grid; gap: 4px; margin: 16px 0 0; padding: 0; }
   .po-agents li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 48px; list-style: none; }
   .po-agents svg, .po-agents b { width: 24px; height: 24px; } .po-agents b { display: grid; place-items: center; border-radius: 4px; background: var(--filet); font-weight: 600; }
@@ -133,23 +131,20 @@
     try { return await geste(); } catch (e) { erreur.textContent = e.message; return null; } finally { charge(b, false); }
   }
   const zoneErreur = () => el("p", { class: "po-erreur", role: "alert" });
-  function copier(texte, style) {
-    const b = bouton("Copier", style, async () => { try { await navigator.clipboard.writeText(texte); b.firstChild.textContent = "Copié"; setTimeout(() => { b.firstChild.textContent = "Copier"; }, 1400); } catch (e) {} });
-    return b;
-  }
-  function aCopier(texte) {
+  function aCopier(texte, refus) {
     const mot = el("b"), signe = el("span", { role: "status" }, icone.copier(), mot);
     const b = el("button", { type: "button", class: "po-lien", title: "Cliquer pour copier" }, el("code", { texte }), signe);
     let retour = 0;
     b.addEventListener("click", async () => {
       let fait = true;
-      try { await navigator.clipboard.writeText(texte); } catch (e) { fait = false; }
+      try { await navigator.clipboard.writeText(texte); } catch (e) { fait = false; if (refus) refus(); }
       mot.textContent = fait ? "" : "Copie refusée"; signe.setAttribute("aria-label", fait ? "Copié" : "Copie refusée");
       signe.firstChild.replaceWith(fait ? icone.check() : icone.croix()); b.classList.toggle("copie", fait);
       clearTimeout(retour); retour = setTimeout(() => { mot.textContent = ""; signe.removeAttribute("aria-label"); signe.firstChild.replaceWith(icone.copier()); b.classList.remove("copie"); }, 1400);
     });
     return b;
   }
+  C.aCopier = aCopier;   // aussi dans consoles.html et mods.html
   // Le PC à qui parler pour le compte : celui du serveur affiché, sinon le premier ouvert qui connaît cet ordre.
   const pcPour = (nom) => { const x = C.ctx(); return [x.pc, ...x.pcs].find((p) => p && p.ouvert && p.sait.includes(nom) && (!["inviter", "lienChanger"].includes(nom) || p.serveurs.includes(S.id))) || null; };
   const auPc = (nom, args, delai) => { const p = pcPour(nom); return p ? C.ordre(p.pc, nom, args, delai) : Promise.reject(new Error("Cloudex est fermé sur ton PC. Ouvre-le, puis réessaie.")); };
