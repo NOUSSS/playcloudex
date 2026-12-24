@@ -48,7 +48,7 @@ namespace SurvieGifi
             {
                 string id = actuel.Id;
                 var r = await Reponse("sauvegardes", ListerSauvegardes, 60);
-                if (Json.Texte(r, "serveur") != id) throw new OrdreRefuse("Un autre serveur a été ouvert sur ce PC entre-temps : recommence.");
+                if (Json.Texte(r, "serveur") != id) throw new OrdreRefuse("Un autre serveur a été ouvert sur ce PC entre-temps. Recommence.");
                 // « erreur » est le nom du champ des refus : le cloud muet n'en est pas un, les sauvegardes de ce PC sont là.
                 return new Dictionary<string, object> { { "liste", r["liste"] }, { "taillePc", r["taillePc"] }, { "cloudMuet", r["erreur"] != null } };
             };
@@ -95,7 +95,7 @@ namespace SurvieGifi
                 if (finie == attendue.Item2.Task) return attendue.Item2.Task.Result;
             }
             finally { reponsesAttendues.Remove(attendue); }
-            throw new OrdreRefuse("Ça prend plus de temps que prévu : regarde dans un instant si c'est fait.", "delai");
+            throw new OrdreRefuse("Ça prend plus de temps que prévu. Regarde dans un instant si c'est fait.", "delai");
         }
 
         // Appelé par Poster : vrai si ce message répond au site, la page de Cloudex n'a alors rien à montrer.
@@ -138,7 +138,7 @@ namespace SurvieGifi
             string mode = Mode();
             if (mode == "autre") PrevenirHote();   // un changement partira vite
             var r = await Reponse("reglages", LireReglages, 60);
-            if (Json.Texte(r, "serveur") != s.Id) throw new OrdreRefuse("Un autre serveur a été ouvert sur ce PC entre-temps : recommence.");
+            if (Json.Texte(r, "serveur") != s.Id) throw new OrdreRefuse("Un autre serveur a été ouvert sur ce PC entre-temps. Recommence.");
             Refuser(Json.Texte(r, "erreur"));
             var rendu = new Dictionary<string, object> { { "arretVide", !resteAllume } };
             object v;
@@ -260,14 +260,14 @@ namespace SurvieGifi
             ExigerAdmin();
             ExigerPseudo();
             if (creationEnCours) throw new OrdreRefuse("Un serveur est déjà en cours de création sur ce PC.");
-            if (!PeutChanger() || serveur != null) throw new OrdreRefuse("Ce PC est occupé : arrête d'abord le serveur qu'il héberge.");
+            if (!PeutChanger() || serveur != null) throw new OrdreRefuse("Ce PC est occupé. Arrête d'abord le serveur qu'il héberge.");
             var s = Json.Dico(a, "serveur") ?? new Dictionary<string, object>();
             string id = Json.Texte(s, "id") ?? "", nom = (Json.Texte(s, "nom") ?? "").Trim(), monde = Json.Texte(s, "monde"), source = null, domaine = Json.Texte(s, "domaine");
             bool pal = Json.Texte(s, "jeu") == "palworld";
             if (nom == "" || nom.Length > 40) throw new OrdreRefuse("Donne un nom au serveur.");
             if (id.Length < 2 || !Creation.IdValide.IsMatch(id)) throw new OrdreRefuse("Adresse : des lettres minuscules, des chiffres ou des tirets.");
             if (domaine != null && !Regex.IsMatch(domaine, @"^[a-z0-9.-]{3,80}$")) throw new OrdreRefuse("Domaine inconnu.");
-            if (monde != null && !cheminsMondes.TryGetValue(monde, out source)) throw new OrdreRefuse("Ce monde n'est plus sur ce PC : recommence.");
+            if (monde != null && !cheminsMondes.TryGetValue(monde, out source)) throw new OrdreRefuse("Ce monde n'est plus sur ce PC. Recommence.");
             creationSite = new Dictionary<string, object> { { "id", id }, { "nom", nom }, { "etape", "verif" } };
             creationDuSite = true;
             Creer(new Dictionary<string, object>

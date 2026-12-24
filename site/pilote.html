@@ -263,7 +263,7 @@
     ouvrir();
     document.dispatchEvent(new Event("cloudex-pcs"));   // sans « lu » : ce n'est qu'un souvenir
   }
-  const REFUS = { ferme: "Cloudex est fermé sur ce PC : ouvre-le, puis réessaie.", version: "Mets Cloudex à jour sur ce PC : ferme-le et rouvre-le.", pc: "Ce PC n’est plus dans ton compte.",
+  const REFUS = { ferme: "Cloudex est fermé sur ce PC. Ouvre-le, puis réessaie.", version: "Mets Cloudex à jour sur ce PC. Ferme-le et rouvre-le.", pc: "Ce PC n’est plus dans ton compte.",
     serveur: "Ce PC n’a plus le bon code pour ce serveur.", ordre: "Ça n’existe pas encore." };
   // Un ordre pour un PC : sa réponse, ou une erreur avec une phrase à montrer. Le numéro ne sert qu'une fois : le PC ne
   // refait jamais un ordre déjà reçu.
@@ -271,9 +271,9 @@
   async function ordreA(pc, nom, args = {}, delai = 20000) {
     for (let i = 0; i < 40 && (!ws || ws.readyState !== 1); i++) await new Promise((ok) => setTimeout(ok, 200));
     return new Promise((oui, non) => {
-      if (!ws || ws.readyState !== 1) return non(new Error("Le lien avec ton PC se rétablit : réessaie dans un instant."));
+      if (!ws || ws.readyState !== 1) return non(new Error("Le lien avec ton PC se rétablit. Réessaie dans un instant."));
       const n = crypto.randomUUID();
-      attentes.set(n, { oui, non, minuterie: setTimeout(() => { attentes.delete(n); non(new Error("Ton PC ne répond pas : regarde s’il est allumé et connecté.")); }, delai) });
+      attentes.set(n, { oui, non, minuterie: setTimeout(() => { attentes.delete(n); non(new Error("Ton PC ne répond pas. Regarde s’il est allumé et connecté.")); }, delai) });
       ws.send(JSON.stringify({ ...args, t: "ordre", n, pc, id: S && S.id, nom }));
     });
   }
@@ -314,7 +314,7 @@
   function heberger() {
     const l = miens(), ouverts = l.filter((p) => p.ouvert), libres = ouverts.filter((p) => p.sait.includes("heberger"));
     const telephone = matchMedia("(pointer: coarse)").matches && !/Windows/.test(navigator.userAgent);
-    if (!ouverts.length) return telephone || hote ? fenetre({ titre: "Cloudex est fermé", texte: "Ouvre Cloudex sur ton PC : le bouton marchera tout de suite après.", boutons: [{ texte: "Fermer" }] }) : window.Cloudex.ouvrirCloudex();
+    if (!ouverts.length) return telephone || hote ? fenetre({ titre: "Cloudex est fermé", texte: "Ouvre Cloudex sur ton PC, puis réessaie.", boutons: [{ texte: "Fermer" }] }) : window.Cloudex.ouvrirCloudex();
     if (!libres.length) return dire(REFUS.version, true);
     const lancer = (p) => { choisi = p.pc; const c = S.donnees() && S.donnees().coupure; if (c && c.pseudo !== p.pseudo) confirmerCoupure(p); else agir("heberger", {}, p); };
     if (libres.length === 1) return lancer(libres[0]);
@@ -361,15 +361,15 @@
       if (e.arretAuto) dis("Plus personne ne joue. Le serveur s’arrête à " + heure(e.arretAuto) + ".", "", "info", [b2("rester", "Laisser allumé", { principal: true }), b2("arreter", "Arrêter")]);
       if (e.direct && e.direct.etape === "windows") dis("Dis Oui à la question de Windows, sur " + p.nom + ".", "", "info");
       if (e.box && e.box.etat === "bloque") dis("Ta box ne laisse pas encore entrer tes potes.", "", "bloque", [{ cible: "boxVoir", texte: "Régler", principal: true }]);
-      if (passe && passe.moi) dis(passe.candidat ? passe.candidat + " prend la main." : "Main proposée : le premier qui clique sur « Prendre la main » continue.", passe.candidat, "info");
-      if (e.relais) dis("Tu prends la main : le monde arrive sur " + p.nom + ".", "", "info");
+      if (passe && passe.moi) dis(passe.candidat ? passe.candidat + " prend la main." : "Main proposée. Le premier qui clique sur « Prendre la main » continue.", passe.candidat, "info");
+      if (e.relais) dis("Tu prends la main. Le monde arrive sur " + p.nom + ".", "", "info");
       if (e.envoiRate) dis("Le monde n’est pas encore dans le cloud. Laisse Cloudex ouvert sur " + p.nom + ".", "", "bloque");
       if (e.codeRefuse) dis("Le code de ce serveur a changé : demande le nouveau à l’admin.", "", "bloque");
       if (e.alerte) dis(e.alerte, "", "");
       if (ici && e.souciAdresse && e.souciAdresse.texte) dis(e.souciAdresse.texte, "", "bloque", p.sait.includes("diagnostic") ? [b2("revoirAdresse", "Revérifier")] : []);
     } else if (h && compte.pseudo && h.pseudo === compte.pseudo && !h.muet && !miens().some((x) => x.ouvert)) bandeaux.push({ texte: "Le lien avec ton PC est coupé. Le serveur continue, les boutons reviennent tout seuls.", gras: "", sorte: "info", boutons: [] });
     // Quel que soit le serveur affiché par ce PC : le cloud est à tous.
-    if (p && p.etat && p.etat.gestion && p.etat.gestion.cloudExpire) bandeaux.push({ texte: "Une nouvelle version de ton cloud attend : reconnecte-toi à Cloudflare pour l’installer.", gras: "", sorte: "info", boutons: [{ cible: "cloudReconnecter", texte: "Se reconnecter", principal: true }] });
+    if (p && p.etat && p.etat.gestion && p.etat.gestion.cloudExpire) bandeaux.push({ texte: "Une nouvelle version de ton cloud attend. Reconnecte-toi à Cloudflare pour l’installer.", gras: "", sorte: "info", boutons: [{ cible: "cloudReconnecter", texte: "Se reconnecter", principal: true }] });
     const g = e && e.progression, prog = g ? { texte: g.texte, part: g.total > 0 ? (100 * g.fait) / g.total : 0 } : null;
     const marche = ici && (e.etat === "enligne" || e.etat === "demarrage" || e.etat === "arret");
     return { boutons, bandeaux, gerer: null, prog, teinte: ici ? "moi" : h ? "autre" : "libre", pseudo: (e && e.pseudo) || "",

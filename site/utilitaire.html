@@ -542,17 +542,17 @@
   // « ? » devant : facultatif. La note dit ce qu'on ne devine pas, en une phrase.
   const OBJETS = [
     { g: "Armure", id: "casque", nom: "Casque", t: "netherite_helmet", l: ["protection", "unbreaking", "mending", "respiration", "aqua_affinity"] },
-    { g: "Armure", id: "plastron", nom: "Plastron", t: "netherite_chestplate", l: ["protection", "unbreaking", "mending", "?thorns"], note: "Épines abîme l’armure : à garder pour le PvP." },
+    { g: "Armure", id: "plastron", nom: "Plastron", t: "netherite_chestplate", l: ["protection", "unbreaking", "mending", "?thorns"], note: "Épines abîme l’armure. Garde-le pour le PvP." },
     { g: "Armure", id: "jambieres", nom: "Jambières", t: "netherite_leggings", l: ["protection", "swift_sneak", "unbreaking", "mending"], note: "Furtivité rapide : seulement dans les coffres des cités antiques." },
     { g: "Armure", id: "bottes", nom: "Bottes", t: "netherite_boots", l: ["protection", "feather_falling", ["depth_strider", "frost_walker"], "soul_speed", "unbreaking", "mending"], note: "Agilité des âmes : en troc avec les piglins." },
     { g: "Armure", id: "elytres", nom: "Élytres", t: "elytra", l: ["unbreaking", "mending"] },
-    { g: "Armes", id: "epee", nom: "Épée", t: "netherite_sword", l: ["sharpness", "looting", "sweeping_edge", "fire_aspect", "unbreaking", "mending"], note: "Pas de Recul : les monstres sortent de ta portée." },
+    { g: "Armes", id: "epee", nom: "Épée", t: "netherite_sword", l: ["sharpness", "looting", "sweeping_edge", "fire_aspect", "unbreaking", "mending"], note: "Sans Recul, qui pousse les monstres hors de ta portée." },
     { g: "Armes", id: "lance", nom: "Lance", t: "netherite_spear", l: ["sharpness", "lunge", "looting", "fire_aspect", "unbreaking", "mending"] },
     { g: "Armes", id: "masse", nom: "Masse", t: "mace", l: [["density", "breach"], "wind_burst", "fire_aspect", "unbreaking", "mending"], note: "Densité pour les grosses chutes, Brèche contre les armures." },
     { g: "Armes", id: "arc", nom: "Arc", t: "bow", l: ["power", ["infinity", "mending"], "flame", "?punch", "unbreaking"] },
     { g: "Armes", id: "arbalete", nom: "Arbalète", t: "crossbow_standby", l: ["quick_charge", ["multishot", "piercing"], "unbreaking", "mending"] },
     { g: "Armes", id: "trident", nom: "Trident", t: "trident", l: [["loyalty", "riptide"], "impaling", "?channeling", "unbreaking", "mending"], note: "Impulsion te propulse sous la pluie ; Canalisation ne va pas avec Impulsion." },
-    { g: "Outils", id: "pioche", nom: "Pioche", t: "netherite_pickaxe", l: ["efficiency", ["fortune", "silk_touch"], "unbreaking", "mending"], note: "Le mieux : deux pioches, une Fortune pour les minerais, une Toucher de soie." },
+    { g: "Outils", id: "pioche", nom: "Pioche", t: "netherite_pickaxe", l: ["efficiency", ["fortune", "silk_touch"], "unbreaking", "mending"], note: "Prends deux pioches, une avec Fortune pour les minerais, une avec Toucher de soie." },
     { g: "Outils", id: "hache", nom: "Hache", t: "netherite_axe", l: ["sharpness", "efficiency", "unbreaking", "mending"] },
     { g: "Outils", id: "pelle", nom: "Pelle", t: "netherite_shovel", l: ["efficiency", "?silk_touch", "unbreaking", "mending"] },
     { g: "Outils", id: "houe", nom: "Houe", t: "netherite_hoe", l: ["efficiency", "fortune", "unbreaking", "mending"], note: "Fortune sur la houe : plus de récoltes et de pousses." },
@@ -619,7 +619,7 @@
     { id: "rabbit_stew", nom: "Ragoût de lapin", f: 10, s: 12 },
     { id: "cooked_mutton", nom: "Mouton cuit", f: 6, s: 9.6 },
     { id: "cooked_salmon", nom: "Saumon cuit", f: 6, s: 9.6 },
-    { id: "golden_apple", nom: "Pomme dorée", f: 4, s: 9.6, note: "Régénération et Absorption : pour les combats" },
+    { id: "golden_apple", nom: "Pomme dorée", f: 4, s: 9.6, note: "Régénération et Absorption, pour les combats" },
     { id: "golden_apple", nom: "Pomme dorée enchantée", ench: true, f: 4, s: 9.6, note: "Résistance et Résistance au feu en plus" },
     { id: "cooked_chicken", nom: "Poulet rôti", f: 6, s: 7.2 },
     { id: "bread", nom: "Pain", f: 5, s: 6, note: "Le plus simple au début" },
@@ -1134,7 +1134,7 @@
         ? `<span class="pw-qte ev-niv"><button type="button" data-niv="-1" data-id="${id}" aria-label="Niveau en dessous"${n <= 1 ? " disabled" : ""}>${ICO.moins}</button><output>${ROMAINS[n]}</output><button type="button" data-niv="1" data-id="${id}" aria-label="Niveau au-dessus"${n >= E[id][1] ? " disabled" : ""}>${ICO.plus}</button></span>` : ""}</li>`;
     };
     const autres = possibles.filter((id) => !conseil.includes(id));
-    document.getElementById("encGauche").innerHTML = (inv ? `<p class="enc-direct${inv.direct ? " oui" : ""}"><i></i>${inv.direct ? "En direct" : "Inventaire " + ilYa(inv.quand)} · ${h(inv.joueur || "")}${inv.serveur ? " sur " + h(inv.serveur) : ""}</p>` : "")
+    document.getElementById("encGauche").innerHTML = (inv ? `<p class="enc-direct${inv.direct ? " oui" : ""}"><i></i>${inv.direct ? "En direct" : "Inventaire " + ilYa(inv.quand)}, ${h(inv.joueur || "")}${inv.serveur ? " sur " + h(inv.serveur) : ""}</p>` : "")
       + `<div class="inv enc-objets"><div class="cases">${OBJETS.filter((x) => existe(x.id)).map((x) =>
         `<button type="button" class="case" data-enc-objet="${x.id}" aria-pressed="${x.id === type}" aria-label="${h(x.nom)}">${icone(x.t, true)}</button>`).join("")}</div></div>
       <div class="enc-voulu-tete"><h2 class="enc-titre">Ce que tu veux</h2>${enc.voulus[type] ? `<button type="button" class="enc-defaut" data-defaut>Les meilleurs</button>` : ""}</div>
@@ -1190,7 +1190,7 @@
       return { ok: true, titre: tonObjet(type) + (zero ? (TES.includes(type) ? " ont" : " a") + " déjà tout" : " " + peut(type) + " y arriver"), sous: zero ? "" : niveaux(plan.fin.cout) + " en tout, " + manque(plan) + "." };
     }
     if (plan && plan.fin) {
-      if (!miens.length) return { ok: true, titre: "Faisable : " + niveaux(plan.fin.cout) + " en tout", sous: inv ? "Tu n’en as pas : pars d’un objet neuf." : "Sans ton inventaire, tout part d’un objet neuf." };
+      if (!miens.length) return { ok: true, titre: "Faisable : " + niveaux(plan.fin.cout) + " en tout", sous: inv ? "Tu n’en as pas, pars d’un objet neuf." : "Sans ton inventaire, tout part d’un objet neuf." };
       const x = miens.slice().sort((a, b) => b.w - a.w)[0];
       return { ok: true, titre: tonObjet(type) + " ne " + peut(type) + (x.w ? " plus" : " pas") + " y arriver", sous: raison(x) + " Avec un objet neuf : " + niveaux(plan.fin.cout) + ", " + manque(plan) + "." };
     }
@@ -1375,7 +1375,7 @@
       ${p.partenaire ? `<h3>Compétence de partenaire</h3><p>${h(p.partenaire)}</p>` : ""}
       ${p.passifs.length ? `<h3>Passif</h3><p>${p.passifs.map(h).join(", ")}</p>` : ""}
       <h3>Stats</h3><p class="pw-stats"><span>PV <b>${h(p.pv)}</b></span><span>Attaque <b>${h(p.att)}</b></span><span>Défense <b>${h(p.def)}</b></span></p>
-      ${p.butin.length ? `<h3>Butin</h3><ul class="pw-butin">${p.butin.filter((d) => !d[3]).map(([o, q, pr]) => `<li><button type="button" data-objet="${h(o)}">${imgObjet(PW.objets[o])}<span>${h(PW.objets[o] ? PW.objets[o].nom : o)}<small>${h(q)} · ${h(pr)}</small></span></button></li>`).join("")}</ul>` : ""}
+      ${p.butin.length ? `<h3>Butin</h3><ul class="pw-butin">${p.butin.filter((d) => !d[3]).map(([o, q, pr]) => `<li><button type="button" data-objet="${h(o)}">${imgObjet(PW.objets[o])}<span>${h(PW.objets[o] ? PW.objets[o].nom : o)}<small>${h(q)}, ${h(pr)}</small></span></button></li>`).join("")}</ul>` : ""}
       <h3>Élevage</h3><p>${parents.length ? `${parents.length} couples de parents donnent ${h(p.nom)}.` : `${h(p.nom)} ne s'obtient pas par l'élevage.`}</p>
       ${parents.length ? `<a class="pw-lien" href="#elevage" data-enfant="${pw.pal}">Voir les parents</a>` : ""}
       <h3>Où le trouver</h3><a class="pw-lien" href="#carte" data-carte="${pw.pal}">Voir sur la carte</a>`;
@@ -1427,7 +1427,7 @@
     const a = palParNom(pw.a), b = palParNom(pw.b);
     if (a && b) {
       const e = enfant(a, b), u = PW.uniques.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
-      bebe.innerHTML = `<div class="pw-resultat">${pastille(a)}<span class="pw-plus">+</span>${pastille(b)}<span class="pw-plus">=</span>${pastille(e)}</div>${u ? `<p class="note">Couple unique : seul ce couple donne ${h(PW.pals[e].nom)}.</p>` : ""}`;
+      bebe.innerHTML = `<div class="pw-resultat">${pastille(a)}<span class="pw-plus">+</span>${pastille(b)}<span class="pw-plus">=</span>${pastille(e)}</div>${u ? `<p class="note">Seul ce couple donne ${h(PW.pals[e].nom)}.</p>` : ""}`;
     } else bebe.innerHTML = "";
     const c = palParNom(pw.enfant), avec = palParNom(pw.avec);
     if (!c) { par.innerHTML = ""; return; }
@@ -1503,7 +1503,7 @@
     if (!survol) { survol = document.createElement("div"); survol.className = "pw-survol"; survol.setAttribute("role", "tooltip"); document.body.append(survol); }
     const mats = o.materiaux && o.materiaux.length ? o.materiaux : null;
     delete survol.dataset.lieu;
-    survol.innerHTML = `<b>${h(o.nom)}</b>${mats ? `<small>${o.ateliers && o.ateliers.length ? h(o.ateliers[0]) : "Se fabrique"}${(o.fait || 1) > 1 ? ` · donne ${o.fait}` : ""}</small>
+    survol.innerHTML = `<b>${h(o.nom)}</b>${mats ? `<small>${o.ateliers && o.ateliers.length ? h(o.ateliers[0]) : "Se fabrique"}${(o.fait || 1) > 1 ? `, donne ${o.fait}` : ""}</small>
       <ul>${mats.map(([m, q]) => `<li>${imgObjet(PW.objets[m])}<span>${h(PW.objets[m] ? PW.objets[m].nom : m)}</span><i>× ${q}</i></li>`).join("")}</ul>` : `<small>Se ramasse</small>`}`;
     survol.hidden = false;
     const r = b.getBoundingClientRect(), t = survol.getBoundingClientRect();
@@ -1551,7 +1551,7 @@
     const pts = lieuxDe(b.dataset.lieu);
     if (!CARTE) chargerCarte();
     survol.innerHTML = `<div class="pw-mini"><img src="/api/carte-palworld?z=0&x=0&y=0" alt="" width="200" height="200">${pts.map((r) => `<i style="left:${r[0] / 40.96}%;top:${r[1] / 40.96}%"></i>`).join("")}</div>
-      <small>${CARTE ? pts.length > 1 ? pts.length + " endroits" : "" : "Chargement…"}${pts.length > 1 ? " · " : ""}${CARTE ? "Clique pour la grande carte" : ""}</small>`;
+      <small>${CARTE ? pts.length > 1 ? pts.length + " endroits" : "" : "Chargement…"}${pts.length > 1 ? ". " : ""}${CARTE ? "Clique pour la grande carte" : ""}</small>`;
     survol.hidden = false;
     const r = b.getBoundingClientRect(), t = survol.getBoundingClientRect();
     const x = Math.min(Math.max(8, r.left + r.width / 2 - t.width / 2), innerWidth - t.width - 8);
@@ -1836,7 +1836,7 @@
     if (!l.length) return "";
     const k = Math.min(mcr.recette, l.length - 1), r = l[k];
     const aussi = (r.aussi || []).map((s) => NOM_POSTE[s]);
-    const xp = r.xp ? ` · ${String(r.xp).replace(".", ",")} d’expérience` : "";
+    const xp = r.xp ? `, ${String(r.xp).replace(".", ",")} d’expérience` : "";
     return `<div class="mc-recette">${ecranMc(r, id)}
       <div class="mc-sous">${l.length > 1 ? `<span class="mc-pages"><button type="button" class="mc-fl" data-mc-page="-1" aria-label="Recette précédente"${k ? "" : " disabled"}>${FLECHE_G}</button><b>${k + 1} / ${l.length}</b><button type="button" class="mc-fl" data-mc-page="1" aria-label="Recette suivante"${k < l.length - 1 ? "" : " disabled"}>${FLECHE_D}</button></span>` : ""}
       <span>${aussi.length ? "Aussi au " + aussi.join(" et au ") : ""}${xp}</span></div></div>`;

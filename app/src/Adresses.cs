@@ -63,7 +63,7 @@ namespace SurvieGifi
                 string jeton = CompteCloudflare.AutoriserDns(ouvrir, arret);
                 attend("travail");
                 if (Relier(nom, "cloudflare", zone, jeton) != null)
-                    throw new Exception("Cet accord n'ouvre pas " + nom + " : recommence, et choisis sur la page de Cloudflare le compte où est ce domaine.");
+                    throw new Exception("Cet accord n'ouvre pas " + nom + ". Recommence, et choisis sur la page de Cloudflare le compte où est ce domaine.");
             }
             return nom;
         }
@@ -121,7 +121,7 @@ namespace SurvieGifi
         static Dictionary<string, object> Noter(string site, bool essai)
         {
             var r = Demander("POST", new Dictionary<string, object> { { "site", site }, { "essai", essai } });
-            if (r == null) throw new Exception("ton cloud n'est pas encore à jour : réessaie dans un moment");
+            if (r == null) throw new Exception("ton cloud n'est pas encore à jour. Réessaie dans un moment");
             return r;
         }
 
@@ -147,7 +147,7 @@ namespace SurvieGifi
             if (d != null && Json.Texte(d, "service") == Worker) CompteCloudflare.Appeler("DELETE", Api + "/domains/" + Json.Texte(d, "id"));
         }
 
-        static Exception Pris(string nom) { return new Exception("quelque chose utilise déjà " + nom + " : choisis un autre nom"); }
+        static Exception Pris(string nom) { return new Exception("quelque chose utilise déjà " + nom + ". Choisis un autre nom"); }
 
         public static string Mettre(string sousDomaine, string domaine, string zone, Action<string> attend, CancellationToken arret)
         {
@@ -219,7 +219,7 @@ namespace SurvieGifi
                 catch (ArgumentException) { raison = "autre chose répond à sa place"; refus++; }
             }
             while (DateTime.UtcNow < fin && refus < 12);
-            throw new Exception("ton site ne répond pas encore à " + nom + " (" + raison + "). Rien n'a changé : réessaie plus tard");
+            throw new Exception("ton site ne répond pas encore à " + nom + " (" + raison + "). Rien n'a changé. Réessaie plus tard");
         }
 
         // Retour à l'adresse de workers.dev. Le registre d'abord : coupé en route, le site a toujours une adresse qui marche.
@@ -286,7 +286,7 @@ namespace SurvieGifi
             try { rep = (HttpWebResponse)req.GetResponse(); }
             catch (WebException ex)
             {
-                if (ex.Response == null) throw new Exception("deSEC ne répond pas : vérifie ta connexion à Internet.");
+                if (ex.Response == null) throw new Exception("deSEC ne répond pas. Vérifie ta connexion à Internet.");
                 rep = (HttpWebResponse)ex.Response;
             }
             using (rep)
@@ -295,8 +295,8 @@ namespace SurvieGifi
                 var r = new Reponse { Statut = (int)rep.StatusCode };
                 try { r.Donnees = Json.Serialiseur.DeserializeObject(lecteur.ReadToEnd()); }
                 catch (ArgumentException) { }
-                if (r.Statut == 429) throw new Exception("deSEC demande d'attendre un peu : réessaie dans quelques minutes.");
-                if (r.Statut >= 500) throw new Exception("deSEC est en panne pour l'instant (erreur " + r.Statut + ") : réessaie plus tard.");
+                if (r.Statut == 429) throw new Exception("deSEC demande d'attendre un peu. Réessaie dans quelques minutes.");
+                if (r.Statut >= 500) throw new Exception("deSEC est en panne pour l'instant (erreur " + r.Statut + "). Réessaie plus tard.");
                 return r;
             }
         }
@@ -305,7 +305,7 @@ namespace SurvieGifi
         public static Dictionary<string, object> Captcha()
         {
             var r = Appeler("POST", "/captcha/", null, null);
-            if (Json.Texte(r.Dico, "challenge") == null) throw new Exception("deSEC n'a pas donné d'image à recopier : réessaie.");
+            if (Json.Texte(r.Dico, "challenge") == null) throw new Exception("deSEC n'a pas donné d'image à recopier. Réessaie.");
             return new Dictionary<string, object> { { "id", Json.Texte(r.Dico, "id") }, { "image", Json.Texte(r.Dico, "challenge") } };
         }
 
@@ -363,9 +363,9 @@ namespace SurvieGifi
             if (r.Statut == 202) return;
             // Refusée : la demande d'avant revient, avec le mot de passe du compte qu'elle a peut-être créé.
             if (avant == null) Oublier(); else Json.Ecrire(Fichier, avant);
-            if (r.Dico != null && r.Dico.ContainsKey("captcha")) throw new Exception("Les lettres ne correspondent pas à l'image : essaie avec celle-ci.");
-            if (r.Dico != null && r.Dico.ContainsKey("domain")) throw new Exception(nom + Fin + " est déjà pris : choisis un autre nom.");
-            if (r.Dico != null && r.Dico.ContainsKey("email")) throw new Exception("deSEC refuse cette adresse mail : vérifie-la.");
+            if (r.Dico != null && r.Dico.ContainsKey("captcha")) throw new Exception("Les lettres ne correspondent pas à l'image. Essaie avec celle-ci.");
+            if (r.Dico != null && r.Dico.ContainsKey("domain")) throw new Exception(nom + Fin + " est déjà pris. Choisis un autre nom.");
+            if (r.Dico != null && r.Dico.ContainsKey("email")) throw new Exception("deSEC refuse cette adresse mail. Vérifie-la.");
             throw new Exception("deSEC refuse l'inscription (" + (Json.Texte(r.Dico, "detail") ?? "erreur " + r.Statut) + ").");
         }
 
@@ -381,11 +381,11 @@ namespace SurvieGifi
             {
                 arret.ThrowIfCancellationRequested();
                 var attente = EnAttente();
-                if (attente == null) { Oublier(); throw new Exception("Le lien du mail n'est plus valable : recommence."); }
+                if (attente == null) { Oublier(); throw new Exception("Le lien du mail n'est plus valable. Recommence."); }
                 string session = null;
                 string mail = Json.Texte(attente, "mail");
                 try { session = Ouvrir(mail, MotDePasse(attente, mail)); }
-                catch (CryptographicException) { Oublier(); throw new Exception("La demande de compte deSEC n'est plus lisible sur ce PC : recommence."); }
+                catch (CryptographicException) { Oublier(); throw new Exception("La demande de compte deSEC n'est plus lisible sur ce PC. Recommence."); }
                 catch (Exception) { }   // réseau coupé un instant
                 if (session != null)
                 {
@@ -427,7 +427,7 @@ namespace SurvieGifi
                     VerifierNom(nom);
                     domaine = nom + Fin;
                     r = Appeler("POST", "/domains/", new Dictionary<string, object> { { "name", domaine } }, session);
-                    if (r.Statut == 400) throw new Exception(domaine + " est déjà pris : choisis un autre nom.");
+                    if (r.Statut == 400) throw new Exception(domaine + " est déjà pris. Choisis un autre nom.");
                     if (r.Statut != 201) throw new Exception("deSEC refuse de créer " + domaine + " (" + (Json.Texte(r.Dico, "detail") ?? "erreur " + r.Statut) + ").");
                 }
                 // Jeton du Worker : il n'écrit que dans ce domaine, et ne peut rien d'autre sur le compte.
@@ -443,7 +443,7 @@ namespace SurvieGifi
                             { { "domain", pour }, { "subname", null }, { "type", null }, { "perm_write", pour != null } }, session);
                         if (r.Statut != 201) throw new Exception("deSEC n'a pas limité l'accès au domaine (erreur " + r.Statut + ").");
                     }
-                    if (Adresses.Relier(domaine, "desec", null, jeton) != null) throw new Exception("Ton cloud n'arrive pas à lire " + domaine + " chez deSEC : réessaie.");
+                    if (Adresses.Relier(domaine, "desec", null, jeton) != null) throw new Exception("Ton cloud n'arrive pas à lire " + domaine + " chez deSEC. Réessaie.");
                     relie = true;
                 }
                 finally

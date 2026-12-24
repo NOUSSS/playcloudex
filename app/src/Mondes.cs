@@ -320,7 +320,7 @@ namespace SurvieGifi
         // ---------------------------------------------------------------- import
 
         // Ouvert dans Minecraft : le jeu tient un verrou sur session.lock, et une copie serait à moitié écrite.
-        const string OuvertAilleurs = "ce monde est ouvert dans Minecraft : quitte-le d'abord";
+        const string OuvertAilleurs = "ce monde est ouvert dans Minecraft. Quitte-le d'abord";
 
         static bool Ouvert(string source)
         {
@@ -397,7 +397,7 @@ namespace SurvieGifi
             }
             for (int i = 0; i < copies.Count; i++)
                 if (File.GetLastWriteTimeUtc(copies[i][0]) != dates[i] || new FileInfo(copies[i][0]).Length != new FileInfo(copies[i][1]).Length)
-                    throw new Exception("le monde a changé pendant la copie : ferme Minecraft et recommence");
+                    throw new Exception("le monde a changé pendant la copie. Ferme Minecraft et recommence");
             if (Ouvert(source)) throw new Exception(OuvertAilleurs);
         }
     }
