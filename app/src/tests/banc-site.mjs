@@ -68,7 +68,7 @@ await SEAU.put("registre/serveurs.json", JSON.stringify({ serveurs: {
   survie: { nom: "Survie Lagon", dns: "survie.exemple.fr", code: "ABCD-EFGH-JKMN", playit: "secret-playit = 1", relais: "e3", adresses: { java: "minecraft.exemple.com", bedrock: "survie.wdn.gg", portBedrock: "443", nethernet: true } },
   foret: { nom: "La forêt", code: "PQRS-TUVW-XYZ2", jeu: "retire" },
   cache: { nom: "Caché", code: "CACH-ECAC-HECA", prive: true },
-  pal: { nom: "Palpagos", code: "PALW-ORLD-PALW", jeu: "palworld" },
+  pal: { nom: "Palpagos", code: "PALW-ORLD-PALW", jeu: "palworld", palworld: { motDePasse: "MOTD-EPAL" } },
 }, supprimes: { vieux: { nom: "Ancien", code: "VIEU-XVIE-UXVI" } } }));
 const mc = { "x-code": "ABCD-EFGH-JKMN" };
 
@@ -141,6 +141,8 @@ verifie("l'adresse n'est pas publique", !/adresses|exemple\.com|wdn\.gg/.test(r.
   verifie("adresse avec le code d'un autre serveur : refusée", q.statut === 403 && !q.j.adresses, q);
   q = await demander({ id: "survie", code: "ABCD-EFGH-JKMN" });
   verifie("adresse avec le bon code : Java et Bedrock", q.j.adresses && q.j.adresses.java === "minecraft.exemple.com" && q.j.adresses.bedrock === "survie.wdn.gg", q);
+  q = [await demander({ id: "pal", code: "PALW-ORLD-PALW" }), await demander({ id: "pal" })];
+  verifie("Palworld : le mot de passe avec le code, jamais sans", q[0].j.motDePasse === "MOTD-EPAL" && !JSON.stringify(q[1].j).includes("MOTD"), q);
   q = await demander({ id: "cache", code: "CACH-ECAC-HECA" });
   verifie("adresse d'un serveur privé : 404", q.statut === 404, q);
   q = await demander({ id: "survie", code: "ABCD-EFGH-JKMN" }, { LIMITE: { limit: async () => ({ success: false }) } });

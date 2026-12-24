@@ -381,7 +381,7 @@
         ["lancement", m.source ? "Copie du monde (l'original n'est pas touché)…" : "Premier lancement…"], ["enregistrement", "Enregistrement du serveur…"]]
         .forEach((x, i) => plusTard(700 * i, () => e(...x)));
       plusTard(2800, () => { serveurs.push({ id: m.id, nom: m.nom, jeu: pal ? "palworld" : "minecraft", joignable: true, adresses: {} });
-        poster({ type: "creation", fini: true, code: "ABCD-EFGH-JKMN", adresse: m.id + "." + (m.domaine || "exemple.fr") }); envoyerEtat(); });
+        poster({ type: "creation", fini: true, code: "ABCD-EFGH-JKMN", adresse: m.id + "." + (m.domaine || "exemple.fr"), site: "https://cloudex.exemple.fr/" + m.id }); envoyerEtat(); });
     },
     code(m) {
       // La phrase de compte (4 mots) ramène tous les serveurs ; « faux » dedans : refusée.
