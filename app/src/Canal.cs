@@ -211,7 +211,7 @@ namespace Cloudex
 
         string[] Annonces() { return LesOrdres().Keys.Where(k => !ordresSi.ContainsKey(k) || ordresSi[k]()).ToArray(); }
 
-        string Bonjour() { return SignatureCodes() + "|" + moi.Pseudo + "|" + moi.HorsMinecraft + "|" + string.Join(",", Annonces()) + "|" + moi.Distance; }
+        string Bonjour() { return SignatureCodes() + "|" + moi.Pseudo + "|" + moi.PseudoPalworld + "|" + string.Join(",", Annonces()) + "|" + moi.Distance; }
 
         void DireBonjour()
         {
@@ -222,7 +222,7 @@ namespace Cloudex
                     { "t", "bonjour" },
                     // Tiré de l'identifiant de ce PC, sans le donner : il sert de preuve à celui qui héberge.
                     { "pc", Nuage.Hex(sha.ComputeHash(Encoding.UTF8.GetBytes("canal:" + moi.Machine))).Substring(0, 32).ToLowerInvariant() },
-                    { "nom", Environment.MachineName }, { "pseudo", moi.Pseudo }, { "horsMinecraft", moi.HorsMinecraft }, { "version", MajAppli.VersionLocale().ToString() },
+                    { "nom", Environment.MachineName }, { "pseudo", moi.Pseudo }, { "pseudoPalworld", moi.PseudoPalworld }, { "version", MajAppli.VersionLocale().ToString() },
                     { "sait", Annonces() }, { "codes", Compte.Codes() }, { "distance", moi.Distance }
                 });
         }

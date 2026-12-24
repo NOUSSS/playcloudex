@@ -277,6 +277,7 @@ namespace Cloudex
             if (!creationEnCours) creationSite = null;
             var r = await Reponse("infosCreation", InfosCreation, 40);
             Refuser(Json.Texte(r, "erreur"));
+            TrouverPseudo(false);   // la page en fait l'opérateur d'un serveur Minecraft
             string[] domaines = null;
             if (Connexion.Installation != null)
                 try { domaines = await Task.Run(() => Json.Dicos(Adresses.Liste(), "domaines").Where(d => Json.Vrai(d, "pret")).Select(d => Json.Texte(d, "nom")).ToArray()); }
@@ -285,7 +286,7 @@ namespace Cloudex
             return new Dictionary<string, object>
             {
                 { "versions", Json.Textes(r, "versions").ToArray() }, { "conseillee", Json.Texte(r, "versionConseillee") }, { "ids", Json.Textes(r, "ids").ToArray() },
-                { "domaines", domaines ?? new string[0] }, { "pseudo", moi.PseudoPour(false) }, { "modesFun", true }, { "modpacks", true }, { "pvp", ServeurPvp.DeLExe() != null }
+                { "domaines", domaines ?? new string[0] }, { "pseudo", moi.Pseudo }, { "modesFun", true }, { "modpacks", true }, { "pvp", ServeurPvp.DeLExe() != null }
             };
         }
 

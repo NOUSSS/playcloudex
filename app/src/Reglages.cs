@@ -933,7 +933,7 @@ namespace Cloudex
         {
             string hote = Json.Texte(Hebergeur(), "pseudo") ?? "l'hôte";
             var s = actuel;
-            var corps = new Dictionary<string, object> { { "pseudo", moi.Pseudo }, { "valeurs", c.Valeurs } };
+            var corps = new Dictionary<string, object> { { "pseudo", PseudoIci }, { "valeurs", c.Valeurs } };
             if (c.ChangeLogo) corps["logo"] = c.Logo == null ? "" : Convert.ToBase64String(c.Logo);
             long n;
             try
@@ -1010,7 +1010,7 @@ namespace Cloudex
             prochainSignal = DateTime.Now;   // les autres PC voient tout de suite que ce n'est pas un démarrage
             var sync = synchro;
             bool palworld = EstPalworld;
-            string j = jeton, pseudo = moi.Pseudo;
+            string j = jeton, pseudo = PseudoIci;
             string dossier = Ici.Envoi + "-reglages";
             string cache = Path.Combine(Chemins.Cache, "reglages", actuel.Id);
             string erreur = null;

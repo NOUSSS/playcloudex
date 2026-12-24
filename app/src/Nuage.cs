@@ -282,7 +282,7 @@ namespace Cloudex
     class Moi
     {
         public string Machine, Pseudo, Pc;
-        public bool HorsMinecraft;   // pseudo pris de Steam ou tapé pour Palworld : jamais présenté à un serveur Minecraft
+        public string PseudoPalworld;   // pris de Steam ou tapé pour Palworld : jamais présenté à un serveur Minecraft
         public string Lanceur;       // dernier pseudo lu dans le launcher (null : jamais lu)
         public bool Distance;   // lancement à distance autorisé (Fenetre.cs)
         string phrase;
@@ -300,7 +300,7 @@ namespace Cloudex
                 moi.Pc = Json.Texte(d, "pc");
                 moi.Phrase = Json.Texte(d, "phrase");
                 moi.Lanceur = Json.Texte(d, "lanceur");
-                moi.HorsMinecraft = Json.Vrai(d, "horsMinecraft");
+                moi.PseudoPalworld = Json.Texte(d, "pseudoPalworld");
                 moi.Distance = Json.Vrai(d, "distance");
             }
             catch { }
@@ -325,20 +325,19 @@ namespace Cloudex
             if (lu == null || lu == Lanceur) return false;
             bool suivre = Lanceur != null && Pseudo != lu;
             Lanceur = lu;
-            if (suivre) { Pseudo = lu; HorsMinecraft = false; }
+            if (suivre) Pseudo = lu;
             Enregistrer();
             return suivre;
         }
 
         // Le pseudo à donner à un serveur de ce jeu ; null s'il reste à trouver.
-        public string PseudoPour(bool palworld) { return string.IsNullOrEmpty(Pseudo) || (HorsMinecraft && !palworld) ? null : Pseudo; }
-
-        // Un autre pseudo choisi pour Palworld ne dit rien du compte Minecraft.
-        public void Nommer(string texte, bool palworld)
+        public string PseudoPour(bool palworld)
         {
-            HorsMinecraft = palworld && (HorsMinecraft || texte != Pseudo);
-            Pseudo = texte;
+            string nom = palworld && !string.IsNullOrEmpty(PseudoPalworld) ? PseudoPalworld : Pseudo;
+            return string.IsNullOrEmpty(nom) ? null : nom;
         }
+
+        public void Nommer(string texte, bool palworld) { if (palworld) PseudoPalworld = texte; else Pseudo = texte; }
 
         static string Empreinte()
         {
@@ -351,7 +350,7 @@ namespace Cloudex
 
         public void Enregistrer()
         {
-            try { Json.Ecrire(Chemins.Moi, new Dictionary<string, object> { { "machine", Machine }, { "pseudo", Pseudo }, { "horsMinecraft", HorsMinecraft }, { "pc", Pc }, { "phrase", Phrase }, { "lanceur", Lanceur }, { "distance", Distance } }); }
+            try { Json.Ecrire(Chemins.Moi, new Dictionary<string, object> { { "machine", Machine }, { "pseudo", Pseudo }, { "pseudoPalworld", PseudoPalworld }, { "pc", Pc }, { "phrase", Phrase }, { "lanceur", Lanceur }, { "distance", Distance } }); }
             catch { }
         }
     }

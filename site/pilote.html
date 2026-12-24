@@ -254,7 +254,7 @@
     if (m.t === "pcs") {
       const avant = new Map(pcs.map((p) => [p.pc, p.etat]));
       pcs = m.pcs.map((p) => ({ ...p, etat: p.etat || (p.ouvert ? avant.get(p.pc) || null : null) }));
-      compte.pseudo = pcs.map((p) => p.pseudo).find(Boolean) || compte.pseudo;   // changé dans Mon compte ou dans Cloudex
+      compte.pseudo = pcs.map((p) => p.pseudo || p.pseudoPalworld).find(Boolean) || compte.pseudo;   // changé dans Mon compte ou dans Cloudex
     } else if (m.t === "etat") { const p = pcs.find((x) => x.pc === m.pc); if (p) { p.etat = m.etat; p.ouvert = true; } }
     else if (m.t === "console") {
       const l = m.debut ? [] : consoles.get(m.pc) || [];
@@ -393,7 +393,7 @@
     const telephone = matchMedia("(pointer: coarse)").matches && !/Windows/.test(navigator.userAgent);
     if (!ouverts.length) return telephone || hote ? direAbsent(l[0]) : window.Cloudex.ouvrirCloudex();
     if (!libres.length) return dire(REFUS.version, true);
-    const lancer = (p) => { choisi = p.pc; const c = S.donnees() && S.donnees().coupure; if (c && c.pseudo !== p.pseudo) confirmerCoupure(p); else agir("heberger", {}, p); };
+    const lancer = (p) => { choisi = p.pc; const c = S.donnees() && S.donnees().coupure; if (c && c.pseudo !== pseudoDe(p)) confirmerCoupure(p); else agir("heberger", {}, p); };
     if (libres.length === 1) return lancer(libres[0]);
     const f = fenetre({ titre: "Sur quel PC ?", contenu: el("ul", { class: "pl-pcs" }, libres.map((p) => lignePc(p, el("button", { class: "pl-bouton principal", type: "button", texte: "Héberger", clic: () => { f.close(); lancer(p); } })))), boutons: [{ texte: "Annuler" }] });
   }
@@ -432,7 +432,7 @@
       else b("x", { synchro: "Préparation…", arret: "Arrêt…", envoi: "Envoi…" }[e.etat] || "…", { occupe: true });
     } else if (e && e.relais) b("renoncer", "Annuler");
     else if (h) { if (h.passage && !h.passage.candidat && p && p.ouvert) b("prendre", "Prendre la main", { principal: true, ...interdit }); }
-    else b("heberger", "Héberger", { principal: true, ...(d.reserve && (!p || d.reserve.pseudo !== p.pseudo) ? { desactive: true } : {}), ...(enCours === "heberger" ? { occupe: true } : {}), ...interdit });
+    else b("heberger", "Héberger", { principal: true, ...(d.reserve && (!p || d.reserve.pseudo !== pseudoDe(p)) ? { desactive: true } : {}), ...(enCours === "heberger" ? { occupe: true } : {}), ...interdit });
     if (e) {
       const dis = (texte, gras, sorte, bs = []) => bandeaux.push({ texte, gras: gras || "", sorte: sorte || "", boutons: bs });
       if (e.arretAuto) dis("Plus personne ne joue. Le serveur s’arrête à " + heure(e.arretAuto) + ".", "", "info", [b2("rester", "Laisser allumé", { principal: true }), b2("arreter", "Arrêter")]);
@@ -497,13 +497,14 @@
   // ---------- départ ----------
   const tete = () => document.querySelector(".haut-dedans") || document.querySelector(".haut");
   // Palworld n'a pas de skin : le meilleur pal du joueur, comme sur sa carte de la page, sinon Lamball.
-  // Un pseudo pris de Steam ou tapé pour Palworld n'est pas un compte Minecraft : sa tête serait celle d'un inconnu.
-  const deMinecraft = (p) => p.pseudo && !p.horsMinecraft;
-  const pseudoIci = () => S && jeuIci() !== "palworld" && pcs.some((p) => p.horsMinecraft) ? (pcs.find(deMinecraft) || {}).pseudo || "" : compte.pseudo || "";
+  // Celui de Palworld (Steam, ou tapé) n'est pas un compte Minecraft : sa tête serait celle d'un inconnu.
+  const pseudoDe = (p) => (S && jeuIci() === "palworld" ? p.pseudoPalworld || p.pseudo : p.pseudo) || "";
+  const sansMinecraft = () => pcs.some((p) => p.pseudoPalworld) && !pcs.some((p) => p.pseudo);
+  const pseudoIci = () => pcs.map(pseudoDe).find(Boolean) || (S && jeuIci() !== "palworld" && sansMinecraft() ? "" : compte.pseudo || "");
   const avatar = () => {
     const nom = pseudoIci();
     if (S && jeuIci() === "palworld") return S.avatarPal(nom) || "/api/pal?id=SheepBall";
-    if (!S && pcs.some((p) => p.horsMinecraft && p.pseudo === nom)) return "/api/pal?id=SheepBall";
+    if (!S && sansMinecraft()) return "/api/pal?id=SheepBall";
     return "https://mc-heads.net/avatar/" + encodeURIComponent(nom && !/^\./.test(nom) ? nom : "MHF_Steve") + "/32";
   };
   // Mes serveurs et le compte : en bas du menu ; au téléphone, dans le panneau ouvert depuis la barre du haut.
