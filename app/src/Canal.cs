@@ -314,6 +314,10 @@ namespace Cloudex
             foreach (string k in ChampsPourSite) if (etat.TryGetValue(k, out v)) d[k] = v;
             d["serveur"] = actuel == null ? null : new Dictionary<string, object> { { "id", actuel.Id }, { "nom", actuel.Nom }, { "jeu", actuel.Jeu ?? "minecraft" } };
             d["nuage"] = erreurNuage == null;
+            // La liste d'entrée du cloud, pour la page Joueurs : refus récents, bannis, pseudos peut-être changés.
+            var acces = EstPalworld ? null : Json.Dico(distant, "acces");
+            d["entrees"] = acces == null ? null : new Dictionary<string, object> { { "essais", Json.Dicos(acces, "essais") }, { "refuses", Json.Dicos(acces, "refuses") },
+                { "peutEtre", Json.Dicos(acces, "joueurs").Where(j => Json.Texte(j, "peutEtre") != null).Select(j => new Dictionary<string, object> { { "nouveau", Json.Texte(j, "pseudo") }, { "ancien", Json.Texte(j, "peutEtre") } }).ToList() } };
             // Palworld : le mot de passe du serveur, que le joueur tape en jeu. La page publique ne le montre jamais.
             d["motDePasse"] = EstPalworld ? actuel.MotDePasse : null;
             etatSite = d;

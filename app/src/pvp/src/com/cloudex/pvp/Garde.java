@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.net.Inet6Address;
 import java.net.InetAddress;
@@ -26,7 +27,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerLoginEvent;
 
-// Qui peut entrer : même question au Worker (/direct/entree) et mêmes messages que le plugin Cloudex
+// Qui peut entrer : même question au Worker (/direct/entree) que le plugin Cloudex
 // (app/src/plugin), pour l'API de la 1.8. Garder les deux d'accord. L'appli n'ouvre la box qu'après la ligne
 // « Garde de la connexion directe active. », lue une seule fois, à « Done ».
 final class Garde implements Listener {
@@ -34,8 +35,9 @@ final class Garde implements Listener {
     final Map<String, Long> entres = new ConcurrentHashMap<>();
     static final long MEMOIRE_ENTREES = 7L * 24 * 3600 * 1000;
     final Pvp pvp;
-    final String worker = System.getenv("CLOUDEX_WORKER"), code = System.getenv("CLOUDEX_CODE"),
+    final String worker = System.getenv("CLOUDEX_WORKER"),
         serveur = System.getenv("CLOUDEX_SERVEUR"), nom = System.getenv("CLOUDEX_NOM");
+    volatile String code = System.getenv("CLOUDEX_CODE");
     // Joueurs arrivés par le relais (rathole : 127.0.0.1, avec un vrai nom tapé) : prévenus quand le direct s'ouvre.
     final Map<String, Boolean> relais = new ConcurrentHashMap<>();
     volatile boolean direct;
@@ -76,31 +78,57 @@ final class Garde implements Listener {
         InetAddress a = e.getAddress();
         if (a == null || a.isLoopbackAddress() || a.isSiteLocalAddress() || a.isLinkLocalAddress() || a.isAnyLocalAddress()) return;
         if (a instanceof Inet6Address && (a.getAddress()[0] & 0xfe) == 0xfc) return;
-        String ip = a.getHostAddress().replaceAll("%.*$", ""), pseudo = e.getName(), cle = pseudo.toLowerCase() + "|" + ip, raison;
+        String ip = a.getHostAddress().replaceAll("%.*$", ""), pseudo = e.getName(), cle = pseudo.toLowerCase() + "|" + ip, raison, dit = null;
         try {
             JsonObject c = new JsonObject();
             c.addProperty("pseudo", pseudo);
             c.addProperty("ip", ip);
             c.addProperty("nom", nomTape(pseudo));
-            HttpRequest req = HttpRequest.newBuilder(URI.create(worker.replaceAll("/+$", "") + "/direct/entree"))
-                .timeout(Duration.ofSeconds(8)).header("User-Agent", "cloudex-plugin/1").header("X-Code", code).header("X-Salon", serveur)
-                .header("content-type", "application/json").POST(HttpRequest.BodyPublishers.ofString(new Gson().toJson(c))).build();
-            HttpResponse<String> r = http.send(req, HttpResponse.BodyHandlers.ofString());
+            c.addProperty("verifie", pvp.getServer().getOnlineMode());
+            HttpResponse<String> r = demanderEntree(c);
+            if (r.statusCode() == 401 && reprendreCode()) r = demanderEntree(c);
+            // Un refus, ou un code qui n'a plus cours, n'est pas une panne : l'entrée d'avant ne compte plus.
+            if (r.statusCode() == 401) entres.clear();
             JsonElement j = new JsonParser().parse(r.body());
             if (r.statusCode() >= 500 || !j.isJsonObject()) throw new IllegalStateException("réponse " + r.statusCode());
             JsonObject o = j.getAsJsonObject();
             if (o.has("entre") && o.get("entre").getAsBoolean()) { entres.put(cle, System.currentTimeMillis()); return; }
             raison = o.has("raison") && !o.get("raison").isJsonNull() ? o.get("raison").getAsString() : "";
             if (raison.isEmpty()) throw new IllegalStateException("réponse " + o);
+            entres.remove(cle);
+            if (o.has("message") && o.get("message").isJsonObject()) {
+                JsonObject m = o.getAsJsonObject("message");
+                dit = "§e" + m.get("titre").getAsString() + "\n\n§f" + m.get("texte").getAsString().replace("\n", "\n§f") + "\n\n§a" + m.get("faire").getAsString().replace("\n", "\n§a");
+            }
         } catch (Exception ex) {
             Long avant = entres.get(cle);
             if (avant != null && System.currentTimeMillis() - avant < MEMOIRE_ENTREES) return;
             pvp.getLogger().warning("Connexion de " + pseudo + " pas vérifiée : " + ex.getMessage());
             raison = "erreur";
         }
-        pvp.getLogger().info(pseudo + " refusé en connexion directe (" + raison + ").");
-        e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, message(raison));
+        pvp.getLogger().info(pseudo + " n'est pas entré : " + (dit == null ? raison : dit.substring(2).split("\n", 2)[0]) + ".");
+        e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, dit == null ? message(raison) : dit);
     }
+
+    HttpResponse<String> demanderEntree(JsonObject c) throws IOException, InterruptedException {
+        return http.send(HttpRequest.newBuilder(URI.create(worker.replaceAll("/+$", "") + "/direct/entree"))
+            .timeout(Duration.ofSeconds(8)).header("User-Agent", "cloudex-plugin/1").header("X-Code", code).header("X-Salon", serveur)
+            .header("content-type", "application/json").POST(HttpRequest.BodyPublishers.ofString(new Gson().toJson(c))).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    // Le code change pendant que le serveur tourne : l'appli range le nouveau dans ce fichier, hors du monde. Vrai : code repris.
+    boolean reprendreCode() {
+        String f = System.getenv("CLOUDEX_CODE_FICHIER");
+        if (f == null || f.isBlank()) return false;
+        try {
+            String neuf = java.nio.file.Files.readString(java.nio.file.Path.of(f)).trim();
+            if (neuf.isEmpty() || neuf.equals(code)) return false;
+            code = neuf;
+            return true;
+        } catch (IOException e) { return false; }
+    }
+
+    // Le Worker rédige les refus (messageEntree) ; ceux-ci servent quand il ne répond pas, ou s'il est plus ancien.
 
     String message(String raison) {
         String n = "§e" + (nom == null ? serveur : nom);

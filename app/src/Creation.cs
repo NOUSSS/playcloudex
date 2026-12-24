@@ -2101,12 +2101,29 @@ namespace Cloudex
             return true;
         }
 
+        // Le code pour la garde d'un serveur déjà lancé, s'il change. Dans app\serveurs\<id>, qui ne voyage pas avec le monde.
+        static string FichierCode(string id) { return Path.Combine(Path.GetDirectoryName(ServeurLocal.Pour(id).Ports), "code-garde.txt"); }
+
+        public static void RangerCode(InfosServeur s)
+        {
+            try
+            {
+                string f = FichierCode(s.Id);
+                Directory.CreateDirectory(Path.GetDirectoryName(f));
+                File.WriteAllText(f, s.Code);
+            }
+            catch (IOException) { }                   // la garde garde le code du lancement
+            catch (UnauthorizedAccessException) { }
+        }
+
         // Ce que le plugin lit au démarrage (variables d'environnement de Java).
         public static void Variables(ProcessStartInfo infos, InfosServeur s)
         {
             if (s == null || string.IsNullOrEmpty(s.Code) || string.IsNullOrEmpty(Connexion.Url)) return;
             infos.EnvironmentVariables["CLOUDEX_WORKER"] = Connexion.Url;
             infos.EnvironmentVariables["CLOUDEX_CODE"] = s.Code;
+            infos.EnvironmentVariables["CLOUDEX_CODE_FICHIER"] = FichierCode(s.Id);
+            RangerCode(s);
             infos.EnvironmentVariables["CLOUDEX_SERVEUR"] = s.Id;
             infos.EnvironmentVariables["CLOUDEX_NOM"] = s.Nom ?? s.Id;
             string adresse = Json.Texte(s.Adresses, "java");

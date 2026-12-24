@@ -5,6 +5,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import java.io.IOException;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -73,7 +74,8 @@ public final class Cloudex extends JavaPlugin implements Listener {
     // Pseudo + IP déjà entrés : si le Worker ne répond pas, ils passent quand même (7 jours, comme l'aiguilleur).
     final Map<String, Long> entres = new ConcurrentHashMap<>();
     static final long MEMOIRE_ENTREES = 7L * 24 * 3600 * 1000;
-    String worker, code, serveur, nom, site;
+    String worker, serveur, nom, site;
+    volatile String code;
     Fermes fermes;
 
     @Override
@@ -352,34 +354,57 @@ public final class Cloudex extends JavaPlugin implements Listener {
         if (pseudo.startsWith(".") && e.getUniqueId().getMostSignificantBits() == 0) return;
         String cle = pseudo.toLowerCase() + "|" + ip;
         String raison;
+        JsonObject dit = null;
         try {
             JsonObject c = new JsonObject();
             c.addProperty("pseudo", pseudo);
             c.addProperty("ip", ip);
             // L'adresse tapée par le joueur : un robot vise l'IP nue de la box, le Worker le refuse.
             c.addProperty("nom", e.getHostname() == null ? "" : e.getHostname());
-            HttpRequest req = HttpRequest.newBuilder(URI.create(worker.replaceAll("/+$", "") + "/direct/entree"))
-                .timeout(Duration.ofSeconds(8)).header("User-Agent", "cloudex-plugin/1").header("X-Code", code).header("X-Salon", serveur)
-                .header("content-type", "application/json").POST(HttpRequest.BodyPublishers.ofString(new Gson().toJson(c))).build();
-            HttpResponse<String> r = http.send(req, HttpResponse.BodyHandlers.ofString());
+            c.addProperty("verifie", getServer().getOnlineMode());
+            HttpResponse<String> r = demanderEntree(c);
+            if (r.statusCode() == 401 && reprendreCode()) r = demanderEntree(c);
+            // Un refus, ou un code qui n'a plus cours, n'est pas une panne : l'entrée d'avant ne compte plus.
+            if (r.statusCode() == 401) entres.clear();
             JsonElement j = JsonParser.parseString(r.body());
             if (r.statusCode() >= 500 || !j.isJsonObject()) throw new IllegalStateException("réponse " + r.statusCode());
             JsonObject o = j.getAsJsonObject();
             if (vrai(o, "entre")) { entres.put(cle, System.currentTimeMillis()); return; }
             raison = texte(o, "raison");
             if (raison.isEmpty()) throw new IllegalStateException("réponse " + o);
+            entres.remove(cle);
+            if (o.has("message") && o.get("message").isJsonObject()) dit = o.getAsJsonObject("message");
         } catch (Exception ex) {
             Long avant = entres.get(cle);
             if (avant != null && System.currentTimeMillis() - avant < MEMOIRE_ENTREES) return;
             getLogger().warning("Connexion de " + pseudo + " pas vérifiée : " + ex.getMessage());
             raison = "erreur";
         }
-        getLogger().info(pseudo + " refusé en connexion directe (" + raison + ").");
-        e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, messageGarde(raison));
+        getLogger().info(pseudo + " n'est pas entré : " + (dit == null ? raison : texte(dit, "titre")) + ".");
+        e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, dit == null ? messageGarde(raison) : Component.text()
+            .append(Component.text(texte(dit, "titre"), NamedTextColor.YELLOW)).append(Component.text("\n\n" + texte(dit, "texte"), NamedTextColor.WHITE))
+            .append(Component.text("\n\n" + texte(dit, "faire"), NamedTextColor.GREEN)).build());
     }
 
-    // Les messages de l'aiguilleur du relais (relais/aiguilleur.mjs, messageGarde), mot pour mot (sans
-    // le domaine, que le plugin ne connaît pas).
+    HttpResponse<String> demanderEntree(JsonObject c) throws IOException, InterruptedException {
+        return http.send(HttpRequest.newBuilder(URI.create(worker.replaceAll("/+$", "") + "/direct/entree"))
+            .timeout(Duration.ofSeconds(8)).header("User-Agent", "cloudex-plugin/1").header("X-Code", code).header("X-Salon", serveur)
+            .header("content-type", "application/json").POST(HttpRequest.BodyPublishers.ofString(new Gson().toJson(c))).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    // Le code change pendant que le serveur tourne : l'appli range le nouveau dans ce fichier, hors du monde. Vrai : code repris.
+    boolean reprendreCode() {
+        String f = System.getenv("CLOUDEX_CODE_FICHIER");
+        if (f == null || f.isBlank()) return false;
+        try {
+            String neuf = java.nio.file.Files.readString(java.nio.file.Path.of(f)).trim();
+            if (neuf.isEmpty() || neuf.equals(code)) return false;
+            code = neuf;
+            return true;
+        } catch (IOException e) { return false; }
+    }
+
+    // Le Worker rédige les refus (messageEntree) ; ceux-ci servent quand il ne répond pas, ou s'il est plus ancien.
     Component messageGarde(String raison) {
         String n = nom == null ? serveur : nom;
         return switch (raison) {

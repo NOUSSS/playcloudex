@@ -78,13 +78,16 @@ namespace Cloudex
                     string action = Json.Texte(a, "action"), nom = Json.Texte(a, "joueur") ?? "", id = Json.Texte(a, "joueurId") ?? "";
                     string motif = Regex.Replace(Json.Texte(a, "motif") ?? "", @"[\x00-\x1f\x7f§]+", " ").Trim();
                     if (motif.Length > 100) motif = motif.Substring(0, 100);
+                    object partage = null;
                     if (EstPalworld) await GererPalworld(action, nom, id, motif);
                     else
                     {
                         await GererMinecraft(action, nom, id, motif);
-                        if (action == "bannir" || action == "debannir") await PrevenirGarde(nom, action);
+                        if (action == "bannir" || action == "debannir") partage = await PrevenirGarde(nom, action);
                     }
-                    return Joueurs(await LireJoueurs());
+                    var r = Joueurs(await LireJoueurs());
+                    if (partage != null) r["partage"] = partage;
+                    return r;
                 }
                 finally { gesteJoueur = false; }
             };
@@ -171,8 +174,9 @@ namespace Cloudex
             throw new OrdreRefuse("Le serveur n'a pas pris ce changement. La console dit pourquoi.");
         }
 
-        // La garde à l'entrée (Worker) tient sa propre liste : elle suit le bannissement.
-        async Task PrevenirGarde(string nom, string decision)
+        // La garde à l'entrée (Worker) tient sa propre liste : elle suit le bannissement. Rend les pseudos de ceux qui jouent sur
+        // la même connexion que le banni (elle reste ouverte pour eux), ou null.
+        async Task<object> PrevenirGarde(string nom, string decision)
         {
             var s = actuel;
             string pourquoi;
@@ -183,13 +187,15 @@ namespace Cloudex
                 if (r.Code == 200)
                 {
                     var acces = Json.Dico(r.Donnees, "acces");
-                    if (acces != null && s == actuel && distant != null) distant["acces"] = acces;
-                    return;
+                    if (acces != null && s == actuel && distant != null) { distant["acces"] = acces; EnvoyerEtat(); }
+                    object partage;
+                    return r.Donnees.TryGetValue("partage", out partage) ? partage : null;
                 }
                 pourquoi = "réponse " + r.Code;
             }
             catch (Exception ex) { pourquoi = ex.Message; }
-            Journal("[Appli] " + nom + " : le serveur a pris le changement, pas la liste d'entrée du cloud (" + pourquoi + ").");
+            Journal("[Appli] " + nom + " : le serveur a pris le changement, pas encore la liste d'entrée du cloud (" + pourquoi + "). Elle suivra au prochain envoi du monde.");
+            return null;
         }
 
         // Deux UUID du même nom : la 1.8 retire le premier venu, la commande se refait jusqu'au bon.
