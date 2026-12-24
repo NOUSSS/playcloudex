@@ -67,7 +67,7 @@ agent IA pour lui poser des questions sur ton monde.
 
 ## Un serveur PvP tout prêt
 
-<img src=".github/images/pvp.webp" alt="Skywars sur le serveur PvP, et les 28 jeux" width="100%">
+<img src=".github/images/pvp.webp" alt="Le lobby du serveur PvP, et les 28 jeux" width="100%">
 
 28 jeux Minecraft avec leurs cartes, comme Bridge, Bedwars, Skywars ou Murder, et un classement entre potes. Donne-lui un nom,
 et ça joue.
