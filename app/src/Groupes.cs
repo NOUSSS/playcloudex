@@ -111,14 +111,23 @@ namespace SurvieGifi
 
         // url : null pour le sien, que l'installation guidée écrira. Le pseudo suit ; le reste de moi.json (identifiant,
         // phrase) naît dans ce groupe.
-        public static void Creer(string racine, string nom, string url, string pseudo, string site = null)
+        public static void Creer(string racine, string nom, string url, string pseudo)
         {
             string app = Path.Combine(Dossier(racine, nom), "app");
             Directory.CreateDirectory(app);
             string connexion = Path.Combine(app, "connexion.txt"), moi = Path.Combine(app, "moi.json");
             if (url != null) File.WriteAllText(connexion, "url=" + url + "\r\n");
-            if (site != null) File.WriteAllText(Path.Combine(app, "instance.txt"), "site=" + site + "\r\n");
             if (!File.Exists(moi)) Json.Ecrire(moi, new Dictionary<string, object> { { "pseudo", pseudo } });
+        }
+
+        // Le site d'un groupe, d'après le lien qui y mène : le prochain lien le retrouvera (PourLien).
+        public static void NoterSite(string racine, Groupe g, string site)
+        {
+            if (site == null || g.Site == site) return;
+            g.Site = site;
+            string f = Path.Combine(Dossier(racine, g.Nom), "app", "instance.txt");
+            var autres = File.Exists(f) ? File.ReadAllLines(f).Where(l => !l.StartsWith("site=")) : new string[0];
+            File.WriteAllLines(f, autres.Concat(new[] { "site=" + site }).ToArray());
         }
 
         // Le dossier d'un cloud nouveau ici : son installation ou son site, et un numéro s'il est déjà pris.
@@ -315,15 +324,18 @@ namespace SurvieGifi
             {
                 var ici = new InfosServeur { Id = id, Code = code };
                 ici.MajDepuis(rep.Donnees);
+                if (Instance.Site == null) Instance.Retenir(new Dictionary<string, object> { { "site", site } });
+                if (duLien && LienCloudex.Relie(lienAjoute)) RelierNavigateur(id);
                 AjouterServeur(ici);
                 return Tuple.Create((string)null, false);
             }
             if (g == null)
             {
-                g = new Groupe { Nom = Groupes.NomLibre(Chemins.Racine, installation), Url = url, Installation = Connexion.InstallationDe(url), Site = site };
-                Groupes.Creer(Chemins.Racine, g.Nom, url, moi.Pseudo, site);
+                g = new Groupe { Nom = Groupes.NomLibre(Chemins.Racine, installation), Url = url, Installation = Connexion.InstallationDe(url) };
+                Groupes.Creer(Chemins.Racine, g.Nom, url, moi.Pseudo);
                 AutresGroupes().Add(g);
             }
+            Groupes.NoterSite(Chemins.Racine, g, site);
             Groupes.Ajouter(Chemins.Racine, g, rep.Donnees, code);
             Journal("[Appli] Serveur ajouté dans un autre groupe : " + serveurNom + ".");
             EnvoyerEtat();

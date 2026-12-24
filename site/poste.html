@@ -427,7 +427,7 @@
   // Le code dans un lien d'invitation, suivi du cloud où aller (@installation, sinon le site du lien), ou ce qui est tapé (même
   // fonction dans app/ui/index.html).
   const codeInvite = (t) => {
-    const m = /(?:(?:https?:\/\/)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)\/[^#\s]*)?#invite\/([0-9A-Za-z-]+)(@[a-z0-9.-]+)?/i.exec(t);
+    const m = /(?:(?:https?:\/\/)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)\/[^#\s]*)?#invite\/([0-9A-Za-z-]+)(@[a-z0-9-]+(?:\.[a-z0-9-]+)*)?/i.exec(t);
     if (!m) return String(t || "").trim();
     const h = (m[1] || "").toLowerCase(), g = /^cloudex-web\.([a-z0-9-]+)\.workers\.dev$/.exec(h);
     return m[2] + (m[3] || (g ? "@" + g[1] : /\.[a-z][a-z0-9-]*$/.test(h) && h !== location.hostname ? "@" + h : ""));

@@ -31,6 +31,7 @@ namespace SurvieGifi
         {
             Cle = null;
             if (Connexion.Installation != null) { Cle = CleInstallee.Lire(Connexion.Installation); return; }
+            if (Chemins.Groupe != null) return;   // le cloud d'un pote : cette clé est celle du cloud de la racine
             try { if (File.Exists(Chemins.CleAdmin)) Cle = File.ReadAllText(Chemins.CleAdmin).Trim(); }
             catch { }
             if (Cle == "") Cle = null;
