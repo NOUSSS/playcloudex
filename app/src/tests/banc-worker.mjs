@@ -46,6 +46,7 @@ r = await appel("/admin/serveurs", { entetes: { "x-admin": "faux" } });
 verifie("fausse clé admin : 401", r.statut === 401, r);
 r = await appel("/admin/serveur", { methode: "POST", entetes: { "x-admin": "admin-test" }, corps: { id: "banc", nom: "Banc", nouveau: true } });
 verifie("admin crée un serveur", r.statut === 200, r);
+await appel("/admin/droits", { methode: "POST", entetes: { "x-admin": "admin-test" }, corps: { id: "banc", qui: "tous", droits: { reglages: true, sauvegardes: true, joueurs: true, console: true } } });
 r = await appel("/serveur", { entetes: { "x-code": "inconnu" } });
 verifie("code inconnu : 401 code", r.statut === 401 && r.j.erreur === "code", r);
 r = await appel("/admin/serveurs", { entetes: { "x-admin": "admin-test" } });

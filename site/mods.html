@@ -185,11 +185,12 @@
       const champ = el("input", { type: "search", "aria-label": "Chercher dans Modrinth", placeholder: "Chercher", autocomplete: "off", spellcheck: "false", maxlength: "80" });
       champ.addEventListener("input", () => { terme = champ.value; clearTimeout(minuterie); minuterie = setTimeout(chercher, 250); });
       zones.cherche = el("section", {}, el("div", { class: "md-cherche" }, svg(LOUPE), champ, el("a", { href: "https://modrinth.com", target: "_blank", rel: "noopener" }, el("img", { src: LOGOS.modrinth, alt: "" }), "Modrinth")), zones.liste);
+      zones.logiciel.addEventListener("click", (ev) => { const x = !S.admin && ev.target.closest("h2"); if (x && x.querySelector(":disabled")) Cloudex.refuser("mods"); });
       zones.md = el("div", { class: "md" }, zones.motif, zones.logiciel, zones.installes, zones.pack, zones.cherche);
       racine.replaceChildren(zones.md, zones.barre);
     }
-    const h = ctx.serveur && ctx.serveur.hebergeur, motif = !S.admin ? "L’admin ne te laisse pas changer les mods de ce serveur." : mode() === "autre" ? ((h && h.pseudo) || "Quelqu’un") + " héberge. Les mods se changent quand le serveur est éteint." : S.attente ? "Le dernier changement arrive au prochain démarrage." : "";
-    zones.motif.hidden = !motif; zones.motif.textContent = motif;
+    const h = ctx.serveur && ctx.serveur.hebergeur, motif = !S.admin ? Cloudex.avisRefus("mods") : mode() === "autre" ? ((h && h.pseudo) || "Quelqu’un") + " héberge. Les mods se changent quand le serveur est éteint." : S.attente ? "Le dernier changement arrive au prochain démarrage." : "";
+    zones.md.classList.toggle("pl-sans-droit", !S.admin); zones.motif.hidden = !motif; zones.motif.replaceChildren(motif);
     zones.cherche.hidden = !S.admin || mode() === "autre";
     dessinerLogiciel(); dessinerInstalles(); dessinerResultats(); dessinerBarre();
   }
@@ -237,14 +238,15 @@
     zones.logiciel.replaceChildren(el("h2", {}, tourne && S.admin ? "Logiciel : éteins le serveur pour en changer" : "Logiciel", choix),
       el("div", { class: "md-types" }, Object.entries(TYPES).map(([t, [nom, quoi]]) => {
         const v = S.versions[t] || [];
-        return el("button", { type: "button", class: "md-type", "aria-pressed": String(t === N.logiciel), disabled: !peut() || tourne || (t !== S.logiciel && !v.length), clic: () => {
+        return el("button", { type: "button", class: "md-type", "aria-pressed": String(t === N.logiciel), disabled: S.admin && (!peut() || tourne || (t !== S.logiciel && !v.length)), clic: () => {
+          if (!S.admin) return Cloudex.refuser("mods");
           if (t === N.logiciel) return;
           N = neuf(); N.logiciel = t;
           // La même version si elle existe là, sinon la première au-dessus : un monde ne redescend pas.
           if (t !== S.logiciel) N.minecraft = v.includes(S.minecraft) ? S.minecraft : v[v.length - 1];
           toutRedessiner();
         } }, el("img", { src: LOGOS[t], alt: "" }), el("span", {}, el("b", { texte: nom }), el("small", { texte: t !== S.logiciel && !v.length ? "Pas encore pour " + S.minecraft : quoi })));
-      })), !(ctx.pc && ctx.pc.sait.includes("modpackChanger") && S.admin && S.logiciel === "paper" && !change()) ? "" : el("button", { type: "button", class: "pl-bouton md-modpack", disabled: !peut() || tourne, clic: choisirModpack }, enCours && !zones.barre.childElementCount && el("i", { class: "md-roue" }), "Installer un modpack"));
+      })), !(ctx.pc && ctx.pc.sait.includes("modpackChanger") && S.logiciel === "paper" && !change()) ? "" : el("button", { type: "button", class: "pl-bouton md-modpack", disabled: S.admin && (!peut() || tourne), clic: () => (S.admin ? choisirModpack() : Cloudex.refuser("mods")) }, enCours && !zones.barre.childElementCount && el("i", { class: "md-roue" }), "Installer un modpack"));
   }
   function toutRedessiner() { resultats = null; dessiner(); chercher(); }
 

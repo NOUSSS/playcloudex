@@ -4171,6 +4171,7 @@
       const n = el("button", { classe: "bouton" + (b.principal ? " principal" : "") + (b.danger ? " danger" : "") + (b.occupe ? " occupe" : "") + (b.charge ? " charge" : ""), type: "button", texte: b.texte });
       if (b.desactive || b.occupe || b.charge) n.disabled = true;
       if (b.titre) n.title = b.titre;
+      if (b.verrou) n.insertAdjacentHTML("afterbegin", '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>');
       if (b.occupe || b.charge) n.setAttribute("aria-busy", "true");
       n.cible = b.cible;
       n.addEventListener("click", () => { if (performance.now() - (n.depuis || 0) >= GARDE_CLIC) clic(b.cible); });

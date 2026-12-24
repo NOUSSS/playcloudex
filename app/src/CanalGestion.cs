@@ -205,7 +205,7 @@ namespace Cloudex
             if (ServeurModde) throw new OrdreRefuse("Les joueurs Bedrock ne peuvent pas entrer sur un serveur Fabric ou NeoForge.");
             if (await PluginsFiges()) throw new OrdreRefuse("Ce serveur garde ses plugins tels quels.");
             var r = await Task.Run(() => Nuage.Appeler("POST", "/bedrock", new Dictionary<string, object> { { "actif", actif } }, null, null, 15000, s.Code));
-            if (Json.Texte(r.Donnees, "refusDroit") != null) throw new OrdreRefuse(Phrase(SansDroit("reglages")), "droit");
+            if (Json.Texte(r.Donnees, "refusDroit") != null) throw new OrdreRefuse(Interdit("reglages"), "droit");
             if (!r.Ok) throw new OrdreRefuse("Le cloud n'a pas pris en compte ce choix (" + r.Code + ").");
             s.MajDepuis(r.Donnees);
             MesServeurs.Enregistrer();

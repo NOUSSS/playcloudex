@@ -1553,7 +1553,7 @@ namespace Cloudex
                     break;
                 case "commande":
                     if (Peut("console")) EnvoyerCommande(texte);
-                    else Journal("[Appli] " + Phrase(SansDroit("console")));
+                    else Journal("[Appli] " + Interdit("console"));
                     break;
                 case "copier":
                     if (!string.IsNullOrEmpty(texte))
@@ -3262,7 +3262,7 @@ namespace Cloudex
             {
                 var r = await Task.Run(() => Nuage.Appeler("POST", "/acces/decider", new Dictionary<string, object>
                     { { "pseudo", pseudo }, { "decision", decision }, { "par", moi.Pseudo } }, null, null, 15000, s.Code));
-                if (Json.Texte(r.Donnees, "refusDroit") != null) { Journal("[Appli] " + Phrase(SansDroit("joueurs"))); return; }
+                if (Json.Texte(r.Donnees, "refusDroit") != null) { Journal("[Appli] " + Interdit("joueurs")); return; }
                 if (r.Code != 200) { Journal("[Appli] Le cloud n'a pas pris en compte ce choix (" + r.Code + ")."); return; }
                 if (s != actuel) return;
                 Journal("[Appli] " + pseudo + (decision == "accepter" ? " peut entrer sur " : decision == "refuser" ? " est refusé sur " : " est retiré de la liste de ") + s.Nom + ".");
@@ -3965,7 +3965,7 @@ namespace Cloudex
             if (!r.Ok)
             {
                 string refus = Json.Texte(r.Donnees, "refusDroit");
-                if (refus != null) { ChangerEtat(Etat.Arrete, Phrase(SansDroit(refus))); return -1; }
+                if (refus != null) { ChangerEtat(Etat.Arrete, Interdit(refus)); return -1; }
                 var h = Hebergeur();
                 var reserve = Json.Dico(distant, "reserve");
                 var coupure = Json.Dico(distant, "coupure");
@@ -4073,7 +4073,7 @@ namespace Cloudex
                 prochaineMaj = DateTime.Now;
                 return;
             }
-            if (!Peut("heberger")) { ChangerEtat(Etat.Arrete, Phrase(SansDroit("heberger"))); return; }
+            if (!Peut("heberger")) { ChangerEtat(Etat.Arrete, Interdit("heberger")); return; }
             ArreterCacheJava();
             if (ConfianceAFaire()) { AvecConfiance(() => { malgreCoupure = malgre; Demarrer(); }); return; }
             // La box d'abord, avant de réserver le serveur et de récupérer le monde.
@@ -5967,7 +5967,7 @@ namespace Cloudex
         {
             if (relais || etat != Etat.Arrete || jeton != null || majEnCours || actuel == null) return;
             if (!AvoirPseudo()) return;
-            if (!Peut("heberger")) { alerte = Phrase(SansDroit("heberger")); EnvoyerEtat(); return; }
+            if (!Peut("heberger")) { alerte = Interdit("heberger"); EnvoyerEtat(); return; }
             if (!MajAppli.Installee()) { alerte = "Attends la fin de la mise à jour de l'appli avant de prendre la main."; EnvoyerEtat(); return; }
             if (ConfianceAFaire()) { AvecConfiance(PrendreRelais); return; }
             // Ne pas couper la partie des potes pour une box où ils ne pourraient pas entrer.
@@ -5981,7 +5981,7 @@ namespace Cloudex
             {
                 OublierBox();
                 string raison = Json.Texte(r.Donnees, "raison");
-                alerte = raison == "droit" ? Phrase(SansDroit("heberger")) : raison == "deja-pris" ? "Quelqu'un d'autre a déjà pris la main." : "Le passage de main n'est plus d'actualité.";
+                alerte = raison == "droit" ? Interdit("heberger") : raison == "deja-pris" ? "Quelqu'un d'autre a déjà pris la main." : "Le passage de main n'est plus d'actualité.";
                 MajDistant(r.Donnees);
                 return;
             }

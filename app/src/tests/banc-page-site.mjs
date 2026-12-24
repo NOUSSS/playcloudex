@@ -592,6 +592,28 @@ for (const [largeur, hauteur, nombre] of [[1000, 820, 6], [1000, 600, 12], [1000
   await c.close();
 }
 
+// ---------- menu du bas au téléphone : les noms ne se touchent pas, chaque page reste à portée ----------
+if (tour()) {
+  const c = await contexteNeuf({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+  const pc = { pc: "a".repeat(16), nom: "PC", pseudo: "Tom", version: "1", ouvert: true, sait: ["joueursLire", "reglagesLire", "sauvegardesLire", "modsLire"], serveurs: ["survie"], etat: null };
+  await c.routeWebSocket("**/api/canal", () => {});
+  await c.route("**/*", (r) => {
+    const u = new URL(r.request().url());
+    if (u.origin !== B) return r.abort();
+    return u.pathname === "/api/compte" ? r.fulfill({ json: { relie: true, pseudo: "Tom", serveurs: ["survie"], pcs: [pc] } }) : r.continue();
+  });
+  const p = suivre(await c.newPage());
+  await p.goto(B + "/survie"); await p.locator(".pl-pages > button").first().waitFor(); await attendre(p, 1500);
+  const r = await p.evaluate(() => {
+    const noms = [...document.querySelectorAll(".pl-pages > button")].map((b) => { const g = document.createRange(); g.selectNodeContents(b.lastChild); const x = g.getBoundingClientRect(); return [x.left, x.right]; });
+    return { pages: document.querySelectorAll(".pl-pages button:not(.pl-plus)").length, ecart: Math.min(...noms.slice(1).map((x, i) => x[0] - noms[i][1])) };
+  });
+  verifie("menu au téléphone : au moins 10 px entre deux noms", r.pages > 5 && r.ecart >= 10, r);
+  await p.locator(".pl-plus").click(); await p.locator(".pl-suite button", { hasText: "Utilitaire" }).click();
+  verifie("menu au téléphone : « Plus » ouvre une page et se referme", await p.evaluate(() => document.documentElement.dataset.vue === "utilitaire" && document.querySelector(".pl-plus").hasAttribute("aria-current") && !document.querySelector(".pl-suite").matches(":popover-open")), null);
+  await c.close();
+}
+
 // ---------- « Nouveau serveur » : là dès l'ouverture chez qui crée, jamais chez les autres ----------
 for (const largeur of [1100, 390]) {
   if (!tour()) continue;

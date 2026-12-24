@@ -79,6 +79,10 @@
   .pl:is(:not([data-vue="serveur"]), :has(.ge-feuille[open], .po-suite[open])) .haut { margin-right: calc(-1 * var(--pl-barre, 0px)); padding-right: var(--pl-barre, 0px); }
   .pl-vide { display: grid; place-content: center; justify-items: center; gap: 12px; min-height: 100%; color: var(--texte-2); text-align: center; }
   .pl-vide p { margin: 0; }
+  /* Ce que ce compte n'a pas la permission de faire : le cadenas et la phrase. Un champ éteint laisse passer le clic, qui dit pourquoi. */
+  .pl-refus { display: flex; align-items: center; gap: 10px; color: var(--texte); } .pl-refus svg { flex: none; width: 18px; height: 18px; color: var(--attente); }
+  .pl-vide .pl-refus { flex-direction: column; max-width: 340px; padding: 0 16px; } .pl-vide .pl-refus svg { width: 32px; height: 32px; }
+  .pl-sans-droit :disabled { pointer-events: none; }
   @media (max-width: 1180px) { .pl .onglets { display: none; } .pl .ap-poste, .pl .ms { margin-left: 0; } .pl .haut .dymo { margin-right: auto; max-width: 34vw; } }
   /* Fenêtre Cloudex à sa taille d'ouverture (1000 px) : le menu se resserre, le nom du serveur garde sa place. */
   @media (min-width: 761px) and (max-width: 1180px) {
@@ -382,8 +386,17 @@
   const ctx = () => { const p = S ? pcActif() : null; return { serveur: S && S.donnees(), pc: p, pcs, lu, etat: p && etatIci(p), ordre: (nom, args, delai) => (p ? ordreA(p.pc, nom, args, delai) : Promise.reject(new Error(REFUS.ferme))),
     peut, suivre: (f) => { suiveurs.add(f); return () => suiveurs.delete(f); }, fenetre, dire, el }; };
 
-  // Les permissions de ce compte sur ce serveur (Droits.cs), que son PC revérifie. Pas encore lues, ou vieux Cloudex : rien n'est grisé.
+  // Les permissions de ce compte sur ce serveur (Droits.cs), que son PC revérifie. Pas encore lues, ou vieux Cloudex : rien n'est refusé.
   const peut = (droit) => { const p = pcActif(), e = p && etatIci(p), d = e && e.gestion && e.gestion.droits; return !d || d[droit] !== false; };
+  const PERMISSIONS = { heberger: "d’héberger ce serveur", reglages: "de changer les réglages", sauvegardes: "de revenir à une sauvegarde", joueurs: "de gérer les joueurs", console: "d’utiliser la console", mods: "de changer les mods et les plugins", inviter: "d’inviter des potes" };
+  const sansPermission = (droit) => "Tu n’as pas la permission " + PERMISSIONS[droit];
+  const refuser = (droit) => fenetre({ titre: sansPermission(droit), texte: "L’admin de ce serveur choisit qui peut le faire. Demande-lui de te l’autoriser.", boutons: [{ texte: "Fermer" }] });
+  function avisRefus(droit) {
+    const n = el("span", { class: "pl-refus" }, el("span", { texte: sansPermission(droit) + ". Demande-la à l’admin." }));
+    n.insertAdjacentHTML("afterbegin", '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>');
+    return n;
+  }
+  const DROIT_ORDRE = { heberger: "heberger", prendre: "heberger", commande: "console" };
 
   // La console colorée comme dans l'appli (ajouterLignes, app/ui/index.html).
   function ligne(brute) {
@@ -401,7 +414,7 @@
     try {
       await ordreA(p.pc, nom, args, nom === "heberger" || nom === "prendre" ? 45000 : undefined);   // le PC peut poser une question ; accord de Windows à donner : la fenêtre s'ouvre d'après l'état (poste.html)
     } catch (e) {
-      if (e.cle === "coupure") confirmerCoupure(p); else if (e.cle === "ferme") direAbsent(pcs.find((x) => x.pc === p.pc)); else if (Object.hasOwn(surRefus, e.cle)) surRefus[e.cle](p, () => agir(nom, args, p)); else dire(e.message, true);
+      if (e.cle === "coupure") confirmerCoupure(p); else if (e.cle === "droit" && DROIT_ORDRE[nom]) refuser(DROIT_ORDRE[nom]); else if (e.cle === "ferme") direAbsent(pcs.find((x) => x.pc === p.pc)); else if (Object.hasOwn(surRefus, e.cle)) surRefus[e.cle](p, () => agir(nom, args, p)); else dire(e.message, true);
     }
     enCours = null; redessiner(); S.relire();
   }
@@ -410,6 +423,7 @@
     fenetre({ titre: a.titre, texte: a.texte + (p && p.parti === "quitte" && p.distance === false ? " La prochaine fois, autorise le lancement à distance dans Mon compte, et tu n’auras plus à le faire." : ""), boutons: [{ texte: "Fermer" }] });
   }
   function heberger() {
+    if (!peut("heberger")) return refuser("heberger");
     const l = miens(), ouverts = l.filter((p) => p.ouvert), libres = ouverts.filter((p) => p.sait.includes("heberger"));
     const telephone = matchMedia("(pointer: coarse)").matches && !/Windows/.test(navigator.userAgent);
     if (!ouverts.length) return telephone || hote ? direAbsent(l[0]) : window.Cloudex.ouvrirCloudex();
@@ -435,14 +449,14 @@
   }
   const passer = () => fenetre({ titre: "Passer la main", texte: "Les joueurs sont prévenus. Le serveur reste allumé ici jusqu’à ce que quelqu’un prenne la main.",
     boutons: [{ texte: "Annuler" }, { texte: "Passer la main", style: "principal", action: () => { agir("passer"); } }] });
-  const ACTIONS = { heberger, arreter, passer, annuler: () => agir("arreter"), annulerPassage: () => agir("annulerPassage"), prendre: () => agir("prendre"), renoncer: () => agir("renoncer"), rester: () => agir("laisserTourner"), revoirAdresse: () => agir("diagnostic") };
+  const ACTIONS = { heberger, arreter, passer, annuler: () => agir("arreter"), annulerPassage: () => agir("annulerPassage"), prendre: () => (peut("heberger") ? agir("prendre") : refuser("heberger")), renoncer: () => agir("renoncer"), rester: () => agir("laisserTourner"), revoirAdresse: () => agir("diagnostic") };
 
   // Ce que montrent la barre, les bandeaux et la console, d'après l'état du PC et celui du cloud : mêmes mots que l'appli.
   function etatPourPage() {
     const p = pcActif(), e = p && etatIci(p), d = S.donnees() || {}, h = d.hebergeur, boutons = [], bandeaux = [];
     const b = (cible, texte, plus) => boutons.push({ cible, texte, ...(enCours ? { desactive: true } : {}), ...plus });
     const b2 = (cible, texte, plus) => ({ cible, texte, charge: !!enCours, ...plus });
-    const ici = e && e.mode === "moi", passe = e && e.passage, interdit = peut("heberger") ? {} : { desactive: true, titre: "L’admin ne te laisse pas héberger ce serveur" };
+    const ici = e && e.mode === "moi", passe = e && e.passage, interdit = peut("heberger") ? {} : { principal: false, desactive: !!enCours, verrou: true, titre: sansPermission("heberger") };
     if (e && e.box) b("box", "Vérification…", { occupe: true });
     else if (ici) {
       if (e.etat === "enligne" && passe && passe.moi && !passe.candidat) b("annulerPassage", "Garder la main");
@@ -480,15 +494,17 @@
       console: { actif: !!marche, aide: marche ? (d.jeu === "palworld" ? "Annonce ou commande" : "Commande") : "La console s’écrit ici quand le serveur tourne sur ton PC" } };
   }
 
-  // Une page du menu : { cle, nom, icone (adresse), sait (ordre que le PC doit connaître), jeux (liste, ou rien), si (montrée ou non, ou rien), dessiner(zone, ctx) }.
+  // Une page du menu : { cle, nom, icone (adresse), sait (ordre que le PC doit connaître), jeux (liste, ou rien), si (montrée ou non, ou rien),
+  // droit (permission qu'il faut : sans elle, la page le dit), dessiner(zone, ctx) }.
   function page(p) { pages.push(p); if (menu) dessinerMenu(); }
   const visibles = () => { const jeu = jeuIci(), p = pcActif(); return pages.filter((x) => (!x.si || x.si()) && (!x.jeux || x.jeux.includes(jeu)) && (!x.sait || (p && p.sait.includes(x.sait)))); };
   const jeuIci = () => (S.donnees() || {}).jeu || "minecraft";
-  let menuDit = "", hoteDit = null;
+  let menuDit = "", hoteDit = null, refusee = false;
   const telephone = matchMedia("(max-width: 760px)"), suite = el("div", { class: "pl-suite", id: "plSuite", popover: true });
   const plus = el("button", { type: "button", class: "pl-plus", popovertarget: "plSuite" });
   plus.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>Plus';
   telephone.addEventListener("change", () => { if (menu) dessinerMenu(); });
+  const estRefusee = (p) => !!p.droit && !peut(p.droit);
   function dessinerMenu() {
     const image = (x) => (typeof x.icone === "function" ? x.icone() : x.icone), l = visibles(), j = l.map((x) => x.cle + image(x)).join() + vue + telephone.matches;
     if (j === menuDit) return;
@@ -496,16 +512,19 @@
     const boutons = l.map((x) => el("button", { type: "button", "aria-current": x.cle === vue ? "page" : null, clic: () => { if (suite.matches(":popover-open")) suite.hidePopover(); aller(x.cle); } }, el("img", { src: image(x), alt: "" }), x.nom));
     const reste = telephone.matches && l.length > 5 ? boutons.splice(4) : [];   // cinq noms au plus tiennent sans se toucher
     suite.replaceChildren(...reste);
-    plus.toggleAttribute("aria-current", reste.some((b) => b.hasAttribute("aria-current")));
+    if (reste.some((b) => b.hasAttribute("aria-current"))) plus.setAttribute("aria-current", "true"); else plus.removeAttribute("aria-current");
     if (reste.length) boutons.push(plus, suite);
     listePages.replaceChildren(...boutons);
   }
   function aller(cle, deja) {
     const p = visibles().find((x) => x.cle === cle) || pages[0];
-    vue = p.cle; html.dataset.vue = vue;
+    vue = p.cle; refusee = estRefusee(p); html.dataset.vue = refusee ? "refus" : vue;
     if (!deja) history.replaceState(null, "", vue === "serveur" ? location.pathname + location.search : "#/" + vue);
     if (zone) { zone.remove(); zone = null; suiveurs.clear(); }
-    if (p.dessiner) { zone = el("section", { class: "pl-page", "aria-label": p.nom }); document.body.append(zone); p.dessiner(zone, ctx()); }
+    if (p.dessiner || refusee) {
+      zone = el("section", { class: "pl-page", "aria-label": p.nom }); document.body.append(zone);
+      if (refusee) zone.append(el("div", { class: "pl-vide" }, avisRefus(p.droit))); else p.dessiner(zone, ctx());
+    }
     if (vue === "console") { const log = document.getElementById("apLog"); if (log) log.scrollTop = log.scrollHeight; }
     dessinerMenu();
   }
@@ -516,6 +535,7 @@
     if (c !== consoleDe) { consoleDe = c; poste.vider(); poste.lignes((consoles.get(c) || []).map(ligne)); }
     const ouverte = pages.find((x) => x.cle === vue);
     if (ouverte && ouverte.si && !ouverte.si()) return aller("serveur");   // ouverte avant de savoir que ce serveur n'en a pas
+    if (ouverte && refusee !== estRefusee(ouverte)) aller(vue, true);   // permission lue, donnée ou retirée entre-temps
     dessinerMenu();
     const moi = menu.isConnected && document.querySelector(".pl-compte img"), h = (S.donnees() || {}).hebergeur, j = h ? h.pseudo + h.etat + !!h.muet + (h.joueurs || []).length : "";
     if (moi && moi.getAttribute("src") !== avatar()) moi.src = avatar();
@@ -596,7 +616,7 @@
     new ResizeObserver(mesurer).observe(haut); mesurer();
     poste = S.brancher((m) => { if (m.cloudex === "clic" && ACTIONS[m.cible]) ACTIONS[m.cible](); else if (m.cloudex === "commande") agir("commande", { texte: m.texte }); });
     pages.unshift({ cle: "serveur", nom: "Serveur", icone: () => { const i = document.getElementById("iconeServeur"), l = document.querySelector(".ms-ligne[aria-current] img"); return i && i.complete && i.naturalWidth ? i.src : l && jeuIci() === "palworld" ? l.src : "/api/icone?nom=Grass_Block"; } },
-      { cle: "console", nom: "Console", icone: () => (jeuIci() === "palworld" ? "/api/objet-palworld?id=Material_Computer" : "/api/icone?nom=Diamond_Pickaxe"), jeux: ["minecraft", "palworld"], si: () => peut("console") });
+      { cle: "console", nom: "Console", icone: () => (jeuIci() === "palworld" ? "/api/objet-palworld?id=Material_Computer" : "/api/icone?nom=Diamond_Pickaxe"), jeux: ["minecraft", "palworld"], droit: "console" });
     // Les outils du jeu de ce serveur (sur l'accueil, ils mélangeaient les jeux).
     pages.push({ cle: "utilitaire", nom: "Utilitaire", icone: () => (jeuIci() === "palworld" ? "/api/ui-palworld?sorte=atelier&n=WorkBench" : "/api/icone?nom=Crafting_Table"), si: () => S.utilitaire(),
       dessiner: (z, c) => {
@@ -659,7 +679,7 @@
     pcsLus();
     relier();
   }
-  window.Cloudex = { page, surCompte: (f) => surCompte.push(f), actions: ACTIONS, surRefus, ordre: ordreA, garder: () => { gardee = true; }, ctx, redessiner, fenetre, dire, el };
+  window.Cloudex = { page, surCompte: (f) => surCompte.push(f), actions: ACTIONS, surRefus, refuser, avisRefus, ordre: ordreA, garder: () => { gardee = true; }, ctx, redessiner, fenetre, dire, el };
   // Après les autres morceaux : leurs pages sont déjà inscrites. « interactive » passe avant le premier affichage.
   document.addEventListener("readystatechange", ouvrirDeMemoire, { once: true });
   setTimeout(partirDici, 0);
