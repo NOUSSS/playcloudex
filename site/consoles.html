@@ -146,7 +146,9 @@
       else if (ajoutVu || Date.now() - lance > 4000) { lance = 0; erreur = e.detail || "Le serveur n’a pas été ouvert aux consoles. Réessaie dans un instant."; }
     }
     let b = document.getElementById("coConsole");
-    const relier = e.mode === "moi" && !!co.connexion, nom = compte(), oui = !!d && (!!nom || relier || peutOuvrir()), sur = !!d && C.ctx().lu;
+    const relier = e.mode === "moi" && !!co.connexion, nom = compte(), oui = !!d && (!!nom || relier || peutOuvrir()), x = C.ctx();
+    // Un PC qui rejoint le site est d'abord dit fermé : on lui laisse le temps d'arriver avant de retirer le bouton.
+    const sur = !!d && x.lu && (performance.now() > 8000 || !x.pcs.some((p) => !p.ouvert));
     if (oui || sur) garder(oui ? (nom ? "Jouer sur console" : "Ouvrir aux consoles") : undefined);
     if (!oui && !garde) { if (b) b.remove(); }
     else {
