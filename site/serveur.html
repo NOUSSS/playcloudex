@@ -74,11 +74,11 @@
   .ap-bandeau p b { font-weight: 700; }
   .ap-bandeau .boutons { display: flex; gap: 8px; margin-left: auto; }
   .ap-bandeau .bouton { height: 32px; padding: 0 12px; }
-  .ap-mdp { --retrait: 18px; display: flex; margin-left: calc(-1 * var(--retrait)); }   /* le bord du bouton sous celui du cadre, la clé sous l'adresse */
-  .ap-mdp svg { flex: none; width: 18px; height: 18px; color: var(--texte-2); }
-  .ap-mdp button { display: flex; align-items: center; gap: 8px; padding: 7px 14px 7px var(--retrait); border: 0; border-radius: 8px; background: none; color: var(--texte); font: 600 15px/20px var(--mono); cursor: pointer; transition: background-color .12s; }
-  .ap-mdp button:is(:hover, :focus-visible) { background: var(--survol); }
-  @media (hover: none) { .ap-mdp button { background: var(--voile); } }   /* au doigt, pas de survol : on voit qu'il se touche */
+  #mdp { display: flex; max-width: 100%; } #mdp:empty { display: none; } #mdp .libelles { min-width: 0; overflow-wrap: anywhere; } #mdp .libelles > * { text-align: left; }   /* trop long pour la ligne du jeu : il passe dessous, jamais coupé */
+  #mdp svg { flex: none; width: 18px; height: 18px; color: var(--texte-2); }
+  #mdp button { display: flex; align-items: center; gap: 8px; padding: 7px 12px; border: 0; border-radius: 8px; background: none; color: var(--texte); font: 600 15px/20px var(--mono); cursor: pointer; transition: background-color .12s; }
+  #mdp button:is(:hover, :focus-visible) { background: var(--survol); }
+  @media (hover: none) { #mdp button { background: var(--voile); } }   /* au doigt, pas de survol : on voit qu'il se touche */
   .ap-dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--puits); border-top: 2px solid var(--filet); }
   .ap-dock-tete { display: flex; align-items: center; gap: 12px; width: 100%; height: 40px; padding: 0 var(--marge); background: none; border: 0; color: var(--texte-2); font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
   .ap-dock-tete:hover { color: var(--texte); }
@@ -587,9 +587,9 @@
   a.pastille-lien { display: block; text-decoration: none; }
 
   /* Rejoindre : dans la bannière, une adresse en grand et le jeu au choix (PC seulement). */
-  /* Un seul bloc aux bords alignés : le jeu et « Inviter » au-dessus, l'adresse, puis le mot de passe. */
+  /* Un seul bloc aux bords alignés : le jeu, le mot de passe et « Inviter » au-dessus de l'adresse. */
   .rejoindre { margin-left: auto; flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; max-width: 55%; }
-  .rejoindre > :is(#adresses, .astuce, #coConsole) { grid-column: 1 / -1; min-width: 0; } .rejoindre > #coConsole { justify-self: start; order: 1; } .rejoindre > .jeux { justify-self: start; } .rejoindre > #poInviter { grid-area: 1 / 2; }
+  .rejoindre > :is(#adresses, .astuce, #coConsole) { grid-column: 1 / -1; min-width: 0; } .rejoindre > #coConsole { justify-self: start; order: 1; } .ligne-jeu { display: flex; flex-wrap: wrap; gap: 4px 8px; min-width: 0; } .ligne-jeu:not(:has(> :not([hidden], :empty))) { display: none; } .rejoindre > #poInviter { grid-area: 1 / 2; height: 40px; }
   #adresses { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: end; } #adresses > .adresse { justify-self: stretch; }
   .jeux { display: flex; gap: 2px; padding: 3px; background: var(--voile); border: 2px solid var(--filet); border-radius: 8px; }
   .jeux[hidden] { display: none; }
@@ -603,8 +603,8 @@
   .copier { flex: none; height: 34px; padding: 0 14px; font-size: 13px; }
   .rejoindre .vide { max-width: 320px; padding: 10px 14px; text-align: right; background: var(--voile); border: 2px solid var(--filet); border-radius: 8px; color: var(--texte-2); }
   /* Téléphone, serveur ouvert aux consoles : trois jeux et « Inviter » ne tiennent pas sur une ligne. */
-  @media (max-width: 480px) { .rejoindre:has(#coConsole) > .jeux { grid-column: 1 / -1; } .rejoindre:has(#coConsole) > #poInviter { grid-area: auto / 1 / auto / -1; justify-self: start; } }
-  @media (max-width: 480px) { .adresse { gap: 6px; padding-left: 8px; } .adresse dd { font-size: clamp(12px, 3.4vw, 13px); } .astuce { padding-left: 10px; } .ap-mdp { --retrait: 10px; } }
+  @media (max-width: 480px) { .rejoindre:has(#coConsole) > .ligne-jeu { grid-column: 1 / -1; } .rejoindre:has(#coConsole) > #poInviter { grid-area: auto / 1 / auto / -1; justify-self: start; } }
+  @media (max-width: 480px) { .adresse { gap: 6px; padding-left: 8px; } .adresse dd { font-size: clamp(12px, 3.4vw, 13px); } .astuce { padding-left: 10px; } .jeux button { padding: 5px 9px; } #mdp button { gap: 6px; padding: 7px 8px; } .rejoindre > #poInviter { padding: 0 12px; } }
   .adresse-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; align-items: end; padding: 12px; background: rgba(22, 20, 18, .92); border: 2px solid var(--filet); border-radius: 8px; }
   .adresse-form label { display: grid; gap: 4px; color: var(--texte-2); font-size: 13px; }
   .adresse-form input { width: 190px; max-width: 100%; height: 36px; padding: 0 12px; border-radius: 4px; border: 2px solid var(--bord); background: var(--puits); color: var(--texte); font: 15px var(--mono); }
@@ -1055,7 +1055,7 @@
         <p class="banniere-ligne" id="banniereLigne"><i class="ebauche" style="width:120px"></i></p>
       </div>
       <div class="rejoindre" id="rejoindre">
-        <div class="jeux" role="tablist" aria-label="Jeu" id="jeux" hidden></div>
+        <div class="ligne-jeu"><div class="jeux" role="tablist" aria-label="Jeu" id="jeux" hidden></div><span id="mdp"></span></div>
         <dl id="adresses"></dl>
         <p class="astuce pal-seul" id="astuce"></p>
       </div>
@@ -1617,9 +1617,9 @@
       jeuChoisi = i;
       lignes().forEach((l, k) => l.classList.toggle("choisie", k === i));
       const sur = lignes()[i] && lignes()[i].querySelector("dt").textContent;
-      if (pal && mdpAppli) $("astuce").replaceChildren(noeudMdp(mdpAppli));   // dans l'appli : le mot de passe lui-même
-      else if (!pal || !sur || !adresses) $("astuce").textContent = "";
-      else $("astuce").replaceChildren((sur === "PS5" ? "Serveurs communautaires, puis ce nom." : "Partie multijoueur, puis cette adresse.") + (mdpInvite ? " " : " Mot de passe dans Cloudex."), ...(mdpInvite ? [noeudMdp(mdpInvite)] : []));
+      const invite = pal && sur && adresses;
+      $("astuce").textContent = !invite || mdpAppli ? "" : (sur === "PS5" ? "Serveurs communautaires, puis ce nom." : "Partie multijoueur, puis cette adresse.") + (mdpInvite ? "" : " Mot de passe dans Cloudex.");
+      montrerMdp(pal && mdpAppli || invite && mdpInvite || null);
       for (const b of $("jeux").children) b.setAttribute("aria-selected", String(+b.dataset.i === i));
     };
     majEnfants($("jeux"), lignes().map((l, i) => {
@@ -4060,10 +4060,13 @@
   // sont acceptés que de là.
   const ORIGINE_APPLI = "https://appli.survie";
   let mdpAppli = null;
-  function noeudMdp(mdp) {
+  function montrerMdp(mdp) {
+    if (($("mdp").dataset.mdp || null) === mdp) return;   // « Copié » reste affiché pendant un sondage
+    if (!mdp) { delete $("mdp").dataset.mdp; return $("mdp").replaceChildren(); }
+    $("mdp").dataset.mdp = mdp;
     const b = el("button", { type: "button", title: "Copier le mot de passe", "aria-label": "Copier le mot de passe " + mdp }, svg("cle"), libelles(mdp, "Copié"));
     b.addEventListener("click", async () => { try { await navigator.clipboard.writeText(mdp); libelle(b, "Copié"); setTimeout(() => libelle(b, mdp), 1400); } catch (e) {} });
-    return el("span", { classe: "ap-mdp" }, b);
+    $("mdp").replaceChildren(b);
   }
   // La fenêtre de l'appli (iframe), ou le site qui pilote un PC (pilote.html) : les mêmes boutons, bandeaux et
   // console, avec un autre facteur. « appli » reçoit { cloudex: "clic"|"commande", … }.
@@ -4181,7 +4184,7 @@
       garder();
       // Palworld : le mot de passe, que la page publique ne montre jamais, vient de l'appli.
       const mdp = m.palworld && typeof m.palworld.motDePasse === "string" ? m.palworld.motDePasse : null;
-      if (mdp !== mdpAppli) { mdpAppli = mdp; if (mdp) $("astuce").replaceChildren(noeudMdp(mdp)); }
+      if (mdp !== mdpAppli) { mdpAppli = mdp; if (mdp) { $("astuce").textContent = ""; montrerMdp(mdp); } }
       console_(m.console);
     }
     function console_(c) {
