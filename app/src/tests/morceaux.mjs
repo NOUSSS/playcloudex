@@ -11,14 +11,12 @@ export const partie = numero;
 let cas = 0;
 const mot = (process.env.CAS || "").toLowerCase();
 const lignes = mot ? readFileSync(process.argv[1], "utf8").toLowerCase().split("\n") : [];
-// Le cas va de son titre (« // ---- ») ou de son tour() jusqu'au tour() suivant.
+// Un cas commence après l'accolade qui ferme le précédent : son titre et sa boucle, écrits avant tour(), sont à lui.
+const debut = (i) => { while (i > 0 && !/^\s*\}\s*$/.test(lignes[i - 1])) i--; return i; };
 function vise() {
-  const ici = +/:(\d+):\d+\)?$/.exec(new Error().stack.split("\n")[3])[1] - 1, borne = (l) => /\btour\(\)/.test(l);
-  let debut = ici, fin = ici + 1;
-  while (debut > 0 && !borne(lignes[debut - 1]) && !/^\s*\/\/ ----/.test(lignes[debut])) debut--;
-  if (!/^\s*\/\/ ----/.test(lignes[debut])) debut = ici;
-  while (fin < lignes.length && !borne(lignes[fin])) fin++;
-  return lignes.slice(debut, fin).join("\n").includes(mot);
+  const ici = +/:(\d+):\d+\)?$/.exec(new Error().stack.split("\n")[3])[1] - 1;
+  const suivant = lignes.findIndex((l, i) => i > ici && /\btour\(\)/.test(l));
+  return lignes.slice(debut(ici), suivant < 0 ? undefined : debut(suivant)).join("\n").includes(mot);
 }
 export const tour = () => (!mot || vise()) && cas++ % nombre === partie;
 
