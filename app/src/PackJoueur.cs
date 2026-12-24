@@ -70,7 +70,7 @@ namespace SurvieGifi
         // changé sans lui, ses choix restent et un mod facultatif jamais vu attend qu'il le demande. cle : version de la liste.
         public void Installer(string jeu, ICollection<string> sans, string cle, Action<string, long, long> suivre, CancellationToken annulation)
         {
-            if (!Directory.Exists(jeu)) throw new Exception("Minecraft n'a jamais été lancé sur ce PC : lance-le une fois, puis réessaie");
+            if (!Directory.Exists(jeu)) throw new Exception("Minecraft n'a jamais été lancé sur ce PC. Lance-le une fois, puis réessaie");
             string dossier = Dossier(jeu, Id), mods = Path.Combine(dossier, "mods");
             var avant = Etat(jeu, Id);
             var facultatifs = Mods.Where(m => m.Joueurs == "envie" && m.Projet != null).Select(m => m.Projet).ToList();
@@ -184,7 +184,7 @@ namespace SurvieGifi
         // ajouterait son propre profil au lanceur.
         Dictionary<string, object> InstallerNeo(string jeu, CancellationToken annulation)
         {
-            if (!File.Exists(Chemins.Java)) throw new Exception("Cloudex finit de s'installer : réessaie dans un instant");
+            if (!File.Exists(Chemins.Java)) throw new Exception("Cloudex finit de s'installer. Réessaie dans un instant");
             string t = Path.Combine(Chemins.Cache, "neoforge-joueur");
             if (Directory.Exists(t)) Directory.Delete(t, true);
             Directory.CreateDirectory(t);
@@ -227,7 +227,7 @@ namespace SurvieGifi
             foreach (var f in Profils(jeu))
             {
                 var d = Json.Lire(f);
-                if (d == null) throw new Exception("la liste du lanceur Minecraft est illisible : ouvre-le une fois, puis réessaie");
+                if (d == null) throw new Exception("la liste du lanceur Minecraft est illisible. Ouvre-le une fois, puis réessaie");
                 var p = Json.Dico(d, "profiles");
                 if (p == null) d["profiles"] = p = new Dictionary<string, object>();
                 var moi = Json.Dico(p, Version(id)) ?? new Dictionary<string, object> { { "created", Maintenant() }, { "lastUsed", Maintenant() }, { "icon", "Grass" } };
@@ -295,7 +295,7 @@ namespace SurvieGifi
             // Ce PC vient peut-être de changer de serveur : son état arrive.
             for (int i = 0; i < 50 && distant == null; i++) await Task.Delay(200);
             if (PackDuCloud() == null) return Reponse("ce serveur n'a pas de mods à installer");
-            if (majEnCours) return Reponse("Cloudex se met à jour sur ce PC : réessaie dans une minute");
+            if (majEnCours) return Reponse("Cloudex se met à jour sur ce PC. Réessaie dans une minute");
             // Une mise à jour toute seule vient de partir : le choix du joueur passe juste après.
             for (int i = 0; i < 1500 && packEnCours; i++) await Task.Delay(200);
             if (packEnCours || PackDuCloud() == null) return Reponse("l'installation est déjà en cours");

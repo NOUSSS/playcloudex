@@ -169,7 +169,7 @@
       zones.md = el("div", { class: "md" }, zones.motif, zones.logiciel, zones.installes, zones.pack, zones.cherche);
       racine.replaceChildren(zones.md, zones.barre);
     }
-    const h = ctx.serveur && ctx.serveur.hebergeur, motif = !S.admin ? "Seul l’admin du serveur change les mods." : mode() === "autre" ? ((h && h.pseudo) || "Quelqu’un") + " héberge : les mods se changent quand le serveur est éteint." : S.attente ? "Le dernier changement arrive au prochain démarrage." : "";
+    const h = ctx.serveur && ctx.serveur.hebergeur, motif = !S.admin ? "Seul l’admin du serveur change les mods." : mode() === "autre" ? ((h && h.pseudo) || "Quelqu’un") + " héberge. Les mods se changent quand le serveur est éteint." : S.attente ? "Le dernier changement arrive au prochain démarrage." : "";
     zones.motif.hidden = !motif; zones.motif.textContent = motif;
     zones.cherche.hidden = !S.admin || mode() === "autre";
     dessinerLogiciel(); dessinerInstalles(); dessinerResultats(); dessinerBarre();
@@ -224,7 +224,7 @@
     }
     zones.installes.replaceChildren(el("h2", { texte: "Installés" }), l.length ? el("div", { class: "md-liste" }, l) : el("p", { class: "md-mot", texte: "Aucun " + mot(N.logiciel) + " pour l’instant." }));
     zones.pack.hidden = !S.pack || change();
-    if (S.pack) zones.pack.replaceChildren(el("div", { class: "md-rang" }, el("div", {}, el("img", { src: LOGOS.modrinth, alt: "" }), el("span", {}, el("b", { texte: "Pack pour tes potes" }), el("small", { texte: "Avec Cloudex, ils les installent depuis la page du serveur. Sans, envoie-leur le lien : il s’ouvre avec l’appli Modrinth." }))), el("button", { type: "button", class: "pl-bouton", texte: "Copier le lien", clic: copier })));
+    if (S.pack) zones.pack.replaceChildren(el("div", { class: "md-rang" }, el("div", {}, el("img", { src: LOGOS.modrinth, alt: "" }), el("span", {}, el("b", { texte: "Pack pour tes potes" }), el("small", { texte: "Avec Cloudex, ils les installent depuis la page du serveur. Sinon, envoie-leur le lien, il s’ouvre avec l’appli Modrinth." }))), el("button", { type: "button", class: "pl-bouton", texte: "Copier le lien", clic: copier })));
   }
   async function copier(ev) {
     const b = ev.currentTarget, lien = location.origin + "/api/pack/" + ctx.serveur.id + ".mrpack";
@@ -295,7 +295,7 @@
       }
       if (ajouter.length + retirer.length) {
         r = await donner("modsChanger", { ajouter, retirer });
-        if (!passe) dit = r.attente ? "C’est noté : en service au prochain démarrage." : "C’est fait : en service quand tu héberges.";
+        if (!passe) dit = r.attente ? "C’est noté, en service au prochain démarrage." : "C’est fait, en service quand tu héberges.";
       }
       N.garde = false;
       if (r && r.perdue) dit = "";
@@ -344,7 +344,7 @@
     const contenu = el("div", { class: "md-pack" }, obli.length > 0 && [el("h3", { texte: requis ? "Obligatoires" : "Avec eux" }), ...obli.map(rang)], envie.length > 0 && [el("h3", { texte: "Si tu veux" }), ...envie.map(rang)]);
     const boutons = pc ? [{ texte: e && e.aJour ? "Fermer" : "Annuler" }, (!(e && e.aJour) || choix.size > 0) && { texte: e && e.aJour ? "Enregistrer" : e && e.installe ? "Mettre à jour" : "Installer", style: "principal", action: () => { installer(pc, [...choix].filter(([, c]) => !c.checked).map(([k]) => k)); } }]
       : [{ texte: "Fermer" }, !TELEPHONE && { texte: "Ouvrir avec Modrinth", style: "principal", action: () => { location.href = "/api/pack/" + id + ".mrpack"; } }];
-    fenetre({ titre: "Mods de " + d.nom, texte: pc || TELEPHONE ? null : "Il te faut l’appli Modrinth, gratuite. Si tu as Cloudex, connecte-toi sur cette page : il les installe pour toi.", contenu, boutons: boutons.filter(Boolean) });
+    fenetre({ titre: "Mods de " + d.nom, texte: pc || TELEPHONE ? null : "Il te faut l’appli Modrinth, gratuite. Si tu as Cloudex, connecte-toi sur cette page et il les installe pour toi.", contenu, boutons: boutons.filter(Boolean) });
   }
   async function installer(pc, sans) {
     demande = true; dessinerJoueur();

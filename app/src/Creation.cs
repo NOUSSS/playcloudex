@@ -524,7 +524,7 @@ namespace SurvieGifi
             });
             Code = Json.Texte(r.Donnees, "code");
             if (Joignable && string.IsNullOrEmpty(Json.Texte(r.Donnees, "relais")))
-                Remarques.Add("le cloud ne lui a pas donné d'adresse (Worker pas à jour ?) : « Lui donner une adresse » le rattrapera");
+                Remarques.Add("le cloud ne lui a pas donné d'adresse. Dans Cloudex, « Lui donner une adresse » le rattrape");
             return r.Donnees;
         }
 
@@ -561,7 +561,7 @@ namespace SurvieGifi
                 catch (UnauthorizedAccessException ex) { raison = ex.Message; }
                 if (essai >= 5)
                     throw new Exception("le dossier serveurs\\" + Path.GetFileName(dossier) + " n'a pas pu être mis en place ("
-                        + raison + ") : ferme ce qui l'utilise et recommence, rien n'a été enregistré");
+                        + raison + "). Ferme ce qui l'utilise et recommence, rien n'a été enregistré");
                 Thread.Sleep(500);
             }
         }
@@ -582,7 +582,7 @@ namespace SurvieGifi
                 {
                     compteSteam = Json.Texte(monde, "steam");
                     if (compteSteam == null)
-                        throw new Exception("le compte Steam de l'hôte est inconnu : choisis la partie dans son dossier d'origine, SaveGames\\<compte Steam>");
+                        throw new Exception("le compte Steam de l'hôte est inconnu. Choisis la partie dans son dossier d'origine, SaveGames\\<compte Steam>");
                 }
                 MondePalworld = Json.Texte(monde, "monde");
             }
@@ -641,7 +641,7 @@ namespace SurvieGifi
             });
             Code = Json.Texte(r.Donnees, "code");
             if (string.IsNullOrEmpty(Json.Texte(r.Donnees, "relais")))
-                Remarques.Add("le cloud ne lui a pas donné d'adresse : on ne pourra pas le rejoindre tant qu'il n'en a pas");
+                Remarques.Add("le cloud ne lui a pas donné d'adresse, on ne pourra pas le rejoindre tant qu'il n'en a pas");
             return r.Donnees;
         }
 
@@ -677,20 +677,20 @@ namespace SurvieGifi
             switch (erreur)
             {
                 case "deja-adresse": throw new Exception("ce serveur a déjà une adresse");
-                case "relais-plein": throw new Exception("plus aucune adresse libre : rouvre la fenêtre pour voir ce qui reste");
-                case "route": throw new Exception("le Worker du cloud n'est pas à jour : redéploie-le (worker\\deployer.ps1)");
+                case "relais-plein": throw new Exception("plus aucune adresse libre. Rouvre la fenêtre pour voir ce qui reste");
+                case "route": throw new Exception("ton cloud n'est pas à jour. Redéploie-le (worker\\deployer.ps1)");
                 case "absent": throw new Exception("ce serveur n'existe plus");
                 case "monde-pris": throw new Exception("ce monde est déjà ton serveur « " + Json.Texte(r.Donnees, "nom") + " »");
                 case "existe": throw new Exception("un serveur porte déjà cette adresse");
-                case "dns-pris": throw new Exception(Json.Texte(r.Donnees, "nom") + " est déjà utilisé : choisis une autre adresse");
+                case "dns-pris": throw new Exception(Json.Texte(r.Donnees, "nom") + " est déjà utilisé. Choisis une autre adresse");
                 case "sous-domaine": throw new Exception("cette adresse est réservée ou invalide");
                 case "dns": throw new Exception("l'adresse n'a pas pu être vérifiée : " + Json.Texte(r.Donnees, "detail"));
                 case "domaine": throw new Exception("ce domaine ne peut pas servir d'adresse");
                 case "jeton-dns": if (Connexion.Installation != null) throw new Exception("choisis d'abord un domaine pour l'adresse du serveur");
-                    throw new Exception("le Worker n'a pas de jeton DNS Cloudflare (secret CF_DNS)");
+                    throw new Exception("ton cloud n'a pas de jeton DNS Cloudflare (secret CF_DNS)");
                 case "id": throw new Exception("cette adresse est réservée ou invalide");
                 case "nom": throw new Exception("il faut un nom au serveur");
-                case "jeu": throw new Exception("le Worker du cloud ne connaît pas ce jeu : redéploie-le (worker\\deployer.ps1)");
+                case "jeu": throw new Exception("ton cloud ne connaît pas ce jeu. Redéploie-le (worker\\deployer.ps1)");
                 case "monde": throw new Exception("identifiant du monde Palworld invalide");
                 case "admin": throw new Exception("la clé d'admin de ce PC est refusée");
                 default: throw new Exception("le cloud refuse : " + (erreur ?? r.Code.ToString()));
@@ -880,7 +880,7 @@ namespace SurvieGifi
             lock (verrou) tout = string.Join("\n", reponses);
             foreach (var r in regles)
                 if (!Regex.IsMatch(tout, "Game ?rule " + r[0] + " is (now|already) set to:? ?" + r[1]))
-                    Remarques.Add("la règle « " + r[0] + " » n'a pas pris : règle-la en jeu avec /gamerule");
+                    Remarques.Add("la règle « " + r[0] + " » n'a pas pris. Règle-la en jeu avec /gamerule");
             foreach (var o in Reglages.Operateurs)
                 if (!Regex.IsMatch(tout, "Made " + o + " a server operator", RegexOptions.IgnoreCase))
                     Remarques.Add(o + " n'est pas opérateur (pseudo inconnu chez Mojang ?)");
