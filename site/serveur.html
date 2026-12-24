@@ -84,7 +84,7 @@
   .dans-appli .onglets { margin-left: 8px; }   /* boutons de l'appli calés à droite : ils ne flottent plus au milieu de la place libre */
   .dans-appli .onglets a { padding: 6px 10px; }
   .ap-poste { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; margin-left: auto; }
-  .ap-poste .bouton.danger { border-color: #d9534f; color: #f2a19e; }
+  .ap-poste .bouton.danger { border-color: #d9534f; color: #f2a19e; } .ap-poste .bouton.danger:hover:not(:disabled) { background: #4f2522; color: #ffdcd8; }
   .ap-poste .bouton[aria-busy="true"] { cursor: progress; }
   .ap-poste .bouton.occupe { opacity: .8; }
   .ap-poste .bouton:disabled[title] { opacity: .5; cursor: default; }
@@ -634,7 +634,7 @@
   /* Rejoindre : dans la bannière, une adresse en grand et le jeu au choix (PC seulement). */
   /* Un seul bloc aux bords alignés : le jeu et « Inviter » au-dessus, l'adresse, puis le mot de passe. */
   .rejoindre { margin-left: auto; flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; max-width: 55%; }
-  .rejoindre > :is(#adresses, .astuce, #coConsole) { grid-column: 1 / -1; min-width: 0; } .rejoindre > #coConsole { justify-self: start; } .rejoindre > .jeux { justify-self: start; } .rejoindre > #poInviter { grid-area: 1 / 2; } .rejoindre > #poInviter:not(:hover) { background: rgba(22, 20, 18, .82); }
+  .rejoindre > :is(#adresses, .astuce, #coConsole) { grid-column: 1 / -1; min-width: 0; } .rejoindre > #coConsole { justify-self: start; order: 1; } .rejoindre > .jeux { justify-self: start; } .rejoindre > #poInviter { grid-area: 1 / 2; } .rejoindre > #poInviter:not(:hover) { background: rgba(22, 20, 18, .82); }
   #adresses { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: end; } #adresses > .adresse { justify-self: stretch; }
   .jeux { display: flex; gap: 2px; padding: 3px; background: rgba(22, 20, 18, .82); border: 2px solid var(--filet); border-radius: 8px; }
   .jeux[hidden] { display: none; }
