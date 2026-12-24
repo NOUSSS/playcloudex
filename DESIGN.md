@@ -1,193 +1,65 @@
 ---
 name: "Cloudex"
-description: "Le tableau à clés : chaque serveur a son porte-clés, et l’appli dit qui l’a."
+description: "Le tableau à clés : chaque serveur a son porte-clés, et l'écran dit qui l'a."
 ---
 
-# Design System: Cloudex
+# Identité visuelle de Cloudex
 
-Les valeurs font foi dans le code : variables de `:root` d’`app/ui/index.html` (les noms entre parenthèses ci-dessous), couleurs de clé dans `COULEURS_CLE`. Ici, ce qu’elles veulent dire et quand s’en servir.
+Vaut pour le site (`site/`, l'écran que montre la fenêtre) et pour l'interface locale (`app/ui/index.html`, le
+secours). Ce qui est propre au site est dans `site/DESIGN.md`. Les valeurs sont dans le code
+(variables de `:root` de chaque page) ; ici, quand s'en servir. Chaque page a sa copie des couleurs :
+`verif-interface.mjs` refuse celle qui s'écarte, sauf `--texte-2` et `--texte-3`, plus clairs sur le site exprès.
 
-## Overview
+## Le tableau à clés
 
-**Creative North Star: "Le tableau à clés"**
+Héberger, c'est avoir la clé. L'écran est un tableau à clés accroché dans l'entrée d'une bande de potes : un mur
+gris chaud et sombre, des filets, un porte-clés en plastique teinté par serveur, plein quand quelqu'un héberge, en
+contour quand la clé est au tableau, en pointillé quand l'état n'est pas connu. Tout le reste est un outil sobre et
+dense, à la manière d'une appli Windows soignée.
 
-Héberger, c’est avoir la clé. L’appli est un tableau à clés accroché dans l’entrée d’une bande de potes : un mur gris chaud et sombre, des filets, un porte-clés en plastique teinté par serveur, plein quand quelqu’un a la clé (il héberge), en contour quand elle est au tableau. Le nom du serveur affiché et « qui a la clé » sont imprimés sur du ruban Dymo noir à lettres blanc cassé ; ce sont les deux seuls endroits où l’interface élève la voix.
+## Couleurs
 
-Tout le reste est un outil sobre et dense, à la manière d’une appli Windows soignée : Segoe UI Variable, boutons de 32 px au rayon de 4 px, lignes séparées par des filets plutôt que des cartes empilées, une seule action principale par écran, dans la couleur du porte-clés du serveur affiché. L’appli refuse le lanceur gris à accent bleu, les cartes empilées et le thème qui change avec le jeu : le jeu d’un serveur se montre par son image, ses objets, ses lieux et ses personnages, jamais en repeignant l’appli.
+- Un seul thème, sombre. Trois tons de fond : `--mur` (la zone d'un serveur, les listes), `--tableau` (un cran plus bas : listes, alertes,
+  fenêtres), `--puits` (le creux : fond des pages du site, et ce qu'on remplit ou lit en continu, champs, console, barres).
+- Une seule couleur vive par écran, `--cle`, celle du porte-clés du serveur affiché : l'action principale et ce qui
+  est choisi, jamais une décoration. Les couleurs des autres serveurs ne se voient que sur leurs porte-clés.
+- « principal » garde l'orange ; les autres prennent leur couleur par `couleurCle`, jamais à la main.
+- Sur une couleur de clé, le texte est foncé (`--encre`) et le survol éclaircit : il reste lisible sur les sept.
+- États : vert en ligne ou réussi, ambre en attente, rouge clair pour un texte d'erreur. Dans l'interface
+  locale, le fond rouge (`--danger`) ne sert qu'à confirmer une destruction. Ni alerte ni toast au fond teinté par son état.
 
-Le jeu entre tel qu’il est là où il est montré : l’inventaire de Minecraft est dessiné comme en jeu (panneau gris clair, cases creusées, police pixel, infobulle violette). Cette vue, sur la page du serveur, garde ses propres couleurs ; elles ne débordent jamais sur le cadre de l’appli.
+## Ruban et textes
 
-**Key Characteristics:**
-- Mur gris chaud sombre, un seul thème (`color-scheme: dark`), aucune variante par jeu.
-- Une couleur de clé par serveur, posée sur la variable `--cle` par le script ; elle seule colore l’action principale et les marques de sélection.
-- Le ruban Dymo réservé au nom du serveur, à qui a la clé et à l’onglet actif ; les étiquettes sont réimprimées quand elles changent.
-- Rangs à filets plutôt que cartes ; profondeur par tons du mur, ombre réservée à ce qui flotte.
-- Adresses, ports, codes et console en Cascadia Mono ; une adresse se copie d’un clic.
-- Mouvement court et fonctionnel ; tout se coupe sous `prefers-reduced-motion`.
+- Le ruban Dymo (Archivo large et lourd sur noir) est la seule voix forte : nom du serveur ou titre de l'écran, qui
+  a la clé, onglet actif de l'interface locale. Ni bouton, ni titre de section, ni badge en Dymo.
+- Segoe UI pour l'interface (Archivo sur la landing), Cascadia Mono pour ce qui se copie (adresse, port, code) et la console, Pixelify Sans
+  seulement pour ce qui est dessiné comme en jeu.
+- Casse normale, sans interlettrage ; seul le code d'accès, une donnée, est en capitales espacées.
+- Tutoiement, phrases courtes, ni accroche sous un titre, ni ton marketing, ni point d'exclamation. Typographie
+  française : apostrophe ’, espace insécable avant « : ; ? ! » et dans les guillemets, le caractère … et non trois points.
 
-## Colors
+## Formes et profondeur
 
-Un mur gris chaud à cinq tons, du texte blanc cassé à trois niveaux, sept couleurs de porte-clés en plastique teinté et quatre couleurs d’état.
+- Coins de 4 px pour ce qui se clique ou se remplit, 8 px pour les fenêtres et les grandes tuiles ; le ruban garde des coins vifs.
+- Plat : la profondeur vient des tons du mur. Une ombre dit « au-dessus de la page » (fenêtre, toast, infobulle) :
+  ni carte, ni bouton, ni survol n'en prennent. Ni lueur, ni flou, ni dégradé décoratif.
+- Des rangs séparés par des filets de 2 px plutôt que des cartes empilées.
 
-### Primary
-- **Porte-clés orange** (cle-orange) : la couleur de clé par défaut et celle de « principal » (Survie Lagon), toujours. Le script pose sur `:root` la variable `--cle` d’après le serveur affiché ; elle colore le bouton principal, la bordure d’un champ qui a le focus (champs, `.suffixe`), la case cochée, le choix du jeu retenu à la création, la barre de progression, l’étape en cours, la ligne de commande tapée dans la console, la sélection de texte et le porte-clés de l’en-tête.
-- **Les autres porte-clés** (cle-bleu, cle-vert, cle-jaune, cle-rose, cle-violet, cle-sarcelle) : `COULEURS_CLE`, dans cet ordre après l’orange. `couleurCle` donne à chaque serveur de la liste la couleur tirée de son identifiant (hachage modulo 7), ou la suivante libre si un autre l’a déjà ; « principal » est placé en premier et garde l’orange. Dans la liste, chaque porte-clés porte sa couleur par `--c`.
-- **Encre** (encre) : le texte posé sur une couleur de clé (bouton principal, coche). Toujours foncé : il reste lisible sur les sept couleurs, du jaune au violet.
+## Composants
 
-### Neutral
-- **Mur** (mur) : fond de la zone du serveur et de l’accueil.
-- **Tableau** (tableau) : un ton plus bas, pour la liste des serveurs, les alertes et les fenêtres.
-- **Puits** (puits) : le creux, pour ce qu’on remplit ou lit en continu (champs, console, barres de progression, cases d’objets).
-- **Survol** (survol) et **Choisi** (choisi) : survol d’une ligne ou d’un bouton, puis ligne actuelle, bouton pressé, bouton principal inactif, toast et infobulle.
-- **Filet** (filet) : traits de séparation des rangs, des onglets, de la barre latérale ; bord des bandeaux et de la console.
-- **Bord** (bord) : contour des contrôles (boutons, champs, coches, étiquettes) et soulignement des liens au repos.
-- **Texte** (texte), **Texte 2** (texte-2), **Texte 3** (texte-3) : texte principal ; texte secondaire (sous-lignes, aide, onglets inactifs) ; texte éteint (désactivé, horodatage de la console, étapes à venir).
-- **Ruban** (ruban) et **Lettre** (lettre) : le ruban Dymo et ses lettres.
+- Une seule action principale par écran, en couleur de clé ; les autres boutons en contour.
+- Survol : un seul effet (le fond, ou le soulignement d'un lien), et seulement sur ce qui se clique.
+- Sélection : par le fond ou par le contour, jamais les deux. Onglet actif : ni soulignement ni barre colorée.
+- Mouvement court et utile ; tout s'arrête sous `prefers-reduced-motion`.
 
-### États
-- **Ok** (ok) : en ligne, étape faite, bouton « Copié », point de l’alerte réussie.
-- **Attente** (attente) : ambre des états transitoires (démarrage, synchro, réservé), avertissements de la console, point des alertes, aide « attention ».
-- **Erreur** (erreur) : texte d’erreur, étape ratée, rang et bouton « Supprimer le serveur ».
-- **Danger** (danger, danger-presse) : fond du seul bouton destructif (confirmer une suppression), texte blanc.
-- **Bord d’attente** (attente-bord) : cadre ambre éteint d’un choix qui a des conséquences (reprendre l’adresse d’un autre serveur).
-- **Console** (console) et **Info** (info) : texte du serveur dans la console ; le bleu des bulles de Minecraft.
+## Le jeu
 
-### Couleurs du jeu
-- **Panneau et case de Minecraft** (#c6c6c6, #8b8b8b, dans `site/serveur.html`) : l’inventaire dessiné comme en jeu, avec ses biseaux blancs et gris foncé. Les couleurs de rareté et de texte de l’infobulle `.bulle.mc` (#ffff55, #55ffff, #ff55ff, #aaaaaa…) sont celles du jeu et ne servent nulle part ailleurs.
+- Un jeu se montre par son image, ses objets, ses lieux et ses personnages, dans ses propres vues, jamais en
+  repeignant l'écran : ses couleurs, biseaux et ombres dures n'en sortent pas.
+- L'inventaire, les infobulles et la ligne du serveur de Minecraft sont dessinés comme en jeu, relevés sur le vrai
+  client, jamais de mémoire.
 
-### Named Rules
-**The Une Clé, Une Couleur Rule.** Une seule couleur saturée par écran dans le cadre de l’appli : celle du porte-clés du serveur affiché. Elle marque l’action principale et ce qui est choisi, jamais une décoration. Les autres couleurs de clé n’apparaissent que dans leurs porte-clés de la liste.
+## Logo
 
-**The Principal Reste Orange Rule.** « principal » a toujours l’orange ; les autres serveurs prennent leur couleur par `couleurCle`, jamais à la main.
-
-**The Encre Foncée Rule.** Ce qui est posé sur une couleur de clé s’écrit en encre foncée ; le survol éclaircit la couleur (86 % mêlée de blanc) plutôt que de l’assombrir, pour que l’encre reste lisible.
-
-## Typography
-
-**Display Font:** Archivo, en largeur 125 et graisse 800 (avec Segoe UI)
-**Body Font:** Segoe UI Variable Text (avec Segoe UI, system-ui)
-**Label/Mono Font:** Cascadia Mono (avec Consolas) ; Pixelify Sans pour ce qui vient de Minecraft
-
-**Character:** l’interface parle en Segoe, la police de la maison sous Windows, posée et lisible ; le Dymo en Archivo large et lourd est la seule voix forte, comme un ruban embossé ; la mono dit « ceci se copie ».
-
-### Hierarchy
-- **Dymo** (800, 24px, 28px ; 18px/24px sous 760 px) : le nom du serveur affiché et le titre de l’accueil, sur ruban noir.
-- **Dymo petit** (800, 12px, 16px) : « La clé est chez toi », « La clé est chez … », « Clé réservée à … ».
-- **Headline** (600, 18px, 24px) : titre des fenêtres, nom du joueur dans sa fiche, chiffres des statistiques.
-- **Title** (600, 14px, 20px) : titres de section (« Pour se connecter », « Console »), noms dans les listes, onglets, boutons.
-- **Body** (400, 14px, 20px) : tout le texte courant, chiffres tabulaires partout.
-- **Label** (500, 12px, 16px) : sous-lignes, aide, détail de l’état, petits boutons.
-- **Mono** (400, 14px, 20px) : adresses et ports ; 12px/20px dans la console et la ligne de commande.
-- **Code d’accès** (mono 16px, interlettrage 0,08 em, en capitales) : le champ du code, et le code affiché à la fin d’une création (20px). C’est une donnée au format du code, pas un libellé.
-- **Pixel** (Pixelify Sans 14px/18px ; 15px pour le titre de l’infobulle) : titres de l’inventaire de Minecraft et titre de l’infobulle d’objet, rien d’autre.
-
-### Named Rules
-**The Trois Rubans Rule.** L’Archivo large n’existe que sur le ruban Dymo, et le ruban ne porte que trois choses : le nom du serveur (ou celui de l’appli à l’accueil), qui a la clé, et l’onglet actif de « Gérer » (avec le nom au survol d’une clé du rail). Ni bouton, ni titre de section, ni badge en Dymo.
-
-**The Quatre Tailles Rule.** L’interface ne connaît que quatre tailles (12, 14, 18, 24 px). Les tailles hors échelle (11px, 13px, 16px…) ne servent qu’aux vues du jeu et au code d’accès.
-
-**The Pas de Capitales Espacées Rule.** Libellés, boutons et titres restent en casse normale, sans interlettrage. Seul le code d’accès, une donnée en capitales, est espacé.
-
-## Layout
-
-Deux colonnes sur toute la hauteur : le rail des serveurs à gauche (72 px, une clé par serveur) et la zone du serveur à droite. Le rail garde en bas « + » (ajouter un serveur) et, pour l’admin, « Créer un serveur ».
-
-La zone du serveur suit le moment. **Scène** (libre, chez un autre, préparation, envoi) : une colonne centrée, la clé en grand (56 × 88 px, contour 1,4 px quand elle est au tableau), le ruban du nom, une phrase en 18 px 600 (« Personne n’héberge », « Chez Tom, 2 joueurs »), une ligne d’aide, ce qui compte (demandes, joueurs, adresse), la barre de progression (380 px) et une seule action de 48 px. **Poste** (le serveur Minecraft tourne ici) : en-tête (ruban, clé, ligne d’état ; « Passer la main » et « Arrêter » calés à droite), puis la console à gauche et une colonne de 300 px à droite sur le tableau (demandes, joueurs en ligne, adresse). « Page du serveur » et « Gérer » restent en haut à droite. L’adresse se montre une à la fois, avec le choix Java / Bedrock / Consoles. « Gérer » ouvre une feuille plein écran (Sauvegardes, Qui peut entrer, Réglages en rangs à filets) ; un point ambre sur « Gérer » et sur « Réglages » signale des plugins en retard. Les serveurs sont un rail de 72 px : une clé par serveur, son nom et son état sur un ruban au survol, un point ambre quand quelque chose attend.
-
-**Tout en un.** Dès que la page publique du serveur répond, elle remplace la zone du serveur, rail compris à gauche : sa barre du haut porte l’état et les boutons de l’appli, ses demandes et alertes passent sous la bannière, la console est ancrée en bas quand le serveur tourne ici. La scène et le poste décrits ci-dessus restent l’écran de repli (page injoignable, serveur absent du site). Les règles de la page sont dans `site/DESIGN.md`.
-
-Échelle d’espacement : 4, 8, 12, 16, 24 px. Marges de la zone : 24 px (16 px en étroit).
-
-**Passage étroit (sous 760 px, jusqu’à 560 × 560)** : le rail reste. L’en-tête du poste passe sur plusieurs lignes, la colonne d’à côté (demandes, joueurs, adresse) passe sous la console, les marges descendent à 16 px, les grilles de la création passent sur une colonne.
-
-## Elevation & Depth
-
-Plat par défaut. La profondeur vient des tons du mur : le tableau est un cran plus bas que le mur, le puits encore un cran plus bas pour ce qui se remplit (champs, console, barres, cases). Les rangs sont séparés par des filets, pas par des surfaces. Seuls les éléments qui flottent au-dessus de la page portent une ombre.
-
-### Shadow Vocabulary
-- **Ombre de flottement** (`box-shadow: 0 12px 32px rgba(0, 0, 0, .45), 0 2px 6px rgba(0, 0, 0, .3)`, `--ombre`) : fenêtres, toast, infobulle.
-- **Ruban** (`box-shadow: 0 1px 2px rgba(0, 0, 0, .5)`) : le ruban Dymo, à peine décollé du mur.
-- **Voile** (`rgba(12, 11, 10, .62)`) : derrière une fenêtre.
-- **Biseaux du jeu** (`inset 2px 2px 0 #fff, inset -2px -2px 0 #555, 0 0 0 2px #000` pour le panneau, `inset 2px 2px 0 #373737, inset -2px -2px 0 #fff` pour la case) : l’inventaire de Minecraft seulement, comme en jeu.
-
-**The Ombre Pour Ce Qui Flotte Rule.** Une ombre dit « ceci est au-dessus de la page » (fenêtre, toast, infobulle). Ni carte, ni bouton, ni survol n’en prennent.
-
-## Shapes
-
-Des coins à peine adoucis : 4 px (`--r`) pour tout ce qui se clique ou se remplit (boutons, champs, lignes, alertes, console, cases), 8 px (`--r-fenetre`) pour les fenêtres seulement, 3 px pour les petites étiquettes et les coches, 2 px pour les images en pixel art (image du jeu, têtes de joueurs) et le ruban de progression. Le ruban Dymo garde des coins vifs, comme un ruban coupé. Les ronds sont réservés aux marques (point des alertes, numéro des étapes, pastille « en ligne »). Le porte-clés est la seule silhouette propre à l’appli : une plaque à pointe percée d’un trou (14 × 22 px), pleine ou en contour de 1,5 px, en pointillé quand l’état n’est pas connu.
-
-## Components
-
-### Boutons
-Un seul gabarit, net et posé.
-- **Shape:** 32 px de haut, coins de 4 px, contour d’un trait de bord, texte 600 de 14 px, 16 px de marge.
-- **Primary:** fond et contour dans la couleur de clé, texte en encre. Un seul par écran (« Héberger chez moi », « Prendre la main », « Arrêter », « J’ai fini », « Rejoindre », « Créer »). Inactif : fond choisi, texte secondaire.
-- **Hover / Focus:** un seul effet, le fond (survol, puis choisi à la pression) ; le principal s’éclaircit (86 % mêlé de blanc) et s’assombrit à peine à la pression. Focus : anneau de 2 px en blanc cassé, collé au bord.
-- **Danger:** fond rouge, texte blanc ; seulement pour confirmer une destruction, dans une fenêtre.
-- **Petit:** 28 px, texte de 12 px (« Actualiser », « Retirer l’adresse »).
-- **Copié:** après une copie, contour et texte en vert le temps du retour.
-- **Occupé:** une roue de 14 px tourne devant le texte pendant l’action.
-- **Lien:** pour une action dans du texte (pseudo, port à copier) : texte 600, soulignement couleur bord, qui prend la couleur du texte au survol.
-- **Rouge:** « Supprimer le serveur », en bas de « Gérer » : texte rouge erreur, sans contour ; le fond rouge reste à la confirmation.
-- **Valeur à copier:** l’adresse elle-même est le bouton : fond survol au passage, « Copier » posé sur sa fin, « Copié » en vert après le clic.
-
-### Champs
-- **Style:** 32 px, fond puits, contour bord, coins de 4 px ; listes déroulantes à chevron dessiné, zones de texte en mono 12 px.
-- **Focus:** le contour passe à la couleur de clé, sans anneau ni lueur.
-- **Error / Disabled:** aide de 12 px sous le champ, rouge en erreur, ambre en attention ; désactivé : texte éteint, contour filet.
-- **Code d’accès:** 40 px, mono 16 px en capitales espacées.
-- **Suffixe:** un champ et son suffixe (« .<domaine> ») dans un seul cadre, focus sur le cadre.
-- **Coche:** 16 px, coins de 3 px ; cochée, fond couleur de clé et coche en encre.
-
-### Rail des serveurs
-Une clé par serveur, le logo du jeu en pastille à son coin ; le nom et l’état sortent sur un ruban au survol. La clé du serveur affiché est sur fond choisi. Un point ambre signale que quelque chose attend. Une clé bloquée (on héberge ailleurs) n’est pas cliquable.
-
-### Porte-clés
-Plein quand quelqu’un a la clé, en contour quand elle est au tableau, en pointillé à 60 % quand l’état n’est pas encore reçu ou que le cloud ne répond pas. Il apparaît devant chaque serveur de la liste, et dans l’en-tête entre les deux rubans.
-
-### Logo
-Le porte-clés orange de l’appli, penché de 12°, dont le trou est devenu la lentille d’un Pokédex (cerne noir, verre bleu, reflet), avec un nuage blanc cassé imprimé dessous. Dans la page, il n’apparaît que sur l’accueil, 56 px de haut, cadré au plus près pour que son bord gauche tombe sur celui de l’étiquette « Cloudex ». L’icône de l’exe reprend le même dessin (`app/src/icone.ps1`) : droite et simplifiée de 20 à 32 px, posée case par case à 16 px. Ses couleurs sont fixes : il ne prend jamais la couleur de clé du serveur affiché.
-
-### Étiquette Dymo
-Ruban noir, lettres blanc cassé en Archivo large 800, 4 × 12 px de marge (2 × 8 px en petit), coins vifs, coupée par des points de suspension si elle déborde. Quand son texte change, elle est réimprimée : elle sort de la pince de gauche à droite (`clip-path`, 0,32 s).
-
-### Rangs
-Les informations se lisent en rangs séparés par des filets de 2 px, sans fond : les sauvegardes (heure, auteur, bouton à droite) ; les joueurs connectés, à la suite sur une ligne (tête de 24 px, nom souligné au survol, plateforme en petit).
-
-### Réglages du serveur
-En haut, la ligne du serveur telle que Minecraft la dessine (police, positions et images relevées sur le vrai client, jamais de mémoire). Dessous, des tuiles fond tableau, filet de 2 px, coins de 8 px. Chaque réglage de la partie a l’image d’un objet du jeu (`app/ui/minecraft/`), chaque plugin son logo officiel (`app/ui/plugins/`). Rien ne part avant « Enregistrer » : une barre en bas liste les changements (avant → après, une croix chacun), ceux qui demandent un redémarrage d’abord ; quitter sans choisir la fait rougir et trembler.
-
-### Alertes et bandeaux
-Fond tableau, filet, coins de 4 px, un point de 8 px qui dit l’état (ambre par défaut, vert en succès, gris en info) et ses boutons à droite. Pas de fond teinté de l’état. Le toast flotte en bas au centre, fond choisi, sans couleur d’état.
-
-### Onglets
-Texte 600, 28 px de haut, 10 px de marge, séparés de 4 px. Jamais de soulignement ni de barre colorée sous l’onglet actif : il est imprimé sur un ruban Dymo (ruban noir, Archivo large 800 de 12 px).
-
-### Console
-Fond puits, filet, coins de 4 px, mono 12/20, défilement libre, texte sélectionnable. Horodatage éteint, messages de l’appli en texte principal, commande tapée dans la couleur de clé, avertissements ambre, erreurs rouges. La ligne de commande dessous : un champ mono et « Envoyer ».
-
-### Fenêtres
-Fond tableau, filet, coins de 8 px, ombre de flottement, 24 px de marge, 460 px de large (640 px pour la création), titre de 18 px, boutons calés à droite. Elles entrent en montant de 6 px (0,2 s). La création d’un serveur range ses réglages en groupes séparés par des filets (repliables), choisit le jeu par deux tuiles à image (Minecraft, Palworld) dont la retenue prend un contour couleur de clé, puis suit ses étapes (point, roue, coche verte, échec en rouge) et finit sur le code à copier.
-
-## Do's and Don'ts
-
-### Do:
-- **Do** écrire chaque couleur, taille, rayon et ombre avec les variables de `:root` ; la couleur d’accent passe toujours par `--cle`.
-- **Do** garder une seule action principale par écran, en bouton couleur de clé, les autres en contour.
-- **Do** marquer la sélection par le fond (lignes, joueurs) ou par le contour (tuile du jeu), jamais les deux.
-- **Do** montrer le jeu par son image, ses objets, ses lieux et ses personnages, dans ses propres vues.
-- **Do** dessiner l’inventaire de Minecraft comme en jeu (biseaux, Pixelify Sans, reflet d’enchantement).
-- **Do** écrire en français, en tutoyant, en phrases courtes : « Entre le code d’accès que t’a donné l’admin du serveur. »
-- **Do** respecter la typographie française dans l’interface : apostrophe ’, espace insécable avant « : ; ? ! » et à l’intérieur des guillemets, « … » plutôt que « … ».
-- **Do** garder les transitions à 0,12 s sur le fond, la couleur ou le contour, et la courbe `--sortie` pour ce qui entre ; tout s’arrête sous `prefers-reduced-motion`.
-
-### Don't:
-- **Don't** repeindre l’appli selon le jeu : plus de thème par jeu, ni police, ni fond, ni filtre propres à un jeu dans le cadre.
-- **Don't** mettre de sous-titre d’accroche sous un titre, ni de ton marketing, ni de point d’exclamation.
-- **Don't** écrire libellés et boutons en capitales ou avec un interlettrage.
-- **Don't** utiliser le ruban Dymo pour autre chose que le nom du serveur, qui a la clé et l’onglet actif.
-- **Don't** poser de lueur, de verre (flou d’arrière-plan) ni de dégradé décoratif ; le seul dégradé répété est le reflet d’enchantement des objets de Minecraft, fidèle au jeu.
-- **Don't** empiler les effets au survol : un seul (le fond, ou le soulignement d’un lien), et seulement sur ce qui se clique.
-- **Don't** empiler des cartes : les informations se rangent en rangs à filets.
-- **Don't** teinter le fond d’une alerte ou d’un toast de la couleur de son état.
-- **Don't** faire sortir les couleurs et les ombres dures du jeu (biseaux, texte ombré, couleurs de rareté) des vues du jeu.
+Ses couleurs sont fixes : il ne prend jamais celle du serveur affiché. L'icône de l'exe (`app/src/icone.ps1`) est
+redessinée pour les petites tailles, case par case à 16 px : ne pas la réduire depuis la grande.

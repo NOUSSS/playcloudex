@@ -1,4 +1,4 @@
-// Garde-fou des consignes des agents (AGENTS.md, CLAUDE.md, .claude/rules) : taille bornée, et
+// Garde-fou des consignes des agents (AGENTS.md, CLAUDE.md, .claude/rules, DESIGN.md, PRODUCT.md) : taille bornée, et
 // chaque chemin du dépôt cité entre accents graves (`app/src/…`, `app/ui/…`, `site/…`) existe
 // encore. Les fichiers hors dépôt (secrets, ignorés par git) ne sont pas vérifiés. À côté de chaque
 // AGENTS.md, un CLAUDE.md qui ne contient que « @AGENTS.md » : sans lui, Claude Code ne le lit pas.
@@ -15,7 +15,7 @@ const parcourir = (d, dansClaude) => {
     if (n === ".git" || n === "node_modules") continue;
     const p = join(d, n);
     if (statSync(p).isDirectory()) parcourir(p, dansClaude || n === ".claude");
-    else if (n === "AGENTS.md" || n === "CLAUDE.md" || (dansClaude && n.endsWith(".md"))) fichiers.push(p);
+    else if (n === "AGENTS.md" || n === "CLAUDE.md" || n === "DESIGN.md" || n === "PRODUCT.md" || (dansClaude && n.endsWith(".md"))) fichiers.push(p);
   }
 };
 parcourir(racine, false);

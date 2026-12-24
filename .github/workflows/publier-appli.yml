@@ -1,7 +1,7 @@
 # Publie l'appli chez tous les joueurs (comme « compiler.ps1 -Publier ») sans le PC de l'admin :
 # à chaque fusion sur main qui touche l'appli, ou à la main (Actions > Publier l'appli > Run workflow).
 # Les bancs (verifier.yml) passent d'abord : un échec, et rien n'est publié.
-# Dépôt privé seulement : le dépôt public publie des versions à télécharger (version.yml), pas chez les joueurs.
+# Seulement dans le dépôt de Cloudex : ailleurs (copie, fork), rien ne part. Les versions à télécharger : version.yml.
 # Sur une PR qui touche l'appli ou cette publication : compile seulement (essai), rien n'est publié.
 # À poser une fois (Settings > Secrets and variables > Actions) : le secret CLOUDEX_CLE_ADMIN (contenu
 # de app\src\cle-admin.txt) et le secret CLOUDEX_WORKER (adresse du Worker, ou tout app\connexion.txt).
@@ -44,7 +44,7 @@ on:
 
 # Une publication à la fois, jamais coupée en route par la suivante.
 concurrency:
-  group: publier-appli-${{ github.event_name == 'pull_request' && github.head_ref || 'main' }}
+  group: publier-appli-${{ github.event_name == 'pull_request' && github.event.number || 'main' }}
   cancel-in-progress: false
 
 permissions:
@@ -53,12 +53,12 @@ permissions:
 jobs:
   # Sur une PR, « Vérifier » tourne déjà de son côté.
   bancs:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.event.repository.private
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'NOUSSS/playcloudex'
     uses: ./.github/workflows/verifier.yml
 
   publier:
     needs: bancs
-    # Bancs en échec, ou sautés (dépôt public, ou lancé à la main sur une autre branche) : rien n'est publié.
+    # Bancs en échec, ou sautés (autre dépôt, ou lancé à la main sur une autre branche) : rien n'est publié.
     if: ${{ !cancelled() && (github.event_name == 'pull_request' || needs.bancs.result == 'success') }}
     runs-on: ${{ vars.RUNNER_LEGER || 'windows-latest' }}
     timeout-minutes: 30

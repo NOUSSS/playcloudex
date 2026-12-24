@@ -76,14 +76,14 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   sur le PC de l'admin : `app\src\compiler.ps1 -Publier`.
 - Compiler et publier marchent aussi sous Linux avec les mêmes scripts (`pwsh`, .NET 8, mono pour publier),
   même exe Windows. Machine des workflows : le runner que nomme la variable GitHub `RUNNER_LEGER` (vide : celles
-  de GitHub). Dépôt public : la vider, une PR d'inconnu s'exécuterait sur le runner de nouss.
+  de GitHub). Ce dépôt est public : la laisser vide, une PR d'inconnu s'exécuterait sur le runner de nouss.
 - Plugin PvP : la fusion d'un nouveau `app/src/pvp/PVP.jar` le met en service (`app/src/pvp/AGENTS.md`).
-- Deux dépôts : `cloudex` (privé), où l'on travaille et qui publie chez les joueurs ;
-  `playcloudex` (public), sa copie nettoyée, qui publie les versions à télécharger.
+- Ce dépôt est public, branches, PR et journaux compris : jamais le domaine de nouss, un pseudo de ses potes ni le nom
+  d'un de leurs serveurs (`verif-prive.mjs`, à lancer avant d'envoyer une branche ; il ne lit ni les PR ni les images).
 - Version à télécharger, pour les installations guidées (Releases du dépôt, Java compris) :
-  `.github/workflows/version.yml` ; seulement un essai sur une PR, et rien de publié tant que le dépôt est privé.
+  `.github/workflows/version.yml` ; seulement un essai sur une PR.
 - Essai complet de la vraie appli sous Windows (`app/src/tests/essai-windows.mjs`, `.github/workflows/essai-windows.yml`) :
-  avant chaque version à télécharger (dépôt public), jamais sur une PR. Son compte Cloudflare est vidé à chaque
+  avant chaque version à télécharger, jamais sur une PR. Son compte Cloudflare est vidé à chaque
   passage : jamais celui de nouss. Un texte ou un identifiant de l'accueil, de la création ou des boutons qui change
   se change aussi là.
 - Worker : `$env:CLOUDFLARE_API_TOKEN = '<jeton>'; app\src\worker\deployer.ps1`.

@@ -4,7 +4,7 @@
 // Usage : node verif-gardes.mjs <dépôt>
 import { readFileSync } from "node:fs";
 const cs = ["Cloudex.cs", "Reglages.cs"].map((f) => readFileSync(process.argv[2] + "/app/src/" + f, "utf8")).join("\n");
-const portes = ["async void MajPluginsSeule()", "async void ChangerReglages(Dictionary<string, object> message)", "async void RevenirA(string id)"];
+const portes = ["async void MajPluginsSeule()", "async void ChangerReglages(Dictionary<string, object> message)", "async Task<string> FaireRetour(string id)"];
 let fautes = 0;
 for (const porte of portes) {
   const debut = cs.indexOf("        " + porte);

@@ -1,6 +1,7 @@
 // Icônes et composants de l'interface (choix de nouss) : pas de caractère façon emoji (←, →, ▼, ★,
 // ♂, ♥…), dont le rendu change d'un système à l'autre, mais une icône SVG ; pas de <datalist> ni de
 // champ numérique du navigateur, mais un composant maison. Les commentaires ne comptent pas.
+// Couleurs : chaque page a sa copie de celles de l'identité (DESIGN.md) ; app/ui/index.html fait foi.
 // Usage : node verif-interface.mjs <dépôt>
 import { readFileSync, readdirSync } from "node:fs";
 const depot = process.argv[2];
@@ -26,6 +27,21 @@ for (const f of pages) {
     const id = /\bid="([^"]+)"/.exec(m[0]);
     if (!id || !anciens.delete(id[1])) dire(f, texte.slice(0, m.index).split("\n").length - 1, "champ numérique du navigateur (composant maison)");
   }
+}
+// Clés : les listes de sept couleurs.
+// Les textes secondaires sont plus clairs sur le site, exprès : pas comparés.
+const COMMUNES = ["mur", "tableau", "puits", "survol", "filet", "bord", "texte", "ruban", "cle", "encre", "ok", "attente", "erreur"];
+const couleurs = (f) => {
+  const texte = readFileSync(depot + "/" + f, "utf8"), racine = (/:root\s*\{[^}]*\}/.exec(texte) || [""])[0];
+  return { ...Object.fromEntries(COMMUNES.map((n) => [n, (new RegExp("--" + n + ":\\s*([^;]+);").exec(racine) || [])[1]])),
+    cles: [...texte.matchAll(/const COULEURS(?:_CLE)? = (\[(?:"#\w{6}"(?:, )?){7}\])/g)].map((m) => m[1]) };
+};
+const modele = couleurs("app/ui/index.html");
+if (!modele.cles.length || COMMUNES.some((n) => !modele[n])) dire("app/ui/index.html", 0, "couleurs de référence introuvables");
+for (const f of pages) {
+  const c = couleurs(f);
+  for (const n of COMMUNES) if (c[n] && c[n] !== modele[n]) dire(f, 0, "--" + n + " vaut " + c[n] + ", " + modele[n] + " dans app/ui/index.html");
+  if (c.cles.some((x) => x !== modele.cles[0])) dire(f, 0, "couleurs de clé différentes de app/ui/index.html");
 }
 for (const id of anciens) { console.log("ECHEC exception devenue inutile, à retirer d'ici : " + id); fautes++; }
 if (fautes) process.exit(1);
