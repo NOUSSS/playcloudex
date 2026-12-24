@@ -209,7 +209,7 @@ namespace Cloudex
             bool pret = false;
             try
             {
-                if (SiteFenetre == null && !apercu) Instance.Retenir(new Dictionary<string, object> { { "site", await Task.Run(() => AdresseSite.Lire()) } });
+                if (Instance.SiteConfirme == null && !apercu) Instance.Retenir(new Dictionary<string, object> { { "site", await Task.Run(() => AdresseSite.Lire()) } });
                 string site = SiteFenetre;
                 for (var fin = DateTime.Now.AddSeconds(SecondesPremier); SiteVoulu && !pret && DateTime.Now < fin; )
                 {
