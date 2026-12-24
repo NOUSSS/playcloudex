@@ -220,6 +220,7 @@ namespace Cloudex
             Journal("[Appli] Passage à un autre groupe de serveurs : Cloudex se relance.");
             Process.Start(File.Exists(Chemins.Exe) ? Chemins.Exe : System.Windows.Forms.Application.ExecutablePath,
                 Program.Arguments(essai.Concat(new[] { "--groupe=" + nom }).Concat(args).Concat(new[] { "--redemarrage" })));
+            relanceGroupe = true;
             fermetureForcee = true;
             Close();
             return null;

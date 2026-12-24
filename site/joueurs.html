@@ -132,8 +132,8 @@
       if (!saitDonner()) return null;
       const l = ((c.etat.entrees || {}).peutEtre || []).map((p) => [nomme(p.ancien), nomme(p.nouveau)]).filter(([a, n]) => a && n);
       return l.length > 0 && el("section", {}, el("h2", { texte: "Pseudo changé ?" }), el("ul", {}, l.map(([a, n]) => el("li", { class: "jo-rang jo-peut" }, S.tete(n),
-        el("span", { class: "jo-qui" }, el("b", { texte: n.nom }), el("small", { texte: "Arrivé par la connexion de " + a.nom + "." + (eteint() ? "" : " Si c’est lui, éteins le serveur pour transférer son personnage.") })),
-        eteint() && el("button", { type: "button", class: "pl-bouton", clic: () => confirmer(a, n) }, image("Name_Tag"), "C’est le même joueur")))));
+        el("span", { class: "jo-qui" }, el("b", { texte: n.nom }), el("small", { texte: "Joue sur la connexion de " + a.nom + ". C’est lui, ou quelqu’un d’autre chez lui ?" + (eteint() ? "" : " Si c’est " + a.nom + ", éteins le serveur pour transférer son personnage.") })),
+        eteint() && el("button", { type: "button", class: "pl-bouton", clic: () => confirmer(a, n) }, image("Name_Tag"), "C’est " + a.nom)))));
     }
     function refuses() {
       const l = ((c.etat.entrees || {}).essais || []).filter((e) => REFUS[e.raison]);

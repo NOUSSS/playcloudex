@@ -16,6 +16,7 @@ const SESSION = 180 * 24 * 3600 * 1000;   // durée d'une connexion au site
 const TICKET = 2 * 60 * 1000;
 const SESSIONS_MAX = 20, PCS_MAX = 20;
 const PC_OUBLIE = 90 * 24 * 3600 * 1000;  // PC jamais revu : retiré de la liste
+const PARTIS = ["quitte", "extinction", "session", "veille", "maj", "groupe"];   // pourquoi un PC ne répond plus, dit par lui juste avant
 const MUET = 110 * 1000;                  // le PC envoie « ping » toutes les 45 s
 const ORDRE_MAX = 64 * 1024, MESSAGE_MAX = 512 * 1024;
 
@@ -28,7 +29,7 @@ const ORDRES = {
   creationInfos: { sansServeur: true }, creer: { sansServeur: true }, creerAnnuler: { sansServeur: true },
   // Premier hébergement et compte (CanalPoste.cs).
   parefeu: {}, boxRevoir: {}, boxOuvrir: {}, boxAnnuler: {}, boxPasser: {}, diagnostic: {}, inviter: { sansServeur: true },
-  pseudo: { sansServeur: true }, codeAjouter: { sansServeur: true }, compteLire: { sansServeur: true }, compteRejoindre: { sansServeur: true }, compteCouper: { sansServeur: true },
+  pseudo: { sansServeur: true }, distance: { sansServeur: true }, codeAjouter: { sansServeur: true }, compteLire: { sansServeur: true }, compteRejoindre: { sansServeur: true }, compteCouper: { sansServeur: true },
   ticketAppareil: { sansServeur: true }, stockageLire: { sansServeur: true }, stockageJours: { sansServeur: true }, stockageReconnecter: { sansServeur: true }, stockageVider: { sansServeur: true },
   ouvrirIci: { sansServeur: true },
   // Son propre cloud (Groupes.cs) : le PC s'y relance, cette page le perd.
@@ -148,8 +149,8 @@ export class CompteSite {
   }
   pcs() {
     return Object.entries(this.c.pcs).sort((a, b) => b[1].vu - a[1].vu).map(([pc, p]) => {
-      const ouvert = this.ouvert(this.prise(pc));
-      return { pc, nom: p.nom, pseudo: p.pseudo, version: p.version, ouvert, sait: p.sait, serveurs: p.ids || [], etat: ouvert ? this.etats.get(pc) || null : null };
+      const prise = this.prise(pc), ouvert = !p.parti && this.ouvert(prise), ping = prise && this.ctx.getWebSocketAutoResponseTimestamp(prise);
+      return { pc, vu: Math.max(p.vu, ping ? ping.getTime() : 0), parti: p.parti, nom: p.nom, pseudo: p.pseudo, version: p.version, ouvert, distance: p.distance, sait: p.sait, serveurs: p.ids || [], etat: ouvert ? this.etats.get(pc) || null : null };
     });
   }
   envoyer(w, m) { try { w.send(JSON.stringify(m)); return true; } catch (e) { return false; } }
@@ -229,6 +230,7 @@ export class CompteSite {
       const codes = (Array.isArray(m.codes) ? m.codes : []).filter((x) => typeof x === "string" && x.length <= 40).slice(0, 60);
       const valables = await this.serveursDe(codes, true);   // un serveur peut être tout neuf
       const neuf = { nom: court(m.nom, 40) || "PC", pseudo: court(m.pseudo, 40), version: court(m.version, 20), vu: Date.now(),
+        distance: typeof m.distance === "boolean" ? m.distance : undefined,   // lancement à distance ; absent : appli d'avant
         sait: (Array.isArray(m.sait) ? m.sait : []).filter((x) => typeof x === "string" && x.length <= 40).slice(0, 80), codes: valables.map((s) => s.code), ids: valables.map((s) => s.id) };
       this.c.pcs[pc] = neuf;
       const anciens = Object.entries(this.c.pcs).sort((x, y) => y[1].vu - x[1].vu).slice(PCS_MAX);
@@ -248,6 +250,13 @@ export class CompteSite {
       this.auxSites({ t: "pcs", pcs: this.pcs() });
       return ws.close(1000, "quitter");
     }
+    if (m.t === "parti" && PARTIS.includes(m.raison) && this.c.pcs[a.pc]) {
+      Object.assign(this.c.pcs[a.pc], { parti: m.raison, vu: Date.now() });
+      this.etats.delete(a.pc);
+      await this.sauver();
+      return this.auxSites({ t: "pcs", pcs: this.pcs() });
+    }
+    if (this.c.pcs[a.pc]?.parti && (m.t === "etat" || m.t === "console")) return;   // envoyé juste avant de s'endormir
     if (m.t === "etat" && m.etat && typeof m.etat === "object") {
       this.etats.set(a.pc, m.etat);
       this.auxSites({ t: "etat", pc: a.pc, etat: m.etat });
@@ -278,7 +287,7 @@ export class CompteSite {
       if (!siens.some((s) => s.id === m.id)) return refus("serveur");
     }
     const prise = this.prise(m.pc);
-    if (!this.ouvert(prise) || !this.envoyer(prise, m)) return refus("ferme");
+    if (pc.parti || !this.ouvert(prise) || !this.envoyer(prise, m)) return refus("ferme");
   }
 
   fermee(ws) {
@@ -290,6 +299,12 @@ export class CompteSite {
     // Remplacé par une connexion plus récente du même PC : il est toujours là.
     if (!a.pc || this.ctx.getWebSockets("pc").some((w) => w !== ws && (w.deserializeAttachment() || {}).pc === a.pc)) return;
     this.etats.delete(a.pc);
-    return this.charger().then(() => this.auxSites({ t: "pcs", pcs: this.pcs().map((p) => (p.pc === a.pc ? { ...p, ouvert: false, etat: null } : p)) }));
+    return this.charger().then(async () => {
+      const p = this.c.pcs[a.pc];
+      const ping = this.ctx.getWebSocketAutoResponseTimestamp(ws);
+      // Une prise morte se ferme parfois des heures après : son dernier signe de vie, pas maintenant.
+      if (p && !p.parti) { p.vu = Math.max(p.vu, a.quand || 0, ping ? ping.getTime() : 0); await this.sauver(); }
+      this.auxSites({ t: "pcs", pcs: this.pcs().map((p) => (p.pc === a.pc ? { ...p, ouvert: false, etat: null } : p)) });
+    });
   }
 }
