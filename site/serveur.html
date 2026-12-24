@@ -1388,10 +1388,11 @@
     $("voirPlus").hidden = tailles.length <= 3;
     limiterJoueurs();
   }
-  // La commande vient du plugin Cloudex, que Fabric et NeoForge ne chargent pas.
+  // La commande vient du plugin Cloudex, que ni Fabric, ni NeoForge, ni un Minecraft d'avant 26.1 ne chargent.
   function commandeRepere() {
-    if (d) retenir("modde", !!d.mods && d.mods.logiciel !== "paper");
-    $("repereEnJeu").hidden = !!forme.modde;
+    const v = (joueurs && joueurs.monde && joueurs.monde.version) || (d && d.mods && d.mods.minecraft);
+    if (d && (v || d.mods)) retenir("sansCommande", (!!d.mods && d.mods.logiciel !== "paper") || /^1\./.test(v || ""));
+    $("repereEnJeu").hidden = !!forme.sansCommande;
   }
   // Avant la carte et les progrès du monde (Minecraft) : leur place, onglets compris. La carte a une
   // hauteur fixe ; les progrès montrent d'abord leur première catégorie, dont le nombre est connu.
@@ -1632,7 +1633,6 @@
     document.body.dataset.genre = estPvp() ? "pvp" : "";
     lierUtilitaire();
     if (joueurs) retenir("genre", estPvp() ? "pvp" : null);
-    commandeRepere();
     const pal = d.jeu === "palworld";
     const enLigne = h && h.etat === "enligne" ? h.joueurs.length : 0;
     $("enLigne").textContent = h && h.etat === "enligne" ? String(enLigne) : "0";
@@ -1693,6 +1693,7 @@
   function dessinerBanniere() {
     $("banniereNom").textContent = d.nom;
     if (d.jeu === "palworld") { banniereLogo(); majBanniereLigne(); return; }
+    commandeRepere();
     const monde = joueurs && joueurs.monde;
     $("banniereLigne").textContent = "Minecraft" + (monde && monde.version ? " " + monde.version : "");
     if (!iconeChargee) {
