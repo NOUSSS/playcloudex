@@ -1648,6 +1648,7 @@
   const codeInvite = (t) => {
     const m = /(?:(?:https?:\/\/)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)\/[^#\s]*)?#invite\/([0-9A-Za-z-]+)(@[a-z0-9-]+(?:\.[a-z0-9-]+)*)?/i.exec(t);
     if (!m) return String(t || "").trim();
+    if (estPhrase(m[2])) return "";   // un lien invite sur un serveur, il ne change pas de compte
     const h = (m[1] || "").toLowerCase(), g = /^cloudex-web\.([a-z0-9-]+)\.workers\.dev$/.exec(h);
     return m[2] + (m[3] || (g ? "@" + g[1] : /\.[a-z][a-z0-9-]*$/.test(h) ? "@" + h : ""));
   };
@@ -2084,7 +2085,7 @@
     if (!x && !regle) { boxAffichee = boxVue = null; if (!$("fenBox").hidden) couche("fenBox", false); return; }
     if (x) boxVue = x;
     // Refait seulement s'il change : un clic ne tombe pas sur un bouton remplacé, et « à la main » reste déplié.
-    const jeu = (e.serveur && e.serveur.jeu) || "minecraft", cle = JSON.stringify([boxVue, regle, jeu]);
+    const jeu = jeuConnu(e.serveur && e.serveur.jeu), cle = JSON.stringify([boxVue, regle, jeu]);
     if (cle === boxAffichee) return;
     boxAffichee = cle;
     const b = BOX[boxVue.fai] || BOX_INCONNUE, v = vueBox(boxVue, b), logo = b.logo === undefined ? boxVue.fai : b.logo;
@@ -2239,9 +2240,10 @@
   // window.cloudexOrigineSite : autre origine, essais hors de l'appli (hote-factice.js).
   let ORIGINE_SITE = window.cloudexOrigineSite || null, DOMAINE = null;
   function reglerInstance(m) {
-    if (m.site && !window.cloudexOrigineSite && ORIGINE_SITE !== "https://" + m.site) {
+    const site = m.site ? "https://" + m.site : null;   // null : autre cloud, son site pas encore connu
+    if (!window.cloudexOrigineSite && ORIGINE_SITE !== site) {
       const avant = ORIGINE_SITE;
-      ORIGINE_SITE = "https://" + m.site;
+      ORIGINE_SITE = site;
       if (avant) oublierPages();
     }
     if (m.domaine && m.domaine !== DOMAINE) { DOMAINE = m.domaine; $("creaDomaine").textContent = "." + DOMAINE; }

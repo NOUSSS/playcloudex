@@ -98,6 +98,10 @@ static class EssaiBox
         e = Etat();
         Cas("UPnP d'un appareil qui n'est pas la box : laissé de côté, PCP de la box", Champ(o, "Methode") == "pcp" && !e.Contains("soap"), o + " " + e);
 
+        Regler("{\"profonde\":true}");
+        o = Ouvrir("TCP", 25602);
+        Cas("UPnP : description sans fin de niveaux → laissée de côté, PCP", Champ(o, "Methode") == "pcp", o.ToString());
+
         Regler("{\"upnp\":false,\"pcpAutrePort\":true}");
         o = Ouvrir("TCP", 25602);
         e = Etat();

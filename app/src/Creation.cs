@@ -1260,13 +1260,10 @@ namespace Cloudex
                 if (mods.Modde) return mods.Minecraft;
                 using (var zip = ZipFile.OpenRead(Path.Combine(dossier, "server.jar")))
                 {
-                    var e = zip.GetEntry("META-INF/versions.list");
-                    if (e == null) return null;
-                    using (var l = new StreamReader(e.Open()))
-                    {
-                        var c = (l.ReadLine() ?? "").Split('\t');
-                        return c.Length >= 3 && c[2].Contains("/") ? c[2].Substring(0, c[2].IndexOf('/')) : null;
-                    }
+                    string versions = DemarrageRapide.Lire(zip, "META-INF/versions.list");
+                    if (versions == null) return null;
+                    var c = versions.Split('\n')[0].Trim().Split('\t');
+                    return c.Length >= 3 && c[2].Contains("/") ? c[2].Substring(0, c[2].IndexOf('/')) : null;
                 }
             }
             catch { return null; }
@@ -1462,6 +1459,7 @@ namespace Cloudex
             public string Classpath;
             public string Note;            // pour le journal
             public string Cle, DossierAot;
+            public Dictionary<string, string> Empreintes;   // jars de versions\ et libraries\ : leur sha256, noté dans server.jar
         }
 
         // Un enregistrement écrit des centaines d'avertissements (classes non retenues) qui noieraient la
@@ -1473,11 +1471,12 @@ namespace Cloudex
         // « 3 » : ni les échecs ni les enregistrements des noms d'avant ne comptent.
         const string FinEchecs = ".echecs3", FinEnregistrement = ".aotconf3";
 
-        static string Lire(ZipArchive zip, string nom)
+        // Une liste d'un server.jar : quelques Ko.
+        public static string Lire(ZipArchive zip, string nom)
         {
             var e = zip.GetEntry(nom);
             if (e == null) return null;
-            using (var lecteur = new StreamReader(e.Open(), new UTF8Encoding(false))) return lecteur.ReadToEnd();
+            using (var flux = e.Open()) return new UTF8Encoding(false).GetString(Flux.Lire(flux, 1 << 20)).TrimStart('\uFEFF');
         }
 
         static string Sha(string texte)
@@ -1521,12 +1520,14 @@ namespace Cloudex
             // Pas un paperclip (autre serveur, ou format changé) : lancement habituel.
             if (versions == null || bibliotheques == null || !Regex.IsMatch(principale, @"^[A-Za-z0-9_.$]+$")) return null;
             var chemins = new List<string>();
+            var empreintes = new Dictionary<string, string>();
             string shaVersion = null;
             foreach (var l in versions.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0))
             {
                 var c = l.Split('\t');
                 if (c.Length < 3) return null;
                 chemins.Add("versions/" + c[2]);
+                empreintes["versions/" + c[2]] = c[0];
                 shaVersion = c[0];
             }
             foreach (var l in bibliotheques.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0))
@@ -1534,6 +1535,7 @@ namespace Cloudex
                 var c = l.Split('\t');
                 if (c.Length < 3) return null;
                 chemins.Add("libraries/" + c[2]);
+                empreintes["libraries/" + c[2]] = c[0];
             }
             if (chemins.Count < 2 || shaVersion == null || chemins.Any(c => c.Contains("..") || c.Contains(" ") || c.Contains(";"))) return null;
             if (chemins.Any(c => !File.Exists(Path.Combine(dossier, c.Replace('/', Path.DirectorySeparatorChar))))) return null;
@@ -1551,7 +1553,7 @@ namespace Cloudex
             string cle = Sha(versions + "|" + bibliotheques + "|" + principale + "|" + release + "|" + modules + "|" + jvm).Substring(0, 16);
             // Deux échecs (cache pas fabriqué, ou serveur arrêté avant d'être prêt) : lancement habituel.
             if (Echecs(dossierAot, cle) >= EchecsMax) return null;
-            var lancement = new Lancement { Classpath = classpath, Cle = cle, DossierAot = dossierAot };
+            var lancement = new Lancement { Classpath = classpath, Cle = cle, DossierAot = dossierAot, Empreintes = empreintes };
             lancement.Cache = Path.Combine(dossierAot, "paper-" + cle + ".aot");
             lancement.Configuration = Path.Combine(dossierAot, "paper-" + cle + FinEnregistrement);
             string cp = "-cp " + classpath + " " + principale;
@@ -1802,6 +1804,13 @@ namespace Cloudex
                     Directory.Delete(essai, true);
                     return "cache de démarrage rapide remis au prochain hébergement sur ce PC : les plugins ont changé";
                 }
+                // Comme paperclip : les jars pris sont ceux que ce server.jar annonce.
+                foreach (var e in l.Empreintes)
+                    if (!string.Equals(Nuage.HacherFichier(Path.Combine(essai, e.Key.Replace('/', Path.DirectorySeparatorChar))), e.Value, StringComparison.OrdinalIgnoreCase))
+                    {
+                        Directory.Delete(essai, true);
+                        throw new InvalidDataException(e.Key + " n'est pas celui de Paper");
+                    }
                 annul.ThrowIfCancellationRequested();
                 reussi = Tour(essai, java, commun + l.Arguments + " --nogui", annul, out detail);
                 if (reussi) File.WriteAllText(monte, l.Cle);
