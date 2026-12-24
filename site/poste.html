@@ -273,6 +273,7 @@
     return f;
   }
   async function inviter(b) {
+    if (!C.ctx().peut("inviter")) return C.refuser("inviter");
     const erreur = zoneErreur();
     const r = await faire(b, erreur, () => auPc("inviter"));
     if (!r) return dire(erreur.textContent, true);
@@ -309,7 +310,8 @@
     } catch (e) {}   // le bouton « Inviter » reste là
   }
   const lienInvitation = (code) => location.origin + "/" + S.id + "#invite/" + code + (/\.workers\.dev$/.test(location.hostname) ? "" : CHEZ);
-  const peutInviter = () => !!pcPour("inviter") && C.ctx().peut("inviter");
+  // Sans la permission, le bouton reste et dit pourquoi.
+  const peutInviter = () => !!pcPour("inviter") || !C.ctx().peut("inviter");
   const boutonInviter = () => { const b = bouton("Inviter", "po-inviter", inviter); b.prepend(icone.inviter()); return b; };
   C.inviter = { peut: peutInviter, bouton: boutonInviter, apresCreation };   // pages Joueurs et gestion.html
   // Le lien reçu : le code est gardé dans ce navigateur, comme s'il l'avait tapé sous « Voir l'adresse », et quitte la barre d'adresse.

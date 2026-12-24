@@ -26,6 +26,8 @@ touche pas aux serveurs.
   datapack qui annonce une version du jeu peut quand même empêcher le serveur de démarrer : refaire l'essai avant d'en ajouter une.
 - Avant un changement, la page dit ce qu'il entraîne (`Cloudex.confirmer`, `mods.html`), calculé au moment du clic d'après
   PaperMC, Modrinth et le serveur : jamais une version, un plugin en panne ou une date écrits dans la page.
+- Une action que la personne n'a pas la permission de faire reste visible et cliquable, avec un cadenas : le clic ou la page le dit
+  (`Cloudex.refuser`, `Cloudex.avisRefus`, `droit` d'une page), jamais seulement grisée ou cachée.
 - Aucun point de couleur devant un état (« En ligne », « En jeu »).
 - La page d'un serveur ne se laisse afficher que dans l'appli (`frame-ancestors
   https://appli.survie`) ; `?appli` adapte sa barre du haut.
