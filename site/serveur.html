@@ -539,7 +539,7 @@
     .pw-inventaire .pw-case { width: 46px; height: 46px; } .pw-inventaire .pw-case img { width: 36px; height: 36px; }
     .pw-stats dd { white-space: normal; } .pw-stats small { display: inline-block; }   /* « 12 345 +20 » : les âmes à la ligne plutôt que hors de la case */
   }
-  .astuce { max-width: 460px; color: var(--texte-2); font-size: 12px; line-height: 16px; font-weight: 600; text-align: right; text-shadow: 0 1px 2px rgba(0, 0, 0, .9); } .astuce:empty { display: none; }
+  .astuce { max-width: 460px; color: var(--texte-2); font-size: 12px; line-height: 16px; font-weight: 600; text-align: right; text-shadow: 0 1px 2px rgba(0, 0, 0, .9); } .astuce:empty { display: none; } .astuce:has(.ap-mdp) { max-width: none; }
 
   /* Tuiles de chiffres */
   .tuiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
@@ -612,9 +612,9 @@
 
   /* Rejoindre : dans la bannière, une adresse en grand et le jeu au choix (PC seulement). */
   /* Un seul bloc aux bords alignés : le jeu et « Inviter » au-dessus, l'adresse, puis le mot de passe. */
-  .rejoindre { margin-left: auto; flex: none; display: grid; grid-template-columns: 1fr auto; gap: 8px; max-width: 55%; }
+  .rejoindre { margin-left: auto; flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; max-width: 55%; }
   .rejoindre > :is(#adresses, .astuce) { grid-column: 1 / -1; min-width: 0; } .rejoindre > .jeux { justify-self: start; } .rejoindre > #poInviter { grid-area: 1 / 2; } .rejoindre > #poInviter:not(:hover) { background: rgba(22, 20, 18, .82); }
-  #adresses { display: grid; justify-items: end; } #adresses > .adresse { justify-self: stretch; }
+  #adresses { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: end; } #adresses > .adresse { justify-self: stretch; }
   .jeux { display: flex; gap: 2px; padding: 3px; background: rgba(22, 20, 18, .82); border: 2px solid var(--filet); border-radius: 8px; }
   .jeux[hidden] { display: none; }
   .jeux button { font: inherit; font-size: 13px; font-weight: 600; color: var(--texte-2); background: none; border: 0; border-radius: 5px; padding: 5px 12px; cursor: pointer; }
