@@ -2516,6 +2516,7 @@
     if (!$("creation").hidden) fermerCreation();
     ouvrirCompte(true);
     choisirOngletCompte("compte");
+    if (nom === "phrase") return;   // changée depuis un autre PC : l'erreur le dit, avec le champ
     siteA.ouvert = true;
     afficherSite();
   }

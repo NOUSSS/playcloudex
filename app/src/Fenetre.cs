@@ -129,7 +129,7 @@ namespace Cloudex
             {
                 return !apercu && !options.InterfaceLocale && (!options.Test || options.InterfaceSite)
                     && Connexion.Prete && SiteFenetre != null && AvecCanal && (MesServeurs.Liste.Count > 0 || siteVide)
-                    && cloudPerdu == null;   // le site ne connaît plus aucun serveur non plus
+                    && !PhraseRemplacee && cloudPerdu == null;   // le site ne connaît plus aucun serveur non plus
             }
         }
 
@@ -364,7 +364,7 @@ namespace Cloudex
             if (vue == null || vue.CoreWebView2 == null || passageAuSite || vueEndormie) return;
             if (surSite)
             {
-                if (!SiteVoulu) { Secours(cloudPerdu != null ? "le cloud est à réparer" : "plus de serveur sur ce PC", cloudPerdu == null); return; }
+                if (!SiteVoulu) { Secours(cloudPerdu != null ? "le cloud est à réparer" : PhraseRemplacee ? "la phrase du compte a changé" : "plus de serveur sur ce PC", cloudPerdu == null && !PhraseRemplacee); return; }
                 if (t >= attenteSite) { Secours("le site ne voit pas ce PC"); return; }
                 if (siteAffiche != SiteFenetre)
                 {

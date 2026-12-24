@@ -57,6 +57,10 @@ verifie("code donné avec son installation (@…) : reconnu", r.statut === 200, 
 env.ADMIN_0123456789AB = "admin-autre-pc";
 r = await appel("/admin/serveurs", { entetes: { "x-admin": "admin-autre-pc" } });
 verifie("clé d'admin d'un second PC (installation guidée) : acceptée", r.statut === 200, r);
+env.ADMIN_ABCDEF012345 = "admin-troisieme-pc";
+r = await appel("/admin/cles", { entetes: { "x-admin": "admin-troisieme-pc", "x-pc": "PC-DE-L%C3%89A" } });
+verifie("PC administrateurs : leur nom, celui qui demande en tête, jamais une clé", r.statut === 200 && r.j.admins.length === 2 && r.j.admins[0].ici && r.j.admins[0].nom === "PC-DE-LÉA" && r.j.admins[1].id === "0123456789AB" && r.j.admins[1].vu && !JSON.stringify(r.j).includes("admin-"), r.j);
+delete env.ADMIN_ABCDEF012345;
 const qui = code ? { "x-code": code } : { "x-admin": "admin-test", "x-salon": "banc" };
 r = await appel("/serveur", { entetes: qui });
 verifie("/serveur avec ses droits", r.statut === 200 && r.j.nom === "Banc", r);

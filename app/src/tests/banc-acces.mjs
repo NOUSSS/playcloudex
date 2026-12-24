@@ -473,6 +473,12 @@ t.push(await sesMods());
 env.ADMIN = "admin-test";
 verifie("clé d'admin remplacée : le compte vu avec l'ancienne n'est plus admin", t.join() === "true,false", t);
 await admin("/admin/droits", { id: "petit-bois", qui: quiChef, admin: false });
+{
+  const neuve = { ...code, "x-compte": "d".repeat(64), "x-compte-avant": "b".repeat(64) }, heberge = async (h) => (await demander("/etat", null, h)).j.droits.heberger;
+  t = [await heberge(neuve), await heberge(lina), await heberge({ ...code, "x-compte": "e".repeat(64), "x-compte-avant": "b".repeat(64) })];
+  verifie("phrase de compte changée : la permission de Lina suit la nouvelle, l'ancienne n'en a plus rien", t.join() === "true,false,false", t);
+  Object.assign(lina, neuve);
+}
 verifie("l'admin retiré redevient tout le monde", await place(ancienPc, "mods") === "mods");
 r = await demander("/prendre", { machine: "pc-malo", pseudo: "Malo" }, malo);
 verifie("une appli d'avant les permissions reçoit un refus lisible", !r.j.ok && !!r.j.reserve && !!r.j.reserve.pseudo, r.j);

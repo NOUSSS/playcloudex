@@ -317,11 +317,14 @@ namespace Cloudex
         public string PseudoPalworld;   // pris de Steam ou tapé pour Palworld : jamais présenté à un serveur Minecraft
         public string Lanceur;       // dernier pseudo lu dans le launcher (null : jamais lu)
         public string Quitte;        // empreinte du compte d'avant, tant que le site ne sait pas que ce PC l'a quitté (Canal.cs)
+        public bool QuitteChange;    // ce compte d'avant n'est pas quitté mais remplacé (phrase changée) : le site le ferme pour tout le monde
+        public string Graine;        // changement de phrase demandé, sa réponse pas encore reçue (Compte.cs) : repris avec la même
+        public string Avant;         // empreinte de la phrase que celle-ci a remplacée : les permissions suivent
         public bool Distance;   // lancement à distance autorisé (Fenetre.cs)
         public List<string> AQuitter = new List<string>();   // phrases des comptes d'avant, tant que le cloud n'a pas confirmé le départ
         string phrase;
         // La phrase du compte dit aussi au Worker qui appelle (Droits.cs).
-        public string Phrase { get { return phrase; } set { phrase = value; Nuage.Compte = Canal.Empreinte(value); } }
+        public string Phrase { get { return phrase; } set { phrase = value; Nuage.Compte = Canal.Empreinte(value); Nuage.CompteAvant = Avant; } }
 
         public static Moi Charger()
         {
@@ -332,10 +335,13 @@ namespace Cloudex
                 moi.Machine = Json.Texte(d, "machine");
                 moi.Pseudo = Json.Texte(d, "pseudo");
                 moi.Pc = Json.Texte(d, "pc");
+                moi.Avant = Json.Texte(d, "avant");
                 moi.Phrase = Json.Texte(d, "phrase");
                 moi.Lanceur = Json.Texte(d, "lanceur");
                 moi.PseudoPalworld = Json.Texte(d, "pseudoPalworld");
                 moi.Quitte = Json.Texte(d, "quitte");
+                moi.QuitteChange = Json.Vrai(d, "quitteChange");
+                moi.Graine = Json.Texte(d, "graine");
                 moi.Distance = Json.Vrai(d, "distance");
                 moi.AQuitter = Json.Textes(d, "aQuitter");
             }
@@ -347,7 +353,7 @@ namespace Cloudex
             {
                 moi.Machine = Guid.NewGuid().ToString("N");
                 moi.Pc = ici;
-                moi.Phrase = moi.Lanceur = moi.Quitte = null;
+                moi.Avant = moi.Graine = moi.Phrase = moi.Lanceur = moi.Quitte = null;
                 moi.Distance = false;
                 moi.AQuitter.Clear();
                 moi.Enregistrer();
@@ -385,10 +391,12 @@ namespace Cloudex
             using (var sha = SHA256.Create()) return Nuage.Hex(sha.ComputeHash(octets)).Substring(0, 16);
         }
 
-        public void Enregistrer()
+        // Faux : rien n'a été écrit.
+        public bool Enregistrer()
         {
-            try { Json.Ecrire(Chemins.Moi, new Dictionary<string, object> { { "machine", Machine }, { "pseudo", Pseudo }, { "pseudoPalworld", PseudoPalworld }, { "pc", Pc }, { "phrase", Phrase }, { "lanceur", Lanceur }, { "quitte", Quitte }, { "distance", Distance }, { "aQuitter", AQuitter.ToArray() } }); }
-            catch { }
+            try { Json.Ecrire(Chemins.Moi, new Dictionary<string, object> { { "machine", Machine }, { "pseudo", Pseudo }, { "pseudoPalworld", PseudoPalworld }, { "pc", Pc }, { "phrase", Phrase }, { "lanceur", Lanceur }, { "quitte", Quitte }, { "quitteChange", QuitteChange }, { "graine", Graine }, { "avant", Avant },
+                { "distance", Distance }, { "aQuitter", AQuitter.ToArray() } }); return true; }
+            catch { return false; }
         }
     }
 
@@ -454,7 +462,7 @@ namespace Cloudex
         public static readonly int Preparations = Math.Max(1, Math.Min(8, Environment.ProcessorCount / 2));
 
         // Empreinte de la phrase du compte (X-Compte) : à qui sont les permissions. null : pas encore de compte.
-        public static volatile string Compte;
+        public static volatile string Compte, CompteAvant;
 
         // Le code d'accès désigne le serveur ; X-Salon ne sert plus qu'à demander l'appli (« appli »).
         // Sans code (installation d'avant les codes, ou admin), l'ancienne clé et le salon.
@@ -497,9 +505,14 @@ namespace Cloudex
             // La clé d'admin et le compte d'ici : jamais dans un autre cloud.
             bool ici = cloud == null && (salon != "appli" || Chemins.Groupe == null);
             if (ici && admin == null && req.Headers["X-Code"] != null) admin = Admin.Cle;   // il a toutes les permissions du serveur
-            if (admin != null) req.Headers["X-Admin"] = admin;
-            string compte = ici ? Compte : null;
+            if (admin != null)
+            {
+                req.Headers["X-Admin"] = admin;
+                req.Headers["X-Pc"] = Uri.EscapeDataString(Environment.MachineName);   // « PC administrateurs », sur le site
+            }
+            string compte = ici ? Compte : null, avant = CompteAvant;
             if (compte != null) req.Headers["X-Compte"] = compte;
+            if (compte != null && avant != null) req.Headers["X-Compte-Avant"] = avant;
             if (corps != null)
             {
                 byte[] donnees = Encoding.UTF8.GetBytes(Json.Serialiseur.Serialize(corps));
