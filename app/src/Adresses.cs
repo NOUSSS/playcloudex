@@ -1,5 +1,5 @@
 // Adresse d'un serveur sur une installation guidée : un domaine du compte Cloudflare, ou une adresse gratuite
-// deSEC. Le Worker garde les jetons (survie-gifi.js, relierDomaine) et change seul le DNS, même quand ce PC
+// deSEC. Le Worker garde les jetons (cloudex-serveurs.js, relierDomaine) et change seul le DNS, même quand ce PC
 // est éteint. deSEC : le mot de passe, tiré au hasard, est oublié dès que le Worker a son propre jeton.
 
 using System;
@@ -12,7 +12,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace SurvieGifi
+namespace Cloudex
 {
     static class Adresses
     {

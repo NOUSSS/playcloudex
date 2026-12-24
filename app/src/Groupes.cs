@@ -14,7 +14,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
-namespace SurvieGifi
+namespace Cloudex
 {
     class Groupe
     {

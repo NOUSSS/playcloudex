@@ -38,10 +38,10 @@ static class EssaiMajAppli
         var arbre = maj.GetMethod("Arbre").Invoke(null, null);
         var ici = (IDictionary)arbre.GetType().GetMethod("Analyser").Invoke(arbre, new object[] { null, true });
         foreach (var f in partent) ici.Remove(f);
-        var json = maj.Assembly.GetType("SurvieGifi.Manifeste").GetMethod("FichiersJson").Invoke(null, new object[] { ici });
+        var json = maj.Assembly.GetType("Cloudex.Manifeste").GetMethod("FichiersJson").Invoke(null, new object[] { ici });
         maj.GetMethod("Appliquer").Invoke(null, new object[] { new Dictionary<string, object> { { "version", 200L }, { "fichiers", json } }, (Action<string, long, long>)((t, f, n) => { }) });
         Cas("mise à jour sans l'ancienne interface : ses fichiers partent", !partent.Any(la));
-        var nettoyage = maj.Assembly.GetType("SurvieGifi.Nettoyage");
+        var nettoyage = maj.Assembly.GetType("Cloudex.Nettoyage");
         string app = Path.Combine(racine, "app");
         Action<int> jour = n => nettoyage.GetMethod("NoterSite").Invoke(null, new object[] { app, new DateTime(2026, 12, n) });
         Action passer = () => nettoyage.GetMethod("Passer").Invoke(null, new object[] { app });
@@ -55,7 +55,7 @@ static class EssaiMajAppli
     static int Main(string[] args)
     {
         Console.OutputEncoding = new UTF8Encoding(false);
-        var maj = Assembly.LoadFrom(args[0]).GetType("SurvieGifi.MajAppli");
+        var maj = Assembly.LoadFrom(args[0]).GetType("Cloudex.MajAppli");
         var manquants = maj.GetMethod("Manquants");
         var pourInstaller = maj.GetMethod("ManquantsPourInstaller");
         var chute = maj.GetMethod("ChuteNette");

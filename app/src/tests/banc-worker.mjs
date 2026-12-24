@@ -1,5 +1,5 @@
 if (!crypto.subtle.timingSafeEqual) crypto.subtle.timingSafeEqual = (a, b) => { const x = new Uint8Array(a.buffer ? a.buffer.slice(a.byteOffset, a.byteOffset + a.byteLength) : a), y = new Uint8Array(b.buffer ? b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) : b); if (x.length !== y.length) throw new TypeError("longueurs"); let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i]; return d === 0; };
-// Banc en mémoire pour le Worker survie-gifi : R2 et Durable Objects factices, aucun réseau.
+// Banc en mémoire pour le Worker cloudex-serveurs : R2 et Durable Objects factices, aucun réseau.
 // crypto.DigestStream (propre aux Workers) : l'empreinte de tout ce qui y passe.
 if (!crypto.DigestStream) crypto.DigestStream = class extends WritableStream {
   constructor(algo) { const morceaux = []; let fini; const digest = new Promise((r) => { fini = r; });
@@ -636,7 +636,7 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
   const mod = (n, plus) => ({ fichier: n + ".jar", url: "https://cdn.modrinth.com/data/x/" + n + ".jar", sha1: "a".repeat(40), sha512: "b".repeat(128), taille: 10, joueurs: "requis", ...plus });
   let base = 0;
   const jouer = async (liste, etat) => {
-    const p = (await appel("/prendre", { methode: "POST", entetes: adm, corps: { machine: "pc-a", pseudo: "Tom", sait: ["logiciel"] } })).j, fichiers = {};
+    const p = (await appel("/prendre", { methode: "POST", entetes: adm, corps: { machine: "pc-a", pseudo: "Tom", sait: ["logiciel", "modpack"] } })).j, fichiers = {};
     const poser = (chemin, texte) => { const o = Buffer.from(texte), h = sha(o); objets.set("modde/objets/" + h, new Uint8Array(gzipSync(o))); fichiers[chemin] = { h, t: o.length }; };
     poser("world/level.dat", "monde");
     if (liste) poser("cloudex-mods.json", typeof liste === "string" ? liste : JSON.stringify(liste));
@@ -646,7 +646,7 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
     await appel("/liberer", { methode: "POST", entetes: adm, corps: { jeton: p.jeton } });
     return r.mods;
   };
-  const vieille = async () => { const r = await appel("/prendre", { methode: "POST", entetes: adm, corps: { machine: "pc-b", pseudo: "Lina" } }); if (r.j.jeton) await appel("/liberer", { methode: "POST", entetes: adm, corps: { jeton: r.j.jeton } }); return r; };
+  const vieille = async (sait) => { const r = await appel("/prendre", { methode: "POST", entetes: adm, corps: { machine: "pc-b", pseudo: "Lina", sait } }); if (r.j.jeton) await appel("/liberer", { methode: "POST", entetes: adm, corps: { jeton: r.j.jeton } }); return r; };
   const fabric = { logiciel: "fabric", minecraft: "26.3", chargeur: "0.20.1", mods: [mod("waystones"), mod("api", { joueurs: "option" }), mod("serveur", { joueurs: "non" }), mod("ailleurs", { url: "https://ailleurs.fr/x.jar" }), mod("../../x")] };
   let m = await jouer({ logiciel: "paper", minecraft: "26.3", mods: [mod("voix", { joueurs: "option" })] });
   verifie("mods : un serveur Paper reste ouvert à toutes les applis", m.logiciel === "paper" && m.pack === 0 && !!(await vieille()).j.jeton, m);
@@ -655,6 +655,12 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
   verifie("mods : une appli d'avant ne peut pas héberger un serveur Fabric", m.logiciel === "fabric" && r.statut === 409 && !r.j.jeton && /à jour/.test(r.j.reserve.pseudo), r);
   const pack = (await appel("/public/pack?id=modde")).j;
   verifie("mods : le pack n'a que ce qui sert aux joueurs, chez Modrinth", pack.pack.map((x) => x.chemin).join() === "mods/waystones.jar,mods/api.jar" && pack.chargeur === "0.20.1", pack);
+  const modpack = { projet: "5FFgwNNP", version: "YQpPe5Iu", numero: "1.8.4", titre: "Cobblemon", url: "https://cdn.modrinth.com/data/x/c.mrpack", sha512: "c".repeat(128), taille: 10, joueurs: "requis" };
+  m = await jouer({ ...fabric, modpack, mods: [mod("waystones"), mod("cobblemon", { duPack: true }), mod("menu", { duPack: true, joueurs: "envie" })] });
+  r = (await appel("/public/pack?id=modde")).j;
+  verifie("modpack : ses mods viennent du .mrpack, les autres du pack", m.requis === 3 && m.modpack.titre === "Cobblemon" && r.modpack.url === modpack.url && r.pack.map((x) => x.chemin).join() === "mods/waystones.jar", [m, r]);
+  verifie("modpack : une appli qui ne les connaît pas ne peut pas héberger", (await vieille(["logiciel"])).statut === 409 && !!(await vieille(["logiciel", "modpack"])).j.jeton);
+  await jouer(fabric);
   m = await jouer({ ...fabric, mods: [] }, "enligne");
   verifie("mods : liste changée en pleine partie, le pack reste celui des mods qui tournent", m.pack === 2, m);
   verifie("mods : la partie finie, le pack suit la nouvelle liste", (await appel("/etat", { entetes: adm })).j.mods.pack === 0);

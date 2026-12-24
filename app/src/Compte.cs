@@ -11,7 +11,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace SurvieGifi
+namespace Cloudex
 {
     static class Compte
     {
@@ -33,7 +33,7 @@ namespace SurvieGifi
         }
 
         // Identifiant de cette appli pour le compte : tiré de celui du PC, sans le donner (le Worker
-        // survie-gifi s'en sert pour savoir qui héberge).
+        // cloudex-serveurs s'en sert pour savoir qui héberge).
         public static string Appli(Moi moi)
         {
             using (var sha = SHA256.Create())
@@ -61,7 +61,7 @@ namespace SurvieGifi
             {
                 var req = (HttpWebRequest)WebRequest.Create(Base + "/compte/" + action);
                 req.Method = "POST";
-                req.UserAgent = "survie-gifi-appli/4";
+                req.UserAgent = "Cloudex/4";
                 req.Timeout = req.ReadWriteTimeout = 20000;
                 byte[] donnees = Encoding.UTF8.GetBytes(Json.Serialiseur.Serialize(corps));
                 req.ContentType = "application/json";

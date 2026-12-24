@@ -1,5 +1,5 @@
 ﻿# Déploie le Worker des serveurs (« cloudex-serveurs », ou « worker » de reglages.json) sur Cloudflare.
-# Cinq modules : survie-gifi.js (principal), canal.js (site et PC des joueurs), palworld.js (lecture des mondes Palworld), ses tables
+# Cinq modules : cloudex-serveurs.js (principal), canal.js (site et PC des joueurs), palworld.js (lecture des mondes Palworld), ses tables
 # palworld-donnees.js et ooz.wasm (décompresseur Oodle qu'il importe ; un Worker ne compile pas de
 # WebAssembly à la volée).
 # Le jeton Cloudflare se passe par la variable d'environnement CLOUDFLARE_API_TOKEN :
@@ -24,7 +24,7 @@ $api = "https://api.cloudflare.com/client/v4/accounts/$compte"
 $entete = @{ Authorization = "Bearer $jeton" }
 
 function EnvoyerJson($methode, $url, $objet) {
-    $f = Join-Path $env:TEMP 'survie-gifi-corps.json'
+    $f = Join-Path $env:TEMP 'cloudex-serveurs-corps.json'
     [IO.File]::WriteAllText($f, (ConvertTo-Json -InputObject $objet -Depth 6))
     $r = curl.exe -s -X $methode $url -H "Authorization: Bearer $jeton" -H 'Content-Type: application/json' --data "@$f"
     Remove-Item $f
@@ -44,7 +44,7 @@ if ($existants -notcontains $nom -and $existants -contains 'survie-gifi') {
     throw 'Cette installation tourne sous le nom survie-gifi : ajoute "worker": "survie-gifi" dans reglages.json.'
 }
 $meta = [ordered]@{
-    main_module        = 'survie-gifi.js'
+    main_module        = 'cloudex-serveurs.js'
     compatibility_date = '2026-06-01'
     # node:zlib (inflateSync) pour décompresser vite les régions de la carte.
     compatibility_flags = @('nodejs_compat')
@@ -56,7 +56,7 @@ $meta = [ordered]@{
         @{ type = 'plain_text'; name = 'ZONE_DNS'; text = $reglages.zone },
         @{ type = 'plain_text'; name = 'SITE'; text = ('https://' + $reglages.site) },
         # Routes sans clé appelées en direct (/public/) : limite d'appels par IP. Sans cette
-        # ligne, l'envoi retire la liaison et survie-gifi.js ne limite plus rien, sans erreur.
+        # ligne, l'envoi retire la liaison et cloudex-serveurs.js ne limite plus rien, sans erreur.
         @{ type = 'ratelimit'; name = 'LIMITE_PUBLIC'; namespace_id = '1094'; simple = @{ limit = 120; period = 60 } }
     )
     # Les secrets ne sont pas renvoyés à chaque fois : Cloudflare garde ceux qui sont déjà là.
@@ -64,15 +64,15 @@ $meta = [ordered]@{
     keep_bindings      = @('secret_text')
 }
 # Compte Workers gratuit : les calculs (Palworld, carte, envois) passent à côté des 10 ms, comme dans une
-# installation guidée (voir CALCUL_A_PART dans survie-gifi.js).
+# installation guidée (voir CALCUL_A_PART dans cloudex-serveurs.js).
 if ($reglages.offreGratuite) { $meta.bindings += @{ type = 'plain_text'; name = 'CALCUL_A_PART'; text = '1' } }
 if ($existants -notcontains $nom) { $meta.migrations = @{ new_tag = 'v1'; new_sqlite_classes = @('Coordinateur') } }
-$fichierMeta = Join-Path $env:TEMP 'survie-gifi-meta.json'
+$fichierMeta = Join-Path $env:TEMP 'cloudex-serveurs-meta.json'
 [IO.File]::WriteAllText($fichierMeta, ($meta | ConvertTo-Json -Depth 6))
 
 Verifier (curl.exe -s -X PUT "$api/workers/scripts/$nom" -H "Authorization: Bearer $jeton" `
     -F "metadata=@$fichierMeta;type=application/json" `
-    -F "survie-gifi.js=@$ici\survie-gifi.js;type=application/javascript+module" `
+    -F "cloudex-serveurs.js=@$ici\cloudex-serveurs.js;type=application/javascript+module" `
     -F "canal.js=@$ici\canal.js;type=application/javascript+module" `
     -F "palworld.js=@$ici\palworld.js;type=application/javascript+module" `
     -F "palworld-donnees.js=@$ici\palworld-donnees.js;type=application/javascript+module" `
@@ -108,7 +108,7 @@ if ($JetonDns) {
     Verifier (EnvoyerJson PUT "$api/workers/scripts/$nom/secrets" @{ name = 'CF_DNS'; text = $r.result.value; type = 'secret_text' }) 'Secret CF_DNS'
 }
 
-# Après l'envoi : ce que survie-gifi.js lit dans son environnement est bien là. Une liaison absente
+# Après l'envoi : ce que cloudex-serveurs.js lit dans son environnement est bien là. Une liaison absente
 # ne fait pas d'erreur (le Worker s'en passe en silence) : on le dit ici.
 try {
     $liaisons = (Invoke-RestMethod -Headers $entete "$api/workers/scripts/$nom/settings").result.bindings | ForEach-Object { $_.name }

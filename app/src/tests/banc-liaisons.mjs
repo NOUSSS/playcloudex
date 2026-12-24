@@ -6,7 +6,7 @@ const lire = (f) => readFileSync(depot + "/" + f, "utf8");
 const workers = [
   // « guidee » : posés par Installation.cs seulement.
   // « essais » : noms que seuls les bancs donnent (faux Cloudflare, faux deSEC), jamais en ligne.
-  { nom: "survie-gifi", sources: ["app/src/worker/survie-gifi.js", "app/src/worker/palworld.js", "app/src/worker/canal.js"], script: "app/src/worker/deployer.ps1", essais: ["API_CF", "API_DESEC", "API_DOH", "API_OAUTH"], guidee: ["VERSION"] },
+  { nom: "cloudex-serveurs", sources: ["app/src/worker/cloudex-serveurs.js", "app/src/worker/palworld.js", "app/src/worker/canal.js"], script: "app/src/worker/deployer.ps1", essais: ["API_CF", "API_DESEC", "API_DOH", "API_OAUTH"], guidee: ["VERSION"] },
   { nom: "cloudex-site", sources: ["site/worker.js"], script: "site/deployer.ps1", essais: [] },
   { nom: "cloudex-mcp", sources: ["app/src/worker/mcp.js", "app/src/worker/mcp-outils.js", "app/src/worker/mcp-monde.js"], script: "app/src/worker/deployer-mcp.ps1", essais: [] },
 ];
@@ -42,7 +42,7 @@ for (const w of workers) for (const m of lire(w.script).matchAll(/name\s*=\s*'([
 // du cloud, tirée de son nom.
 const plan = JSON.parse(lire("app/src/worker/installation.json"));
 const absentes = ["CLE", "CF_DNS", "SEAU", "CODE_INVITATION", "EXEMPLE", "CLOUD"];
-for (const [i, nom] of [[0, "survie-gifi"], [1, "cloudex-mcp"], [2, "cloudex-site"]]) {
+for (const [i, nom] of [[0, "cloudex-serveurs"], [1, "cloudex-mcp"], [2, "cloudex-site"]]) {
   const p = plan.workers[i], w = workers.find((x) => x.nom === nom), declarees = new Set([...p.liaisons.map((l) => l.name), ...p.secrets]);
   verifie("installation guidée, " + p.nom + " : un nom qui n'est à aucune installation faite avec les scripts", !workers.some((x) => x.nom === p.nom));
   const lus = new Set();

@@ -37,7 +37,7 @@ const ORDRES = {
   droitsLire: {}, droitsChanger: {},
   joueursLire: {}, joueurGerer: {},   // CanalJoueurs.cs
   // Mods et plugins (CanalMods.cs, PackJoueur.cs).
-  modsLire: {}, modsChanger: {}, packInstaller: {}, logicielChanger: {},
+  modsLire: {}, modsChanger: {}, packInstaller: {}, logicielChanger: {}, modpackChanger: {},
 };
 
 const json = (o, statut = 200) => new Response(JSON.stringify(o), { status: statut, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -109,7 +109,7 @@ export async function routesCompte(req, env, url) {
 
 // ------------------------------------------------------------------ dans le Coordinateur
 
-// L'instance d'un compte. « serveursDe » : (codes, frais) -> [{ id, code }] valables (frais : registre relu), donné par survie-gifi.js, seul à lire le registre.
+// L'instance d'un compte. « serveursDe » : (codes, frais) -> [{ id, code }] valables (frais : registre relu), donné par cloudex-serveurs.js, seul à lire le registre.
 export class CompteSite {
   constructor(ctx, serveursDe) {
     this.ctx = ctx;

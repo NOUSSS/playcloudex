@@ -48,9 +48,9 @@ Commentaires (ici et `site`) : ce que le code ne dit pas, en une ou deux lignes,
 - Plugin maison `plugin/` (repères en jeu) : après un changement de ses sources, `construire.sh`
   (JDK 25, Maven) refait `plugin/Cloudex.jar`, gardé dans le dépôt et mis dans l'exe. Le code du
   serveur lui arrive par l'environnement de Java, jamais écrit dans le monde.
-- Fabric et NeoForge (`Mods.cs`) : `cloudex-mods.json` voyage avec le monde et décide seul de ce qui est lancé.
-  La garde à l'entrée y est un agent de Java (`garde/construire.sh` refait `Garde.jar`). Le côté d'un mod se
-  lit dans l'API v3 de Modrinth : `client_side` (v2) se trompe.
+- Fabric et NeoForge (`Mods.cs`) : `cloudex-mods.json` voyage avec le monde et décide seul de ce qui est lancé. La garde
+  à l'entrée y est un agent de Java (`garde/construire.sh` refait `Garde.jar`), lancé à part si le jeu veut Java 21
+  (`Java21`). Côté d'un mod : l'API v3 de Modrinth ; `client_side` (v2) et les modpacks se trompent.
 - Importer une survie (`Mondes.cs`) la copie en `world/`, l'original n'est jamais touché ; Paper la
   convertit seul au 1er lancement (30 s d'attente en 26.x, d'où 30 min au plus). Version du serveur
   jamais sous celle du monde. La marque « fabric » ne dit pas si le monde a des blocs de mods : on lit
