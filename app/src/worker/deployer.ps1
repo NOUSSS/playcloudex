@@ -1,6 +1,6 @@
 ﻿# Déploie le Worker des serveurs (« cloudex-serveurs », ou « worker » de reglages.json) sur Cloudflare.
-# Cinq modules : survie-gifi.js (principal), canal.js (site et PC des joueurs), palworld.js (lecture des mondes Palworld), ses tables
-# palworld-donnees.js et ooz.wasm (décompresseur Oodle qu'il importe ; un Worker ne compile pas de
+# Six modules : survie-gifi.js (principal), canal.js (site et PC des joueurs), palworld.js (lecture des mondes Palworld), ses tables
+# palworld-donnees.js, ooz.wasm (décompresseur Oodle) et carte.wasm (dessin de la carte ; un Worker ne compile pas de
 # WebAssembly à la volée).
 # Le jeton Cloudflare se passe par la variable d'environnement CLOUDFLARE_API_TOKEN :
 # il ne doit jamais être écrit dans un fichier de ce dossier.
@@ -76,7 +76,8 @@ Verifier (curl.exe -s -X PUT "$api/workers/scripts/$nom" -H "Authorization: Bear
     -F "canal.js=@$ici\canal.js;type=application/javascript+module" `
     -F "palworld.js=@$ici\palworld.js;type=application/javascript+module" `
     -F "palworld-donnees.js=@$ici\palworld-donnees.js;type=application/javascript+module" `
-    -F "ooz.wasm=@$ici\ooz.wasm;type=application/wasm") 'Script'
+    -F "ooz.wasm=@$ici\ooz.wasm;type=application/wasm" `
+    -F "carte.wasm=@$ici\carte.wasm;type=application/wasm") 'Script'
 
 Verifier (EnvoyerJson POST "$api/workers/scripts/$nom/subdomain" @{ enabled = $true; previews_enabled = $false }) 'Adresse workers.dev'
 Verifier (EnvoyerJson PUT "$api/workers/scripts/$nom/schedules" @(@{ cron = '17 4 * * *' })) 'Ménage quotidien'

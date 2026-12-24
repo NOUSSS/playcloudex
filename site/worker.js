@@ -304,19 +304,20 @@ async function reperes(req, env, url) {
   }
 }
 
-// Image d'une région de la carte (rendue par survie-gifi). L'empreinte (h) est dans l'adresse : gardée une
+// Image de la carte (rendue par survie-gifi). L'empreinte (h) est dans l'adresse : gardée une
 // semaine, et seul un défaut de cache compte dans la limite des images. Une empreinte périmée ou inventée
 // reçoit l'image du moment, sans qu'elle soit gardée.
 async function tuile(req, env, url) {
   const id = url.searchParams.get("id") || "", dim = url.searchParams.get("dim") || "";
   const rx = url.searchParams.get("rx") || "", rz = url.searchParams.get("rz") || "", h = url.searchParams.get("h") || "";
-  if (!ID.test(id) || !/^(overworld|the_nether|the_end)$/.test(dim) || !/^-?\d{1,6}$/.test(rx) || !/^-?\d{1,6}$/.test(rz) || !/^[0-9a-f]{16}$/.test(h)) return json({ erreur: "tuile" }, 400);
-  const cache = caches.default, cle = new Request("https://cloudex-tuiles/" + id + "/" + dim + "/" + rx + "/" + rz + "/" + h);
+  const n = url.searchParams.get("n") || "";   // 1 ou 2 : une vue de loin, plusieurs régions sur une image
+  if (!ID.test(id) || !/^(overworld|the_nether|the_end)$/.test(dim) || !/^-?\d{1,6}$/.test(rx) || !/^-?\d{1,6}$/.test(rz) || !/^[0-9a-f]{16}$/.test(h) || !/^[12]?$/.test(n)) return json({ erreur: "tuile" }, 400);
+  const cache = caches.default, cle = new Request("https://cloudex-tuiles/" + id + "/" + dim + "/" + (n && "n" + n + "/") + rx + "/" + rz + "/" + h);
   const deja = await cache.match(cle);
   if (deja) return deja;
   if (!(await imagePermise(req, env))) return new Response(null, { status: 429, headers: { "Retry-After": "5" } });
   try {
-    const r = await env.JEU.fetch(new Request("https://survie-gifi/public/tuile?id=" + id + "&dim=" + dim + "&rx=" + rx + "&rz=" + rz + "&h=" + h));
+    const r = await env.JEU.fetch(new Request("https://survie-gifi/public/tuile?id=" + id + "&dim=" + dim + "&rx=" + rx + "&rz=" + rz + "&h=" + h + (n && "&n=" + n)));
     if (r.status !== 200 || r.headers.get("Content-Type") !== "image/png") return json({ erreur: "absent" }, r.status === 200 ? 502 : r.status);
     const exacte = /immutable/.test(r.headers.get("Cache-Control") || "");
     const rep = new Response(r.body, { headers: { "Content-Type": "image/png", "Cache-Control": exacte ? "public, max-age=604800, immutable" : "no-store", "X-Content-Type-Options": "nosniff" } });

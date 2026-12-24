@@ -139,6 +139,28 @@ if (tour()) {
   await fermer(p);
 }
 
+// ---------- la carte du monde ----------
+if (tour()) {
+  // Un repère à 90 000 blocs : la carte s'ouvre quand même sur la base (elle s'ouvrait à mi-chemin, sur du vide).
+  const avant = etat.reperes;
+  etat.reperes = [...avant, { id: "r2", nom: "Loin", type: "autre", dim: "overworld", x: 90000, y: 64, z: 0 }];
+  const p = await ouvrir("/test");
+  await p.locator("#carteMonde").scrollIntoViewIfNeeded(); await attendre(p, 500);
+  const dessines = await p.evaluate(() => {
+    const c = document.querySelector("#carteCanvas"), o = new Uint32Array(c.getContext("2d").getImageData(0, 0, c.width, c.height).data.buffer);
+    return o.filter((v) => v !== o[0]).length;
+  });
+  verifie("carte : un repère très loin ne la fait pas s'ouvrir sur du vide", dessines > 0, dessines);
+  // Un monde plus récent arrive toutes les 2 minutes : la carte ne bouge pas sous les yeux.
+  await p.evaluate(() => document.querySelector("#listeReperes .nom").click()); await attendre(p, 700);
+  const bulle = () => p.evaluate(() => { const b = document.querySelector("#bulleCarte"); return b.hidden ? null : b.style.left + " " + b.style.top; });
+  const pose = await bulle();
+  etat.generation++; await sonder(p);
+  verifie("carte : un monde plus récent ne déplace pas la vue", pose && pose === await bulle(), [pose, await bulle()]);
+  etat.generation--; etat.reperes = avant;
+  await fermer(p);
+}
+
 // ---------- pannes passagères et fiche introuvable ----------
 if (tour()) {
   // La carte et les progrès échouent une fois : ils reviennent au sondage suivant.
