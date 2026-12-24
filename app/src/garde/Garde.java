@@ -236,7 +236,7 @@ public final class Garde {
         if (!pseudo.matches("[A-Za-z0-9_]{1,16}")) return new Refus("refuse");
         String cle = pseudo.toLowerCase() + "|" + ip;
         try {
-            String corps = "{\"pseudo\":" + json(pseudo) + ",\"ip\":" + json(ip) + ",\"nom\":" + json(tape) + ",\"verifie\":" + comptesVerifies() + "}";
+            String corps = "{\"pseudo\":" + json(pseudo) + ",\"ip\":" + json(ip) + ",\"nom\":" + json(tape) + ",\"verifie\":" + comptesVerifies + "}";
             HttpRequest req = HttpRequest.newBuilder(URI.create(worker.replaceAll("/+$", "") + "/direct/entree"))
                 .timeout(Duration.ofSeconds(8)).header("User-Agent", "cloudex-plugin/1").header("X-Code", code).header("X-Salon", serveur)
                 .header("content-type", "application/json").POST(HttpRequest.BodyPublishers.ofString(corps)).build();
@@ -253,8 +253,10 @@ public final class Garde {
         }
     }
 
-    // online-mode vaut true quand la ligne manque, comme pour le serveur.
-    static boolean comptesVerifies() {
+    // Lu une fois, au lancement : l'appli change ce fichier en marche, le serveur ne le suit qu'au démarrage suivant.
+    // La ligne manque : true, comme pour le serveur.
+    static final boolean comptesVerifies = lireComptesVerifies();
+    static boolean lireComptesVerifies() {
         Properties p = new Properties();
         try (InputStream f = new FileInputStream("server.properties")) { p.load(f); } catch (IOException e) { }
         return !"false".equalsIgnoreCase(p.getProperty("online-mode", "true").trim());

@@ -52,8 +52,8 @@
     refuse: () => "Banni. Pour qu’il revienne, débannis-le.",
     connexion: (e) => "Il joue sur la connexion de " + (e.autre || "quelqu’un") + ", banni. Pour qu’il entre, débannis " + (e.autre || "ce joueur") + ".",
     pris: () => "Ce pseudo joue d’habitude depuis une autre connexion. Si c’est bien lui, dis-lui d’ouvrir Cloudex sur son PC, puis de revenir.",
-    casse: (e) => "Son pseudo ici s’écrit " + e.autre + ". Il doit le remettre dans son launcher.",
-    renomme: (e) => "Son personnage est passé à " + e.autre + ". Il doit mettre ce pseudo dans son launcher.",
+    casse: (e) => "Son pseudo ici s’écrit " + e.autre + ". Il doit le remettre dans son launcher, sinon il commence un nouveau personnage.",
+    renomme: (e) => "Son personnage est passé à " + e.autre + ". Il doit mettre ce pseudo dans son launcher, sinon il commence un nouveau personnage.",
     plein: () => "Trop de nouveaux pseudos créés aujourd’hui depuis sa connexion. Il peut réessayer demain.",
     complet: () => "La liste des joueurs du serveur est pleine.",
   };
@@ -100,7 +100,7 @@
     // Un joueur qui change de pseudo est un nouveau joueur pour Minecraft : l'admin lui rend son personnage, serveur éteint.
     const saitDonner = () => !palworld() && !!c.pc && c.pc.sait.includes("memeJoueur");
     const eteint = () => !!c.etat && c.etat.mode === "libre" && !!c.serveur && !c.serveur.hebergeur;
-    const nomme = (nom) => S.joueurs().find((j) => j.uuid && j.nom.toLowerCase() === nom.toLowerCase());
+    const nomme = (nom) => S.joueurs().find((j) => j.uuid && j.nom === nom) || null;
     const vuLe = (j) => (j.derniere ? "Vu " + S.ilYa(j.derniere) : "");
     const parDate = () => S.joueurs().filter((j) => j.uuid && !j.nom.startsWith(".")).sort((a, b) => (b.derniere || 0) - (a.derniere || 0));
     function choisir(titre, l, suite) {
@@ -114,14 +114,14 @@
       deux.firstChild.insertAdjacentHTML("afterend", FLECHE);
       fenetre({ titre: "Donner le personnage de " + ancien.nom + " à " + nouveau.nom + " ?", contenu: el("div", {}, deux,
         el("p", { texte: nouveau.nom + " reprend l’inventaire, la position, les progrès, les stats et les droits de " + ancien.nom + "." }),
-        el("p", { texte: "Ce que " + nouveau.nom + " avait est remplacé. " + ancien.nom + " ne pourra plus entrer. Une copie des deux est gardée sur ton PC avant." })),
+        el("p", { texte: "Ce que " + nouveau.nom + " avait est remplacé. " + "Si " + ancien.nom + " revient, il commence un nouveau personnage. Une copie des deux est gardée sur ton PC avant." })),
       boutons: [{ texte: "Annuler" }, { texte: "Donner le personnage", style: "principal", action: () => { donner(ancien, nouveau); } }] });
     }
     async function donner(ancien, nouveau) {
       transfert = true; montrer();
       try {
         const r = await c.ordre("memeJoueur", { de: ancien.uuid, vers: nouveau.uuid }, 600000);
-        dire(r.nouveau + " a repris le personnage de " + r.ancien + "." + (r.acces ? "" : " Le cloud n’a pas été prévenu, " + r.ancien + " peut encore entrer."));
+        dire(r.nouveau + " a repris le personnage de " + r.ancien + "." + (r.acces ? "" : " Le cloud n’a pas été prévenu, " + r.nouveau + " peut devoir ouvrir Cloudex pour entrer."));
         S.relire();
       } catch (e) { dire(e.message, true); }
       transfert = false; montrer();
@@ -136,7 +136,7 @@
     }
     function refuses() {
       const l = ((c.etat.entrees || {}).essais || []).filter((e) => REFUS[e.raison]);
-      return l.length > 0 && el("section", {}, el("h2", { texte: "N’ont pas pu entrer" }), el("ul", {}, l.map((e) => el("li", { class: "jo-rang" }, S.tete(nomme(e.pseudo) || { nom: e.pseudo }),
+      return l.length > 0 && el("section", {}, el("h2", { texte: "N’ont pas pu entrer" }), el("ul", {}, l.map((e) => el("li", { class: "jo-rang" }, S.tete(nomme(e.pseudo) || nomme(e.autre) || { nom: e.pseudo }),
         el("span", { class: "jo-qui" }, el("span", { class: "jo-quand" }, el("b", { texte: e.pseudo }), el("small", { texte: S.ilYa(e.quand) })), el("small", { texte: REFUS[e.raison](e) }))))));
     }
     // Serveur éteint : les joueurs déjà venus, pour rendre son personnage à qui a changé de pseudo.
