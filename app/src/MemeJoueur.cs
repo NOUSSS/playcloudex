@@ -256,7 +256,7 @@ namespace SurvieGifi
 
         async Task<Dictionary<string, object>> TransfererCloud(string de, string vers)
         {
-            long generation = await Reserver();
+            long generation = await Reserver("reglages");
             if (generation < 0) throw new OrdreRefuse((detail ?? "Le serveur n'a pas pu être réservé.") + " Rien n'a changé.", "occupe");
             prochainSignal = DateTime.Now;     // les autres PC voient tout de suite que ce n'est pas un démarrage
             const string titre = "Transfert d'un personnage…";

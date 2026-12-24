@@ -2,7 +2,7 @@
 // PC. Contrat des messages : en tête de worker/canal.js.
 // Ordres en liste fermée, jamais un chemin, une commande ni une adresse venus du site. Ce PC revérifie tout :
 // le site peut avoir du retard. Le lien coupé n'arrête jamais un serveur de jeu.
-// Ajouter un ordre : dans OrdresGestion, OrdresJoueurs, OrdresMods ou OrdresPoste, et dans ORDRES de canal.js. Une réponse
+// Ajouter un ordre : dans OrdresGestion, OrdresDroits, OrdresJoueurs, OrdresMods ou OrdresPoste, et dans ORDRES de canal.js. Une réponse
 // n'emploie pas t, n, pc, ok, erreur ni texte pour ses données : ces noms portent le message.
 
 using System;
@@ -246,7 +246,7 @@ namespace SurvieGifi
                     if (!siteRegarde) break;
                     etatDit = null;
                     EnvoyerEtat();
-                    Dire(new Dictionary<string, object> { { "t", "console" }, { "debut", true }, { "lignes", historique.Skip(Math.Max(0, historique.Count - LignesPourSite)).Select(Courte).ToArray() } });
+                    Dire(new Dictionary<string, object> { { "t", "console" }, { "debut", true }, { "lignes", historique.Skip(Math.Max(0, historique.Count - LignesPourSite)).Where(l => LignesPermises(new[] { l }).Any()).Select(Courte).ToArray() } });
                     break;
                 case "ticket":
                     Action<string> recu;
@@ -276,7 +276,7 @@ namespace SurvieGifi
 
         void ConsolePourSite(string ligne)
         {
-            if (!siteRegarde) return;
+            if (!siteRegarde || !LignesPermises(new[] { ligne }).Any()) return;
             consoleSite.Add(Courte(ligne));
             if (consoleSite.Count > LignesPourSite) consoleSite.RemoveRange(0, consoleSite.Count - LignesPourSite);
         }
@@ -358,6 +358,7 @@ namespace SurvieGifi
                 return Fait();
             };
             OrdresGestion();
+            OrdresDroits();
             OrdresJoueurs();
             OrdresMods();
             OrdresPoste();
@@ -416,6 +417,8 @@ namespace SurvieGifi
                 Ordre ordre;
                 if (!LesOrdres().TryGetValue(nom, out ordre)) throw new OrdreRefuse("Mets Cloudex à jour sur ce PC.", "version");
                 if (!ordresSansServeur.Contains(nom)) await AfficherPourOrdre(id);
+                string droit;
+                if (DroitsDesOrdres.TryGetValue(nom, out droit)) ExigerDroit(droit);
                 var donnees = await ordre(m);
                 if (donnees != null) foreach (var kv in donnees) reponse[kv.Key] = kv.Value;
                 reponse["ok"] = true;
