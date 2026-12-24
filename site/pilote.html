@@ -279,7 +279,7 @@
   const SOUVENIR = "cloudex-compte";
   const retenir = () => { try { localStorage.setItem(SOUVENIR, JSON.stringify({ pseudo: compte.pseudo, serveurs: compte.serveurs, pcs: pcs.map((p) => ({ ...p, etat: null })) })); } catch (e) {} };
   // Seulement après un compte : l'adresse et la liste d'un simple joueur reconnu restent.
-  const oublier = () => { try { if (localStorage.getItem(SOUVENIR)) for (const k of [SOUVENIR, "cloudex-mes-serveurs", "cloudex-adresses", AILLEURS]) localStorage.removeItem(k); } catch (e) {} };
+  const oublier = () => { try { if (localStorage.getItem(SOUVENIR)) for (const k of [SOUVENIR, "cloudex-mes-serveurs", "cloudex-adresses", "cloudex-consoles", AILLEURS]) localStorage.removeItem(k); } catch (e) {} };
   // Les serveurs des autres groupes de ce PC (Groupes.cs) : dans un autre cloud, que cette page ne lit pas. Dits par la fenêtre
   // Cloudex elle-même, qui se relance sur l'autre au clic ; d'un téléphone, la page perdrait le PC.
   const AILLEURS = "cloudex-ailleurs";

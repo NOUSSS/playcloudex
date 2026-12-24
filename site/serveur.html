@@ -589,7 +589,7 @@
   /* Rejoindre : dans la bannière, une adresse en grand et le jeu au choix (PC seulement). */
   /* Un seul bloc aux bords alignés : le jeu et « Inviter » au-dessus, l'adresse, puis le mot de passe. */
   .rejoindre { margin-left: auto; flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; max-width: 55%; }
-  .rejoindre > :is(#adresses, .astuce, #coConsole) { grid-column: 1 / -1; min-width: 0; } .rejoindre > #coConsole { justify-self: start; } .rejoindre > .jeux { justify-self: start; } .rejoindre > #poInviter { grid-area: 1 / 2; }
+  .rejoindre > :is(#adresses, .astuce, #coConsole) { grid-column: 1 / -1; min-width: 0; } .rejoindre > #coConsole { justify-self: start; order: 1; } .rejoindre > .jeux { justify-self: start; } .rejoindre > #poInviter { grid-area: 1 / 2; }
   #adresses { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: end; } #adresses > .adresse { justify-self: stretch; }
   .jeux { display: flex; gap: 2px; padding: 3px; background: var(--voile); border: 2px solid var(--filet); border-radius: 8px; }
   .jeux[hidden] { display: none; }
