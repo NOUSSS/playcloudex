@@ -108,6 +108,7 @@ try {
         -F "utilitaire-palworld.json=@$ici\utilitaire-palworld.json;type=text/plain" `
         -F "utilitaire-palworld-carte.json=@$ici\utilitaire-palworld-carte.json;type=text/plain" `
         -F "utilitaire-minecraft.json=@$ici\utilitaire-minecraft.json;type=text/plain" `
+        -F "creation-pvp.jpg=@$ici\creation-pvp.jpg;type=application/octet-stream" `
         -F "apercu.jpg=@$ici\apercu.jpg;type=application/octet-stream") 'Script' | Out-Null
 } finally { Remove-Item $fichierMeta }
 

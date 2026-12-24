@@ -43,6 +43,10 @@ for (const f of pages) {
   for (const n of COMMUNES) if (c[n] && c[n] !== modele[n]) dire(f, 0, "--" + n + " vaut " + c[n] + ", " + modele[n] + " dans app/ui/index.html");
   if (c.cles.some((x) => x !== modele.cles[0])) dire(f, 0, "couleurs de clé différentes de app/ui/index.html");
 }
+// Les jeux montrés à la création d'un serveur PvP : ceux de sa page, sauf les retirés (Bedwars n'y est qu'une fois).
+const liste = (f, nom) => { const t = readFileSync(depot + "/site/" + f, "utf8"), d = t.indexOf("const " + nom + " = [") + nom.length + 9; return Function("return " + t.slice(d, t.indexOf("]" + (nom === "MODES_PVP" ? ".map" : ";"), d) + 1))(); };
+const montres = new Set(liste("gestion.html", "JEUX_PVP").map((j) => j[0])), page = new Set(liste("serveur.html", "MODES_PVP").filter((m) => !m[4] && m[0] !== "bedwarsduo").map((m) => m[1]));
+for (const n of [...montres].filter((x) => !page.has(x)).concat([...page].filter((x) => !montres.has(x)))) { console.log("ECHEC jeu PvP « " + n + " » : dans une seule des listes JEUX_PVP (gestion.html) et MODES_PVP (serveur.html)"); fautes++; }
 for (const id of anciens) { console.log("ECHEC exception devenue inutile, à retirer d'ici : " + id); fautes++; }
 if (fautes) process.exit(1);
 console.log(pages.length + " fichiers d'interface vérifiés");
