@@ -105,13 +105,14 @@
     </section>
     <section class="porte" id="acces" aria-labelledby="titreAcces">
       <h2 id="titreAcces">Un pote t’a invité</h2>
-      <p id="aideCode" aria-live="polite">Colle son lien d’invitation.</p>
+      <p id="aideCode" aria-live="polite">Clique sur son lien, la page de son serveur s’ouvre.</p>
       <ol id="installer" tabindex="-1" hidden>
         <li>Dézippe le dossier, par exemple dans Documents.</li>
         <li>Ouvre Cloudex.exe. Si Windows affiche «&nbsp;Windows a protégé votre PC&nbsp;», clique sur «&nbsp;Informations complémentaires&nbsp;», puis «&nbsp;Exécuter quand même&nbsp;».</li>
-        <li>Clique sur «&nbsp;Rejoindre des potes&nbsp;» et colle le lien d’invitation.</li>
+        <li>Clique sur le lien d’invitation de ton pote.</li>
       </ol>
-      <form novalidate>
+      <button class="bouton" type="button" id="coller">Coller le lien</button>
+      <form novalidate hidden>
         <input id="code" name="code" maxlength="300" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Lien d’invitation" aria-label="Lien d’invitation" aria-describedby="aideCode">
         <button class="bouton" id="telecharger" type="submit">Continuer</button>
       </form>
@@ -222,8 +223,10 @@
     $("titreServeurs").textContent = "Mes serveurs";
     $("connecter").addEventListener("click", () => { const b = document.querySelector(".pl-entrer"); if (b) b.click(); });
     const champ = $("code"), aide = $("aideCode"), bouton = $("telecharger"), depart = aide.textContent;
+    const saisir = () => { $("coller").hidden = true; champ.form.hidden = false; champ.focus(); };
+    $("coller").addEventListener("click", saisir);
     const dire = (texte, non) => { aide.textContent = texte; aide.className = non ? "erreur" : ""; champ.toggleAttribute("aria-invalid", !!non); if (non) champ.focus(); };
-    addEventListener("hashchange", () => { if (location.hash === "#acces") { montrerPortes(!cartes.size); $("acces").scrollIntoView({ block: "center" }); champ.focus(); } });
+    addEventListener("hashchange", () => { if (location.hash === "#acces") { montrerPortes(!cartes.size); $("acces").scrollIntoView({ block: "center" }); saisir(); } });
     champ.form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const code = champ.value.trim();

@@ -886,7 +886,8 @@
       <button class="tuile" id="btnRetrouver"><img src="jeux/minecraft.png" alt=""><span><b>Retrouver mes serveurs</b><small>Tu avais déjà Cloudex, ici ou ailleurs</small></span></button>
     </div>
     <div class="attente-navigateur" data-sur="invitation" hidden><span class="roue"></span><b>On ouvre le serveur de tes potes…</b></div>
-    <p data-sur="rejoindre" hidden>Colle leur lien d’invitation.</p>
+    <p data-sur="rejoindre" hidden>Clique sur le lien d’invitation de ton pote. Sur sa page, choisis « Se connecter », puis « Ouvrir Cloudex ».</p>
+    <button class="lien" id="btnColler" data-sur="rejoindre" hidden>Le lien n’ouvre pas Cloudex ?</button>
     <p data-sur="retrouver" hidden>Tape les 4 mots de ta phrase de compte. Elle est dans Cloudex sur ton autre PC, en bas à gauche, dans Mon compte.</p>
     <p data-sur="connexion" hidden>Tes mondes seront gardés sur ton compte Cloudflare. Cloudex est gratuit. Cloudflare aussi jusqu’à 10 Go, mais il peut te demander une carte bancaire.</p>
     <button class="bouton clair" id="btnConnecter" data-sur="connexion" hidden><svg aria-hidden="true"><use href="#l-cloudflare"/></svg>Se connecter avec Cloudflare</button>
@@ -902,7 +903,7 @@
       <div class="comptes" id="comptesCloudflare"></div>
     </div>
     <button class="bouton principal" id="btnPret" data-sur="prete" hidden>Créer mon premier serveur</button>
-    <form id="formCode" data-sur="rejoindre retrouver" autocomplete="off" hidden>
+    <form id="formCode" data-sur="retrouver" autocomplete="off" hidden>
       <input class="champ" id="champCode" maxlength="300" spellcheck="false" placeholder="Lien d’invitation" aria-label="Lien d’invitation">
       <button class="bouton principal" id="btnRejoindre">Continuer</button>
     </form>
@@ -1206,7 +1207,9 @@
     <h3 id="ajoutTitre">Ajouter un serveur</h3>
     <div>
       <h4>Rejoindre</h4>
-      <form id="formAjout" autocomplete="off">
+      <p class="aide">Clique sur le lien d’invitation de ton pote. Sur sa page, choisis « Ajouter ce serveur » ou « Se connecter ».</p>
+      <button type="button" class="lien" id="btnCollerAjout" style="margin-top:8px">Coller un lien ou une phrase de compte</button>
+      <form id="formAjout" autocomplete="off" hidden>
         <input class="champ" id="champAjout" maxlength="300" spellcheck="false" placeholder="Lien d’invitation ou phrase de compte" aria-label="Lien d’invitation ou phrase de compte">
         <button class="bouton" id="btnAjout">Rejoindre</button>
       </form>
@@ -1752,6 +1755,9 @@
   $("btnSansPhrase").addEventListener("click", () => $("btnCreerMes").click());
   $("btnRetrouver").addEventListener("click", () => montrerEcran("retrouver"));
   $("btnRejoindreDes").addEventListener("click", () => montrerEcran("rejoindre"));
+  // En secours : le lien d'un pote s'ouvre d'habitude tout seul dans Cloudex.
+  function montrerColler(b, form, champ) { b.hidden = true; form.hidden = false; champ.focus(); }
+  $("btnColler").addEventListener("click", () => montrerColler($("btnColler"), $("formCode"), $("champCode")));
   $("btnConnecter").addEventListener("click", () => installer($("btnConnecter")));
   $("btnInscription").addEventListener("click", () => envoyer({ action: "installerInscription" }));
   $("btnRouvrir").addEventListener("click", () => envoyer({ action: "installerPage" }));
@@ -1905,7 +1911,7 @@
       charger($("btnRejoindre"), false);
       erreurCode = m.ok ? null : m.erreur;
       aideAccueil(erreurCode || "", !m.ok);
-    } else if (!m.ok) erreurCode = m.erreur;   // invitation refusée : le menu de départ le dit (afficherAccueil)
+    } else if (!m.ok) { erreurCode = m.erreur; aideAccueil(erreurCode, true); }   // invitation refusée, ou lien cliqué
   }
 
   function boutons(e) {
@@ -3286,13 +3292,14 @@
   function ouvrirAjout() {
     if (crea && !crea.fin && !crea.erreur) { couche("creation", true); return; }
     $("champAjout").value = "";
+    $("btnCollerAjout").hidden = false;
+    $("formAjout").hidden = true;
     aideAjout("", false);
     aideMondes("");
     $("ajoutMondes").hidden = $("btnNeuf").hidden = !etat.admin;
     $("ajoutLeTien").hidden = !etat.chezMoi;
     if (etat.admin) { afficherMondes(); envoyer({ action: "infosCreation" }); }
     couche("ajout", true);
-    $("champAjout").focus();
   }
   function aideAjout(texte, erreur) {
     $("aideAjout").textContent = texte;
@@ -4649,6 +4656,7 @@
   const codeOuPhrase = (t) => codeOuPhraseSeul(sansInstallation(t));
   const codeOuPhraseSeul = (v) => estPhrase(v) || (!phraseIncomplete(v) && normaliserCode(v).length >= 8 && normaliserCode(v).length <= 20);
   $("btnAjouter").addEventListener("click", ouvrirAjout);
+  $("btnCollerAjout").addEventListener("click", () => montrerColler($("btnCollerAjout"), $("formAjout"), $("champAjout")));
   function fermerAjout() { if (attenteCode === "ajout") attenteCode = null; charger($("btnAjout"), false); couche("ajout", false); }
   $("btnFermerAjout").addEventListener("click", fermerAjout);
   $("btnNeuf").addEventListener("click", () => { ouvrirCreation(); couche("ajout", false); });

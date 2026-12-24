@@ -314,8 +314,8 @@ namespace Cloudex
             string id = Creation.IdRecu(rep.Donnees), serveurNom = Json.Texte(rep.Donnees, "nom") ?? id;
             if (!rep.Ok || id == null) return non(Connexion.Refusee);
             if (!InfosServeur.Depuis(rep.Donnees).JeuConnu) return non("Cloudex ne fait plus tourner le jeu de ce serveur.");
-            if (duLien && System.Windows.Forms.MessageBox.Show(this, "Ajouter « " + serveurNom + " » à tes serveurs ?", Chemins.NomAppli,
-                    System.Windows.Forms.MessageBoxButtons.YesNo, System.Windows.Forms.MessageBoxIcon.Question) != System.Windows.Forms.DialogResult.Yes)
+            if (duLien && System.Windows.Forms.MessageBox.Show(this, "Ajouter « " + NomCourt(serveurNom) + " » à tes serveurs ?\n\nRéponds oui si tu connais la personne qui t'a invité.", Chemins.NomAppli,
+                    System.Windows.Forms.MessageBoxButtons.YesNo, System.Windows.Forms.MessageBoxIcon.Question, System.Windows.Forms.MessageBoxDefaultButton.Button2) != System.Windows.Forms.DialogResult.Yes)
             {
                 LienRefuse();
                 return Tuple.Create((string)null, false);
@@ -329,6 +329,7 @@ namespace Cloudex
                 AjouterServeur(ici);
                 return Tuple.Create((string)null, false);
             }
+            if (g == null) g = AutresGroupes().FirstOrDefault(x => x.Url == url);   // créé pendant la question
             if (g == null)
             {
                 g = new Groupe { Nom = Groupes.NomLibre(Chemins.Racine, installation), Url = url, Installation = Connexion.InstallationDe(url) };

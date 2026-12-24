@@ -455,8 +455,8 @@ namespace Cloudex
         {
             if (!ConfianceAFaire()) return;
             var s = actuel;
-            string note = NoteConfiance, cloud = Connexion.Url, nom = Regex.Replace(s.Nom ?? s.Id, @"\s+", " ");
-            await ExigerAccordIci("Faire confiance à « " + (nom.Length > 40 ? nom.Substring(0, 40) + "…" : nom) + " » ?\n\nSon monde, ses plugins et ses mods vont se lancer sur ce PC. "
+            string note = NoteConfiance, cloud = Connexion.Url;
+            await ExigerAccordIci("Faire confiance à « " + NomCourt(s.Nom ?? s.Id) + " » ?\n\nSon monde, ses plugins et ses mods vont se lancer sur ce PC. "
                 + "Réponds oui si tu connais la personne qui l'a créé.", () =>
                 {
                     confianceDonnee.Add(s.Id + "|" + cloud);
@@ -465,6 +465,13 @@ namespace Cloudex
                     catch (UnauthorizedAccessException) { }
                 }, attente);
             if (actuel != s) throw new OrdreRefuse("Ce PC est passé à un autre serveur. Réessaie.");
+        }
+
+        // Le nom vient du cloud d'un autre : il ne doit pas pouvoir remplir la question.
+        static string NomCourt(string nom)
+        {
+            nom = Regex.Replace(nom, @"\s+", " ");
+            return nom.Length > 40 ? nom.Substring(0, 40) + "…" : nom;
         }
 
         bool accordDemande;

@@ -441,7 +441,7 @@
       if (passe && passe.moi) dis(passe.candidat ? passe.candidat + " prend la main." : "Main proposée. Le premier qui clique sur « Prendre la main » continue.", passe.candidat, "info");
       if (e.relais) dis("Tu prends la main. Le monde arrive sur " + p.nom + ".", "", "info");
       if (e.envoiRate) dis("Le monde n’est pas encore dans le cloud. Laisse Cloudex ouvert sur " + p.nom + ".", "", "bloque");
-      if (e.codeRefuse) dis("Ton invitation pour ce serveur ne marche plus. Demande un nouveau lien à l’admin.", "", "bloque", p.sait.includes("codeAjouter") ? [b2("ajouterServeur", "Coller le nouveau lien", { principal: true })] : []);
+      if (e.codeRefuse) dis("Ton invitation pour ce serveur ne marche plus. Demande un nouveau lien à l’admin.", "", "bloque", p.sait.includes("codeAjouter") ? [b2("collerLien", "Coller le nouveau lien", { principal: true })] : []);
       if (e.alerte) dis(e.alerte, "", "");
       if (e.reparation && e.reparation.manques > 0 && p.sait.includes("reparer")) dis("Il manque des fichiers à ce monde.", "", "", [{ cible: "reparer", texte: "Réparer", principal: true, charge: !!e.reparation.enCours || window.Cloudex.repare === p.pc }]);
       if (ici && e.souciAdresse && e.souciAdresse.texte) dis(e.souciAdresse.texte, "", "bloque", p.sait.includes("diagnostic") ? [b2("revoirAdresse", "Revérifier")] : []);
