@@ -106,7 +106,7 @@ namespace SurvieGifi
         public static string AutoriserDns(Action<string> ouvrir, CancellationToken jeton)
         {
             string r = Json.Texte(Autoriser("dns.write zone.read offline_access", ouvrir, jeton), "refresh_token");
-            if (r == null) throw new Exception("Cloudflare n'a pas donné d'accès durable à tes domaines : recommence.");
+            if (r == null) throw new Exception("Cloudflare n'a pas donné d'accès durable à tes domaines. Recommence.");
             return r;
         }
 
@@ -228,7 +228,7 @@ namespace SurvieGifi
                     acces = renouvellement = null;
                     try { Json.Ecrire(Fichier, new Dictionary<string, object> { { "compte", Compte }, { "mail", Mail } }); } catch { }
                 }
-                throw new CloudflareException(statut, new long[0], "Cloudflare n'a pas confirmé la connexion (" + (Json.Texte(d, "error") ?? "erreur " + statut) + ") : recommence.");
+                throw new CloudflareException(statut, new long[0], "Cloudflare n'a pas confirmé la connexion (" + (Json.Texte(d, "error") ?? "erreur " + statut) + "). Recommence.");
             }
             return d;
         }
@@ -247,7 +247,7 @@ namespace SurvieGifi
             lock (verrou)
             {
                 if (acces != null && !neuf && DateTime.UtcNow < finAcces) return acces;
-                if (renouvellement == null) throw new CloudflareException(401, new long[0], "La connexion à Cloudflare a expiré : reconnecte-toi.");
+                if (renouvellement == null) throw new CloudflareException(401, new long[0], "La connexion à Cloudflare a expiré. Reconnecte-toi.");
                 Garder(Echanger(new Dictionary<string, string> { { "grant_type", "refresh_token" }, { "refresh_token", renouvellement }, { "client_id", Client } }));
                 return acces;
             }
@@ -270,7 +270,7 @@ namespace SurvieGifi
             try { rep = (HttpWebResponse)req.GetResponse(); }
             catch (WebException ex)
             {
-                if (ex.Response == null) throw new Exception("Cloudflare ne répond pas : vérifie ta connexion à Internet.");
+                if (ex.Response == null) throw new Exception("Cloudflare ne répond pas. Vérifie ta connexion à Internet.");
                 rep = (HttpWebResponse)ex.Response;
             }
             using (rep)
@@ -472,7 +472,7 @@ namespace SurvieGifi
             CompteCloudflare.Mail = Json.Texte(Json.Dico(CompteCloudflare.Appeler("GET", "/user"), "result"), "email");
             Comptes = Json.Dicos(CompteCloudflare.Appeler("GET", "/accounts?per_page=50"), "result");
             if (Comptes.Count == 0) CompteCloudflare.Oublier();
-            if (Comptes.Count == 0) throw new Exception("Cloudflare ne donne accès à aucun compte : recommence, et choisis ton compte sur sa page.");
+            if (Comptes.Count == 0) throw new Exception("Cloudflare ne donne accès à aucun compte. Recommence, et choisis ton compte sur sa page.");
             compte = Comptes.Any(c => Json.Texte(c, "id") == CompteCloudflare.Compte) ? CompteCloudflare.Compte : null;
             if (compte == null && Comptes.Count == 1) compte = Json.Texte(Comptes[0], "id");
             if (compte == null)
@@ -644,7 +644,7 @@ namespace SurvieGifi
             if (compte == null)
             {
                 CompteCloudflare.Oublier();   // sinon rien ne proposerait plus de se reconnecter
-                throw new Exception("Ce compte Cloudflare n'est pas celui de tes serveurs : reconnecte-toi avec le bon.");
+                throw new Exception("Ce compte Cloudflare n'est pas celui de tes serveurs. Reconnecte-toi avec le bon.");
             }
             if (compte != CompteCloudflare.Compte) { CompteCloudflare.Compte = compte; CompteCloudflare.Enregistrer(); }
         }

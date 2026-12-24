@@ -20,7 +20,7 @@ namespace SurvieGifi
 {
     class ReparationAbsenteException : Exception
     {
-        public ReparationAbsenteException() : base("le cloud n'est pas encore à jour : réessaie plus tard") { }
+        public ReparationAbsenteException() : base("le cloud n'est pas encore à jour. Réessaie plus tard") { }
     }
 
     class Reparation
@@ -468,9 +468,9 @@ namespace SurvieGifi
             if (chemin.Equals(Jar, StringComparison.OrdinalIgnoreCase) || chemin.Equals(Logiciels.InstalleurNeo, StringComparison.OrdinalIgnoreCase))
                 return "Il manque " + chemin + ", et il n'a pas pu être retéléchargé" + suite;
             if (Pvp && chemin.Equals(ServeurPvp.Plugin, StringComparison.OrdinalIgnoreCase)) return "Il manque le plugin PvP" + suite;
-            if (modde && chemin.Equals(ListeMods.Fichier, StringComparison.OrdinalIgnoreCase)) return "Il manque la liste des mods : sans elle, le monde perdrait leurs blocs.";
+            if (modde && chemin.Equals(ListeMods.Fichier, StringComparison.OrdinalIgnoreCase)) return "Il manque la liste des mods. Sans elle, le monde perdrait leurs blocs.";
             if (modde && chemin.StartsWith("mods/", StringComparison.OrdinalIgnoreCase) && chemin.EndsWith(".jar", StringComparison.OrdinalIgnoreCase))
-                return "Il manque le mod " + chemin.Substring(5) + " : sans lui, le monde perdrait ses blocs" + suite;
+                return "Il manque le mod " + chemin.Substring(5) + ". Sans lui, le monde perdrait ses blocs" + suite;
             return null;
         }
 
@@ -642,7 +642,7 @@ namespace SurvieGifi
                 foreach (var f in p.AEnvoyer)
                 {
                     byte[] contenu = f.Value();
-                    if (contenu == null || Sha(contenu) != f.Key) throw new Exception("un fichier de ce PC a changé pendant la réparation : recommence");
+                    if (contenu == null || Sha(contenu) != f.Key) throw new Exception("un fichier de ce PC a changé pendant la réparation. Recommence");
                     Envoyer(f.Key, contenu);
                 }
             }
@@ -798,7 +798,7 @@ namespace SurvieGifi
             long generation = await Reserver(false, rep.Coupe != null);
             if (generation < 0)
             {
-                if (rep.Coupe == null && HoteCoupe() != null) throw new Exception(HoteCoupe() + " vient d'être coupé : recommence");
+                if (rep.Coupe == null && HoteCoupe() != null) throw new Exception(HoteCoupe() + " vient d'être coupé. Recommence");
                 h = Hebergeur();
                 if (h != null && !EstMoi(h)) return Occupe_(rep, Json.Texte(h, "pseudo"));
                 throw new Exception("le serveur n'a pas pu être réservé");
@@ -830,7 +830,7 @@ namespace SurvieGifi
             if (rate != null) throw rate;
             if (attente != null) return attente;
             if (publie != null && actuel.Id == id) pluginsManifeste = publie;
-            if (!(await Task.Run(() => rep.Examiner())).EnOrdre) throw new Exception("il manque encore des fichiers : recommence");
+            if (!(await Task.Run(() => rep.Examiner())).EnOrdre) throw new Exception("il manque encore des fichiers. Recommence");
             return Repare(rep, plan);
         }
 
@@ -925,7 +925,7 @@ namespace SurvieGifi
                     if (essai > 0) await Task.Delay(Installation.Pause);
                     r = await RefaireRegistre(serveurs, site);
                 }
-                if (r == null) throw new Exception("le stockage est recréé, mais ton cloud ne le voit pas encore : réessaie dans quelques minutes");
+                if (r == null) throw new Exception("le stockage est recréé, mais ton cloud ne le voit pas encore. Réessaie dans quelques minutes");
             }
             var inconnus = Json.Textes(r, "inconnus");
             if (inconnus.Count > 0) Journal("[Appli] Le cloud a aussi des mondes que ce PC ne connaît pas, rangés avec les serveurs supprimés : " + string.Join(", ", inconnus) + ".");
@@ -954,14 +954,14 @@ namespace SurvieGifi
         async Task RefaireSeau()
         {
             string sous = Connexion.Installation;
-            if (sous == null) throw new Exception("le stockage R2 de tes serveurs a été effacé : recrée-le, vide et avec le même nom, sur le tableau de bord Cloudflare, puis reclique sur Réparer");
+            if (sous == null) throw new Exception("le stockage R2 de tes serveurs a été effacé. Recrée-le, vide et avec le même nom, sur le tableau de bord Cloudflare, puis reclique sur Réparer");
             for (int essai = 0; ; essai++)
             {
                 if (!CompteCloudflare.Relie)
                 {
                     string rate = await ReconnecterCloudflare();
                     if (rate != null) throw new Exception(rate);
-                    if (!CompteCloudflare.Relie) throw new Exception("la connexion à Cloudflare n'est pas allée au bout : recommence");
+                    if (!CompteCloudflare.Relie) throw new Exception("la connexion à Cloudflare n'est pas allée au bout. Recommence");
                 }
                 try
                 {

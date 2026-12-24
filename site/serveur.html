@@ -539,11 +539,10 @@
 
   /* Tuiles de chiffres */
   .tuiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-  .tuile { position: relative; overflow: hidden; background: var(--tableau); border: 2px solid var(--t, var(--bord)); border-radius: 8px; padding: 16px 18px 18px; min-height: 104px; }
+  .tuile { position: relative; overflow: hidden; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; padding: 16px 18px 18px; min-height: 104px; }
   .tuile h2 { font-size: 12px; line-height: 16px; font-weight: 700; color: var(--texte-2); letter-spacing: .02em; }
   .tuile .chiffre { margin-top: 8px; font-family: var(--dymo); font-stretch: 90%; font-weight: 800; font-size: 34px; line-height: 38px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tuile .sous { margin-top: 2px; color: var(--texte-3); font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tuile svg.fond { position: absolute; right: -8px; bottom: -14px; width: 92px; height: 92px; color: var(--t, var(--bord)); opacity: .14; }
   /* Tuile « Serveur » (13/12/2026, choix A de nouss) : éteint (gris), en ligne (vert) ou en train de
      changer (jaune), écrit en toutes lettres ; plus d'état dans la barre du haut de l'appli. */
   .tuile.etat { --t: var(--bord); }
@@ -555,16 +554,13 @@
   /* Bloqué (20/12/2026) : lancé, mais l'adresse ne laisse entrer personne. */
   .tuile.etat[data-mode="bloque"] { --t: var(--erreur); }
   .tuile.etat[data-mode="bloque"] .chiffre { color: var(--erreur); }
-  .tuile.etat svg.fond { opacity: .22; }
-  /* Démarrage, arrêt, envoi… : la clé respire et une barre court au pied de la tuile (avec le
+  /* Démarrage, arrêt, envoi… : une barre court au pied de la tuile (avec le
      pourcentage quand il est connu, sinon un trait qui va et vient). */
   .tuile-avance { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: color-mix(in srgb, var(--t) 18%, transparent); overflow: hidden; }
   .tuile-avance i { position: absolute; top: 0; bottom: 0; left: 0; background: var(--t); transition: width .4s; }
   .tuile-avance.indefini i { width: 30%; animation: va-et-vient 1.4s ease-in-out infinite alternate; }
   @keyframes va-et-vient { from { transform: translateX(-100%); } to { transform: translateX(333%); } }
-  .tuile.etat.en-cours svg.fond { animation: respire 1.6s ease-in-out infinite; }
-  @keyframes respire { 50% { opacity: .32; } }
-  @media (prefers-reduced-motion: reduce) { .tuile-avance.indefini i { animation: none; width: 100%; opacity: .5; } .tuile.etat.en-cours svg.fond { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .tuile-avance.indefini i { animation: none; width: 100%; opacity: .5; } }
 
   /* Colonnes */
   .colonnes { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; margin-top: 28px; align-items: start; }
@@ -582,7 +578,6 @@
   .cartes { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
   .carte { background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; padding: 14px; transition: border-color .12s; }
   .carte:hover { border-color: var(--bord); }
-  .carte.en-jeu { border-color: color-mix(in srgb, var(--ok) 60%, var(--filet)); }
   .carte-tete { display: flex; align-items: center; gap: 12px; }
   .tete { width: 44px; height: 44px; flex: none; border-radius: 6px; background: var(--mur); display: grid; place-items: center; overflow: hidden; font-family: var(--dymo); font-weight: 800; font-size: 20px; color: var(--texte-2); image-rendering: pixelated; }
   .tete img { width: 100%; height: 100%; display: block; }
@@ -628,7 +623,7 @@
   @media (max-width: 480px) { .adresse { gap: 6px; padding-left: 8px; } .adresse dd { font-size: 13px; } }
   .adresse-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; align-items: end; padding: 12px; background: rgba(22, 20, 18, .92); border: 2px solid var(--filet); border-radius: 8px; }
   .adresse-form label { display: grid; gap: 4px; color: var(--texte-2); font-size: 13px; }
-  .adresse-form input { width: 190px; max-width: 100%; height: 36px; padding: 0 12px; border-radius: 4px; border: 2px solid var(--bord); background: var(--puits); color: var(--texte); font: 15px var(--mono); text-transform: uppercase; }
+  .adresse-form input { width: 190px; max-width: 100%; height: 36px; padding: 0 12px; border-radius: 4px; border: 2px solid var(--bord); background: var(--puits); color: var(--texte); font: 15px var(--mono); }
   .adresse-form input::placeholder { color: var(--texte-3); }
   .adresse-form input:focus { outline: none; border-color: var(--cle); }
   .adresse-form .erreur { grid-column: 1 / -1; color: #ff8a7a; font-size: 13px; }
@@ -663,7 +658,6 @@
   .fil-tete h2 { font-size: 16px; font-weight: 700; }
   .evenement { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; padding: 10px 0; border-top: 2px solid var(--filet); }
   .pastille { width: 32px; height: 32px; border-radius: 6px; background: var(--mur); display: grid; place-items: center; font-weight: 700; color: var(--texte-2); position: relative; }
-  .pastille::after { content: ""; position: absolute; right: -2px; bottom: -2px; width: 11px; height: 11px; border-radius: 50%; background: var(--p, var(--bord)); border: 2px solid var(--tableau); z-index: 1; }
   .evenement p { line-height: 19px; }
   .evenement b { font-weight: 700; }
   .evenement time { display: block; color: var(--texte-3); font-size: 12px; line-height: 16px; margin-top: 2px; font-weight: 500; }
@@ -716,7 +710,7 @@
   .hud-mc { display: block; width: 100%; max-width: 546px; height: auto; aspect-ratio: 182 / 15; }
   .tuile .sous { min-height: 18px; margin-top: 8px; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--texte-2); font-variant-numeric: tabular-nums; }
   .jauge { height: 6px; border-radius: 3px; background: var(--puits); margin-top: 8px; overflow: hidden; }
-  .jauge i { display: block; height: 100%; background: var(--t, var(--cle)); }
+  .jauge i { display: block; height: 100%; background: var(--cle); }
   .sous-onglets { display: inline-flex; gap: 4px; margin: 22px 0 14px; padding: 4px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; }
   .sous-onglets button { font: inherit; font-weight: 600; color: var(--texte-2); background: none; border: 0; border-radius: 5px; padding: 6px 14px; cursor: pointer; }
   .sous-onglets button:hover { color: var(--texte); background: var(--survol); }
@@ -1043,11 +1037,6 @@
       </g>
     </symbol>
     <!-- Porte-clés de l'appli : plein quand quelqu'un a la clé -->
-    <symbol id="i-joueurs" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4" fill="currentColor"/><path d="M1 21c0-4.4 3.6-7 8-7s8 2.6 8 7z" fill="currentColor"/><circle cx="17.5" cy="9" r="3" fill="currentColor"/><path d="M18 14c3 .3 5 2.5 5 6h-4.5c0-2.4-.6-4.4-.5-6z" fill="currentColor"/></symbol>
-    <symbol id="i-soleil" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="currentColor"/><g stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/></g></symbol>
-    <symbol id="i-sphere" viewBox="0 0 24 24"><path d="M12 1.5A10.5 10.5 0 0 0 1.6 10.6h6.1a4.4 4.4 0 0 1 8.6 0h6.1A10.5 10.5 0 0 0 12 1.5Z" fill="currentColor"/><path d="M1.6 13.4a10.5 10.5 0 0 0 20.8 0h-6.1a4.4 4.4 0 0 1-8.6 0Z" fill="currentColor"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/></symbol>
-    <symbol id="i-marche" viewBox="0 0 24 24"><path d="M12 2.5v9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M6.3 5.8a8.5 8.5 0 1 0 11.4 0" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></symbol>
-    <symbol id="i-sablier" viewBox="0 0 24 24"><path d="M5 2h14v2c0 3.5-2.5 6-5 8 2.5 2 5 4.5 5 8v2H5v-2c0-3.5 2.5-6 5-8-2.5-2-5-4.5-5-8z" fill="currentColor"/></symbol>
   </defs>
 </svg>
 
@@ -1096,19 +1085,15 @@
     <div class="tuile etat" id="tuileEtat" data-mode="off">
       <h2>Serveur</h2><p class="chiffre" id="etat">…</p><p class="sous" id="etatSous">&nbsp;</p>
       <div class="tuile-avance" id="tuileAvance" hidden><i></i></div>
-      <svg class="fond" aria-hidden="true"><use href="#i-marche"/></svg>
     </div>
-    <div class="tuile" style="--t: var(--cle-vert)">
+    <div class="tuile">
       <h2>Connectés</h2><p class="chiffre" id="enLigne">–</p><p class="sous" id="enLigneSous">&nbsp;</p>
-      <svg class="fond" aria-hidden="true"><use href="#i-joueurs"/></svg>
     </div>
-    <div class="tuile" style="--t: var(--cle-bleu)">
+    <div class="tuile">
       <h2 id="tuile3Titre">Jour en jeu</h2><p class="chiffre" id="tuile3">–</p><p class="sous" id="tuile3Sous">&nbsp;</p>
-      <svg class="fond" aria-hidden="true"><use href="#i-soleil"/></svg>
     </div>
-    <div class="tuile" style="--t: var(--cle-violet)">
+    <div class="tuile">
       <h2 id="tuile4Titre">Temps de jeu</h2><p class="chiffre" id="tuile4">–</p><p class="sous" id="tuile4Sous">&nbsp;</p>
-      <svg class="fond" aria-hidden="true"><use id="tuile4Icone" href="#i-sablier"/></svg>
     </div>
   </div>
 
@@ -1277,6 +1262,8 @@
   }
   const heures = (s) => (s >= 36000 ? Math.round(s / 3600) : Math.round(s / 360) / 10).toLocaleString("fr-FR") + nb + "h";
   const entier = (n) => Number(n || 0).toLocaleString("fr-FR");
+  // Suite d’une phrase : sans majuscule, sauf un nom (« NeoForge 26.3 »).
+  const minuscule = (t) => /^(NeoForge|Fabric|Paper|Palworld|Minecraft|Java|Steam|Bedrock)\b/.test(t) ? t : t.replace(/^./, (c) => c.toLowerCase());
   const pluriel = (n, mot) => entier(n) + nb + mot + (n > 1 ? "s" : "");
 
   // ---------- squelettes du chargement ----------
@@ -1481,33 +1468,34 @@
   const CLE_ADRESSES = "cloudex-adresses";
   const gardees = () => { try { return JSON.parse(localStorage.getItem(CLE_ADRESSES)) || {}; } catch (e) { return {}; } };
   const garderAdresses = (a) => { const g = gardees(); if (JSON.stringify(g[ID]) === JSON.stringify(a)) return; g[ID] = a; try { localStorage.setItem(CLE_ADRESSES, JSON.stringify(g)); } catch (e) {} };
-  let adresses = gardees()[ID] || null, deMemoire = !!adresses, hoteAvant;
+  let adresses = gardees()[ID] || null, deMemoire = !!adresses, hoteAvant, mdpInvite = null;
   async function lireAdresses(code) {
     const garde = code || localStorage.getItem(CLE_CODE) || undefined;
     try {
       const r = await fetch("/api/adresses", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: ID, code: garde }) });
       const j = await r.json();
-      if (j.adresses) { adresses = j.adresses; deMemoire = false; garderAdresses(adresses); if (code) localStorage.setItem(CLE_CODE, code); }
+      if (j.adresses) { adresses = j.adresses; mdpInvite = j.motDePasse || null; deMemoire = false; garderAdresses(adresses); if (code) localStorage.setItem(CLE_CODE, code); }
       // Code gardé que l'admin a changé depuis : la connexion ou le compte suffisent peut-être.
       else if (garde && !code && r.status === 403) { localStorage.removeItem(CLE_CODE); return lireAdresses(); }
       else if (deMemoire && j.erreur === "code") { adresses = deMemoire = false; garderAdresses(); }
       else if (!adresses) adresses = false;
       if (d) dessinerEtat();
-      return j.adresses ? null : r.status === 429 ? "Trop d’essais : attends une minute." : "Ce n’est pas le code de ce serveur.";
+      return j.adresses ? null : r.status === 429 ? "Trop d’essais. Attends une minute." : "Ce n’est pas le code de ce serveur.";
     } catch (e) {
       if (adresses === null) { adresses = false; if (d) dessinerEtat(); }
-      return "Le site ne répond pas : réessaie.";
+      return "Le site ne répond pas. Réessaie.";
     }
   }
   function ouvrirAdresse() {
-    const champ = el("input", { classe: "adresse-code", "aria-label": "Code du serveur", placeholder: "ABCD-EFGH-JKMN", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", maxlength: "80" });
+    const champ = el("input", { classe: "adresse-code", "aria-label": "Lien d’invitation ou code du serveur", placeholder: "Lien ou code", autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "300" });
     const bouton = el("button", { classe: "bouton principal", texte: "Voir" }), erreur = el("p", { classe: "erreur", role: "alert" });
-    const form = el("form", { classe: "adresse-form" }, el("label", {}, "Code du serveur", champ), bouton, erreur);
+    const form = el("form", { classe: "adresse-form" }, el("label", {}, "Lien d’invitation ou code", champ), bouton, erreur);
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
-      if (!champ.value.trim()) return champ.focus();
+      const code = (/#invite\/([0-9A-Za-z@-]+)/.exec(champ.value) || ["", champ.value])[1].replace(/@.*/, "").trim();   // comme codeInvite (poste.html)
+      if (!code) return champ.focus();
       bouton.classList.add("charge"); bouton.disabled = true;
-      const rate = await lireAdresses(champ.value.trim());
+      const rate = await lireAdresses(code);
       bouton.classList.remove("charge"); bouton.disabled = false;
       if (rate) { erreur.textContent = rate; champ.select(); } else $("adresses").parentElement.querySelector("button.copier, .vide")?.focus?.();
     });
@@ -1528,8 +1516,8 @@
   function allure() {
     const h = d.hebergeur;
     // Ce PC héberge mais l'adresse est bloquée (antivirus, pare-feu, box) : personne d'autre n'entre.
-    if (localAppli && localAppli.bloque) return { mode: "bloque", mot: "Bloqué", qui: null, sous: "chez toi · personne ne peut entrer" };
-    if (localAppli) return { mode: localAppli.bouge && localAppli.cle !== "enligne" ? "move" : "on", mot: localAppli.cle ? motEtat(localAppli.cle) : localAppli.bouge ? "Démarre" : "En ligne", qui: null, sous: "chez toi" + (localAppli.sous ? " · " + localAppli.sous : "") };
+    if (localAppli && localAppli.bloque) return { mode: "bloque", mot: "Bloqué", qui: null, sous: "chez toi, personne ne peut entrer" };
+    if (localAppli) return { mode: localAppli.bouge && localAppli.cle !== "enligne" ? "move" : "on", mot: localAppli.cle ? motEtat(localAppli.cle) : localAppli.bouge ? "Démarre" : "En ligne", qui: null, sous: "chez toi" + (localAppli.sous ? ", " + localAppli.sous : "") };
     if (h) {
       if (h.passage && h.passage.candidat) return { mode: "move", mot: "Change d’hôte", qui: h.pseudo, sous: "vers " + h.passage.candidat };
       // Plus de nouvelles de l'hôte depuis 1 min (coupure, plantage) : le cloud libère au bout de 3.
@@ -1539,7 +1527,7 @@
       if (h.etat === "enligne") return { mode: "on", mot: "En ligne", qui: h.pseudo, sous: "depuis " + duree(d.maintenant - h.depuis) };
       const mot = motEtat(h.etat);
       const av = h.avancement;
-      return { mode: "move", mot, qui: h.pseudo, sous: av && av.texte ? av.texte + (av.part > 0 ? " · " + Math.round(av.part) + " %" : "") : "" };
+      return { mode: "move", mot, qui: h.pseudo, sous: av && av.texte ? minuscule(av.texte) + (av.part > 0 ? ", " + Math.round(av.part) + " %" : "") : "" };
     }
     if (d.reserve) return { mode: "off", mot: "Éteint", qui: null, sous: "gardé pour " + d.reserve.pseudo };
     // Hôte coupé sans avoir envoyé son monde : la suite de sa partie n'est que sur son PC.
@@ -1560,7 +1548,7 @@
       texte = [(c.veille ? "Le PC de " + c.pseudo + " s’est mis en veille " : "Connexion perdue avec le PC de " + c.pseudo + " ") + quand(c.quand) + ".", " Dernière sauvegarde " + quand(c.envoi) + ". Tu peux héberger à ton tour, mais "
         + (perdu < 60000 ? "moins d’une minute" : duree(perdu)) + " de jeu ne sera pas dans le monde. Si tu attends son retour, rien n’est perdu."];
     } else if (a && !h && !d.reserve && d.maintenant - a.quand < 30 * 60000) {
-      texte = [a.raison === "vide" ? "Le serveur s’est arrêté " + quand(a.quand) + " : personne n’y jouait." : a.raison === "extinction" ? a.pseudo + " a éteint son PC " + quand(a.quand) + "."
+      texte = [a.raison === "vide" ? "Le serveur s’est arrêté " + quand(a.quand) + ", personne n’y jouait." : a.raison === "extinction" ? a.pseudo + " a éteint son PC " + quand(a.quand) + "."
         : a.raison === "session" ? a.pseudo + " a fermé sa session Windows " + quand(a.quand) + "." : a.raison === "plantage" ? "Le serveur s’est arrêté tout seul " + quand(a.quand) + "." : a.pseudo + " a arrêté le serveur " + quand(a.quand) + ".",
         a.raison === "plantage" ? " Tu peux l’héberger à ton tour." : " Tu peux l’héberger à ton tour, rien n’est perdu."];
     }
@@ -1589,13 +1577,12 @@
     $("etat").textContent = al.mot;
     $("tuileEtat").dataset.mode = al.mode;
     // « chez <hôte> » mène à sa fiche ; puis depuis quand, ou l'étape en cours.
-    if (al.qui) $("etatSous").replaceChildren("chez ", versFiche(al.qui, document.createTextNode(al.qui)), al.sous ? " · " + al.sous : "");
+    if (al.qui) $("etatSous").replaceChildren("chez ", versFiche(al.qui, document.createTextNode(al.qui)), al.sous ? ", " + al.sous : "");
     else $("etatSous").textContent = al.sous || "\u00a0";
     $("etatSous").title = al.sous || "";
     // Avancement : celui de ce PC dans l'appli, sinon celui que l'hôte a signalé (h.avancement).
     const av = localAppli ? localAppli.avancement : h && h.etat !== "enligne" ? h.avancement || null : null;
     const bouge = localAppli ? localAppli.bouge : enTransition();
-    $("tuileEtat").classList.toggle("en-cours", bouge);
     $("tuileAvance").hidden = !bouge;
     $("tuileAvance").classList.toggle("indefini", !(av && av.part > 0));
     $("tuileAvance").firstElementChild.style.width = av && av.part > 0 ? Math.min(100, av.part) + "%" : "";
@@ -1630,7 +1617,7 @@
       b.addEventListener("click", ouvrirAdresse);
       neuves.push(b);
     } else if (pal && a.palworld) { adresse("PC", a.palworld); adresse("PS5", d.nom); }
-    else if (pal) neuves.push(el("p", { classe: "vide", texte: "Pas encore d’adresse : le premier hébergement la crée." }));
+    else if (pal) neuves.push(el("p", { classe: "vide", texte: "Pas encore d’adresse. Le premier hébergement la crée." }));
     if (!pal && adresses) {
       if (a.java) adresse("Java", a.java);
       if (a.bedrock) adresse("Bedrock", a.bedrock + (a.portBedrock && a.portBedrock !== "443" && a.portBedrock !== "19132" ? ":" + a.portBedrock : ""));
@@ -1645,8 +1632,9 @@
       jeuChoisi = i;
       lignes().forEach((l, k) => l.classList.toggle("choisie", k === i));
       const sur = lignes()[i] && lignes()[i].querySelector("dt").textContent;
-      if (pal && mdpAppli) $("astuce").replaceChildren(noeudMdp());   // dans l'appli : le mot de passe lui-même
-      else $("astuce").textContent = !pal || !sur || !adresses ? "" : (sur === "PS5" ? "Serveurs communautaires, puis ce nom." : "Partie multijoueur, puis cette adresse.") + " Mot de passe dans Cloudex.";
+      if (pal && mdpAppli) $("astuce").replaceChildren(noeudMdp(mdpAppli));   // dans l'appli : le mot de passe lui-même
+      else if (!pal || !sur || !adresses) $("astuce").textContent = "";
+      else $("astuce").replaceChildren((sur === "PS5" ? "Serveurs communautaires, puis ce nom." : "Partie multijoueur, puis cette adresse.") + (mdpInvite ? " " : " Mot de passe dans Cloudex."), ...(mdpInvite ? [noeudMdp(mdpInvite)] : []));
       for (const b of $("jeux").children) b.setAttribute("aria-selected", String(+b.dataset.i === i));
     };
     majEnfants($("jeux"), lignes().map((l, i) => {
@@ -1711,17 +1699,16 @@
     if (d.jeu === "palworld") {
       const lu = j && !j.erreur && j.pals;
       $("tuile3Titre").textContent = "Jour en jeu";
-      $("tuile3").textContent = j && !j.erreur && j.jour != null ? "J" + entier(j.jour) : "–";
+      $("tuile3").textContent = j && !j.erreur && j.jour != null ? entier(j.jour) : "–";
       $("tuile3Sous").textContent = " ";
       $("tuile4Titre").textContent = "Pals";
-      $("tuile4Icone").setAttribute("href", "#i-sphere");
       $("tuile4").textContent = lu ? entier(j.pals.total) : "–";
       $("tuile4Sous").textContent = lu ? pluriel(j.pals.especes.length, "espèce") : " ";
       return;
     }
     const monde = j && j.monde;
     $("tuile3Titre").textContent = "Jour en jeu";
-    $("tuile3").textContent = monde && monde.jour ? "J" + entier(monde.jour) : "–";
+    $("tuile3").textContent = monde && monde.jour ? entier(monde.jour) : "–";
     $("tuile3Sous").textContent = " ";
     const total = j && !j.erreur ? j.joueurs.reduce((t, x) => t + (x.secondes || 0), 0) : 0;
     $("tuile4Titre").textContent = "Temps de jeu";
@@ -1763,15 +1750,15 @@
     const mini = pal
       ? [["Niveau", entier(j.niveau)], ["Pals", entier(j.pals)], ["Paldex", entier((j.paldex || []).length)]]
       : [["Heures", heures(j.secondes || 0)], ["Morts", entier(j.morts)], ["Créatures", entier(j.creatures)]];
-    if (pal && consolePal(j)) j = { ...j, nom: j.nom + " · " + consolePal(j) };
+    if (pal && consolePal(j)) j = { ...j, nom: j.nom + " (" + consolePal(j) + ")" };
     const lien = j.uuid;
     const contenu = [
       el("div", { classe: "carte-tete" }, tete(j),
-        el("div", { style: "min-width:0" }, el("p", { classe: "nom", texte: j.nom.replace(/^\./, "") + (j.bedrock ? " · Bedrock" : "") }), el("p", { classe: "vu" + (vert ? " vert" : ""), texte: vu }))),
+        el("div", { style: "min-width:0" }, el("p", { classe: "nom", texte: j.nom.replace(/^\./, "") + (j.bedrock ? " (Bedrock)" : "") }), el("p", { classe: "vu" + (vert ? " vert" : ""), texte: vu }))),
       el("dl", { classe: "mini" }, mini.map(([k, v]) => el("div", null, el("dt", { texte: k }), el("dd", { texte: v }))))];
     return el("li", null, lien
-      ? el("a", { classe: "carte" + (vert ? " en-jeu" : ""), href: "#joueur/" + j.uuid, "aria-label": "Fiche de " + j.nom.replace(/^\./, "") }, contenu)
-      : el("div", { classe: "carte" + (vert ? " en-jeu" : "") }, contenu));
+      ? el("a", { classe: "carte", href: "#joueur/" + j.uuid, "aria-label": "Fiche de " + j.nom.replace(/^\./, "") }, contenu)
+      : el("div", { classe: "carte" }, contenu));
   }
 
   // L'ordre des joueurs : en jeu d'abord, puis le niveau (Palworld) ou le temps de jeu (Minecraft).
@@ -1937,7 +1924,7 @@
         c.elo ? el("span", { classe: "elo", texte: (c.g === i ? "+" : "−") + c.elo + " ELO" }) : null));
     const b = el("button", { type: "button", classe: "duel", "data-combat": cleCombat(c), "aria-label": c.e.map((e) => e.map((x) => x.n).join(", ")).join(" contre ") + ", " + m.nom }, camp(c.e[0], 0),
       el("span", { classe: "score" }, c.s ? c.s.join(" – ") : imageMode(m)), camp(c.e[1], 1),
-      el("span", { classe: "infos" }, c.s ? imageMode(m, "petit") : null, el("span", { texte: [m.nom, lieu, dureeCombat(c.t)].filter(Boolean).join(" · ") }), el("time", { texte: ilYa(c.q, d.maintenant) })));
+      el("span", { classe: "infos" }, c.s ? imageMode(m, "petit") : null, el("span", { texte: [m.nom, lieu, dureeCombat(c.t)].filter(Boolean).join(", ") }), el("time", { texte: ilYa(c.q, d.maintenant) })));
     return el("li", null, b);
   }
   // Un seul écouteur : les lignes sont gardées ou refaites à chaque lecture (majEnfants).
@@ -1955,8 +1942,8 @@
     // À plus de deux équipes, en grand nombre ou quand le temps tenu compte : un tableau, les gagnants en tête.
     const parTemps = c.e.flat().some((x) => x.tenu != null);
     const tous = c.chacun || parTemps || a.length > 4 || b.length > 4 ? [...c.e[c.g || 0], ...c.e[1 - (c.g || 0)]] : null, gagnants = tous && c.g != null ? c.e[c.g].length : 0;
-    const bas = el("p", { classe: "match-bas", texte: [jour(c.q) + " à " + heure(c.q), dureeCombat(c.t), c.elo ? "classé" : null, c.g == null ? "égalité" : null].filter(Boolean).join(" · ") });
-    const titre = [m.nom, lieu].filter(Boolean).join(" · ");
+    const bas = el("p", { classe: "match-bas", texte: [jour(c.q) + " à " + heure(c.q), dureeCombat(c.t), c.elo ? "classé" : null, c.g == null ? "égalité" : null].filter(Boolean).join(", ") });
+    const titre = [m.nom, lieu].filter(Boolean).join(", ");
     if (tous) {
       const colonnes = [[c.m === "deathrun" || c.m === "dropper" ? "Temps" : "Tenu", (x) => (x.tenu == null ? "–" : dureeCombat(x.tenu)), parTemps],
         ...[["Coups", "coups"], ["Combo", "combo"], ["Critiques", "crit"]].map(([t, k]) => [t, (x) => entier(x[k]), (!parTemps || k === "coups") && tous.some((x) => x.coups)])].filter((x) => x[2]);
@@ -2019,7 +2006,7 @@
     const prefere = modePrefere(), id = modeChoisi != null ? modeChoisi : prefere ? prefere.id : "";
     const m = id ? modePvp(id) : TOUS_MODES, rang = classementPvp(id), parElo = rang.some((x) => x.b.classes), combats = joueurs.pvp.combats.filter((c) => !id || c.m === id);
     choixModes(id);
-    majEnfants($("modePvp"), [imageMode(m), el("div", null, el("b", { texte: m.nom }), el("span", { texte: [m.regle, pluriel(nombreCombats(id), "combat")].filter(Boolean).join(" · ") }))]);
+    majEnfants($("modePvp"), [imageMode(m), el("div", null, el("b", { texte: m.nom }), el("span", { texte: [m.regle, pluriel(nombreCombats(id), "combat")].filter(Boolean).join(", ") }))]);
     majEnfants($("rangsPvp"), rang.length ? [podiumPvp(rang, parElo), rang.length > 3 ? rangsPvp(rang.slice(3), parElo) : null].filter(Boolean)
       : [el("p", { classe: "vide", texte: id ? "Personne n’a encore joué à ce mode." : d.generation ? "Personne n’a encore combattu ici." : "Ce serveur n’a encore jamais été hébergé." })]);
     poserCombats($("listeCombats"), $("tousCombats"), combats, "Aucun combat.");
@@ -2030,7 +2017,7 @@
     const tuile = (n, titre, valeur, sous, m) => {
       $(n + "Titre").textContent = titre; $(n).textContent = valeur; $(n + "Sous").textContent = sous || nb;
       const fond = $(n).parentElement.querySelector(".fond"), src = adresseMode(m);
-      if (fond.tagName !== "IMG") fond.replaceWith(el("img", { classe: "fond", alt: "", src })); else if (fond.getAttribute("src") !== src) fond.src = src;
+      if (!fond) $(n).parentElement.append(el("img", { classe: "fond", alt: "", src })); else if (fond.getAttribute("src") !== src) fond.src = src;
     };
     tuile("tuile3", "Combats", lu ? entier(joueurs.pvp.total) : "–", auj ? auj + " aujourd’hui" : "", modePvp("classic"));
     tuile("tuile4", "Mode préféré", prefere ? prefere.nom : "–", prefere ? Math.round(100 * nombreCombats(prefere.id) / joueurs.pvp.total) + nb + "% des combats" : "", prefere || TOUS_MODES);
@@ -2043,9 +2030,9 @@
     const t = j ? bilanPvp(j, "") : null, modes = j ? Object.keys(j.modes).sort((x, y) => (j.modes[y].classes > 0) - (j.modes[x].classes > 0) || (j.modes[x].classes ? j.modes[y].elo - j.modes[x].elo : 0) || j.modes[y].v - j.modes[x].v) : [];
     const haut = modes.length && j.modes[modes[0]].classes ? modes[0] : null, petit = (texte) => el("small", { classe: "dragon", texte });
     $("ficheTuiles").replaceChildren(...[
-      t && !t.classes && haut ? ["Meilleur ELO", "--cle", () => [entier(j.modes[haut].elo), petit(modePvp(haut).nom)]] : ["ELO global", "--cle", () => eloDe(t)], ["Victoires", "--cle-vert", () => [entier(t.v), petit(partGagnee(t))]], ["Défaites", "--cle-rose", () => entier(t.d)],
-      ["Meilleure série", "--cle-jaune", () => entier(t.meilleure)], ["Joueurs tués", "--cle-sarcelle", () => entier(t.tues)], ["Meilleur combo", "--cle-bleu", () => entier(j.combo)],
-    ].map(([titre, couleur, f]) => tuileFiche(titre, "var(" + couleur + ")", j ? f() : barre("55%"))));
+      t && !t.classes && haut ? ["Meilleur ELO", () => [entier(j.modes[haut].elo), petit(modePvp(haut).nom)]] : ["ELO global", () => eloDe(t)], ["Victoires", () => [entier(t.v), petit(partGagnee(t))]], ["Défaites", () => entier(t.d)],
+      ["Meilleure série", () => entier(t.meilleure)], ["Joueurs tués", () => entier(t.tues)], ["Meilleur combo", () => entier(j.combo)],
+    ].map(([titre, f]) => tuileFiche(titre, j ? f() : barre("55%"))));
     if (!j) {
       $("ficheNom").replaceChildren(barre("180px")); $("ficheCorps").replaceChildren(); $("ficheLigne").textContent = "";
       $("fichePuces").replaceChildren(...pucesSquelette()); $("fichePvp").replaceChildren();
@@ -2078,9 +2065,9 @@
   // monde à la suite envoyées par le même joueur.
   function dessinerFil() {
     const fil = $("fil"), evts = [], h = d.hebergeur, filSquelette = !!fil.querySelector(".squelette");
-    const evt = (qui, couleur, ...texte) => evts.push({ qui, couleur, texte });
+    const evt = (qui, ...texte) => evts.push({ qui, texte });
     if (h) {
-      if (h.passage && h.passage.candidat) evt(h.passage.candidat, "var(--attente)", nomFort(h.passage.candidat), " prend la main après " + h.pseudo, el("time", { texte: ilYa(h.passage.depuis, d.maintenant) }));
+      if (h.passage && h.passage.candidat) evt(h.passage.candidat, nomFort(h.passage.candidat), " prend la main après " + h.pseudo, el("time", { texte: ilYa(h.passage.depuis, d.maintenant) }));
     }
     const tours = [];
     for (const g of d.generations || []) {
@@ -2090,10 +2077,10 @@
     for (const t of tours.slice(0, 8)) {
       const meme = new Date(t.debut).toDateString() === new Date(t.fin).toDateString();
       const quand = meme ? jour(t.fin) + ", " + (t.envois > 1 ? heure(t.debut) + " – " + heure(t.fin) : heure(t.fin)) : jour(t.debut) + " – " + jour(t.fin);
-      evt(t.par || "?", "var(--cle)", (t.par ? nomFort(t.par) : el("b", { texte: "Quelqu’un" })), " a envoyé le monde", el("time", { texte: quand + " · " + ilYa(t.fin, d.maintenant) }));
+      evt(t.par || "?", (t.par ? nomFort(t.par) : el("b", { texte: "Quelqu’un" })), " a envoyé le monde", el("time", { texte: quand }));
     }
     const lignes = evts.map((e) => el("li", { classe: "evenement" },
-      (() => { const p = teteDe(e.qui === "?" ? "" : e.qui, "pastille"); p.style.setProperty("--p", e.couleur); const a = versFiche(e.qui, p); if (a !== p) { a.classList.add("pastille-lien"); a.setAttribute("aria-hidden", "true"); a.tabIndex = -1; } return a; })(),
+      (() => { const p = teteDe(e.qui === "?" ? "" : e.qui, "pastille"), a = versFiche(e.qui, p); if (a !== p) { a.classList.add("pastille-lien"); a.setAttribute("aria-hidden", "true"); a.tabIndex = -1; } return a; })(),
       el("p", null, e.texte)));
     majEnfants(fil, lignes.length ? lignes : [el("li", { classe: "vide", texte: "Rien pour l’instant." })]);
     if (filSquelette) arriver(fil);
@@ -2229,17 +2216,17 @@
   // La fiche avant ses données : chaque bloc à sa taille finale (nom, puces, HUD, tuiles, inventaire
   // vide), rempli ensuite sur place. Sans joueur connu (lien direct, joueurs pas encore lus) : squelette.
   // Toutes les stats du joueur en tuiles (l'ancien onglet « Stats » les répétait).
-  const TUILES_FICHE = [["Temps de jeu", "var(--cle-violet)", (j) => heures(j.secondes || 0)], ["Morts", "var(--cle-rose)", (j) => entier(j.morts)],
-    ["Créatures tuées", "var(--cle-sarcelle)", (j) => entier(j.creatures)], ["Joueurs tués", "var(--cle-jaune)", (j) => entier(j.joueursTues)],
-    ["Distance", "var(--cle-bleu)", (j) => entier(j.km) + nb + "km"], ["Blocs minés", "var(--cle-vert)", (j) => entier(j.blocsMines)]];
-  const tuileFiche = (titre, couleur, valeur) => el("div", { classe: "tuile", style: "--t:" + couleur }, el("h2", { texte: titre }), el("p", { classe: "chiffre" }, valeur));
+  const TUILES_FICHE = [["Temps de jeu", (j) => heures(j.secondes || 0)], ["Morts", (j) => entier(j.morts)],
+    ["Créatures tuées", (j) => entier(j.creatures)], ["Joueurs tués", (j) => entier(j.joueursTues)],
+    ["Distance", (j) => entier(j.km) + nb + "km"], ["Blocs minés", (j) => entier(j.blocsMines)]];
+  const tuileFiche = (titre, valeur) => el("div", { classe: "tuile" }, el("h2", { texte: titre }), el("p", { classe: "chiffre" }, valeur));
   // Le dragon de l'Ender à côté du chiffre des créatures (sur la même ligne : la tuile garde sa hauteur).
-  const tuilesStats = (j) => TUILES_FICHE.map(([titre, couleur, f]) => tuileFiche(titre, couleur, !j ? barre("55%")
+  const tuilesStats = (j) => TUILES_FICHE.map(([titre, f]) => tuileFiche(titre, !j ? barre("55%")
     : j.dragon > 0 && titre === "Créatures tuées" ? [f(j), el("small", { classe: "dragon", texte: "+" + nb + (j.dragon > 1 ? j.dragon + nb + "dragons" : "dragon"), title: "Dragon de l’Ender tué " + j.dragon + nb + "fois" })] : f(j)));
   const pucesSquelette = () => [el("span", { classe: "puce squelette", "aria-hidden": "true" }, barre("44px")), el("span", { classe: "puce squelette", "aria-hidden": "true" }, barre("120px"))];
   function tuileHud() {
     const cv = el("canvas", { classe: "hud-mc", width: String(182 * 6), height: String(15 * 6), role: "img", "aria-label": "Vie, faim et niveau" });
-    return el("div", { classe: "tuile hud squelette", style: "--t:var(--ok)" }, cv);
+    return el("div", { classe: "tuile hud squelette" }, cv);
   }
   // La page cède la place à la fiche (Minecraft, Palworld, joueur introuvable). Dans l'appli, la
   // classe montre le bouton « ← nom du serveur » de la barre, seul chemin du retour.
@@ -2295,9 +2282,9 @@
     const nom = j.nom.replace(/^\./, "");
     document.title = nom + " · " + d.nom + " · Cloudex";
     const vert = enJeu(j.nom);
-    $("ficheLigne").textContent = (j.bedrock ? "Joueur Bedrock" + (!vert && j.derniere ? " · " : "") : "") + (vert ? "" : j.derniere ? "vu " + ilYa(j.derniere) : "");
+    $("ficheLigne").textContent = (j.bedrock ? "Joueur Bedrock" + (!vert && j.derniere ? ", " : "") : "") + (vert ? "" : j.derniere ? "vu " + ilYa(j.derniere) : "");
     // En jeu : une puce sur PC ; sur téléphone, écrit sur cette ligne (une troisième puce ferait passer la rangée sur deux lignes).
-    if (vert) $("ficheLigne").append(j.bedrock ? el("span", { classe: "en-jeu point", texte: " · " }) : "", el("span", { classe: "en-jeu", texte: "En jeu" }));
+    if (vert) $("ficheLigne").append(j.bedrock ? el("span", { classe: "en-jeu point", texte: ", " }) : "", el("span", { classe: "en-jeu", texte: "En jeu" }));
     if (vert) $("fichePuces").prepend(el("span", { classe: "puce vert", texte: "En jeu" }));
     // Progrès pas encore lus : l'onglet « Progrès » reste comme il est (chargerMonde le règle à leur
     // arrivée), au lieu de s'en aller puis de revenir.
@@ -2672,8 +2659,8 @@
   const causeLigne = (l) => l.cause === undefined ? "Cause inconnue" : l.cause ? "Tué par " + nomTueur(l.cause, l.m) : SANS_CREATURE;
   const quandLigne = (l) => {
     if (l.avant) return "avant le " + jour(l.avant);
-    if (!l.depuis) return jour(l.quand) + " · " + heure(l.quand);
-    return jour(l.depuis) === jour(l.quand) ? jour(l.quand) + " · entre " + heure(l.depuis) + " et " + heure(l.quand) : "entre le " + jour(l.depuis) + " et le " + jour(l.quand);
+    if (!l.depuis) return jour(l.quand) + " à " + heure(l.quand);
+    return jour(l.depuis) === jour(l.quand) ? jour(l.quand) + ", entre " + heure(l.depuis) + " et " + heure(l.quand) : "entre le " + jour(l.depuis) + " et le " + jour(l.quand);
   };
   const causeMort = (m) => causeLigne(deplier(m)[0]);
   const quandMort = (m) => quandLigne(deplier(m)[0]);
@@ -2701,7 +2688,7 @@
     const lignes = siennes.flatMap(deplier).map((l) => {
       const contenu = [el("span", { classe: "icone-progres", "aria-hidden": "true" }, imageCause(l.cause, l.m)),
         el("span", { style: "min-width:0" }, el("b", { texte: causeLigne(l) }),
-          l.pos ? el("span", { classe: "lieu", texte: (NOMS_DIM[l.dim] || "Surface") + " · " + coordTexte(l.pos) }) : null),
+          l.pos ? el("span", { classe: "lieu", texte: (NOMS_DIM[l.dim] || "Surface") + ", " + coordTexte(l.pos) }) : null),
         el("time", { texte: quandLigne(l) })];
       if (!l.pos) return el("li", null, el("div", { classe: "ligne-mort" }, ...contenu));
       const b = el("button", { type: "button", classe: "ligne-mort", title: "Voir sur la carte" }, ...contenu);
@@ -2870,7 +2857,7 @@
     const b = $("bulleCarte");
     if (!p) { b.hidden = true; return; }
     const titre = p.sorte === "joueur" ? el("a", { href: "#joueur/" + p.uuid, texte: p.nom }) : document.createTextNode(p.nom);
-    const detail = p.sorte === "joueur" ? "Dernière position · " : p.sorte === "repere" ? NOMS_TYPE[p.type] + " · " : p.sorte === "mort" ? causeMort(p.mort) + " · " + quandMort(p.mort) + " · " : "";
+    const detail = p.sorte === "joueur" ? "Dernière position, " : p.sorte === "repere" ? NOMS_TYPE[p.type] + ", " : p.sorte === "mort" ? causeMort(p.mort) + ", " + quandMort(p.mort) + ", " : "";
     b.replaceChildren(titre, el("small", { texte: detail + coordTexte(p.pos) }));
     b.hidden = false;
     placerBulle();
@@ -3043,11 +3030,11 @@
       localStorage.removeItem(CLE_CODE);
       reconnu = false;
       $("formRepere").hidden = false; $("rCodeBloc").hidden = false;
-      $("rErreur").textContent = code ? "Ce code n’ouvre pas ce serveur." : "Ta connexion n’est pas reconnue : entre le code du serveur.";
+      $("rErreur").textContent = code ? "Ce code n’ouvre pas ce serveur." : "Ta connexion n’est pas reconnue. Entre le code du serveur.";
       $("rCode").focus();
       return null;
     }
-    if (!r.ok || !j.ok) { $("rErreur").textContent = r.status === 429 ? "Trop d’essais. Réessaie dans une minute." : j.erreur === "trop" ? "200 repères au plus : supprimes-en un." : "Le repère n’a pas été enregistré. Vérifie le nom et les coordonnées."; return null; }
+    if (!r.ok || !j.ok) { $("rErreur").textContent = r.status === 429 ? "Trop d’essais. Réessaie dans une minute." : j.erreur === "trop" ? "200 repères au plus. Supprimes-en un." : "Le repère n’a pas été enregistré. Vérifie le nom et les coordonnées."; return null; }
     if (code) localStorage.setItem(CLE_CODE, code);
     carteDonnees.reperes = j.reperes;
     dessinerReperes(); dessinerCarte();
@@ -3176,7 +3163,7 @@
     const auRepos = () => (window.requestIdleCallback || setTimeout)(poser, { timeout: 2000 });
     if (document.readyState === "complete") auRepos(); else addEventListener("load", auRepos, { once: true });
   }
-  const majBanniereLigne = () => { if (d && d.jeu === "palworld") $("banniereLigne").textContent = "Palworld" + (joueurs && joueurs.jour != null ? " · jour " + entier(joueurs.jour) : ""); };
+  const majBanniereLigne = () => { if (d && d.jeu === "palworld") $("banniereLigne").textContent = "Palworld" + (joueurs && joueurs.jour != null ? ", jour " + entier(joueurs.jour) : ""); };
 
   const CLASSEMENTS_PAL = [
     ["Paldex", (x) => (x.paldex || []).length, (x) => entier((x.paldex || []).length) + nb + "/" + nb + NUMEROTES.length],
@@ -3199,7 +3186,7 @@
   const surCarte = (p) => p && (p.carte === "arbre"
     ? { gauche: (p.x + 127.7) * ARBRE_PAS / ARBRE_TAILLE, haut: 1 - (p.y - 648.7) * ARBRE_PAS / ARBRE_TAILLE }
     : { gauche: (p.x * 459 + 158000 - MONDE_MIN_Y) / MONDE_TAILLE, haut: 1 - (p.y * 459 - 123888 - MONDE_MIN_X) / MONDE_TAILLE });
-  const posTexte = (p) => "X " + p.x + " · Y " + p.y + (p.carte === "arbre" ? " · Arbre-Monde" : "");
+  const posTexte = (p) => "X " + p.x + " · Y " + p.y + (p.carte === "arbre" ? ", Arbre-Monde" : "");
   const vuePal = { taille: 0, tx: 0, ty: 0, niveau: -1, ajustee: false, carte: null };
   const MAISON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.5 2 11h3v10h5.5v-6h3v6H19V11h3z"/></svg>';
   function placerPlan() {
@@ -3297,7 +3284,7 @@
     // Côté : la guilde et ses bases (un clic centre la carte dessus).
     const g = (j.guildes || [])[0];
     $("palGuilde").textContent = g ? "Guilde " + g.nom : "Bases";
-    $("palGuildeSous").textContent = g ? pluriel(g.bases, "base") + " · niveau " + g.niveauBase : "";
+    $("palGuildeSous").textContent = g ? pluriel(g.bases, "base") + ", niveau " + g.niveauBase : "";
     $("palBases").replaceChildren(...bases.map((b) => {
       const s = surCarte(b.position);
       const nom = el("button", { type: "button", classe: "nom" }, el("b", { texte: b.titre }), el("span", { classe: "coord", texte: posTexte(b.position) }));
@@ -3388,7 +3375,7 @@
     const maj = () => {
       const n = filtresActifs(F);
       effacer.hidden = !n;
-      plus.textContent = "Filtres" + (F.elements.size + F.travaux.size ? " · " + (F.elements.size + F.travaux.size) : "");
+      plus.textContent = "Filtres" + (F.elements.size + F.travaux.size ? " (" + (F.elements.size + F.travaux.size) + ")" : "");
     };
     const bascule = (ens, cle, image, titre) => {
       const b = el("button", { type: "button", classe: "pdx-puce", title: titre, "aria-label": titre, "aria-pressed": String(ens.has(cle)) }, image);
@@ -3685,7 +3672,7 @@
         el("div", { style: "min-width:0" },
           el("div", { classe: "pw-sac-tete" },
             el("span", { classe: "pw-or", title: "Pièces d’or" }, el("img", { src: "/api/objet-palworld?id=Material_Money", alt: "", loading: "lazy" }), entier(inv.argent)),
-            el("small", { texte: pleines + nb + "/" + nb + places + " emplacements" + (inv.importants ? " · " + inv.importants + " objets importants" : "") })),
+            el("small", { texte: pleines + nb + "/" + nb + places + " emplacements" + (inv.importants ? ", " + inv.importants + " objets importants" : "") })),
           el("div", { classe: "pw-sac" }, Array.from({ length: places }, (_, i) => casePw(sac[i]))))),
       statuts.length ? el("h3", { texte: "Statut" }) : null,
       statuts.length ? el("dl", { classe: "pw-panneau pw-statut" }, statuts.map(([nom, a, b]) => el("div", null, el("dt", { texte: nom }),
@@ -3705,12 +3692,12 @@
     const vert = enJeu(j.nom), g = (joueurs.guildes || []).find((x) => x.id === j.guilde);
     $("ficheNom").textContent = j.nom;
     $("ficheCorps").replaceChildren(avatarPal(j));
-    $("ficheLigne").textContent = "Niveau " + j.niveau + (j.plateforme ? " · " + (j.plateforme === "Steam" ? "PC" : j.plateforme) : "") + (vert ? "" : j.derniere ? " · vu " + ilYa(j.derniere) : "");
+    $("ficheLigne").textContent = "Niveau " + j.niveau + (j.plateforme ? ", " + (j.plateforme === "Steam" ? "PC" : j.plateforme) : "") + (vert ? "" : j.derniere ? ", vu " + ilYa(j.derniere) : "");
     $("fichePuces").replaceChildren(...[vert && el("span", { classe: "puce vert", texte: "En jeu" }), g && el("span", { classe: "puce", texte: "Guilde " + g.nom }),
       j.fini && el("span", { classe: "puce", texte: "Histoire terminée" }), j.position && el("span", { classe: "puce", texte: posTexte(j.position) })].filter(Boolean));
-    const tuiles = [["Pals", "var(--cle)", entier(j.pals)], ["Captures", "var(--cle-vert)", entier(j.captures)], ["Paldex", "var(--cle-bleu)", entier((j.paldex || []).length) + nb + "/" + nb + NUMEROTES.length],
-      ["Boss vaincus", "var(--cle-rose)", entier(j.boss)], ["Tours", "var(--cle-violet)", entier(j.bossTours)], ["Technologies", "var(--cle-jaune)", entier(j.technologies)]];
-    $("ficheTuiles").replaceChildren(...tuiles.map(([t, c, v]) => tuileFiche(t, c, v)));
+    const tuiles = [["Pals", entier(j.pals)], ["Captures", entier(j.captures)], ["Paldex", entier((j.paldex || []).length) + nb + "/" + nb + NUMEROTES.length],
+      ["Boss vaincus", entier(j.boss)], ["Tours", entier(j.bossTours)], ["Technologies", entier(j.technologies)]];
+    $("ficheTuiles").replaceChildren(...tuiles.map(([t, v]) => tuileFiche(t, v)));
     dessinerPaldexFiche(j);
     const succes = [["Boss des tours", j.bossTours], ["Boss vaincus", j.boss], ["Prédateurs vaincus", j.predateurs], ["Effigies trouvées", j.effigies],
       ["Notes trouvées", j.notes], ["Voyages rapides", j.voyages], ["Zones découvertes", j.zones], ["Donjons terminés", j.donjons],
@@ -3856,10 +3843,10 @@
   // ailleurs la page ne change pas. Les messages ne sont acceptés que de cette origine-là.
   const ORIGINE_APPLI = "https://appli.survie";
   let mdpAppli = null;
-  function noeudMdp() {
+  function noeudMdp(mdp) {
     const copier = el("button", { classe: "bouton", type: "button", texte: "Copier" });
-    copier.addEventListener("click", async () => { try { await navigator.clipboard.writeText(mdpAppli); libelle(copier, "Copié"); setTimeout(() => libelle(copier, "Copier"), 1400); } catch (e) {} });
-    return el("span", { classe: "ap-mdp" }, "Mot de passe ", el("code", { texte: mdpAppli }), copier);
+    copier.addEventListener("click", async () => { try { await navigator.clipboard.writeText(mdp); libelle(copier, "Copié"); setTimeout(() => libelle(copier, "Copier"), 1400); } catch (e) {} });
+    return el("span", { classe: "ap-mdp" }, "Mot de passe ", el("code", { texte: mdp }), copier);
   }
   // La fenêtre de l'appli (iframe), ou le site qui pilote un PC (pilote.html) : les mêmes boutons, bandeaux et
   // console, avec un autre facteur. « appli » reçoit { cloudex: "clic"|"commande", … }.
@@ -3887,7 +3874,7 @@
     const adresse = adresseUtilitaire();
     for (const a of document.querySelectorAll("a.util")) { a.hidden = !adresse; if (adresse) a.href = adresse; }
   }
-  window.CloudexServeur = { id: ID, donnees: () => d, utilitaire: adresseUtilitaire, mondeLu: () => !!d && (jeuAttendu() !== "minecraft" || !!joueurs), relire: () => rafraichir(), adresses: () => lireAdresses(), brancher: dansAppli,
+  window.CloudexServeur = { id: ID, donnees: () => d, pvp: estPvp, utilitaire: adresseUtilitaire, mondeLu: () => !!d && (jeuAttendu() !== "minecraft" || !!joueurs), relire: () => rafraichir(), adresses: () => lireAdresses(), brancher: dansAppli,
     avatarPal: (pseudo) => { const j = joueurNomme(pseudo); return j && j.meilleurs && j.meilleurs[0] ? avatarPal(j).src : null; } };
   function dansAppli(appli) {
     const clic = (cible) => appli({ cloudex: "clic", cible });
@@ -3936,8 +3923,8 @@
       // l'appli relit aussitôt la page (les autres serveurs, l'arrivée d'un hôte…).
       const ici = m.teinte === "moi";
       localAppli = ici ? { pseudo: m.pseudo, sous: m.prog && m.prog.texte
-          ? m.prog.texte.replace(/[….\s]+$/, "").replace(/^./, (c) => c.toLowerCase()) + (m.prog.part ? " · " + Math.round(m.prog.part) + " %" : "")
-          : m.sous != null ? m.sous : (m.etat || "").replace(/^./, (c) => c.toLowerCase()),
+          ? minuscule(m.prog.texte.replace(/[….\s]+$/, "")) + (m.prog.part ? ", " + Math.round(m.prog.part) + " %" : "")
+          : m.sous != null ? m.sous : minuscule(m.etat || ""),
         cle: m.cle || "", bloque: !!m.bloque, bouge: !m.bloque && (!!m.prog || !/^en ligne/i.test(m.etat || "")), avancement: m.prog ? { part: m.prog.part } : null } : null;
       if (d) dessinerEtat();
       if (teinteAvant !== null && (teinteAvant !== m.teinte || (!ici && m.etat !== vuEtat))) rafraichir();
@@ -3959,7 +3946,7 @@
       avance.hidden = !m.prog;
       if (m.prog) {
         avance.firstChild.style.width = Math.max(0, Math.min(100, m.prog.part)) + "%";
-        avance.title = m.prog.texte + (m.prog.chiffres ? " · " + m.prog.chiffres : "");
+        avance.title = m.prog.texte + (m.prog.chiffres ? ", " + m.prog.chiffres : "");
       }
       const haut = [];
       if (m.bandeaux.length) haut.push(el("div", { classe: "ap-bandeaux" }, ...m.bandeaux.map((b) => {
@@ -3978,7 +3965,7 @@
       garder();
       // Palworld : le mot de passe, que la page publique ne montre jamais, vient de l'appli.
       const mdp = m.palworld && typeof m.palworld.motDePasse === "string" ? m.palworld.motDePasse : null;
-      if (mdp !== mdpAppli) { mdpAppli = mdp; if (mdp) $("astuce").replaceChildren(noeudMdp()); }
+      if (mdp !== mdpAppli) { mdpAppli = mdp; if (mdp) $("astuce").replaceChildren(noeudMdp(mdp)); }
       console_(m.console);
     }
     function console_(c) {
@@ -4059,10 +4046,10 @@
   const enLigne = (s) => s.hebergeur && s.hebergeur.etat === "enligne" && !s.hebergeur.muet;
   function etat(s, m) {
     const x = s.hebergeur, p = el("small");
-    if (x && x.muet) p.textContent = "Chez " + x.pseudo + " · ne répond plus";
-    else if (enLigne(s)) { p.append(el("span", "ms-vert", "En ligne"), " chez " + x.pseudo, el("span", "ms-duree", x.depuis ? " · " + duree(m - x.depuis) : "")); }
+    if (x && x.muet) p.textContent = "Chez " + x.pseudo + ", ne répond plus";
+    else if (enLigne(s)) { p.append(el("span", "ms-vert", "En ligne"), " chez " + x.pseudo, el("span", "ms-duree", x.depuis ? ", " + duree(m - x.depuis) : "")); }
     else if (x) p.textContent = ({ arret: "S’arrête", envoi: "S’arrête", plugins: "Mise à jour", reglages: "Réglages", retour: "Restauration" }[x.etat] || "Démarre") + " chez " + x.pseudo;   // comme la tuile de serveur.html
-    else p.append("Éteint", el("span", "ms-duree", s.majMonde ? " · joué " + ilYa(s.majMonde, m) + (s.parQui ? " chez " + s.parQui : "") : ""));
+    else p.append("Éteint", el("span", "ms-duree", s.majMonde ? ", joué " + ilYa(s.majMonde, m) + (s.parQui ? " chez " + s.parQui : "") : ""));
     return p;
   }
   // Icône officielle de Palworld (Steam, la même que app/ui/jeux/palworld.png), en webp 64 px.

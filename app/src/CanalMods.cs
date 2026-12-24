@@ -79,7 +79,7 @@ namespace SurvieGifi
         // connu : manifeste déjà lu de cette génération, ou null.
         static EtatMods ModsDuCloud(SynchroServeur sync, Manifeste connu, long generation, string id)
         {
-            if (generation <= 0) throw new Exception("ce serveur n'a pas encore de monde : héberge-le une fois d'abord");
+            if (generation <= 0) throw new Exception("ce serveur n'a pas encore de monde. Héberge-le une fois d'abord");
             var local = sync.Local;
             var m = local != null && local.Generation == generation ? local : connu != null && connu.Generation == generation ? connu : sync.Telecharger(generation);
             // Même dossier de cache que les réglages, sans ménage ici : LireReglages le fait.
@@ -174,7 +174,7 @@ namespace SurvieGifi
             var r = await ChangerMods(e =>
             {
                 var l = e.Liste;
-                if (l.Minecraft == null) throw new Exception("la version de Minecraft de ce serveur est inconnue : héberge-le une fois d'abord");
+                if (l.Minecraft == null) throw new Exception("la version de Minecraft de ce serveur est inconnue. Héberge-le une fois d'abord");
                 if (l.Logiciel == logiciel && l.Minecraft == version) throw new Exception("le serveur est déjà en " + Logiciels.Noms[logiciel] + " " + version);
                 // Un datapack d'une autre version peut empêcher le serveur de démarrer ; sans lui, One Block perdrait son vide.
                 if (e.ModeFun) throw new Exception("le mode fun de ce serveur ne marche qu'avec Paper " + l.Minecraft);
@@ -196,13 +196,13 @@ namespace SurvieGifi
             if (refus != null) return Reponse(refus);
             string mode = Mode();
             if (modsEnCours) return Reponse("un autre changement est en cours, réessaie dans un instant");
-            if (mode == "autre") return Reponse((Json.Texte(Hebergeur(), "pseudo") ?? "quelqu'un") + " héberge le serveur : réessaie quand il est éteint");
+            if (mode == "autre") return Reponse((Json.Texte(Hebergeur(), "pseudo") ?? "quelqu'un") + " héberge le serveur. Réessaie quand il est éteint");
             if (mode == "moi" && logiciel) return Reponse("éteins d'abord le serveur");
             modsEnCours = true;
             try
             {
                 if (mode == "moi") return await ModsEnMarche(calcul);
-                if (synchro.EnvoiEnAttente) return Reponse("ce PC a encore une partie à envoyer au cloud : héberge le serveur une fois d'abord");
+                if (synchro.EnvoiEnAttente) return Reponse("ce PC a encore une partie à envoyer au cloud. Héberge le serveur une fois d'abord");
                 if (reglagesEnCours || retourEnCours || majPluginsEnCours || majEnCours || creationEnCours || relais || envoiRate || !PeutChanger())
                     return Reponse("l'appli est occupée, réessaie dans un instant");
                 if (!AvoirPseudo()) return Reponse("choisis d'abord ton pseudo");

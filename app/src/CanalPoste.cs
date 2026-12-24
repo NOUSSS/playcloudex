@@ -56,7 +56,7 @@ namespace SurvieGifi
                 var attente = new TaskCompletionSource<Dictionary<string, object>>();
                 TicketDuSite(t =>
                 {
-                    if (t == null) attente.TrySetException(new OrdreRefuse("Le lien avec le site vient de se couper : réessaie."));
+                    if (t == null) attente.TrySetException(new OrdreRefuse("Le lien avec le site vient de se couper. Réessaie."));
                     else attente.TrySetResult(new Dictionary<string, object> { { "ticket", t } });
                 });
                 return attente.Task;
@@ -92,7 +92,7 @@ namespace SurvieGifi
             ordres["stockageVider"] = async a =>
             {
                 ExigerStockage();
-                if (!CacheLibre) throw new OrdreRefuse("Cloudex se sert du cache : réessaie dans un moment.");
+                if (!CacheLibre) throw new OrdreRefuse("Cloudex se sert du cache. Réessaie dans un moment.");
                 await Task.Run(() => Stockage.ViderCache());
                 return new Dictionary<string, object> { { "disque", await Task.Run(() => Stockage.Disque()) } };
             };
@@ -123,7 +123,7 @@ namespace SurvieGifi
             // Une phrase, ou le code d'un autre cloud, changerait de compte : le site perdrait ce PC en route.
             var parties = Connexion.Separer(code);
             if (parties[1] != null && parties[1] != Connexion.Installation) throw new OrdreRefuse(AutreInstallation);
-            if (Compte.EstPhrase(parties[0])) throw new OrdreRefuse("C'est une phrase de compte : il faut le code du serveur.");
+            if (Compte.EstPhrase(parties[0])) throw new OrdreRefuse("C'est une phrase de compte. Il faut le code du serveur.");
             if (codeAttendu != null) throw new OrdreRefuse("Un code est déjà en cours d'essai.");
             var attente = new TaskCompletionSource<string>();
             codeAttendu = e => attente.TrySetResult(e);
@@ -131,7 +131,7 @@ namespace SurvieGifi
             try
             {
                 AjouterCode(parties[0]);
-                if (await Task.WhenAny(attente.Task, Task.Delay(18000)) != attente.Task) throw new OrdreRefuse("Le cloud ne répond pas à ce PC : réessaie dans un instant.");
+                if (await Task.WhenAny(attente.Task, Task.Delay(18000)) != attente.Task) throw new OrdreRefuse("Le cloud ne répond pas à ce PC. Réessaie dans un instant.");
                 rate = attente.Task.Result;
             }
             finally { codeAttendu = null; }

@@ -341,7 +341,7 @@ export async function creer(pc) {
     if (await p.locator("#creaTexte.err").isVisible()) throw definitif(await p.locator("#creaTexte").innerText());
     return false;
   });
-  const code = (await p.locator("#creaCode code").innerText()).trim();
+  const lien = (await p.locator("#creaCode code").innerText()).trim(), code = lien.split("#invite/").pop();
   cacher(code); cacher(code.split("@")[0]);
   await pc.capturer("cree");
   await p.locator("#creaBoutons").getByRole("button", { name: "Fermer", exact: true }).click();

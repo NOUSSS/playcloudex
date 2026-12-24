@@ -134,7 +134,7 @@ if (tour()) {
   await p.locator(".adresse-form input").fill("AAAA-BBBB-CCCC"); await p.keyboard.press("Enter"); await attendre(p, 200);
   await sonder(p);   // le sondage n'efface pas ce qu'on tape
   const rate = await p.locator(".adresse-form .erreur").innerText(), tape = await p.locator(".adresse-form input").inputValue();
-  await p.locator(".adresse-form input").fill("ABCD-EFGH-JKMN"); await p.keyboard.press("Enter"); await attendre(p, 200);
+  await p.locator(".adresse-form input").fill("https://cloudex.exemple.fr/test#invite/ABCD-EFGH-JKMN@cloudex-7f3k2p"); await p.keyboard.press("Enter"); await attendre(p, 200);
   const vue = await p.locator("#adresses dd").first().innerText();
   await p.reload(); await attendre(p, 800);
   const gardee = await p.locator("#adresses dd").count();
@@ -576,8 +576,11 @@ for (const largeur of [1100, 390]) {
   if (tout) await b.click();
   const attente = await p.locator(".ge-attend-pc").isVisible();
   lacher(); compte = null; await repond(true);
-  const formulaire = await p.locator(".ge-feuille input").first().waitFor({ timeout: 5000 }).then(() => true, () => false);
-  verifie("nouveau serveur, " + largeur + " px : là dès l'ouverture, et le clic attend le PC", !erreurs.length && !inconnu && apres && tout && attente && formulaire, { inconnu, apres, tout, attente, formulaire, erreurs });
+  // D'abord la question, rien de choisi d'avance ; le formulaire suit le clic.
+  const choix = p.locator(".ge-trois button"), question = await choix.last().waitFor({ timeout: 5000 }).then(() => p.locator(".ge-feuille input").count(), () => 1);
+  if (!question) await choix.last().click();
+  const formulaire = !question && await p.locator(".ge-feuille input").first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+  verifie("nouveau serveur, " + largeur + " px : là dès l'ouverture, et le clic attend le PC, puis demande quel serveur", !erreurs.length && !inconnu && apres && tout && attente && formulaire, { inconnu, apres, tout, attente, formulaire, erreurs });
   await ouvre(); await repond(false); await b.waitFor({ state: "hidden", timeout: 5000 }).catch(() => {});
   const retire = !(await la());
   await ouvre();

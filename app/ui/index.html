@@ -130,8 +130,6 @@
   .champ::placeholder { color: var(--texte-3); }
   .champ:focus { outline: none; border-color: var(--cle); }
   .champ:disabled { color: var(--texte-3); border-color: var(--filet); }
-  .champ.code { height: 40px; font: 16px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
-  .champ.code::placeholder { letter-spacing: .08em; }
   select.champ { appearance: none; padding-right: 32px; cursor: pointer;
     background: var(--puits) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%23b0a99e' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 10px center; }
   select.champ:disabled { cursor: default; }
@@ -779,7 +777,7 @@
   .fin { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; }
   .fin .k { font-size: var(--t1); line-height: 16px; font-weight: 500; color: var(--texte-2); }
   .val { display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 16px; background: var(--puits); border: 1px solid var(--bord); border-radius: var(--r); text-align: left; }
-  .val code { font: 20px var(--mono); letter-spacing: .08em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .val code { font: 14px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .val small { margin-left: auto; }
   .val:hover { border-color: var(--texte-2); }
 
@@ -882,13 +880,13 @@
     </svg>
     <h1 class="dymo" id="titreAccueil">Cloudex</h1>
     <div class="tuiles" data-sur="choix">
-      <button class="tuile" id="btnRejoindreDes"><svg viewBox="58.5 33.5 149 202" aria-hidden="true"><use href="#logo-cloudex"/></svg><span><b>Rejoindre des potes</b><small>Avec le code qu’ils t’ont donné</small></span></button>
+      <button class="tuile" id="btnRejoindreDes"><svg viewBox="58.5 33.5 149 202" aria-hidden="true"><use href="#logo-cloudex"/></svg><span><b>Rejoindre des potes</b><small>Avec leur lien ou leur code</small></span></button>
       <button class="tuile" id="btnCreerMes" hidden><svg aria-hidden="true"><use href="#l-cloudflare"/></svg><span><b>Créer mes serveurs</b><small>Avec ton compte Cloudflare</small></span></button>
       <button class="tuile" id="btnRetrouver"><img src="jeux/minecraft.png" alt=""><span><b>Retrouver mes serveurs</b><small>Tu avais déjà Cloudex, ici ou ailleurs</small></span></button>
     </div>
     <div class="attente-navigateur" data-sur="invitation" hidden><span class="roue"></span><b>On ouvre le serveur de tes potes…</b></div>
-    <p data-sur="rejoindre" hidden>Colle le code de leur serveur.</p>
-    <p data-sur="retrouver" hidden>Tape les 4 mots de ta phrase. Elle est dans Mon compte, sur le PC où tu as déjà Cloudex.</p>
+    <p data-sur="rejoindre" hidden>Colle leur lien d’invitation, ou le code de leur serveur.</p>
+    <p data-sur="retrouver" hidden>Tape les 4 mots de ta phrase de compte. Elle est dans Cloudex sur ton autre PC, en bas à gauche, dans Mon compte.</p>
     <p data-sur="connexion" hidden>Tes mondes seront gardés sur ton compte Cloudflare. Cloudex est gratuit. Cloudflare aussi jusqu’à 10 Go, mais il peut te demander une carte bancaire.</p>
     <button class="bouton clair" id="btnConnecter" data-sur="connexion" hidden><svg aria-hidden="true"><use href="#l-cloudflare"/></svg>Se connecter avec Cloudflare</button>
     <small data-sur="connexion" hidden>Pas de compte ? <button class="lien" id="btnInscription">En créer un</button>, puis reviens ici.</small>
@@ -904,10 +902,11 @@
     </div>
     <button class="bouton principal" id="btnPret" data-sur="prete" hidden>Créer mon premier serveur</button>
     <form id="formCode" data-sur="rejoindre retrouver" autocomplete="off" hidden>
-      <input class="champ" id="champCode" maxlength="200" spellcheck="false" placeholder="ABCD-EFGH-JKMN" aria-label="Code du serveur">
+      <input class="champ" id="champCode" maxlength="300" spellcheck="false" placeholder="Lien ou code" aria-label="Lien d’invitation ou code du serveur">
       <button class="bouton principal" id="btnRejoindre">Continuer</button>
     </form>
     <p class="aide" id="aideCode" data-sur="choix rejoindre retrouver"></p>
+    <small data-sur="retrouver" hidden>Pas de phrase ? Demande un lien d’invitation à ton pote<span id="sansPhrase">, ou <button class="lien" id="btnSansPhrase">connecte ton compte Cloudflare</button> si tu avais créé les serveurs</span>.</small>
   </div>
 </section>
 
@@ -941,7 +940,7 @@
         <p class="dymo petit" id="cleServeur"></p>
       </div>
       <p class="etat">
-        <span id="etatTexte">Arrêté</span><span id="blocDuree" hidden> depuis <span id="statDuree"></span></span><span id="blocJoueurs"> · <span id="statJoueurs">0 / 20 joueurs</span></span><span id="blocAdresse" hidden> · adresse <span id="statAdresse">—</span></span>
+        <span id="etatTexte">Éteint</span><span id="blocDuree" hidden> depuis <span id="statDuree"></span></span><span id="blocJoueurs">, <span id="statJoueurs">0 / 20 joueurs</span></span><span id="blocAdresse" hidden>, adresse <span id="statAdresse">—</span></span>
       </p>
       <p class="detail" id="detail"></p>
     </div>
@@ -1131,8 +1130,8 @@
         </div>
         <div class="rg-tuiles">
           <section class="rg-tuile" id="rangCode" hidden>
-            <h4>Code d’accès</h4>
-            <div class="rg-rang"><code id="codeAcces">—</code><button class="bouton" data-copie="codeAcces" title="Copier le code d’accès"><svg class="ico" aria-hidden="true"><use href="#i-copier"/></svg><span class="indic">Copier</span></button></div>
+            <h4>Code du serveur</h4>
+            <div class="rg-rang"><code id="codeAcces">—</code><button class="bouton" data-copie="codeAcces" title="Copier le code du serveur"><svg class="ico" aria-hidden="true"><use href="#i-copier"/></svg><span class="indic">Copier</span></button></div>
           </section>
           <section class="rg-tuile rg-du-monde pas-pal">
             <h4>Comptes Minecraft<span class="rg-relance" id="comptesRelance" hidden><svg class="ico" aria-hidden="true"><use href="#i-actualiser"/></svg><span></span></span></h4>
@@ -1208,7 +1207,7 @@
     <div>
       <h4>Rejoindre</h4>
       <form id="formAjout" autocomplete="off">
-        <input class="champ" id="champAjout" maxlength="200" spellcheck="false" placeholder="Code du serveur, ou ta phrase de 4 mots" aria-label="Code du serveur ou phrase de compte">
+        <input class="champ" id="champAjout" maxlength="300" spellcheck="false" placeholder="Lien, code du serveur ou phrase de compte" aria-label="Lien d’invitation, code du serveur ou phrase de compte">
         <button class="bouton" id="btnAjout">Rejoindre</button>
       </form>
       <p class="aide" id="aideAjout"></p>
@@ -1234,8 +1233,8 @@
         <label data-jeu="minecraft"><input type="radio" name="creaJeu" value="minecraft" checked><img class="vignette" src="jeux/minecraft.png" alt=""><b>Minecraft</b><span>Serveur Paper, lancé par l’appli</span></label>
         <label data-jeu="palworld"><input type="radio" name="creaJeu" value="palworld"><img class="vignette" src="jeux/palworld.png" alt=""><b>Palworld</b><span>Serveur dédié, lancé par l’appli</span></label>
       </div>
-      <p class="note intro crea-mc">Un serveur Paper neuf, partagé comme les autres : chacun pourra l’héberger avec son code d’accès. Tout se change ensuite dans server.properties ou en jeu (/gamerule).</p>
-      <p class="note intro crea-pal">Un monde Palworld partagé : chacun l’héberge à son tour avec son code d’accès. On y entre avec un mot de passe, sur PC comme sur PS5.</p>
+      <p class="note intro crea-mc">Un serveur neuf, que tes potes peuvent héberger à leur tour. Presque tout se change ensuite dans ses réglages.</p>
+      <p class="note intro crea-pal">Un monde neuf, que tes potes peuvent héberger à leur tour. On y entre avec un mot de passe, sur PC comme sur PS5.</p>
       <section class="groupe">
         <h4>Serveur</h4>
         <div class="grille">
@@ -1245,60 +1244,61 @@
             <span class="suffixe"><input class="champ" id="creaId" maxlength="32" spellcheck="false" placeholder="survie2"><span id="creaDomaine"></span><button type="button" id="btnDomaine" class="btn-domaine" popovertarget="menuDomaine" hidden></button></span>
           </label>
           <div class="plein" id="suiteDomaine" hidden></div>
-          <label class="coche plein crea-mc"><input type="checkbox" id="creaJoignable" checked> Joignable par internet</label>
-        </div>
-      </section>
-      <section class="groupe crea-mc neuf">
-        <h4>Monde</h4>
-        <div class="grille">
-          <label class="champ-form">Type de monde<select class="champ" id="creaTypeMonde">
-            <option value="normal">Normal</option><option value="flat">Plat</option>
-            <option value="amplified">Amplifié</option><option value="large_biomes">Grands biomes</option>
-          </select></label>
-          <label class="champ-form">Graine<input class="champ" id="creaGraine" maxlength="64" spellcheck="false" placeholder="Au hasard"></label>
-          <label class="coche plein"><input type="checkbox" id="creaStructures" checked> Villages, temples et autres structures</label>
-        </div>
-      </section>
-      <section class="groupe crea-mc neuf">
-        <h4>Partie</h4>
-        <div class="grille">
-          <label class="champ-form">Mode de jeu<select class="champ" id="creaMode">
-            <option value="survival">Survie</option><option value="creative">Créatif</option>
-            <option value="adventure">Aventure</option><option value="spectator">Spectateur</option>
-          </select></label>
-          <label class="champ-form">Difficulté<select class="champ" id="creaDifficulte">
-            <option value="peaceful">Paisible</option><option value="easy">Facile</option>
-            <option value="normal">Normale</option><option value="hard">Difficile</option>
-          </select></label>
-          <label class="champ-form plein">Pour passer la nuit, doivent dormir<select class="champ" id="creaSommeil">
-            <option value="100">Tous les joueurs connectés</option><option value="50">La moitié des joueurs</option><option value="0">Un seul joueur</option>
-          </select></label>
-        </div>
-        <div class="coches">
-          <label class="coche"><input type="checkbox" id="creaHardcore"> Hardcore (une seule vie)</label>
-          <label class="coche"><input type="checkbox" id="creaPvp" checked> Combat entre joueurs (PvP)</label>
-          <label class="coche"><input type="checkbox" id="creaInventaire"> Garder son inventaire à la mort</label>
-        </div>
-      </section>
-      <section class="groupe crea-mc neuf">
-        <h4>Joueurs</h4>
-        <div class="grille">
-          <label class="champ-form">Joueurs en même temps (max.)<input class="champ" id="creaJoueursMax" type="number" min="1" max="200" value="20"></label>
-          <label class="champ-form">Opérateurs (pseudos Java)<input class="champ" id="creaOps" maxlength="200" spellcheck="false" placeholder="Ton pseudo Java, Pseudo2"></label>
-          <label class="coche plein"><input type="checkbox" id="creaListeBlanche"> Liste blanche : seuls les joueurs autorisés peuvent entrer</label>
-          <label class="champ-form plein" id="blocAutorises" hidden>Joueurs autorisés (pseudos Java, en plus des opérateurs)
-            <textarea class="champ" id="creaAutorises" spellcheck="false" placeholder="Pseudo1, Pseudo2…"></textarea>
-            <span class="note">Joueurs Bedrock : « fwhitelist add Gamertag » dans la console, une fois le serveur en ligne.</span>
-          </label>
+          <label class="coche plein crea-mc"><input type="checkbox" id="creaJoignable" checked> Joignable par Internet</label>
         </div>
       </section>
       <details class="groupe crea-mc neuf">
-        <summary>Réglages avancés</summary>
+        <summary>Monde, partie et joueurs</summary>
         <div class="corps">
+          <section class="groupe">
+            <h4>Monde</h4>
+            <div class="grille">
+              <label class="champ-form">Type de monde<select class="champ" id="creaTypeMonde">
+                <option value="normal">Normal</option><option value="flat">Plat</option>
+                <option value="amplified">Amplifié</option><option value="large_biomes">Grands biomes</option>
+              </select></label>
+              <label class="champ-form">Graine<input class="champ" id="creaGraine" maxlength="64" spellcheck="false" placeholder="Au hasard"></label>
+              <label class="coche plein"><input type="checkbox" id="creaStructures" checked> Villages, temples et autres structures</label>
+            </div>
+          </section>
+          <section class="groupe">
+            <h4>Partie</h4>
+            <div class="grille">
+              <label class="champ-form">Mode de jeu<select class="champ" id="creaMode">
+                <option value="survival">Survie</option><option value="creative">Créatif</option>
+                <option value="adventure">Aventure</option><option value="spectator">Spectateur</option>
+              </select></label>
+              <label class="champ-form">Difficulté<select class="champ" id="creaDifficulte">
+                <option value="peaceful">Paisible</option><option value="easy">Facile</option>
+                <option value="normal">Normale</option><option value="hard">Difficile</option>
+              </select></label>
+              <label class="champ-form plein">Pour passer la nuit, doivent dormir<select class="champ" id="creaSommeil">
+                <option value="100">Tous les joueurs connectés</option><option value="50">La moitié des joueurs</option><option value="0">Un seul joueur</option>
+              </select></label>
+            </div>
+            <div class="coches">
+              <label class="coche"><input type="checkbox" id="creaHardcore"> Hardcore (une seule vie)</label>
+              <label class="coche"><input type="checkbox" id="creaPvp" checked> Combat entre joueurs (PvP)</label>
+              <label class="coche"><input type="checkbox" id="creaInventaire"> Garder son inventaire à la mort</label>
+            </div>
+          </section>
+          <section class="groupe">
+            <h4>Joueurs</h4>
+            <div class="grille">
+              <label class="champ-form">Joueurs en même temps (max.)<input class="champ" id="creaJoueursMax" type="number" min="1" max="200" value="20"></label>
+              <label class="champ-form">Opérateurs (pseudos Java)<input class="champ" id="creaOps" maxlength="200" spellcheck="false" placeholder="Ton pseudo Java, Pseudo2"></label>
+              <label class="coche plein"><input type="checkbox" id="creaListeBlanche"> Liste blanche, seuls les joueurs autorisés entrent</label>
+              <label class="champ-form plein" id="blocAutorises" hidden>Joueurs autorisés (pseudos Java, en plus des opérateurs)
+                <textarea class="champ" id="creaAutorises" spellcheck="false" placeholder="Pseudo1, Pseudo2…"></textarea>
+                <span class="note">Joueurs Bedrock : « fwhitelist add Gamertag » dans la console, une fois le serveur en ligne.</span>
+              </label>
+            </div>
+          </section>
+          <h4>Avancé</h4>
           <div class="grille">
             <label class="champ-form plein">Description dans la liste des serveurs<input class="champ" id="creaDescription" maxlength="100" spellcheck="false" placeholder="Le nom du serveur"></label>
-            <label class="champ-form">Distance d’affichage (tronçons)<input class="champ" id="creaVue" type="number" min="3" max="32" value="10"></label>
-            <label class="champ-form">Distance de simulation (tronçons)<input class="champ" id="creaSimulation" type="number" min="3" max="32" value="8"></label>
+            <label class="champ-form">Distance de vue (chunks)<input class="champ" id="creaVue" type="number" min="3" max="32" value="10"></label>
+            <label class="champ-form">Distance de simulation (chunks)<input class="champ" id="creaSimulation" type="number" min="3" max="32" value="8"></label>
             <label class="champ-form">Protection du point d’apparition (blocs)<input class="champ" id="creaSpawn" type="number" min="0" max="64" value="0"></label>
           </div>
           <div class="coches">
@@ -1318,7 +1318,7 @@
     <div id="creaSuivi" hidden>
       <ol class="etapes" id="creaEtapes"></ol>
       <div class="fin" id="creaFin" hidden>
-        <span class="k">Code d’accès du serveur</span>
+        <span class="k" id="creaCodeNom">Lien d’invitation</span>
         <button class="val" id="creaCode" title="Cliquer pour copier"><code></code><small>Copier</small></button>
       </div>
       <p class="note suite" id="creaTexteFin"></p>
@@ -1388,7 +1388,7 @@
         arret: ["Arrêt en cours…", "ambre"], envoi: ["Envoi du monde…", "ambre"], arrete: ["Monde pas encore envoyé", "ambre"]
       }[e.etat] || [e.etat, ""];
     }
-    return [e.maj ? "Mise à jour de l’appli…" : "Arrêté", e.maj ? "ambre" : ""];
+    return [e.maj ? "Mise à jour de l’appli…" : "Éteint", e.maj ? "ambre" : ""];
   }
 
   // En-tête du serveur affiché : l'état seul, sans « chez X » (l'étiquette de la clé le dit).
@@ -1412,9 +1412,9 @@
   // Qui a la clé (étiquette Dymo sous le nom) : personne quand le serveur est libre.
   function texteCle(e) {
     const h = e.hebergeur;
-    if (e.mode === "moi") return "La clé est chez toi";
-    if (e.mode === "autre" && h) return "La clé est chez " + h.pseudo;
-    if (e.reserve && !e.reserve.moi && e.reserve.pseudo) return "Clé réservée à " + e.reserve.pseudo;
+    if (e.mode === "moi") return "Chez toi";
+    if (e.mode === "autre" && h) return "Chez " + h.pseudo;
+    if (e.reserve && !e.reserve.moi && e.reserve.pseudo) return "Gardé pour " + e.reserve.pseudo;
     return "";
   }
 
@@ -1478,7 +1478,7 @@
     const a = e.arretAuto || null;
     if (!a) {
       // Quelqu'un est arrivé pendant le compte à rebours : l'arrêt est annulé.
-      if (arretAutoVu && e.etat === "enligne" && (e.joueurs || []).length) toast("Quelqu’un s’est connecté : le serveur reste allumé");
+      if (arretAutoVu && e.etat === "enligne" && (e.joueurs || []).length) toast("Quelqu’un s’est connecté, le serveur reste allumé");
       arretAutoVu = null;
       clearInterval(arretAutoMinuteur);
       if (modalArretAuto) { modalArretAuto = false; fermerModal(); }
@@ -1514,7 +1514,7 @@
       return;
     }
     const texte = "L’appli enregistre le monde, l’envoie au cloud puis se ferme toute seule."
-      + " Ne la ferme pas depuis le Gestionnaire des tâches, même si c’est long : le monde pourrait être abîmé ou rester bloqué sur ce PC.";
+      + " Ne la ferme pas depuis le Gestionnaire des tâches, même si c’est long. Le monde pourrait être abîmé ou rester bloqué sur ce PC.";
     if (modalAttente && !$("modal").hidden) { $("modalTexte").textContent = texte; return; }
     ouvrirModal({ titre: "Fermeture en cours", texte, boutons: [], echap: false });
     modalAttente = true;
@@ -1564,14 +1564,14 @@
 
     let detail = e.detail || "";
     if (e.mode === "autre" && h) {
-      detail = offre ? "Prends la main : même monde, même adresse, sans attendre."
+      detail = offre ? "Même monde, même adresse, sans attendre."
         : h.etat === "enligne" ? ""
         : h.etat === "plugins"
-        ? h.pseudo + " met les plugins du serveur à leur dernière version, sans le lancer : il sera libre dans un instant."
+        ? h.pseudo + " met à jour les plugins. Le serveur sera libre dans un instant."
         : h.etat === "reglages"
-        ? h.pseudo + " change les réglages du serveur, sans le lancer : il sera libre dans un instant."
+        ? h.pseudo + " change les réglages. Le serveur sera libre dans un instant."
         : h.etat === "retour"
-        ? h.pseudo + " remet le monde à une sauvegarde, sans lancer le serveur : il sera libre dans un instant."
+        ? h.pseudo + " remet le monde à une sauvegarde. Le serveur sera libre dans un instant."
         : h.pseudo + " s’occupe du serveur. Il sera joignable aux adresses habituelles dans un instant.";
     }
     // Le diagnostic de l'hôte : pourquoi le serveur en ligne est injoignable.
@@ -1579,7 +1579,7 @@
       detail = "Injoignable chez " + h.pseudo + " : " + h.souci.texte + ".";
     // L'hôte dit où il en est (étape et pourcentage de sa barre) : on le montre tel quel.
     if (e.mode === "autre" && h && h.etat !== "enligne" && h.avancement && h.avancement.texte)
-      detail = h.avancement.texte + (h.avancement.part > 0 ? " · " + h.avancement.part + " %" : "") + " chez " + h.pseudo + ".";
+      detail = h.avancement.texte + (h.avancement.part > 0 ? ", " + h.avancement.part + " %" : "") + " chez " + h.pseudo + ".";
     // Au repos, l'appli dit « Clique sur Démarrer chez moi… » : le bouton et le journal le disent déjà.
     if (e.mode === "libre" && /^(Clique sur «\s*(Démarrer|Héberger) chez moi\s*»|Prêt\.?$)/.test(detail)) detail = "";
     // Libre : d'où vient le monde (le pied de page n'existe plus).
@@ -1623,7 +1623,7 @@
       : "say salut, op " + (e.pseudo || "Pseudo") + ", whitelist add Pseudo…";
 
     $("titreConsole").textContent = "Console";
-    $("titreJoueurs").textContent = "En ligne · " + joueurs.length;
+    $("titreJoueurs").textContent = "En ligne (" + joueurs.length + ")";
     afficherPseudo(e);
     if (!$("creation").hidden && $("creaSuivi").hidden) verifierCrea();
     suivreSauvegardes(e);
@@ -1631,6 +1631,8 @@
 
   // ---------- serveurs ----------
   // Installation guidée : le code (ou la phrase) porte à la fin le cloud où aller, ABCD-EFGH-JKMN@cloudex-7f3k2p.
+  // Un lien d'invitation du site (…/<serveur>#invite/<code>) porte ce même code.
+  const codeInvite = (t) => { const m = /(?:cloudex-web\.([a-z0-9-]+)\.workers\.dev\/.*)?#invite\/([0-9A-Za-z-]+)(@[a-z0-9-]+)?/.exec(t); return m ? m[2] + (m[3] || (m[1] ? "@" + m[1] : "")) : String(t || "").trim(); };
   const sansInstallation = (t) => String(t || "").replace(/\s*@.*$/, "");
   const normaliserCode = (t) => String(t || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 
@@ -1647,9 +1649,10 @@
     if (e.invitation) { montrerEcran("invitation"); return; }
     if (ecran === "invitation" || (n.pret && ["connexion", "navigateur", "installation"].includes(ecran) && !(installation && installation.fini))) montrerEcran("choix");
     $("btnCreerMes").hidden = !(aMoi || (!n.pret && n.installable));
+    $("sansPhrase").hidden = !!n.pret || !n.installable;
     $("btnCreerMes").querySelector("small").textContent = aMoi ? "Ton Cloudex est prêt" : "Avec ton compte Cloudflare";
     if (!n.pret && (n.installable || n.guidee)) aideAccueil(erreurCode || "", !!erreurCode);
-    else if (!n.pret) aideAccueil("Le fichier app\\connexion.txt manque : l’appli ne peut pas joindre le cloud.", true);
+    else if (!n.pret) aideAccueil("Il manque un fichier à Cloudex (connexion.txt). Redemande Cloudex à l’admin.", true);
     else if (erreurCode) aideAccueil(erreurCode, true);
     else aideAccueil(e.migration ? "Récupération de ton serveur…" : "", false);
   }
@@ -1664,8 +1667,8 @@
     for (const x of $("accueil").querySelectorAll("[data-sur]")) x.hidden = !x.dataset.sur.split(" ").includes(nom);
     if (nom !== "rejoindre" && nom !== "retrouver") return;
     const champ = $("champCode"), phrase = nom === "retrouver";
-    champ.placeholder = phrase ? "loup lune sable vent" : "ABCD-EFGH-JKMN";
-    champ.setAttribute("aria-label", phrase ? "Phrase de compte" : "Code du serveur");
+    champ.placeholder = phrase ? "loup lune sable vent" : "Lien ou code";
+    champ.setAttribute("aria-label", phrase ? "Phrase de compte" : "Lien d’invitation ou code du serveur");
     champ.value = "";
     champ.focus();
   }
@@ -1733,6 +1736,7 @@
     envoyer({ action: "installer" });
   }
   $("btnCreerMes").addEventListener("click", () => { const n = etat.nuage || {}; if (n.pret) ouvrirCreation(); else montrerEcran("connexion"); });
+  $("btnSansPhrase").addEventListener("click", () => $("btnCreerMes").click());
   $("btnRetrouver").addEventListener("click", () => montrerEcran("retrouver"));
   $("btnRejoindreDes").addEventListener("click", () => montrerEcran("rejoindre"));
   $("btnConnecter").addEventListener("click", () => installer($("btnConnecter")));
@@ -1760,7 +1764,7 @@
     if (r.erreur) return ["Cloud injoignable", ""];
     const h = r.hebergeur;
     if (r.demande) return [sansPoint(r.demande) + " demande à entrer", "ambre"];
-    if (!h) return ["Arrêté", ""];
+    if (!h) return ["Éteint", ""];
     if (r.relais) return [h.pseudo + " veut arrêter", "ambre"];
     if (h.etat === "enligne") return [chez(h.pseudo, r.joueurs), "vert"];
     if (h.etat === "arret" || h.etat === "envoi") return [h.pseudo + " arrête le serveur…", "ambre"];
@@ -1847,9 +1851,9 @@
 
   function modalCode(titre, texte) {
     const valider = () => {
-      const v = $("modalChamp").value.trim();
+      const v = codeInvite($("modalChamp").value);
       if (normaliserCode(sansInstallation(v)).length < 8) {
-        $("modalAide").textContent = "Un code d’accès a 12 caractères, comme ABCD-EFGH-JKMN.";
+        $("modalAide").textContent = "Il faut un lien d’invitation, ou un code comme ABCD-EFGH-JKMN.";
         $("modalAide").className = "aide err";
         return false;
       }
@@ -1861,8 +1865,8 @@
       envoyer({ action: "code", texte: v });
       return false;   // la fenêtre se ferme quand le code est accepté
     };
-    ouvrirModal({ titre: titre || "Ajouter un serveur", texte: texte || "Entre le code d’accès que t’a donné l’admin du serveur.",
-      champ: { placeholder: "XXXX-XXXX-XXXX", aide: "", max: 90, code: true },
+    ouvrirModal({ titre: titre || "Ajouter un serveur", texte: texte || "Colle le lien d’invitation ou le code du serveur.",
+      champ: { placeholder: "Lien ou code", aide: "", max: 300 },
       boutons: [{ texte: "Annuler", action: () => { attenteCode = null; } }, { texte: "Ajouter", style: "vert", action: valider }], garde: true });
     $("modalChamp").onkeydown = (ev) => { if (ev.key === "Enter") valider(); };
   }
@@ -1923,7 +1927,7 @@
     const indet = !p.total;
     $("prog").classList.toggle("indet", indet);
     $("progTexte").textContent = p.texte;
-    $("progChiffres").textContent = indet ? "" : mo(p.fait) + " / " + mo(p.total) + " · " + Math.floor(100 * p.fait / p.total) + " %";
+    $("progChiffres").textContent = indet ? "" : mo(p.fait) + " / " + mo(p.total) + ", " + Math.floor(100 * p.fait / p.total) + " %";
     if (!indet) $("progBarre").style.width = Math.min(100, 100 * p.fait / p.total) + "%";
     else $("progBarre").style.width = "";
   }
@@ -1997,7 +2001,7 @@
       if (rate && d.texte) { const info = document.createElement("div"); info.className = "info"; info.innerHTML = '<span class="bof"></span>'; info.firstChild.textContent = "Pas cette fois : " + d.texte + "."; li.append(info); }
       liste.append(li);
     });
-    $("directNote").textContent = d.etape === "fini" ? "C’est fait : tes potes peuvent entrer." : "";
+    $("directNote").textContent = d.etape === "fini" ? "C’est fait. Tes potes peuvent entrer." : "";
     $("directFermer").textContent = d.etape === "fini" || passe ? "OK" : "Fermer";
   }
   $("directFermer").addEventListener("click", () => couche("fenDirect", false));
@@ -2020,7 +2024,7 @@
     const aRegler = (menus, bouton, action) => '<div class="a-regler"><span>' + menus.map(esc).join(icone("i-chevron")) + "</span>"
       + (bouton ? '<button class="bouton petit" data-box="' + action + '">' + bouton + "</button>" : "") + "</div>";
     const page = x.page ? "Ouvrir" : null, note = (t) => '<p class="note">' + t + "</p>";
-    const laisse = "Ou laisse un pote héberger : le monde l’attend déjà dans le cloud.";
+    const laisse = "Ou laisse un pote héberger, le monde l’attend déjà dans le cloud.";
     switch (x.cas) {
       case "upnp": return { titre: "Ouvre " + b.ta + " à tes potes", sous: "Un réglage à activer, une seule fois.", essai: true,
         corps: aRegler(b.upnp || BOX_INCONNUE.upnp, page, "ouvrir") + "<details><summary>" + icone("i-chevron") + "Ouvrir le port à la main</summary><dl><dt>Protocole</dt><dd>" + esc(x.proto)
@@ -2032,13 +2036,13 @@
       case "ip": return x.fai === "free"
         ? { titre: "Demande ton adresse complète", sous: "Free partage ton adresse entre plusieurs abonnés. L’adresse complète est gratuite.", essai: true,
             corps: aRegler(["Ma Freebox", "Demander une adresse IP fixe V4 full-stack"], x.page ? "Espace abonné" : null, "ouvrir") + note("Redémarre ensuite la Freebox.") }
-        : { titre: "Tes potes ne peuvent pas entrer", sous: "Ta box n’a pas d’adresse Internet à elle : ton opérateur la partage, ou une autre box est devant.", essai: true,
+        : { titre: "Tes potes ne peuvent pas entrer", sous: "Ta box n’a pas d’adresse Internet à elle. Ton opérateur la partage, ou une autre box est devant.", essai: true,
             corps: note("Demande une adresse IPv4 dédiée à ton opérateur. " + laisse) };
       case "vpn": return { titre: "Coupe ton VPN", sous: "Tes potes ne peuvent pas entrer à travers lui.", essai: true, pc: true, corps: "" };
       case "parefeu": return { titre: "Windows bloque tes potes", sous: "Laisse-le ouvrir le passage, une seule fois sur ce PC.", essai: true, pc: true,
         corps: aRegler(["Accord de Windows"], "Autoriser", "autoriser") };
       case "ipv6": return { titre: "Certains potes ne pourront pas entrer", sous: "Ta connexion ne reçoit qu’en IPv6. La plupart des box l’ont, pas tous les téléphones ni le Wi-Fi de l’école.", ouvert: true, corps: "" };
-      default: return { titre: "Tes potes ne peuvent pas entrer", sous: "Cette connexion (4G, 5G ou réseau partagé) ne laisse entrer personne.", corps: note("Laisse un pote héberger : le monde l’attend déjà dans le cloud.") };
+      default: return { titre: "Tes potes ne peuvent pas entrer", sous: "Cette connexion (4G, 5G ou réseau partagé) ne laisse entrer personne.", corps: note("Laisse un pote héberger, le monde l’attend déjà dans le cloud.") };
     }
   }
   let boxAffichee = null, boxVue = null;   // boxVue : le dernier blocage, montré réglé avec le même logo
@@ -2096,13 +2100,13 @@
   function afficherBandeaux(e) {
     const liste = [];
     const n = e.nuage || {};
-    if (!n.pret) liste.push(bandeau("", "Le fichier <b>app\\connexion.txt</b> manque : l’appli ne peut pas savoir qui héberge le serveur."));
-    else if (e.codeRefuse) liste.push(bandeau("", "Le code d’accès de <b>" + esc(e.serveur.nom) + "</b> n’est plus valable : l’admin l’a sans doute changé. Demande-lui le nouveau.",
-      [{ texte: "Entrer le nouveau code", action: () => modalCode("Nouveau code d’accès", "Entre le nouveau code de " + e.serveur.nom + ".") }]));
+    if (!n.pret) liste.push(bandeau("", "Il manque un fichier à Cloudex (connexion.txt). Redemande Cloudex à l’admin."));
+    else if (e.codeRefuse) liste.push(bandeau("", "Le code de <b>" + esc(e.serveur.nom) + "</b> a changé. Demande le nouveau à l’admin.",
+      [{ texte: "Entrer le nouveau code", action: () => modalCode("Nouveau code du serveur", "Colle le nouveau lien d’invitation ou le nouveau code de " + e.serveur.nom + ".") }]));
     else if (e.cloudPerdu) liste.push(bandeau("", (e.cloudPerdu === "seau" ? "Le stockage des serveurs" : "La liste des serveurs") + " a été effacé" + (e.cloudPerdu === "seau" ? "" : "e") + " chez Cloudflare."
         + (e.cloudPerduAdmin ? "" : " L’admin peut réparer depuis son PC."),
       e.cloudPerduAdmin ? [{ texte: "Réparer", style: "vert", enCours: cloudEnReparation, action: reparerCloud }] : []));
-    else if (n.erreur) liste.push(bandeau("", "Le cloud ne répond pas (" + esc(n.erreur) + "). Sans lui, impossible de savoir qui héberge : vérifie ta connexion internet."));
+    else if (n.erreur) liste.push(bandeau("", "Le cloud ne répond pas (" + esc(n.erreur) + "). Vérifie ta connexion Internet."));
     const rep = e.reparation;
     if (rep && !e.cloudPerdu) liste.push(bandeau("", "Il manque des fichiers à ce monde.", [{ texte: "Réparer", style: "vert", enCours: rep.enCours, action: () => envoyer({ action: "reparer" }) }]));
     if (e.alerte) liste.push(bandeau("", esc(e.alerte), [{ texte: "OK", action: () => envoyer({ action: "alerteOk" }) }]));
@@ -2118,8 +2122,8 @@
       const choix = (decision) => () => envoyer({ action: "acces", pseudo: d.pseudo, decision });
       const plus = i === 2 && demandes.length > 3 ? " (et " + (demandes.length - 3) + " autre" + (demandes.length > 4 ? "s" : "") + " demande" + (demandes.length > 4 ? "s" : "") + ")" : "";
       const b = bandeau("demande", endroit
-          ? "<b>" + esc(sansPoint(d.pseudo)) + "</b> se connecte depuis un nouvel endroit. C’est bien lui ?" + plus
-          : "<b>" + esc(sansPoint(d.pseudo)) + "</b>" + (d.pseudo.startsWith(".") ? " (Bedrock)" : "") + " demande à entrer sur " + esc(e.serveur.nom) + ". Tu le connais ?" + plus,
+          ? "<b>" + esc(sansPoint(d.pseudo)) + "</b> se connecte depuis un nouvel endroit. C’est bien lui ?" + plus
+          : "<b>" + esc(sansPoint(d.pseudo)) + "</b>" + (d.pseudo.startsWith(".") ? " (Bedrock)" : "") + " demande à entrer sur " + esc(e.serveur.nom) + ". Tu le connais ?" + plus,
         endroit ? [{ texte: "Non", attente: true, action: choix("refuser") }, { texte: "Oui, c’est lui", style: "vert", attente: true, action: choix("accepter") }]
                 : [{ texte: "Refuser", attente: true, action: choix("refuser") }, { texte: "Accepter", style: "vert", attente: true, action: choix("accepter") }]);
       b.prepend(avatar(d.pseudo));
@@ -2131,7 +2135,7 @@
     const h = e.hebergeur;
     if (p && p.moi) {
       if (p.candidat && p.attente) liste.push(bandeau("ok", "<b>" + esc(p.candidat) + "</b> prend la main. Le serveur reste allumé pendant qu’il récupère le monde, puis s’arrête ici et démarre chez lui."));
-      else if (p.candidat) liste.push(bandeau("ok", "<b>" + esc(p.candidat) + "</b> prend la main : enregistrement du monde, puis envoi vers le cloud…"));
+      else if (p.candidat) liste.push(bandeau("ok", "<b>" + esc(p.candidat) + "</b> prend la main. Le monde s’enregistre, puis part au cloud…"));
       else liste.push(bandeau("info", "En attente de quelqu’un pour prendre la main <span id='compte'></span>. Les joueurs connectés sont prévenus dans le chat.",
         [{ texte: "Annuler", attente: true, action: () => envoyer({ action: "annulerPassage" }) }]));
     } else if (p && h && e.mode === "autre") {
@@ -2151,23 +2155,23 @@
     if (h && h.muet && e.mode === "autre" && !p)
       liste.push(bandeau("", "<b>" + esc(h.pseudo) + "</b> ne répond plus (coupure ?). Sans nouvelles dans 2 minutes, le serveur sera libéré."));
     if (e.reserve && e.mode === "libre") {
-      if (e.reserve.moi) liste.push(bandeau("ok", "Le monde est arrivé : le serveur démarre chez toi."));
-      else liste.push(bandeau("info", "Passage de main en cours : la place est réservée à <b>" + esc(e.reserve.pseudo) + "</b> pendant quelques minutes."));
+      if (e.reserve.moi) liste.push(bandeau("ok", "Le monde est arrivé, le serveur démarre chez toi."));
+      else liste.push(bandeau("info", "La place est gardée pour <b>" + esc(e.reserve.pseudo) + "</b> pendant quelques minutes."));
     }
-    if (e.envoiRate) liste.push(bandeau("", "Le monde n’est pas encore dans le cloud. L’appli réessaie toutes les 2 minutes : laisse-la ouverte.",
+    if (e.envoiRate) liste.push(bandeau("", "Le monde n’est pas encore dans le cloud. L’appli réessaie toutes les 2 minutes. Laisse-la ouverte.",
       [{ texte: "Réessayer maintenant", attente: true, action: () => envoyer({ action: "reessayerEnvoi" }) }]));
     if (!e.serveur.joignable && n.pret && !e.codeRefuse)
-      liste.push(bandeau("info", "<b>" + esc(e.serveur.nom) + "</b> n’a pas d’adresse internet : on ne peut le rejoindre que depuis le PC qui l’héberge.",
+      liste.push(bandeau("info", "<b>" + esc(e.serveur.nom) + "</b> n’a pas d’adresse. On ne peut le rejoindre que depuis le PC qui l’héberge.",
         e.admin ? [{ texte: "Lui donner une adresse", action: ouvrirAdresse }] : []));
     // Consoles : MCXboxBroadcast attend qu'on relie le compte Microsoft du serveur (admin seulement).
     const co = e.consoles || {};
     if (co.connexion && e.mode === "moi")
-      liste.push(bandeau("info", "Connecte le compte console du serveur : ouvre <b>" + esc(co.connexion.lien) + "</b> et entre le code <b>"
+      liste.push(bandeau("info", "Connecte le compte console du serveur. Ouvre <b>" + esc(co.connexion.lien) + "</b> et entre le code <b>"
         + esc(co.connexion.code) + "</b>. Utilise le compte Microsoft créé pour le serveur, pas le tien.",
         [{ texte: "Copier le code", action: () => envoyer({ action: "copier", texte: co.connexion.code }) },
          { texte: "Ouvrir la page", style: "vert", action: () => envoyer({ action: "lien", url: co.connexion.lien }) }]));
     if (co.alerte === "invisible" && e.mode === "moi")
-      liste.push(bandeau("", "Le compte console cache qu’il est en ligne : ses amis ne voient pas le serveur. Sur xbox.com, dans Confidentialité, règle « Les autres peuvent voir si vous êtes en ligne » sur « Tout le monde »."));
+      liste.push(bandeau("", "Le compte console cache qu’il est en ligne, ses amis ne voient pas le serveur. Sur xbox.com, dans Confidentialité, règle « Les autres peuvent voir si vous êtes en ligne » sur « Tout le monde »."));
     if (co.alerte === "age" && e.mode === "moi")
       liste.push(bandeau("", "Le compte console doit faire vérifier son âge sur xbox.com, sinon le serveur peut ne pas apparaître chez ses amis."));
 
@@ -2743,7 +2747,7 @@
     $("compteExemples").innerHTML = (m.exemples || []).map((a) => logoAgent(a, true)).join("");
     const nbSrv = (n) => n === 1 ? "1 serveur" : n + " serveurs";
     $("compteAgents").innerHTML = (m.agents || []).map((a) => '<div class="agent">' + logoAgent(a) + '<div class="qui"><b>' + esc(a.nom) + "</b><small>"
-      + esc((a.domaine && a.domaine !== a.nom ? a.domaine + " · " : "") + "relié " + quand(a.relie) + " · lit " + nbSrv(a.serveurs || 0)) + "</small></div>"
+      + esc((a.domaine && a.domaine !== a.nom ? a.domaine + ", " : "") + "relié " + quand(a.relie) + ", lit " + nbSrv(a.serveurs || 0)) + "</small></div>"
       + '<button class="bouton petit" data-agent="' + esc(a.id) + '" title="Couper ' + esc(a.nom) + ' : il ne lira plus rien">Couper</button></div>').join("");
     $("compteServeurs").innerHTML = (m.serveurs || []).length
       ? m.serveurs.map((s) => '<div class="compte-srv"><img src="jeux/' + jeuConnu(s.jeu) + '.png" alt="' + esc(JEUX[jeuConnu(s.jeu)]) + '"><span>' + esc(s.nom) + "</span></div>").join("")
@@ -2840,7 +2844,7 @@
     $("accesConsole").hidden = !compte && !(e.admin && e.serveur.joignable);
     $("adrConsole").textContent = compte || "—";
     $("aideConsole").textContent = compte ? "Ajouter ce compte en ami, puis onglet Amis"
-      : ouvert ? "Compte pas encore connecté : l’admin doit héberger une fois" : "Pas encore ouvert aux consoles";
+      : ouvert ? "Pas encore connecté, l’admin doit héberger une fois" : "Pas encore ouvert aux consoles";
     $("btnConsoles").hidden = ouvert || !e.admin;
     $("btnConsoles").disabled = e.mode !== "libre" || e.maj || e.majPlugins || e.relais || !!e.reserve || !e.peutChanger;
     $("btnConsoles").title = e.mode === "libre" ? "Ajoute MCXboxBroadcast au serveur pour tout le monde"
@@ -3056,7 +3060,6 @@
       $("modalChamp").value = champ.valeur || "";
       $("modalChamp").placeholder = champ.placeholder || "";
       $("modalChamp").maxLength = champ.max || 16;
-      $("modalChamp").classList.toggle("code", !!champ.code);
       $("modalAide").textContent = champ.aide || "";
     }
     const zone = $("modalBoutons");
@@ -3087,16 +3090,16 @@
       ouvrirModal({ titre: "Le monde n’est pas encore envoyé", texte: "Si tu fermes, il sera envoyé au prochain lancement de l’appli, à condition que personne n’ait repris le serveur entre-temps.",
         boutons: boutons.concat({ texte: "Fermer quand même", style: "danger", action: () => envoyer({ action: "fermerForce" }) }) });
     } else if (m.plugins) {
-      ouvrirModal({ titre: "Mise à jour des plugins en cours", texte: "Fermer maintenant l’annule : rien ne change dans le cloud, tu pourras la relancer plus tard.",
+      ouvrirModal({ titre: "Mise à jour des plugins en cours", texte: "Fermer maintenant l’annule. Tu pourras la relancer plus tard.",
         boutons: boutons.concat({ texte: "Annuler la mise à jour et fermer", style: "danger", action: () => envoyer({ action: "fermer" }) }) });
     } else if (m.etat === "synchro") {
-      ouvrirModal({ titre: "Le serveur se prépare", texte: "Fermer maintenant annule le démarrage. Rien n’est perdu : tu pourras relancer plus tard.",
+      ouvrirModal({ titre: "Le serveur se prépare", texte: "Fermer maintenant annule le démarrage. Rien n’est perdu.",
         boutons: boutons.concat({ texte: "Annuler le démarrage et fermer", style: "danger", action: () => envoyer({ action: "fermer" }) }) });
     } else {
       if (m.autres > 0) boutons.push({ texte: "Passer la main puis fermer", action: () => envoyer({ action: "fermerPasser" }) });
       ouvrirModal({ titre: "Le serveur tourne encore",
         texte: m.autres > 0
-          ? m.autres + (m.autres > 1 ? " joueurs sont connectés" : " joueur est connecté") + ". Tu peux proposer à quelqu’un de reprendre le serveur sur son PC, ou l’arrêter : le monde est enregistré et envoyé au cloud dans les deux cas."
+          ? m.autres + (m.autres > 1 ? " joueurs sont connectés" : " joueur est connecté") + ". Tu peux proposer à quelqu’un de reprendre le serveur sur son PC, ou l’arrêter. Le monde part au cloud dans les deux cas."
           : "L’appli va l’arrêter proprement, enregistrer le monde et l’envoyer au cloud avant de se fermer.",
         boutons: boutons.concat({ texte: "Arrêter et fermer", style: "danger", action: () => envoyer({ action: "fermer" }) }) });
     }
@@ -3109,7 +3112,7 @@
     if (!c) return;
     ouvrirModal({ titre: c.pseudo + " n’a pas envoyé son monde",
       texte: "Sa partie s’est coupée à " + heure(c.quand) + ". En hébergeant maintenant, tu repars du monde de " + heure(c.envoi)
-        + " : ce qu’il a joué depuis resterait sur son PC, pas dans le monde.",
+        + ". Ce qu’il a joué depuis resterait sur son PC, pas dans le monde.",
       boutons: [{ texte: "Attendre", style: "vert", action: () => {} },
                 { texte: "Héberger quand même", style: "danger", action: () => envoyer({ action: "demarrer", malgreCoupure: true }) }] });
   }
@@ -3156,7 +3159,7 @@
     const valider = () => {
       const v = $("modalChamp").value.trim();
       if (!/^[A-Za-z0-9_]{3,16}$/.test(v)) {
-        $("modalAide").textContent = "3 à 16 caractères : lettres, chiffres ou _ (comme ton pseudo Minecraft Java).";
+        $("modalAide").textContent = "3 à 16 caractères : lettres, chiffres ou _.";
         $("modalAide").className = "aide err";
         return false;
       }
@@ -3175,7 +3178,7 @@
   const RESERVES = ["appli", "registre", "www", "mail", "smtp", "ftp", "api", "admin", "minecraft", "bedrock", "send"];
   const ETAPES = [
     ["verif", "Vérification du nom et de l’adresse"],
-    ["telechargement", "Téléchargement de Paper et des plugins"],
+    ["telechargement", "Téléchargement de Minecraft"],
     ["lancement", "Premier lancement (création du monde)"],
     ["enregistrement", "Enregistrement dans le cloud"]
   ];
@@ -3255,8 +3258,8 @@
   // Pourquoi un monde ne s'importe pas (null : il s'importe). Une partie Palworld en coop est convertie
   // (coop.js) : il lui faut le compte Steam de son hôte.
   const refusMonde = (m) => m.refus || (m.coop && !m.steam ? "Choisis-la dans son dossier d’origine, SaveGames\\<compte Steam>" : null);
-  const detailMonde = (m) => (m.jeu === "palworld" ? (m.coop && m.nom ? "Partie en coop · " : "") + (m.joueurs ? m.joueurs + " joueur" + (m.joueurs > 1 ? "s" : "") : "aucun joueur") : "Minecraft " + m.version)
-    + " · " + octets(m.taille) + " · " + quand(m.date).replace(/ à .*/, "");
+  const detailMonde = (m) => (m.jeu === "palworld" ? (m.coop && m.nom ? "Partie en coop, " : "") + (m.joueurs ? m.joueurs + " joueur" + (m.joueurs > 1 ? "s" : "") : "aucun joueur") : "Minecraft " + m.version)
+    + ", " + octets(m.taille) + ", " + quand(m.date).replace(/ à .*/, "");
   function carteMonde(m, texte) {
     const d = document.createElement("div");
     d.append(elt("span", "", nomMonde(m)), elt("small", "", texte));
@@ -3358,7 +3361,7 @@
   // (null : tout va bien).
   function erreurReglages() {
     const r = reglagesCrea();
-    const nombres = [["joueursMax", 1, 200, "Joueurs max."], ["distanceVue", 3, 32, "Distance d’affichage (réglages avancés)"],
+    const nombres = [["joueursMax", 1, 200, "Joueurs max."], ["distanceVue", 3, 32, "Distance de vue (réglages avancés)"],
       ["distanceSimulation", 3, 32, "Distance de simulation (réglages avancés)"],
       ["protectionSpawn", 0, 64, "Protection du point d’apparition (réglages avancés)"]];
     for (const [cle, min, max, nom] of nombres)
@@ -3368,9 +3371,9 @@
     // L'appli en garde 50 par liste : au-delà, en jeu avec /op ou /whitelist add.
     const differents = (l) => new Set(l.map((p) => p.toLowerCase())).size;
     if (differents(r.operateurs) > 50 || differents(r.autorises) > 50)
-      return "50 pseudos au plus par liste : ajoute les autres en jeu (/op, /whitelist add).";
+      return "50 pseudos au plus par liste. Ajoute les autres en jeu (/op, /whitelist add).";
     if (r.listeBlanche && !r.operateurs.length && !r.autorises.length)
-      return "Liste blanche vide : ajoute au moins un opérateur ou un joueur autorisé, sinon personne ne pourra entrer.";
+      return "Liste blanche vide. Ajoute au moins un opérateur ou un joueur autorisé, sinon personne ne pourra entrer.";
     return null;
   }
 
@@ -3425,20 +3428,20 @@
     const erreurInfos = infosCrea && (infosCrea.erreur || (!pal && infosCrea.erreurVersions));
     const champ = joignable ? "l’adresse" : "l’identifiant";
     let erreur = null, attention = null;
-    if (!etat.peutChanger) erreur = "Le serveur affiché doit être arrêté, et l’appli au repos (ni synchro ni mise à jour) : la création lance " + (pal ? "le serveur dédié" : "Paper") + " sur ce PC.";
+    if (!etat.peutChanger) erreur = "Ce PC est occupé. Arrête d’abord le serveur qu’il héberge, ou réessaie dans un instant.";
     else if (erreurInfos) erreur = "Impossible de préparer la création : " + erreurInfos;
     else if (!nom) erreur = tape ? "Donne un nom au serveur." : "";
     else if (id.length < 2 || !ID_VALIDE.test(id)) erreur = (joignable ? "Adresse" : "Identifiant") + " : 2 à 32 lettres minuscules, chiffres ou tirets (pas de tiret au début ni à la fin).";
-    else if (RESERVES.includes(id)) erreur = "« " + id + " » est réservé : choisis " + (joignable ? "une autre adresse." : "un autre identifiant.");
+    else if (RESERVES.includes(id)) erreur = "« " + id + " » est réservé. Choisis " + (joignable ? "une autre adresse." : "un autre identifiant.");
     else if (infosCrea && (infosCrea.ids || []).includes(id)) erreur = "Un serveur a déjà " + champ + " « " + id + " ».";
-    else if (mondeImporte && !pal && infosCrea && !$("creaVersion").value) erreur = "Paper n’existe pas encore pour Minecraft " + mondeImporte.version + " : réessaie plus tard.";
+    else if (mondeImporte && !pal && infosCrea && !$("creaVersion").value) erreur = "Paper n’existe pas encore pour Minecraft " + mondeImporte.version + ". Réessaie plus tard.";
     else if (!pal) erreur = erreurReglages();
     // Domaine pas encore choisi, ou en route : la suite se passe sous l'adresse, sans message en double.
-    if (erreur === null && joignable && choixDomaine() && !domainePret()) erreur = domaine.infos && !domaine.voulu && !domaine.form ? "Choisis un domaine au bout de l’adresse." : "";
+    if (erreur === null && joignable && choixDomaine() && !domainePret()) erreur = domaine.infos && !domaine.voulu && !domaine.form ? "Choisis un domaine au bout de l’adresse. Il y en a un gratuit." : "";
     if (!joignable && !pal)
-      attention = "Sans adresse internet, on ne le rejoint que depuis le PC qui l’héberge (localhost). Elle sert juste d’identifiant.";
+      attention = "Sans adresse, on ne le rejoint que depuis le PC qui l’héberge.";
     else if (!pal && versionEnTest($("creaVersion").value))
-      attention = "Paper est encore en test pour Minecraft " + $("creaVersion").value + " : les joueurs Bedrock ne pourront peut-être pas entrer tout de suite.";
+      attention = "Paper est encore en test pour Minecraft " + $("creaVersion").value + ". Les joueurs Bedrock ne pourront peut-être pas entrer tout de suite.";
     const aide = $("creaAide");
     aide.textContent = erreur || attention || "";
     aide.className = "aide" + (erreur ? " err" : attention && joignable ? " attention" : "");
@@ -3761,7 +3764,7 @@
 
   function majCreation(m) {
     if (!crea) return;
-    if (m.annule) { montrerFormulaire("Création annulée : rien n’a été enregistré."); return; }
+    if (m.annule) { montrerFormulaire("Création annulée. Rien n’a été enregistré."); return; }
     if (m.etape) Object.assign(crea, { etape: m.etape, texte: m.texte, fait: m.fait || 0, total: m.total || 0 });
     if (m.erreur) crea.erreur = m.erreur;
     if (m.fini && mondeImporte) mondesAutres = mondesAutres.filter((x) => x.chemin !== mondeImporte.chemin);
@@ -3797,7 +3800,7 @@
           info.className = "info";
           const texte = document.createElement("span");
           texte.id = "creaTexte";
-          if (crea.erreur) { texte.className = "err"; texte.textContent = "Création ratée : " + crea.erreur; }
+          if (crea.erreur) { texte.className = "err"; texte.textContent = "Création ratée : " + crea.erreur.replace(/\.?$/, "."); }
           info.append(texte);
           if (!crea.erreur) {
             const prog = document.createElement("div");
@@ -3812,16 +3815,16 @@
       });
 
       $("creaFin").hidden = !crea.fin;
-      if (crea.fin) $("creaCode").querySelector("code").textContent = crea.code || "—";
+      if (crea.fin) {
+        $("creaCodeNom").textContent = crea.site ? "Lien d’invitation" : "Code du serveur";
+        $("creaCode").querySelector("code").textContent = invitationCrea() || "—";
+      }
+      const invite = crea.site && !pal && !crea.adresse ? "Envoie ce lien à tes potes s’ils veulent héberger." : crea.site ? "Envoie ce lien à tes potes. Il leur donne l’adresse, et Cloudex s’ils veulent héberger." : "Donne ce code à tes potes, avec Cloudex.zip s’ils veulent héberger.";
       $("creaTexteFin").textContent = crea.fin && pal
-        ? "Donne ce code à tes potes (avec « Cloudex.zip » s’ils n’ont pas encore l’appli). Le serveur démarre maintenant chez toi pour envoyer son monde dans le cloud ; l’adresse et le mot de passe s’affichent dès qu’il est en ligne. Arrête-le quand tu veux."
+        ? invite + " Le serveur démarre chez toi. Son adresse et son mot de passe s’affichent dès qu’il est en ligne."
         : crea.fin
-        ? "Donne ce code à tes potes (avec « Cloudex.zip » s’ils n’ont pas encore l’appli). Le serveur démarre maintenant chez toi pour envoyer son monde dans le cloud"
-          + (crea.adresse ? " ; son adresse " + crea.adresse + " sera prête dès qu’il sera en ligne." : ".")
-          + " Arrête-le quand tu veux."
+        ? invite + " Le serveur démarre chez toi" + (crea.adresse ? ", à l’adresse " + crea.adresse + "." : ".")
         : "";
-      // La page du serveur (qui héberge, joueurs, stuff), faite en même temps que lui.
-      if (crea.fin && crea.site) $("creaTexteFin").textContent += " Il a aussi sa page, " + crea.site.replace(/^https:\/\//, "") + "\u00a0: qui héberge, les joueurs" + " et leur stuff.";
       const remarques = (crea.fin && crea.remarques) || [];
       $("creaRemarques").textContent = remarques.length ? "À noter : " + remarques.join(" ; ") + "." : "";
       const zone = $("creaBoutons");
@@ -3855,7 +3858,7 @@
     prog.hidden = indet;   // l'icône qui tourne suffit quand on ne sait pas combien il reste
     const [lib, chiffres] = prog.querySelectorAll(".lib span");
     lib.textContent = "";
-    chiffres.textContent = indet ? "" : mo(crea.fait) + " / " + mo(crea.total) + " · " + Math.floor(100 * crea.fait / crea.total) + " %";
+    chiffres.textContent = indet ? "" : mo(crea.fait) + " / " + mo(crea.total) + ", " + Math.floor(100 * crea.fait / crea.total) + " %";
     prog.querySelector(".barre i").style.width = indet ? "" : Math.min(100, 100 * crea.fait / crea.total) + "%";
   }
 
@@ -3885,10 +3888,11 @@
     $(id).addEventListener("change", () => { majDependances(); verifierCrea(); });
   for (const id of ["creaJoueursMax", "creaOps", "creaAutorises", "creaVue", "creaSimulation", "creaSpawn"])
     $(id).addEventListener("input", verifierCrea);
+  const invitationCrea = () => (crea.site && crea.code ? crea.site + "#invite/" + (/\.workers\.dev\//.test(crea.site) ? sansInstallation(crea.code) : crea.code) : crea.code);
   $("creaCode").addEventListener("click", () => {
     if (!crea || !crea.code) return;
-    envoyer({ action: "copier", texte: crea.code });
-    toast("Code copié");
+    envoyer({ action: "copier", texte: invitationCrea() });
+    toast(crea.site ? "Lien copié" : "Code copié");
   });
 
   // ---------- adresse d'un serveur (admin) ----------
@@ -3896,7 +3900,7 @@
   const titreAdresse = () => "Donner une adresse à « " + etat.serveur.nom + " »";
 
   function ouvrirAdresse() {
-    ouvrirModal({ titre: titreAdresse(), texte: "Tes potes pourront le rejoindre par internet, à une adresse à son nom.",
+    ouvrirModal({ titre: titreAdresse(), texte: "Tes potes pourront le rejoindre par Internet, à une adresse à son nom.",
       boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Lui donner l’adresse", style: "vert", action: donnerAdresse }] });
   }
 
@@ -3911,7 +3915,7 @@
     if (!adresseDemandee) return;
     adresseDemandee = false;
     ouvrirModal({ titre: titreAdresse(), boutons: [{ texte: "OK", style: "vert", action: () => {} }],
-      texte: m.erreur ? "Adresse pas donnée : " + m.erreur + "." : "« " + etat.serveur.nom + " » a maintenant une adresse : elle marchera dès son prochain démarrage." });
+      texte: m.erreur ? "Adresse pas donnée : " + m.erreur + "." : "« " + etat.serveur.nom + " » a maintenant une adresse. Elle marchera dès son prochain démarrage." });
   }
 
   // ---------- ouvrir aux consoles (admin) ----------
@@ -3919,8 +3923,8 @@
   // apparaîtra dans l'onglet Amis des consoles, sur un compte Microsoft créé pour lui.
   $("btnConsoles").addEventListener("click", () => {
     ouvrirModal({ titre: "Ouvrir aux consoles", texte: "Les joueurs PS5, Xbox et Switch verront « " + etat.serveur.nom + " » dans l’onglet Amis de Minecraft, "
-      + "après avoir ajouté en ami le compte Microsoft du serveur. Crée ce compte avant (un compte à part, pas le tien) : "
-      + "tu le connecteras en hébergeant le serveur juste après.",
+      + "après avoir ajouté en ami le compte Microsoft du serveur. Crée ce compte avant (un compte à part, pas le tien). "
+      + "Tu le connecteras en hébergeant le serveur juste après.",
       boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Ouvrir aux consoles", style: "vert", action: () => envoyer({ action: "ouvrirConsoles" }) }] });
   });
 
@@ -3941,7 +3945,7 @@
 
   function ouvrirSuppression() {
     ouvrirModal({ titre: titreSuppression(), texte: "Il disparaîtra de la liste de tous ceux qui ont son code, et ce code ne marchera plus. "
-      + "Son monde reste gardé dans le cloud : on peut le remettre plus tard (serveurs.ps1 -Restaurer)"
+      + "Son monde reste gardé dans le cloud"
       + (etat.serveur.joignable ? ", et son adresse se libère pour un autre serveur." : "."),
       boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Supprimer", style: "danger", action: supprimerServeur }] });
   }
@@ -3973,8 +3977,8 @@
   function serveurSupprime(m) {
     const ici = suppression === m.id;   // celui que ce PC supprime (même si un sondage l'a vu partir avant la réponse)
     if (ici) suppression = null;
-    const texte = ici ? "« " + m.nom + " » est supprimé : il disparaît de la liste de tous ceux qui avaient son code. Son contenu reste gardé dans le cloud."
-      : "« " + m.nom + " » a été supprimé par l’admin : il n’est plus dans ta liste.";
+    const texte = ici ? "« " + m.nom + " » est supprimé pour tout le monde. Son monde reste gardé dans le cloud."
+      : "« " + m.nom + " » a été supprimé par l’admin.";
     if (!ici && !$("modal").hidden) { toast(texte); return; }   // une autre fenêtre est ouverte : on ne la remplace pas
     ouvrirModal({ titre: "Serveur supprimé", texte, boutons: [{ texte: "OK", style: "vert", action: () => {} }], garde: true });
   }
@@ -4079,7 +4083,7 @@
     $("codeAcces").textContent = e.serveur.code || "—";
     document.querySelector('[data-copie="codeAcces"]').disabled = !e.serveur.code;
     if ($("feuille").hidden) return;
-    $("dossierTexte").textContent = e.mode === "moi" ? "Tu héberges en ce moment" : e.sauvegarde ? "Copie du " + e.sauvegarde : "Aucune copie : ce PC n’a jamais hébergé";
+    $("dossierTexte").textContent = e.mode === "moi" ? "Tu héberges en ce moment" : e.sauvegarde ? "Copie du " + e.sauvegarde : "Ce PC n’a jamais hébergé";
     $("btnDossier").hidden = !e.sauvegarde && e.mode !== "moi";
     if (reglagesEnvoi && reglagesPour !== e.serveur.id) { reglagesEnvoi = 0; voulus = {}; }   // un autre serveur s'affiche entre-temps
     if (estPal(e)) { $("reglagesNote").hidden = true; return; }
@@ -4204,7 +4208,7 @@
       titre: oui ? "Vérifier les comptes ?" : "Ne plus vérifier les comptes ?",
       texte: (oui ? "Seuls les comptes Minecraft achetés pourront entrer. "
         : "N’importe qui connaissant l’adresse pourra entrer sous le pseudo de son choix, le tien compris. ")
-        + "Rien n’est effacé : chaque joueur retrouve l’inventaire et la position qu’il avait la dernière fois que ce réglage était le même, ou repart de zéro.",
+        + "Rien n’est effacé. Chaque joueur retrouve l’inventaire et la position qu’il avait la dernière fois que ce réglage était le même, ou repart de zéro.",
       boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Enregistrer", style: oui ? "vert" : "danger", action: enregistrerReglages }]
     });
   });
@@ -4254,7 +4258,7 @@
       g.drawImage(source, (source.width - cote) / 2, (source.height - cote) / 2, cote, cote, 0, 0, 64, 64);
       vouloir("logo", toile.toDataURL("image/png"));
     } catch {
-      toast("Image illisible : choisis un PNG, un JPEG ou un GIF.");
+      toast("Image illisible. Choisis un PNG, un JPEG ou un GIF.");
     }
   });
 
@@ -4476,13 +4480,13 @@
     charger($("svActualiser"), sauvAttente);
     const e = etat, m = sauvegardes, h = e.mode === "autre" && e.hebergeur;
     const libre = peutRevenir(e);
-    const raison = libre ? "" : h ? h.pseudo + " héberge : possible quand il aura fini" : "Réessaie dans un instant";
+    const raison = libre ? "" : h ? h.pseudo + " héberge. Possible quand le serveur sera éteint" : "Réessaie dans un instant";
     const erreur = m && m.erreur;
     $("svErreur").hidden = !erreur;
-    if (erreur) $("svErreur").querySelector("p").textContent = "Le cloud ne répond pas (" + erreur + ") : seules les sauvegardes de ce PC sont là.";
+    if (erreur) $("svErreur").querySelector("p").textContent = "Le cloud ne répond pas (" + erreur + "). Seules les sauvegardes de ce PC sont là.";
     const liste = (m && m.liste) || [];
     $("svVide").hidden = !!m && liste.length > 0;
-    $("svVide").textContent = !m ? "Chargement…" : "Aucune sauvegarde pour l’instant : la première arrive après 15 minutes de jeu.";
+    $("svVide").textContent = !m ? "Chargement…" : "Aucune sauvegarde pour l’instant. La première arrive quelques minutes après le démarrage du serveur.";
     $("svTaille").hidden = !m || !m.taillePc;
     if (m && m.taillePc) $("svTaille").textContent = "Sauvegardes gardées sur ce PC : " + Math.max(1, Math.round(m.taillePc / 1048576)) + " Mo";
     // La liste n'est refaite que si elle change, comme les bandeaux (« Revenir ici » reste cliquable).
@@ -4597,11 +4601,11 @@
     return parts;
   }
   function reparationFaite(m) {
-    const ok = [{ texte: "OK", action: () => {} }], ailleurs = m.dernierHote ? " Le PC de " + m.dernierHote + " a peut-être tout : essaie d’abord de là." : "";
+    const ok = [{ texte: "OK", action: () => {} }], ailleurs = m.dernierHote ? " Le PC de " + m.dernierHote + " a peut-être tout. Essaie d’abord de là." : "";
     if (m.erreur) ouvrirModal({ titre: "Le monde n’est pas réparé", texte: majuscule(m.erreur) + ".", boutons: ok });
     else if (m.fait) toast("Monde réparé.");
     else if (m.occupe) ouvrirModal({ titre: "Il manque encore des fichiers", texte: etat.mode === "moi" ? "Le prochain envoi du monde les remplace. S’il en manque toujours, répare une fois le serveur arrêté."
-      : m.occupe + " héberge : répare le reste une fois le serveur arrêté.", bilan: m.bilan.exacts ? lignesBilan(m.bilan) : null, boutons: ok });
+      : m.occupe + " héberge. Répare le reste une fois le serveur arrêté.", bilan: m.bilan.exacts ? lignesBilan(m.bilan) : null, boutons: ok });
     else if (m.impossible) ouvrirModal({ titre: "Impossible de réparer d’ici", texte: m.impossible + ailleurs, boutons: ok });
     else if (m.aConfirmer) ouvrirModal({ titre: "Il manque des fichiers à ce monde", texte: ailleurs.trim(), bilan: lignesBilan(m.bilan),
       boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Réparer quand même", style: "danger", action: () => envoyer({ action: "reparer", texte: m.accord }) }] });
@@ -4631,7 +4635,7 @@
   $("btnPseudo").addEventListener("click", () => envoyer({ action: "changerPseudo" }));
   // 4 mots sans chiffre : la phrase de compte ; sinon, le code d'un serveur (comme Compte.EstPhrase).
   const estPhrase = (v) => !/\d/.test(v) && (v.match(/\p{L}+/gu) || []).length === 4;
-  const AIDE_CODE = "Il faut les 4 mots de ta phrase, ou un code comme ABCD-EFGH-JKMN.";
+  const AIDE_CODE = "Il faut un lien d’invitation, un code comme ABCD-EFGH-JKMN ou ta phrase de 4 mots.";
   // Plusieurs mots sans chiffre, pas tous de 4 lettres comme les groupes d'un code : phrase mal recopiée.
   const phraseIncomplete = (v) => { const m = v.match(/\p{L}+/gu) || []; return !/\d/.test(v) && m.length > 1 && m.some((x) => x.length !== 4); };
   const codeOuPhrase = (t) => codeOuPhraseSeul(sansInstallation(t));
@@ -4643,7 +4647,7 @@
   $("btnAutreMonde").addEventListener("click", () => envoyer({ action: "choisirMonde" }));
   $("formAjout").addEventListener("submit", (ev) => {
     ev.preventDefault();
-    const v = $("champAjout").value.trim();
+    const v = codeInvite($("champAjout").value);
     if (attenteCode) return;
     if (!codeOuPhrase(v)) { aideAjout(AIDE_CODE, true); return; }
     attenteCode = "ajout";
@@ -4653,7 +4657,7 @@
   });
   $("formCode").addEventListener("submit", (ev) => {
     ev.preventDefault();
-    const v = $("champCode").value.trim();
+    const v = codeInvite($("champCode").value);
     if (!codeOuPhrase(v)) {
       erreurCode = AIDE_CODE;
       aideAccueil(erreurCode, true);

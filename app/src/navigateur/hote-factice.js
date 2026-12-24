@@ -100,7 +100,7 @@
   let joueurs = pal() ? ["nouss", "KenzoPD"] : ["Kenzo92", ".lucas889"];
   let debut = maintenant() - (72 * 60 + 14) * 1000;
   const majMonde = maintenant() - 2 * 3600000;   // fixe, comme dans l'appli tant que personne ne publie
-  let detail = "Adresse prête : tes potes peuvent se connecter.";
+  let detail = "Adresse prête, tes potes peuvent se connecter.";
   let progression = null;
   // ?vide-auto : ce PC héberge un serveur vide, qui s'arrêtera tout seul dans 1:45 (compte à rebours).
   let arretAuto = params.has("vide-auto") ? maintenant() + 105000 : null;
@@ -259,14 +259,14 @@
         journal("[Appli] Démarrage du serveur dédié Palworld…");
         journal("[Palworld] Setting breakpad minidump AppID = 2394010");
         journal("[Appli] Serveur Palworld prêt (version v1.0.5.102999).");
-        journal("[Appli] Adresse prête : tes potes peuvent se connecter.");
+        journal("[Appli] Adresse prête, tes potes peuvent se connecter.");
         journal("[Palworld] nouss a rejoint la partie.");
         journal("[Palworld] KenzoPD a rejoint la partie.");
         journal("[Appli] Monde envoyé au cloud (3 fichier(s) modifié(s)).");
         journal("> say Bienvenue sur le serveur");
       } else if (!vide && historique.length === 0) {
         journal("[Appli] Aperçu dans un navigateur : rien n'est lancé, rien ne part au cloud.");
-        journal("[Appli] Adresse prête : tes potes peuvent se connecter.");
+        journal("[Appli] Adresse prête, tes potes peuvent se connecter.");
         journal("> say salut tout le monde");
       }
     },
@@ -300,7 +300,7 @@
           progression: { texte: "Récupération du monde", fait: 48e6, total: 120e6 }, ms: 2500 },
         { etat: "synchro", detail: "Récupération du monde…", progression: { texte: "Récupération du monde", fait: 120e6, total: 120e6 } },
         { etat: "demarrage", detail: "Démarrage du serveur…", journal: "[Server thread/INFO]: Starting minecraft server version 26.2", ms: 2000 },
-        { etat: "enligne", detail: "Adresse prête : tes potes peuvent se connecter.", journal: "[Appli] Adresse prête : tes potes peuvent se connecter.", ms: 0 },
+        { etat: "enligne", detail: "Adresse prête, tes potes peuvent se connecter.", journal: "[Appli] Adresse prête, tes potes peuvent se connecter.", ms: 0 },
       ], () => { debut = maintenant(); envoyerEtat();
         if (avecDirect) suiteDirect([["verif", 800], ["fini", 1500]]); });
     },
@@ -366,7 +366,7 @@
         g.fillStyle = "#fff"; g.fillRect(0, 0, 150, 60); g.fillStyle = "#333"; g.font = "32px serif"; g.fillText("K7F2Q", 18, 42);
         etape(300, () => posterDomaine({ captcha: { id: "c" + moi, image: c.toDataURL().split(",")[1] } }));
       } else if (m.faire === "inscrire") etape(500, () => {
-        if (refusCaptcha) { refusCaptcha = false; posterDomaine({ erreur: "Les lettres ne correspondent pas à l'image : essaie avec celle-ci." }); return; }
+        if (refusCaptcha) { refusCaptcha = false; posterDomaine({ erreur: "Les lettres ne correspondent pas à l'image. Essaie avec celle-ci." }); return; }
         attenteDesec = { nom: m.nom, mail: m.mail };
         posterDomaine({ attend: "mail" });
         mail(() => { attenteDesec = null; pret(m.nom + ".dedyn.io", "desec"); });
@@ -385,7 +385,7 @@
         ["lancement", m.source ? "Copie du monde (l'original n'est pas touché)…" : "Premier lancement…"], ["enregistrement", "Enregistrement du serveur…"]]
         .forEach((x, i) => plusTard(700 * i, () => e(...x)));
       plusTard(2800, () => { serveurs.push({ id: m.id, nom: m.nom, jeu: pal ? "palworld" : "minecraft", joignable: true, adresses: {} });
-        poster({ type: "creation", fini: true, code: "ABCD-EFGH-JKMN", adresse: m.id + "." + (m.domaine || "exemple.fr") }); envoyerEtat(); });
+        poster({ type: "creation", fini: true, code: "ABCD-EFGH-JKMN", adresse: m.id + "." + (m.domaine || "exemple.fr"), site: "https://cloudex.exemple.fr/" + m.id }); envoyerEtat(); });
     },
     code(m) {
       // La phrase de compte (4 mots) ramène tous les serveurs ; « faux » dedans : refusée.
@@ -467,7 +467,7 @@
       else if (m.faire === "mettre") {
         const s = m.nom + "." + m.domaine;
         posterSite({ attend: "travail" });
-        if (casSite === "pris") etape(500, () => posterSite({ erreur: "quelque chose utilise déjà " + s + " : choisis un autre nom" }));
+        if (casSite === "pris") etape(500, () => posterSite({ erreur: "quelque chose utilise déjà " + s + ". Choisis un autre nom" }));
         else etape(500, () => { posterSite({ attend: "certificat" }); etape(params.has("lent") ? 60000 : 1500, () => fini(s)); });
       }
     },
@@ -513,7 +513,7 @@
       const site = () => { vue({ etape: "site" }); etape(700, fin); };
       const cloud = () => {
         vue({ etape: "cloud" });
-        etape(700, () => embuche("erreur") ? vue({ etape: "cloud", erreur: "Cloudflare ne répond pas : vérifie ta connexion à Internet." })
+        etape(700, () => embuche("erreur") ? vue({ etape: "cloud", erreur: "Cloudflare ne répond pas. Vérifie ta connexion à Internet." })
           : embuche("mail") ? attendre({ etape: "cloud", attend: "mail" }, site) : site());
       };
       const stockage = () => { vue({ etape: "stockage" }); etape(700, () => embuche("carte") ? attendre({ etape: "stockage", attend: "carte" }, cloud) : cloud()); };

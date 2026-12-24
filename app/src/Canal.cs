@@ -326,7 +326,7 @@ namespace SurvieGifi
             ordres["heberger"] = OrdreHeberger;
             ordres["arreter"] = a =>
             {
-                if (demarrageEnCours && !Annulable()) throw new OrdreRefuse("Le démarrage vient de commencer : réessaie dans deux secondes.");
+                if (demarrageEnCours && !Annulable()) throw new OrdreRefuse("Le démarrage vient de commencer. Réessaie dans deux secondes.");
                 if (demarrageEnCours) AnnulerDemarrage();
                 else if (etat == Etat.Demarrage || etat == Etat.EnLigne) { var t = Arreter(null, true); }
                 else throw new OrdreRefuse("Ce PC n'héberge pas ce serveur en ce moment.");
@@ -342,7 +342,7 @@ namespace SurvieGifi
             ordres["annulerPassage"] = a => { AnnulerPassage(); return Fait(); };
             ordres["prendre"] = a =>
             {
-                if (etat != Etat.Arrete || jeton != null || majEnCours) throw new OrdreRefuse("Ce PC est occupé : réessaie dans un instant.");
+                if (etat != Etat.Arrete || jeton != null || majEnCours) throw new OrdreRefuse("Ce PC est occupé. Réessaie dans un instant.");
                 ExigerPseudo();
                 PrendreRelais();
                 return Fait();
@@ -373,13 +373,13 @@ namespace SurvieGifi
         void ExigerPseudo()
         {
             if (AvoirPseudo()) return;
-            throw new OrdreRefuse("Cloudex ne connaît pas encore ton pseudo Minecraft : tape-le dans Cloudex, sur ce PC.", "pseudo");
+            throw new OrdreRefuse("Cloudex ne connaît pas encore ton pseudo Minecraft. Tape-le dans Cloudex, sur ce PC.", "pseudo");
         }
 
         Task<Dictionary<string, object>> OrdreHeberger(Dictionary<string, object> a)
         {
             if (etat != Etat.Arrete || jeton != null || relais) throw new OrdreRefuse("Ce PC s'occupe déjà d'un serveur.");
-            if (majEnCours) throw new OrdreRefuse("Cloudex se met à jour sur ce PC : réessaie dans une minute.");
+            if (majEnCours) throw new OrdreRefuse("Cloudex se met à jour sur ce PC. Réessaie dans une minute.");
             if (creationEnCours) throw new OrdreRefuse("Un serveur est en cours de création sur ce PC.");
             ExigerPseudo();
             var cp = Json.Dico(distant, "coupure");
@@ -441,8 +441,8 @@ namespace SurvieGifi
                 ChoisirServeur(s);
             }
             for (int i = 0; distant == null && i < 50; i++) await Task.Delay(200);
-            if (actuel == null || actuel.Id != id) throw new OrdreRefuse("Un autre serveur a été ouvert sur ce PC entre-temps : recommence.");
-            if (distant == null) throw new OrdreRefuse("Le cloud ne répond pas à ce PC : réessaie dans un instant.");
+            if (actuel == null || actuel.Id != id) throw new OrdreRefuse("Un autre serveur a été ouvert sur ce PC entre-temps. Recommence.");
+            if (distant == null) throw new OrdreRefuse("Le cloud ne répond pas à ce PC. Réessaie dans un instant.");
         }
     }
 }
