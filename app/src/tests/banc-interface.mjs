@@ -42,6 +42,8 @@ async function ouvrir(requete, largeur = 1000, hauteur = 820, site = "absent", h
   });
   // Arrêtée d'emblée : seul fastForward la fait avancer, même sur une machine lente.
   if (horloge) { await page.clock.install({ time: 0 }); await page.clock.pauseAt(1000); }
+  // Les pages du site qui se sont annoncées : leur cadre existe bien avant, sur une machine chargée.
+  await page.addInitScript(() => { window.annonces = []; addEventListener("message", (ev) => window.annonces.push(ev.source)); });
   await page.goto("http://localhost:" + port + "/" + requete);
   // L'hôte factice répond par minuterie : avancer à petits pas jusqu'à l'attente de la page, pas plus.
   for (const fin = Date.now() + 60000; horloge && Date.now() < fin && !(await page.$('#cadre[data-integre="attente"]'));) await page.clock.runFor(20);
@@ -716,8 +718,7 @@ try {
       return document.getElementById("cadreSite").getAttribute("src");
     }, nom);
     // La page de Créatif se charge d'avance, une fois celle de Test prête.
-    await page.waitForFunction(() => [...document.querySelectorAll("#vueSite iframe")].some((f) => f.src.includes("/creatif?")), null, { timeout: 45000 }).catch(() => {});
-    await page.waitForTimeout(300);
+    await page.waitForFunction(() => [...document.querySelectorAll("#vueSite iframe")].some((f) => f.src.includes("/creatif?") && window.annonces.includes(f.contentWindow)), null, { timeout: 45000 }).catch(() => {});
     const aussitot = await cliquer("Créatif");
     await page.waitForFunction(() => document.title.endsWith("Créatif"));
     await attendre(page, '#cadre[data-integre=""]');

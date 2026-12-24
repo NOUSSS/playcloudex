@@ -635,6 +635,17 @@ for (const largeur of [1920, 1000, 390]) {
   await c.close();
 }
 
+// ---------- sans être connecté : les boutons du haut restent à droite, côte à côte, et rien ne dépasse (vu par nouss sur une fiche) ----------
+for (const [fiche, largeur] of [[true, 1210], [true, 800], [true, 390], [false, 1101], [false, 901], [false, 700]]) {
+  if (!tour()) continue;
+  const p = await ouvrir("/survie" + (fiche ? "#joueur/" + uuid(1) : ""), largeur);
+  const r = await p.evaluate(() => { const l = [...document.querySelectorAll("#hebergerHaut, .pl-entrer")].filter((x) => x.offsetWidth).map((x) => x.getBoundingClientRect()), h = document.querySelector(".haut-dedans");
+    return { fiche: !document.getElementById("fiche").hidden, boutons: l.length, ecart: l.length > 1 ? Math.round(l[1].left - l[0].right) : 0, droite: Math.round(h.getBoundingClientRect().right - parseFloat(getComputedStyle(h).paddingRight) - l.at(-1).right), deborde: document.documentElement.scrollWidth - innerWidth }; });
+  verifie((fiche ? "fiche d'un joueur, " : "page d'un visiteur, ") + largeur + " px : « Héberger » et « Se connecter » ensemble à droite", r.fiche === fiche && r.deborde <= 0 && r.boutons === (largeur > 760 ? 2 : 1) && r.ecart <= 24 && r.droite <= 1, r);
+  await capture(p, (fiche ? "fiche" : "page") + "-visiteur-" + largeur);
+  await p.context().close();
+}
+
 // ---------- accueil d'une installation guidée : la liste de ses serveurs ----------
 for (const largeur of [1100, 390]) {
   if (!tour()) continue;
