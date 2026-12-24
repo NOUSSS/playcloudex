@@ -79,7 +79,7 @@ final class Mode {
     }
 
     // On peut en jouer plusieurs manches (Menus.manches) : pas une course.
-    boolean manches() { return !respawn() && but != But.COUPS && carte != Carte.Type.DEATHRUN; }
+    boolean manches() { return !respawn() && but != But.COUPS && carte != Carte.Type.DEATHRUN && carte != Carte.Type.DROPPER; }
 
     static final int GROUPE = 16;   // joueurs au plus dans une partie « camarades »
 
@@ -237,6 +237,8 @@ final class Mode {
         de.max = 10; de.sansBleu = true; de.vies = DeACoudre.VIES; de.limite = 30; de.jeu = DeACoudre::new; de.frapper = false; de.degats = false; de.chute = false;
         Mode tag = ajouter(new Mode("tnttag", "TNT Tag", Carte.Type.TAG, But.ELIMINATION, o(Material.TNT), "Refile la TNT avant qu'elle explose", d -> vide()));
         tag.min = 3; tag.max = 12; tag.limite = 40; tag.jeu = TntTag::new; tag.degats = false; tag.chute = false; tag.figer = true; tag.fixe = true;
+        Mode puits = ajouter(new Mode("dropper", "Dropper", Carte.Type.DROPPER, But.ELIMINATION, o(Material.HOPPER), "Tombe jusqu'à l'eau sans rien toucher", d -> vide()));
+        puits.max = 12; puits.limite = 10; puits.jeu = Dropper::new; puits.frapper = false; puits.figer = true; puits.fixe = true; puits.clair = true;
     }
 
     static ItemStack[] litsBase(DyeColor d) {

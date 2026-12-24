@@ -326,7 +326,7 @@ final class Combat {
         eclairer(j);
         j.setGameMode(GameMode.SPECTATOR);
         Location l = j.getLocation();
-        if (aCouvert || !terrain.proche(l) || l.getY() < Chantier.SOL) j.teleport(terrain.centre(terrain.carte.vue));
+        if (aCouvert || !terrain.proche(l) || l.getY() < terrain.carte.yVue) j.teleport(terrain.centre(terrain.carte.vue));
         else j.teleport(l.add(0, 2, 0));
     }
 

@@ -95,6 +95,9 @@ final class Cartes {
         d.zoneX = d.zoneZ = 6; d.borneX = 88; d.borneZ = 80; d.yMort = SOL - 8; d.yMax = DeACoudre.planche(DeACoudre.ETAGES - 1) + 4; d.vue = 14;
         Carte p = carte("poudriere", "La Poudrière", Type.TAG, Poudriere::construire);
         p.cercleX = p.cercleZ = 5.5; p.departZ = 5.5; p.zoneX = p.zoneZ = 34; p.borneX = p.borneZ = 78; p.yMort = SOL - 3; p.yMax = SOL + 14; p.vue = 26;
+        // Dropper : les neuf puits sur la même carte, chaque partie en tire cinq.
+        Carte g = carte("gouffres", "Les Neuf Gouffres", Type.DROPPER, Puits::construire);
+        g.exemplaires = 1; g.zoneX = g.zoneZ = 1; g.borneX = g.borneZ = Puits.ECART + 30; g.yMort = g.yVue = 2; g.yMax = 250; g.vue = 100; g.grande = true; g.fin = true;
         // Deathrun : la carte garde son parcours, que lisent la construction et la partie.
         deathrun("idole", "Temple de l’Idole", Idole.piste(), Idole::construire);
         deathrun("cimes", "Les Cimes Gelées", Cimes.piste(), Cimes::construire);

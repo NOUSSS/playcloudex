@@ -18,6 +18,7 @@ import org.bukkit.Chunk;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.WorldCreator;
 import org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -44,7 +45,7 @@ public final class Pvp extends JavaPlugin implements Listener {
 
     int tic;
     final Random hasard = new Random();
-    World monde;
+    World monde, fin;                       // fin : le ciel de l'End, pour les cartes où les nuages gêneraient (Carte.fin)
     String adresse = "pvp.exemple.com";
     final Map<UUID, Combat> combats = new HashMap<>();   // combattants et spectateurs
     final List<Combat> enCours = new ArrayList<>();
@@ -123,14 +124,24 @@ public final class Pvp extends JavaPlugin implements Listener {
 
     @EventHandler
     public void charge(WorldLoadEvent e) {
+        regler(e.getWorld());
         if (monde != null) return;
         monde = e.getWorld();
-        for (String[] r : new String[][] { { "doFireTick", "false" }, { "doMobSpawning", "false" }, { "doDaylightCycle", "false" }, { "keepInventory", "true" }, { "randomTickSpeed", "0" }, { "showDeathMessages", "false" }, { "doMobLoot", "false" } }) monde.setGameRuleValue(r[0], r[1]);
-        monde.setTime(6000); monde.setStorm(false); monde.setThundering(false); monde.setWeatherDuration(Integer.MAX_VALUE);
-        monde.setDifficulty(org.bukkit.Difficulty.NORMAL); monde.setPVP(true);
+        fin = Bukkit.createWorld(new WorldCreator("world_the_end").environment(World.Environment.THE_END).generator(new Monde.Vide()).generateStructures(false));
+        fin.setAutoSave(false);
+        // Le serveur est en train de parcourir ses mondes : en ajouter un là l'arrête net. Il le retrouve au premier tic.
+        var mondes = net.minecraft.server.v1_8_R3.MinecraftServer.getServer().worlds;
+        mondes.remove(Monde.nms(fin));
+        Bukkit.getScheduler().runTask(this, () -> mondes.add(Monde.nms(fin)));
         monde.setSpawnLocation(Lobby.X, (int) Lobby.Y, Lobby.Z);
         terrains();
         accueil.classements();
+    }
+
+    private void regler(World monde) {
+        for (String[] r : new String[][] { { "doFireTick", "false" }, { "doMobSpawning", "false" }, { "doDaylightCycle", "false" }, { "keepInventory", "true" }, { "randomTickSpeed", "0" }, { "showDeathMessages", "false" }, { "doMobLoot", "false" } }) monde.setGameRuleValue(r[0], r[1]);
+        monde.setTime(6000); monde.setStorm(false); monde.setThundering(false); monde.setWeatherDuration(Integer.MAX_VALUE);
+        monde.setDifficulty(org.bukkit.Difficulty.NORMAL); monde.setPVP(true);
     }
 
     // Lobby à l'origine, les salles d'attente d'un côté ; de l'autre une ligne par carte et une colonne par
@@ -138,22 +149,22 @@ public final class Pvp extends JavaPlugin implements Listener {
     // abîmée par un arrêt en plein combat, et presque rien à envoyer au cloud.
     void terrains() {
         long t0 = System.currentTimeMillis();
-        for (int i = 0; i < Cartes.TOUTES.size(); i++) for (int k = 0; k < Cartes.TOUTES.get(i).exemplaires; k++) terrains.add(new Terrain(Cartes.TOUTES.get(i), monde, DEBUT + k * ECART, i * ECART));
+        for (int i = 0; i < Cartes.TOUTES.size(); i++) for (int k = 0; k < Cartes.TOUTES.get(i).exemplaires; k++) terrains.add(new Terrain(Cartes.TOUTES.get(i), Cartes.TOUTES.get(i).fin ? fin : monde, DEBUT + k * ECART, i * ECART));
         Monde.Pinceau p = new Monde.Pinceau(monde);
-        garder(0, 0, Lobby.RAYON, Lobby.RAYON);
+        garder(monde, 0, 0, Lobby.RAYON, Lobby.RAYON);
         Lobby.construire(new Chantier(p, 0, 0, 7));
         List<Monde.Pinceau> pinceaux = new ArrayList<>(List.of(p));
         for (Salle s : Salle.toutes(-DEBUT, ECART)) {
             salles.put(s.mode, s);
             p = new Monde.Pinceau(monde);
-            garder(s.ox, s.oz, Salle.RAYON, Salle.RAYON);
+            garder(monde, s.ox, s.oz, Salle.RAYON, Salle.RAYON);
             s.construire(new Chantier(p, s.ox, s.oz, 11 + s.oz));
             pinceaux.add(p);
         }
         for (Terrain t : terrains) {
-            p = new Monde.Pinceau(monde);
-            garder(t.ox, t.oz, t.carte.borneX, t.carte.borneZ);
-            if (t.carte.piste != null) garder(t.ox + t.carte.piste.podium.x, t.oz + t.carte.piste.podium.z, Podium.RAYON, Podium.RAYON);
+            p = new Monde.Pinceau(t.monde);
+            garder(t.monde, t.ox, t.oz, t.carte.borneX, t.carte.borneZ);
+            if (t.carte.piste != null) garder(t.monde, t.ox + t.carte.piste.podium.x, t.oz + t.carte.piste.podium.z, Podium.RAYON, Podium.RAYON);
             Chantier ch = new Chantier(p, t.ox, t.oz, t.carte.id.hashCode());
             ch.jeuX = t.carte.zoneX; ch.jeuZ = t.carte.zoneZ; ch.jeuY = t.carte.yMax + 8;
             t.carte.construire.accept(ch);
@@ -169,7 +180,7 @@ public final class Pvp extends JavaPlugin implements Listener {
     }
 
     // Vidés d'abord : un démarrage sans le plugin a pu écrire un monde ordinaire au même endroit.
-    void garder(int ox, int oz, int bx, int bz) {
+    void garder(World monde, int ox, int oz, int bx, int bz) {
         for (int cx = ox - bx >> 4; cx <= ox + bx >> 4; cx++) for (int cz = oz - bz >> 4; cz <= oz + bz >> 4; cz++) {
             gardes.add(((long) cx << 32) ^ (cz & 0xffffffffL));
             java.util.Arrays.fill(Monde.nms(monde).chunkProviderServer.getChunkAt(cx, cz).getSections(), null);

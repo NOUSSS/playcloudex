@@ -7,7 +7,7 @@ import org.bukkit.World;
 // Une carte : où l'on apparaît, où l'on meurt, où l'on marque, et comment la construire. Coordonnées
 // autour de (0, 0), équipe A (rouge) côté z négatif, équipe B (bleue) en miroir.
 final class Carte {
-    enum Type { ARENE, BUILD, BOXE, SUMO, PONT, LITS, SPLEEF, BATON, PERLES, HIKA, BEDWARS, ETAGES, SKYWARS, BASSIN, TAG, MANOIR, DEATHRUN }
+    enum Type { ARENE, BUILD, BOXE, SUMO, PONT, LITS, SPLEEF, BATON, PERLES, HIKA, BEDWARS, ETAGES, SKYWARS, BASSIN, TAG, MANOIR, DEATHRUN, DROPPER }
 
     record Zone(double x0, double y0, double z0, double x1, double y1, double z1) {
         boolean contient(double x, double y, double z) { return x >= x0 && x <= x1 && y >= y0 && y <= y1 && z >= z0 && z <= z1; }
@@ -32,6 +32,8 @@ final class Carte {
     Departs departs;                                   // null : face à face à deux camps, sinon en cercle
     double vue = 12;                                   // hauteur des spectateurs au-dessus du sol
     int yMort = Chantier.SOL - 6, yMax = Chantier.SOL + 12, yMin = Chantier.SOL - 6;
+    boolean fin;                                       // sous le ciel de l'End : les nuages passent à 128 de haut, à travers tout
+    int yVue = Chantier.SOL;                           // plus bas, un spectateur est ramené au centre
     int zoneX = 40, zoneZ = 60;                        // demi-taille de ce qui peut changer (remis à neuf)
     int exemplaires = 2;                               // autant de parties à la fois
     int borneX = 60, borneZ = 75;                      // demi-taille de tout ce qui est construit
