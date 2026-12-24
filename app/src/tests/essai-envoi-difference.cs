@@ -94,7 +94,7 @@ static class EssaiEnvoiDifference
         synchroType.GetField("Journal").SetValue(synchro, (Action<string>)(t => { lock (journal) journal.Add(t); }));
         var nuage = T("Nuage");
         var appeler = nuage.GetMethod("Appeler");
-        var reponse = (object)appeler.Invoke(null, new object[] { "POST", "/prendre", new Dictionary<string, object> { { "machine", "pc-essai" }, { "pseudo", "Essai" } }, null, null, 20000, null });
+        var reponse = (object)appeler.Invoke(null, new object[] { "POST", "/prendre", new Dictionary<string, object> { { "machine", "pc-essai" }, { "pseudo", "Essai" } }, null, null, 20000, null, null });
         var donnees = (Dictionary<string, object>)reponse.GetType().GetField("Donnees").GetValue(reponse);
         string jeton = (string)donnees["jeton"];
         Cas("verrou pris sur le Worker local", jeton != null);

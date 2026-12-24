@@ -68,6 +68,31 @@ static class EssaiLienCloudex
         Cas("lancement normal : l'appli prend les liens du site", !essai(new[] { exe }) && !essai(new[] { exe, lien }));
         Cas("lancement d'essai : elle les laisse à l'appli installée", essai(new[] { exe, "--auto" }) && essai(new[] { exe, "--synchro-seule" }));
 
+        // Plusieurs groupes sur ce PC (Groupes.cs) : au départ, celui demandé, celui du lien, sinon le dernier affiché.
+        string racine = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "groupes-" + Guid.NewGuid().ToString("N"));
+        Action<string, string, string> groupe = (nom, url, serveur) =>
+        {
+            string app = System.IO.Path.Combine(nom == null ? racine : System.IO.Path.Combine(racine, "groupes", nom), "app");
+            System.IO.Directory.CreateDirectory(app);
+            if (url != null) System.IO.File.WriteAllText(System.IO.Path.Combine(app, "connexion.txt"), "url=" + url);
+            if (serveur != null) System.IO.File.WriteAllText(System.IO.Path.Combine(app, "serveurs.json"), "{\"serveurs\":[{\"id\":\"" + serveur + "\",\"nom\":\"x\",\"code\":\"ABCD\"}]}");
+        };
+        groupe(null, "https://jeux.exemple.workers.dev", "lagon");
+        groupe("cloudex-7f3k2p", "https://cloudex.cloudex-7f3k2p.workers.dev", "bande");
+        groupe("mien", null, null);
+        var depart = type.Assembly.GetType("SurvieGifi.Groupes").GetMethod("Depart");
+        Func<string[], string> part = a => (string)depart.Invoke(null, new object[] { racine, new[] { exe }.Concat(a).ToArray() }) ?? "-";
+        string dernier = System.IO.Path.Combine(racine, "app", "groupe.txt");
+        Cas("groupes : la racine sans rien d'autre", part(new string[0]) == "-");
+        Cas("groupes : celui demandé, jamais un dossier inventé", part(new[] { "--groupe=mien" }) == "mien" && part(new[] { "--groupe=../x" }) == "-" && part(new[] { "--groupe=absent" }) == "-");
+        Cas("groupes : le lien choisit celui qui a ce serveur", part(new[] { "cloudex://serveur/bande@cloudex-7f3k2p" }) == "cloudex-7f3k2p" && part(new[] { lien }) == "-");
+        System.IO.File.WriteAllText(dernier, "cloudex-7f3k2p");
+        Cas("groupes : le dernier affiché, sauf lien ou demande", part(new string[0]) == "cloudex-7f3k2p" && part(new[] { lien }) == "-" && part(new[] { "--groupe=" }) == "-");
+        Cas("groupes : une publication part toujours de la racine", part(new[] { "--publier-appli" }) == "-");
+        System.IO.File.WriteAllText(dernier, "mien");
+        Cas("groupes : un groupe encore vide ne se rouvre pas tout seul", part(new string[0]) == "-");
+        System.IO.Directory.Delete(racine, true);
+
         Console.WriteLine();
         Console.WriteLine(ok + " réussis, " + ko + " en échec");
         return ko == 0 ? 0 : 1;

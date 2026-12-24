@@ -23,7 +23,8 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 - `app/ui/index.html` : l'interface locale (WebView2, messages vers `MessageRecu`), vue seulement au premier
   accueil, sur quelques écrans et quand le site ne répond pas. Un écran se change donc d'abord dans `site/`.
 - Hors dépôt, par serveur `<id>` : `serveurs/<id>/` (le monde, synchronisé), `app/serveurs/<id>/`
-  (état local), `sauvegardes/<id>/` (sauvegardes de ce PC). `app/cache/` est effaçable.
+  (état local), `sauvegardes/<id>/` (sauvegardes de ce PC). Un autre groupe (le cloud d'un pote, ou le sien) a les mêmes dans
+  `groupes/<nom>/`, avec ses propres secrets. `app/cache/` est effaçable.
 
 ## Serveurs et décisions de nouss
 

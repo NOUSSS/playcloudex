@@ -163,7 +163,7 @@ namespace SurvieGifi
         {
             return AutresGroupes().SelectMany(g => g.Serveurs.Select(s => (object)new Dictionary<string, object>
             {
-                { "groupe", g.Nom ?? "" }, { "id", s.Id }, { "nom", s.Nom }, { "jeu", s.Jeu ?? "minecraft" }
+                { "groupe", g.Nom ?? "" }, { "id", s.Id }, { "nom", s.Nom }, { "jeu", s.Jeu ?? "minecraft" }, { "aMoi", g.ChezMoi }
             })).ToArray();
         }
 
@@ -232,12 +232,13 @@ namespace SurvieGifi
         void MontrerRefus(string refus)
         {
             if (surSite || rangee) Bulle(refus);
-            else Poster(new Dictionary<string, object> { { "type", "lienServeur" }, { "refus", refus } });
+            else Poster(new Dictionary<string, object> { { "type", "lienServeur" }, { "titre", "Pas tout de suite" }, { "refus", refus } });
         }
 
         // Le code d'un serveur (ou la phrase de compte) d'une autre installation : vérifié là-bas, puis ajouté à son groupe,
-        // créé s'il le faut. Rend l'erreur, ou null ; Cloudex s'y relance alors, sauf si ce PC est occupé (ouvert : faux).
-        async Task<Tuple<string, bool>> AjouterAilleurs(string texte, string installation, bool duLien)
+        // créé s'il le faut. Rend l'erreur, ou null ; Cloudex s'y relance alors, sauf si ce PC est
+        // occupé ou si la demande vient d'un autre appareil, ouvrir à faux (ouvert : faux).
+        async Task<Tuple<string, bool>> AjouterAilleurs(string texte, string installation, bool duLien, bool ouvrir = true)
         {
             Func<string, Tuple<string, bool>> non = e => Tuple.Create(e, false);
             string url = Connexion.AdresseDe(installation), code = texte.ToUpperInvariant();
@@ -279,7 +280,7 @@ namespace SurvieGifi
             Groupes.Ajouter(Chemins.Racine, g, rep.Donnees, code);
             Journal("[Appli] Serveur ajouté dans un autre groupe : " + serveurNom + ".");
             EnvoyerEtat();
-            if (RefusGroupe() != null) return Tuple.Create((string)null, false);
+            if (!ouvrir || RefusGroupe() != null) return Tuple.Create((string)null, false);
             string vers = g.Nom;
             // La réponse part d'abord vers la page qui l'attend.
             PlusTard(1, () => { string r = OuvrirGroupe(vers, "--serveur=" + id); if (r != null) MontrerRefus(r); });
