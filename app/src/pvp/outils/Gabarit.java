@@ -6,11 +6,11 @@ import org.bukkit.event.*;
 import org.bukkit.event.server.ServerCommandEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
-// Plugin d'essai, jamais livré : parcourt le manoir avec le corps d'un joueur (0,6 sur 1,8) et les vraies formes des
-// blocs, et compte les cases d'où l'on ne peut plus rejoindre le hall. Manoir.parcourir ne connaît que des blocs
-// entiers : il croit franchissable un escalier trop bas sous son plafond.
+// Plugin d'essai, jamais livré : parcourt chaque map du Murder et du Prop Hunt avec le corps d'un joueur (0,6 sur 1,8)
+// et les vraies formes des blocs, et compte les cases d'où l'on ne peut plus rejoindre le cœur. Cachette.parcourir ne
+// connaît que des blocs entiers : il croit franchissable un escalier trop bas sous son plafond.
 // Console : « gabarit » (à pied et en sautant), « gabarit marche » (sans sauter), « gabarit secrets » (échelles et
-// passages compris : tout doit être à zéro). Détail, case par case : gabarit.txt dans le dossier du serveur.
+// passages compris : tout doit être à zéro). Détail, case par case : gabarit-<carte>.txt dans le dossier du serveur.
 public class Gabarit extends JavaPlugin implements Listener {
     static final double DEMI = .3, HAUT = 1.8, PAS = .25, CHUTE = 3.3, E = 1e-5;
     static final int OX = 640, BORD = 58;   // le milieu des cartes, le bord de l'île
@@ -67,7 +67,7 @@ public class Gabarit extends JavaPlugin implements Listener {
         for (int d = 0; d < 4; d++) {
             double a = x + (d == 0 ? PAS : d == 1 ? -PAS : 0), b = z + (d == 2 ? PAS : d == 3 ? -PAS : 0);
             if (Math.abs(a) > BORD || Math.abs(b) > BORD) continue;
-            for (double h : saut ? new double[] { 0, .5, 1, 1.25 } : new double[] { 0, .5, .5625 }) {
+            for (double h : saut ? new double[] { 0, .0625, .5, 1, 1.25 } : new double[] { 0, .0625, .5, .5625 }) {
                 if (h > 0 && !libre(x, y, z, HAUT + h)) break;   // la tête cogne avant d'être monté
                 if (libre(a, y + h, b, HAUT)) { l.add(poser(a, y + h, b)); break; }
             }
@@ -83,15 +83,21 @@ public class Gabarit extends JavaPlugin implements Listener {
         saut = !mots.contains("marche");
         secrets = mots.contains("secrets");
         monde = ((CraftWorld) Bukkit.getWorlds().get(0)).getHandle();
-        Class<?> manoir = Class.forName("com.cloudex.pvp.Manoir");
         List<?> cartes = (List<?>) champ(null, Class.forName("com.cloudex.pvp.Cartes"), "TOUTES");
-        for (int i = 0; i < cartes.size(); i++) if ("manoir".equals(champ(cartes.get(i), cartes.get(i).getClass(), "id"))) oz = i * 320;
+        for (int i = 0; i < cartes.size(); i++) {
+            Object carte = cartes.get(i), cachette = champ(carte, carte.getClass(), "cachette");
+            if (cachette != null) parcourir((String) champ(carte, carte.getClass(), "id"), i * 320, cachette);
+        }
+    }
+
+    void parcourir(String nom, int origine, Object cachette) throws Exception {
+        oz = origine;
         formes.clear();
         ouverts.clear();
-        if (secrets) for (Object p : (Object[]) champ(null, manoir, "PASSAGES")) for (int h = 0; h < 2; h++) ouverts.add(ici((int) champ(p, p.getClass(), "x"), (int) champ(p, p.getClass(), "y") + h, (int) champ(p, p.getClass(), "z")));
+        if (secrets) for (Object p : (Object[]) champ(cachette, cachette.getClass(), "passages")) for (int h = 0; h < 2; h++) ouverts.add(ici((int) champ(p, p.getClass(), "x"), (int) champ(p, p.getClass(), "y") + h, (int) champ(p, p.getClass(), "z")));
 
-        // Tout ce qu'on atteint depuis chaque case, puis le chemin à l'envers depuis le hall.
-        List<?> places = (List<?>) champ(null, manoir, "places");
+        // Tout ce qu'on atteint depuis chaque case, puis le chemin à l'envers depuis le cœur.
+        List<?> places = (List<?>) champ(cachette, cachette.getClass(), "places");
         Map<int[], Case> departs = new LinkedHashMap<>();
         Map<Case, List<Case>> venus = new HashMap<>();
         Set<Case> vus = new HashSet<>();
@@ -104,21 +110,23 @@ public class Gabarit extends JavaPlugin implements Listener {
             if (c != null && vus.add(c)) file.add(c);
         }
         while (!file.isEmpty()) { Case c = file.poll(); for (Case v : voisins(c)) { venus.computeIfAbsent(v, k -> new ArrayList<>()).add(c); if (vus.add(v)) file.add(v); } }
-        int[] h = (int[]) champ(null, manoir, "HALL");
-        Case hall = poser(h[0] + .5, h[1] + .5, h[2] + .5);
-        Set<Case> retour = new HashSet<>(Set.of(hall));
-        file.add(hall);
+        int[] h = (int[]) champ(cachette, cachette.getClass(), "coeur");
+        Case coeur = poser(h[0] + .5, h[1] + .5, h[2] + .5);
+        Set<Case> retour = new HashSet<>(Set.of(coeur));
+        file.add(coeur);
         while (!file.isEmpty()) for (Case v : venus.getOrDefault(file.poll(), List.of())) if (retour.add(v)) file.add(v);
 
         TreeMap<Integer, int[]> bilan = new TreeMap<>();
-        try (var sortie = new java.io.PrintWriter("gabarit.txt")) {
+        try (var sortie = new java.io.PrintWriter("gabarit-" + nom + ".txt")) {
             departs.forEach((p, c) -> {
                 int[] n = bilan.computeIfAbsent(p[1], k -> new int[2]);
                 n[0]++;
                 if (!retour.contains(c)) { n[1]++; sortie.println(p[0] + " " + p[1] + " " + p[2]); }
             });
         }
-        bilan.forEach((y, n) -> System.out.println("GABARIT hauteur " + y + " : " + n[0] + " cases, " + n[1] + " sans retour"));
-        System.out.println("GABARIT total : " + bilan.values().stream().mapToInt(n -> n[1]).sum() + " sans retour");
+        bilan.forEach((y, n) -> System.out.println("GABARIT " + nom + ", hauteur " + y + " : " + n[0] + " cases, " + n[1] + " sans retour"));
+        System.out.println("GABARIT " + nom + ", total : " + bilan.values().stream().mapToInt(n -> n[1]).sum() + " sans retour");
+        // Au Prop Hunt, on part en rond autour du cœur (PropHunt.hall) : personne dans un meuble.
+        for (int a = 0; a < 360; a += 5) if (!libre(h[0] + .5 + Math.cos(Math.toRadians(a)) * 1.8, h[1] + .0625, h[2] + .5 + Math.sin(Math.toRadians(a)) * 1.8, HAUT)) System.out.println("GABARIT " + nom + ", départ pris à " + a + " degrés");
     }
 }

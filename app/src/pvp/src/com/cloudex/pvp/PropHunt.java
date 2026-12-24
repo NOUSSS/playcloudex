@@ -118,8 +118,8 @@ final class PropHunt extends Jeu {
         return MEUBLES.computeIfAbsent(t.carte, k -> {
             Map<Material, Map<Integer, Integer>> n = new LinkedHashMap<>();
             java.util.Set<Block> vus = new java.util.HashSet<>();
-            for (int[] p : Manoir.places) for (int d = 0; d < 4; d++) {
-                Block b = t.monde.getBlockAt(t.ox + p[0] + Manoir.DX[d], p[1], t.oz + p[2] + Manoir.DZ[d]);
+            for (int[] p : t.carte.cachette.places) for (int d = 0; d < 4; d++) {
+                Block b = t.monde.getBlockAt(t.ox + p[0] + Maison.DX[d], p[1], t.oz + p[2] + Maison.DZ[d]);
                 if (!vus.add(b) || !NOMS.containsKey(b.getType()) || !b.getRelative(0, -1, 0).getType().isOccluding() || b.getRelative(0, 1, 0).getType().isOccluding()) continue;
                 n.computeIfAbsent(b.getType(), q -> new HashMap<>()).merge(combine(b), 1, Integer::sum);
             }
@@ -142,7 +142,8 @@ final class PropHunt extends Jeu {
     // En rond au milieu du hall, tournés vers les portes.
     private Location hall(Combat.Combattant m) {
         double a = 2 * Math.PI * m.equipe.membres.indexOf(m) / Math.max(1, m.equipe.membres.size()), r = m.equipe.membres.size() > 1 ? 1.8 : 0;
-        return new Location(c.terrain.monde, c.terrain.ox + Manoir.HALL[0] + .5 + Math.cos(a) * r, Manoir.HALL[1], c.terrain.oz + Manoir.HALL[2] + .5 + Math.sin(a) * r, (float) Math.toDegrees(a) - 90, 0);
+        int[] h = c.terrain.carte.cachette.coeur;
+        return new Location(c.terrain.monde, c.terrain.ox + h[0] + .5 + Math.cos(a) * r, h[1], c.terrain.oz + h[2] + .5 + Math.sin(a) * r, (float) Math.toDegrees(a) - 90, 0);
     }
 
     @Override void equiper(Combat.Combattant m, Player j) {

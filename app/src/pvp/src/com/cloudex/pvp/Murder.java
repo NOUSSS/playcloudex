@@ -34,7 +34,7 @@ final class Murder extends Jeu {
     // Les réglages du mode, en tics (20 par seconde).
     static final int DUREE = 300 * 20, ARMES = 10 * 20;       // la partie ; ce qu'attendent les armes
     static final int TRAQUE = 30 * 20;                         // la fin, où le meurtrier voit le plus proche
-    static final int LINGOTS = 10, OR_MAX = 40, OR_DEPART = 24;
+    static final int LINGOTS = 10, OR_DEPART = 60;   // or au départ : pour cent de Cachette.or
     static final int FLECHE = 5 * 20;                          // l'arc du détective se recharge
     static final int CHARGE = 20, REPOS = 5 * 20;              // couteau : l'armer, puis attendre avant de le relancer
     static final double VITESSE = 1.1;                         // blocs par tic du couteau
@@ -96,7 +96,7 @@ final class Murder extends Jeu {
         for (int k = 0, d0 = c.pvp.hasard.nextInt(8); k < 8; k++) {
             int yaw = (d0 + k) % 8 * 45, d = 0;
             double a = Math.toRadians(yaw);
-            while (d < 12 && !Manoir.plein(c.terrain.monde.getBlockAt((int) Math.floor(l.getX() - Math.sin(a) * (d + 1)), l.getBlockY() + 1, (int) Math.floor(l.getZ() + Math.cos(a) * (d + 1))).getTypeId())) d++;
+            while (d < 12 && !Cachette.plein(c.terrain.monde.getBlockAt((int) Math.floor(l.getX() - Math.sin(a) * (d + 1)), l.getBlockY() + 1, (int) Math.floor(l.getZ() + Math.cos(a) * (d + 1))).getTypeId())) d++;
             if (d > loin) { loin = d; mieux = yaw; }
         }
         return mieux;
@@ -104,11 +104,11 @@ final class Murder extends Jeu {
 
     // Une case où l'on marche, au sol d'un étage ; dehors, une fois sur cinq si c'est permis.
     Location lieu(boolean dehors) {
-        boolean jardin = dehors && c.pvp.hasard.nextInt(5) == 0;
+        Cachette k = c.terrain.carte.cachette;
+        boolean jardin = dehors && k.jardin() && c.pvp.hasard.nextInt(5) == 0;
         while (true) {
-            int[] p = Manoir.places.get(c.pvp.hasard.nextInt(Manoir.places.size()));
-            boolean dans = Math.abs(p[0]) < Manoir.MX && Math.abs(p[2]) < Manoir.MZ;
-            if (dans == jardin || p[1] != Manoir.CAVE + 1 && p[1] != Manoir.RDC + 1 && p[1] != Manoir.ETAGE + 1 && p[1] != Manoir.COMBLES + 1) continue;
+            int[] p = k.places.get(c.pvp.hasard.nextInt(k.places.size()));
+            if (k.interieur.test(p[0], p[2]) == jardin || !k.sol(p[1])) continue;
             return new Location(c.terrain.monde, c.terrain.ox + p[0] + .5, p[1], c.terrain.oz + p[2] + .5);
         }
     }
@@ -128,9 +128,9 @@ final class Murder extends Jeu {
             String nom = nom(r), but = r.meurtrier ? "§7Tue tout le monde sans te faire voir" : r.detective ? "§7Trouve le meurtrier et abats-le" : "§7Reste en vie, ramasse l'or";
             Texte.titre(j, nom, but, 5, 70, 15);
             j.sendMessage(Texte.PREFIXE + "Tu es " + (r.meurtrier ? "§cle meurtrier" : r.detective ? "§ble détective" : "§ainnocent") + "§f. " + but + ".");
-            j.sendMessage(Texte.PREFIXE + "§7Des passages secrets s'ouvrent d'un clic droit sur les murs.");
+            if (c.terrain.carte.cachette.passages.length > 0) j.sendMessage(Texte.PREFIXE + "§7Des passages secrets s'ouvrent d'un clic droit sur les murs.");
         }
-        for (int i = 0; i < OR_DEPART; i++) semer();
+        for (int i = 0; i < c.terrain.carte.cachette.or * OR_DEPART / 100; i++) semer();
     }
 
     static String nom(Role r) { return r.meurtrier ? "§cMeurtrier" : r.detective ? "§bDétective" : "§aInnocent"; }
@@ -155,7 +155,7 @@ final class Murder extends Jeu {
         corps.tic(c.presents());
         if (tics < ARMES && (ARMES - tics) % 20 == 0 && ARMES - tics <= 100) c.annoncer(Texte.PREFIXE + "§eLe meurtrier a son couteau dans §f" + (ARMES - tics) / 20 + " s");
         if (tics == ARMES) armer();
-        if (tics % Math.max(10, 160 / Math.max(1, c.combattants.size())) == 0 && c.terrain.monde.getEntitiesByClass(Item.class).stream().filter(i -> i.getItemStack().getType() == Material.GOLD_INGOT && c.terrain.dedans(i.getLocation())).count() < OR_MAX) semer();
+        if (tics % Math.max(10, 160 / Math.max(1, c.combattants.size())) == 0 && c.terrain.monde.getEntitiesByClass(Item.class).stream().filter(i -> i.getItemStack().getType() == Material.GOLD_INGOT && c.terrain.dedans(i.getLocation())).count() < c.terrain.carte.cachette.or) semer();
         for (int s : new int[] { 60, 30, 10, 5, 4, 3, 2, 1 }) if (DUREE - tics == s * 20) { c.annoncer(Texte.PREFIXE + "§eFin de la partie dans §f" + s + " s"); c.son(Sound.CLICK, 1); }
         if (tics == DUREE) { gagner(true); return; }
         for (Combat.Combattant m : List.copyOf(c.combattants.values())) {
@@ -331,7 +331,7 @@ final class Murder extends Jeu {
                 tuer(m, j, l.auteur, "§7Un couteau t'a touché");
                 return;
             }
-            if (Manoir.plein(l.l.getBlock().getTypeId())) { c.terrain.monde.playSound(l.l, Sound.ANVIL_LAND, .3f, 2); poser(l); return; }
+            if (Cachette.plein(l.l.getBlock().getTypeId())) { c.terrain.monde.playSound(l.l, Sound.ANVIL_LAND, .3f, 2); poser(l); return; }
         }
         if (++l.vie > 60) { poser(l); return; }
         l.a.teleport(place(l));

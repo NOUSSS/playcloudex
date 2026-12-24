@@ -85,7 +85,12 @@ final class Cartes {
         n.zoneX = n.zoneZ = 47; n.borneX = 104; n.borneZ = 94; n.yMort = SOL - 24; n.yMin = SOL - 16; n.yMax = SOL + 30; n.vue = 26;
         n.dedans = (x, z) -> Math.abs(x) <= 46.5 && Math.abs(z) <= 46.5;
         Carte h = carte("manoir", "Le Manoir", Type.MANOIR, Manoir::construire);
-        h.zoneX = Manoir.JX + 1; h.zoneZ = Manoir.JZ + 1; h.borneX = h.borneZ = 66; h.yMort = Manoir.CAVE - 6; h.yMax = Manoir.TOIT + 12; h.vue = 9; h.grande = true;
+        h.zoneX = Manoir.JX + 1; h.zoneZ = Manoir.JZ + 1; h.borneX = h.borneZ = 66; h.yMort = Manoir.CAVE - 6; h.yMax = Manoir.TOIT + 12; h.vue = 9; h.grande = true; h.cachette = Manoir.CACHETTE;
+        // Trois petites, pour jouer à quelques-uns sans se perdre ; le manoir ne sort qu'à neuf (Pvp.chercher).
+        h.exemplaires = 1;
+        cachette("galion", "Le Galion Fantôme", Galion.CACHETTE, Galion::construire).vue = 11;
+        cachette("rio", "Rio Perdu", Rio.CACHETTE, Rio::construire);
+        cachette("bibliotheque", "La Grande Bibliothèque", Bibliotheque.CACHETTE, Bibliotheque::construire).vue = 14;
         Carte d = carte("thermes", "Les Thermes du Large", Type.BASSIN, DecorsBassin::construire);
         d.zoneX = d.zoneZ = 6; d.borneX = 88; d.borneZ = 80; d.yMort = SOL - 8; d.yMax = DeACoudre.PLANCHE + 4; d.vue = 14;
         Carte p = carte("poudriere", "La Poudrière", Type.TAG, Poudriere::construire);
@@ -96,6 +101,12 @@ final class Cartes {
         par("cimes").zoneZ = 72;   // les boules de neige partent de haut
         deathrun("horloge", "La Tour de l’Horloge", Horloge.piste(), Horloge::construire);
         par("horloge").yMax = 175;
+    }
+
+    static Carte cachette(String id, String nom, Cachette l, Consumer<Chantier> c) {
+        Carte k = carte(id, nom, Type.MANOIR, c);
+        k.cachette = l; k.exemplaires = 1; k.zoneX = k.zoneZ = 30; k.borneX = k.borneZ = 56; k.yMort = SOL - 14; k.yMax = SOL + 20;
+        return k;
     }
 
     static void deathrun(String id, String nom, Piste p, java.util.function.BiConsumer<Chantier, Piste> construire) {
