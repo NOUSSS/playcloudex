@@ -148,8 +148,7 @@ final class Deathrun extends Jeu {
         for (Combat.Combattant f : c.combattants.values()) {
             Player j = f.present && de(f).arrive >= 0 ? f.joueur() : null;
             if (j == null) continue;
-            if (t % 20 == 0 && fin < 0) Texte.barre(j, "§7Vole où tu veux §8· §f/spawn §7pour quitter");
-            if (t % 2 == 0) for (Combat.Combattant m : c.combattants.values()) { Player o = m.present && m.vivant ? m.joueur() : null; if (o != null) fantomes.suivre(o, j); }
+            if (t % 2 == 0) for (Combat.Combattant m : c.combattants.values()) { Player o = m.present && m.vivant ? m.joueur() : null; if (o != null) fantomes.suivre(o, j, c.pvp.camera.suit(j)); }
         }
     }
 

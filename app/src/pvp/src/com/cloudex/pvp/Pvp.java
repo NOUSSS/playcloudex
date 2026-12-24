@@ -64,6 +64,7 @@ public final class Pvp extends JavaPlugin implements Listener {
     final Boutique boutique = new Boutique();
     final Affichage affichage = new Affichage(this);
     final Resultats resultats = new Resultats(this);
+    final Camera camera = new Camera(this);
     final Garde garde = new Garde(this);
     final Journal journal = new Journal(this);
 
@@ -79,7 +80,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         for (Fiche f : Fiche.toutes(dossierJoueurs())) fiches.put(f.id, f);
         try { for (Fiche f : Elo.refaire(journal.dossier(), fiches)) garder(f); }
         catch (java.io.IOException e) { getLogger().warning("ELO pas refait : " + e.getMessage()); }
-        for (Listener l : List.of(this, garde, recul, regles, menus, new Skins(getDataFolder().toPath()))) getServer().getPluginManager().registerEvents(l, this);
+        for (Listener l : List.of(this, garde, recul, regles, menus, camera, new Skins(getDataFolder().toPath()))) getServer().getPluginManager().registerEvents(l, this);
         Commandes c = new Commandes(this);
         for (String n : getDescription().getCommands().keySet()) { getCommand(n).setExecutor(c); getCommand(n).setTabCompleter(c); }
         getServer().getScheduler().runTaskTimer(this, this::chaqueTic, 1, 1);
@@ -100,6 +101,7 @@ public final class Pvp extends JavaPlugin implements Listener {
                 c.fermer();
             }
         }
+        camera.tic();
         attente.tic();
         rejouer.tic();
         affichage.tic();

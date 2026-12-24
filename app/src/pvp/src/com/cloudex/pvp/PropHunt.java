@@ -414,6 +414,9 @@ final class PropHunt extends Jeu {
 
     @Override void tempsEcoule() { c.finir(caches); }
 
+    // Pas un caché, ça le trahirait ; ni le chercheur tant qu'il attend, aveuglé, au-dessus du manoir.
+    @Override boolean suivable(Combat.Combattant m) { return !cache(m) && chasse(); }
+
     // ---------- tableau ----------
 
     @Override List<String> lignes(Combat.Combattant m) {

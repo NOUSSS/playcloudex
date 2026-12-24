@@ -44,12 +44,12 @@ final class Fantomes {
         }
     }
 
-    void suivre(Player coureur, Player fantome) {
+    void suivre(Player coureur, Player fantome, boolean dedans) {
         Map<UUID, Copie> l = vus.computeIfAbsent(coureur.getUniqueId(), k -> new HashMap<>());
         Copie q = l.get(fantome.getUniqueId());
         EntityPlayer v = nms(coureur), e = nms(fantome);
-        // Trop loin, ou dans les yeux de quelqu'un (clic d'un spectateur) : sa tête y boucherait la vue.
-        if (fantome.getSpectatorTarget() != null || e.world != v.world || Math.abs(e.locX - v.locX) > LOIN || Math.abs(e.locY - v.locY) > LOIN || Math.abs(e.locZ - v.locZ) > LOIN) { if (q != null) oublier(coureur, fantome.getUniqueId()); return; }
+        // Trop loin, ou dans les yeux de quelqu'un (Camera) : sa tête y boucherait la vue.
+        if (dedans || e.world != v.world || Math.abs(e.locX - v.locX) > LOIN || Math.abs(e.locY - v.locY) > LOIN || Math.abs(e.locZ - v.locZ) > LOIN) { if (q != null) oublier(coureur, fantome.getUniqueId()); return; }
         try {
             if (q == null) {
                 l.put(fantome.getUniqueId(), q = new Copie());

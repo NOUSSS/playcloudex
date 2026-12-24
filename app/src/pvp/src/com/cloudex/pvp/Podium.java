@@ -52,6 +52,7 @@ final class Podium {
         for (Player j : l) {
             boolean public_ = c.membre(j) == null;   // venu regarder : il reste spectateur
             if (!public_) { c.pvp.neuf(j); c.eclairer(j); j.setGameMode(GameMode.ADVENTURE); }
+            if (public_) j.setSpectatorTarget(null);
             j.teleport(public_ ? lieu(0, 4, -8, false) : gradin(n++, l.size()));
             Texte.titre(j, "§6§lPodium", "", 0, DEBUT, 5);
         }
