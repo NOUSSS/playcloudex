@@ -108,9 +108,9 @@ final class Fermes implements Listener {
             for (Long cle : veut) {
                 if (tient.contains(cle)) continue;
                 tient.add(cle);
-                // Chargé sans bloquer le serveur ; le ticket n'est posé que s'il est encore voulu.
+                // Chargé sans bloquer le serveur, et seulement s'il existe déjà : un repère ne crée pas de terrain. Le ticket n'est posé que s'il est encore voulu.
                 // Un échec de chargement sera retenté au prochain appliquer().
-                w.getChunkAtAsync((int) (long) cle, (int) (cle >> 32)).whenComplete((c, erreur) -> {
+                w.getChunkAtAsync((int) (long) cle, (int) (cle >> 32), false).whenComplete((c, erreur) -> {
                     if (c == null || erreur != null) { tient.remove(cle); return; }
                     if (tient.contains(cle)) c.addPluginChunkTicket(plugin);
                 });

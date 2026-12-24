@@ -1273,7 +1273,7 @@
   // Les créatures hors Paldex (n = -1 : gelées, boss de l'île Yakushima…) passent en dernier.
   const rangPaldex = (p) => (parseInt(p.n) > 0 ? parseInt(p.n) : 9999);
   const listePals = () => Object.entries(PW.pals).map(([id, p]) => ({ id, ...p })).sort((x, y) => rangPaldex(x) - rangPaldex(y) || x.n.localeCompare(y.n));
-  const numero = (p) => parseInt(p.n) > 0 ? "#" + p.n + (p.suffixe || "") : "";
+  const numero = (p) => parseInt(p.n) > 0 ? h("#" + p.n + (p.suffixe || "")) : "";
   const sansAccent = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const palParNom = (nom) => { const n = sansAccent(nom.trim()); return Object.keys(PW.pals).find((id) => sansAccent(PW.pals[id].nom) === n) || null; };
 
@@ -1658,7 +1658,7 @@
       const liste = cv.couches.has(c) ? CARTE.reperes[c] : c === "alpha" ? alphas : [];
       for (const r of liste) {
         const img = c === "alpha" ? "/api/pal?id=" + encodeURIComponent(r[4]) : c === "marchand" ? "/api/pal?id=" + r[4] : src;
-        html += `<button type="button" class="pw-repere ${c}${c === "alpha" && r[4] === id ? " vise" : ""}" style="left:${r[0] / 40.96}%;top:${r[1] / 40.96}%" data-repere="${c}" data-g="${r[0]}" data-h="${r[1]}" data-nom="${h(c === "camp" ? "Camp ennemi" : r[2] || nom)}" data-niv="${r[3] || ""}"${c === "alpha" ? ` data-alpha="${h(r[4])}"` : ""} aria-label="${h(r[2] || nom)}"><img src="${img}" alt="" loading="lazy"></button>`;
+        html += `<button type="button" class="pw-repere ${c}${c === "alpha" && r[4] === id ? " vise" : ""}" style="left:${r[0] / 40.96}%;top:${r[1] / 40.96}%" data-repere="${c}" data-g="${r[0]}" data-h="${r[1]}" data-nom="${h(c === "camp" ? "Camp ennemi" : r[2] || nom)}" data-niv="${h(r[3] || "")}"${c === "alpha" ? ` data-alpha="${h(r[4])}"` : ""} aria-label="${h(r[2] || nom)}"><img src="${img}" alt="" loading="lazy"></button>`;
       }
     }
     // L'endroit demandé depuis une fiche (un marchand, les camps…), mis en avant.

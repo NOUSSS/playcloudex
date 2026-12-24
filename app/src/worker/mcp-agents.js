@@ -54,7 +54,11 @@ export function agentDe(client, retour) {
   const nomDonne = String(client.nom || "").replace(/[\p{Cc}\p{Cf}<>]/gu, "").trim().slice(0, 40);
   const schema = schemaDe(retour);
   let cle = null, domaine;
-  if (client.cimd) { domaine = hoteDe(client.id); cle = parHote(domaine); }
+  if (client.cimd) {
+    domaine = hoteDe(client.id); cle = parHote(domaine);
+    // Le code part ailleurs : c'est ce site-là qui compte.
+    if (schema === "https:" && hoteDe(retour) !== domaine && !(cle && parHote(hoteDe(retour)) === cle)) { domaine = hoteDe(retour); cle = null; }
+  }
   else if (schema === "https:") { domaine = hoteDe(retour); cle = parHote(domaine); }
   else if (schema === "http:") { domaine = "sur ce PC"; cle = (PAR_NOM.find(([r]) => r.test(nomDonne)) || [])[1] || null; }
   else { domaine = schema.replace(":", ""); cle = PAR_SCHEMA[schema] || null; }

@@ -85,6 +85,22 @@ static class EssaiLienCloudex
         Cas("groupes : la racine sans rien d'autre", part(new string[0]) == "-");
         Cas("groupes : celui demandé, jamais un dossier inventé", part(new[] { "--groupe=mien" }) == "mien" && part(new[] { "--groupe=../x" }) == "-" && part(new[] { "--groupe=absent" }) == "-");
         Cas("groupes : le lien choisit celui qui a ce serveur", part(new[] { "cloudex://serveur/bande@cloudex-7f3k2p" }) == "cloudex-7f3k2p" && part(new[] { lien }) == "-");
+        // Un site dit par un lien ou noté par un groupe ne choisit pas où va un code (AjouterAilleurs demande au site son cloud).
+        System.IO.File.WriteAllText(System.IO.Path.Combine(racine, "groupes", "cloudex-7f3k2p", "app", "instance.txt"), "site=cloudex.exemple.fr");
+        Cas("groupes : un site retrouve un serveur déjà là, jamais où envoyer un code", part(new[] { "cloudex://serveur/bande@cloudex.exemple.fr" }) == "cloudex-7f3k2p"
+            && part(new[] { "cloudex://serveur/lagon@cloudex.exemple.fr?code=ABCD-EFGH" }) == "-");
+        var libre = type.Assembly.GetType("Cloudex.Groupes").GetMethod("NomLibre");
+        Func<string, string> dossier = chez => (string)libre.Invoke(null, new object[] { racine, chez });
+        Cas("groupes : un cloud nouveau n'a jamais le dossier d'un autre", dossier("cloudex-7f3k2p") == "cloudex-7f3k2p-2" && dossier("mien") == "mien-2" && dossier("a.b") == "a-b");
+        // Le sien : « mien », sauf si ce dossier a déjà un cloud. Celui qui n'en a pas encore ressert.
+        var mien = type.Assembly.GetType("Cloudex.Groupes").GetMethod("NomMien");
+        Func<string> sien = () => (string)mien.Invoke(null, new object[] { racine });
+        string libreMien = sien(), prise = System.IO.Path.Combine(racine, "groupes", "mien", "app", "connexion.txt");
+        System.IO.File.WriteAllText(prise, "url=https://cloudex.mien.workers.dev");
+        Cas("groupes : son propre cloud ne s'installe jamais dans le dossier d'un autre", libreMien == "mien" && sien() == "mien-2");
+        System.IO.File.Delete(prise);
+        var guidee = type.Assembly.GetType("Cloudex.Connexion").GetMethod("InstallationDe");
+        Cas("installation guidée, même à nom à point : l'appli n'en vient pas", guidee.Invoke(null, new object[] { "https://cloudex.x.1abc.workers.dev" }) != null);
         System.IO.File.WriteAllText(dernier, "cloudex-7f3k2p");
         Cas("groupes : le dernier affiché, sauf lien ou demande", part(new string[0]) == "cloudex-7f3k2p" && part(new[] { lien }) == "-" && part(new[] { "--groupe=" }) == "-");
         Cas("groupes : une publication part toujours de la racine", part(new[] { "--publier-appli" }) == "-");

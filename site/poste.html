@@ -251,10 +251,10 @@
     const code = (/^#invite\/([0-9A-Za-z-]{4,40})(?:@[a-z0-9-]{1,63})?$/.exec(location.hash) || [])[1];
     if (!S || !code) return;
     history.replaceState(null, "", location.pathname + location.search);
-    const cle = "cloudex-code-" + S.id, avant = localStorage.getItem(cle);
-    localStorage.setItem(cle, code);   // lu par lireAdresses (serveur.html), qui l'oublie s'il est refusé
-    let rate = await S.adresses();
-    if (rate && /code/.test(rate) && avant && avant !== code) { localStorage.setItem(cle, avant); rate = await S.adresses(); }   // vieux lien : le bon code déjà gardé sert encore
+    const cle = "cloudex-code-" + S.id;
+    let rate = await S.adresses(code);   // gardé par lireAdresses (serveur.html) seulement s'il est bon
+    if (rate && /code/.test(rate)) rate = await S.adresses();   // vieux lien : le code déjà gardé, ou le compte, sert encore
+    else if (rate && !localStorage.getItem(cle)) localStorage.setItem(cle, code);   // site muet : essayé à la prochaine visite
     if (!rate) html.classList.add("po-membre");
     else dire(/code/.test(rate) ? "Ce lien ne marche plus. Demande-en un autre à ton pote." : rate, true);
   }
@@ -273,7 +273,7 @@
   // connecter : « Se connecter », sans héberger.
   function ouvrirCloudex(connecter) {
     const visiteur = html.classList.contains("pl-visiteur"), code = (localStorage.getItem("cloudex-code-" + S.id) || "").trim().toUpperCase().replace(/[^0-9A-Z]+/g, "-"), heberge = !connecter && libre();
-    const lien = "cloudex://" + (visiteur ? "relier/" : "fond/") + S.id + (CHEZ || (visiteur && code && /^[a-z0-9.-]+$/.test("{{SITE}}") ? "@{{SITE}}" : "")) + (code ? "?code=" + encodeURIComponent(code) : "");
+    const lien = "cloudex://" + (visiteur ? "relier/" : "fond/") + S.id + (CHEZ || (code && /^[a-z0-9.-]+$/.test("{{SITE}}") ? "@{{SITE}}" : "")) + (code ? "?code=" + encodeURIComponent(code) : "");
     oublier();
     const f = fenetre({ titre: "Cloudex démarre" }), erreur = zoneErreur(), sansCode = !(CHEZ && code), INVITATION = "Il te faut un lien d’invitation. Demande-le à celui qui a créé ce serveur.";
     const appeler = () => { if (heberge) vouloir(); montrer("ouvre"); location.href = lien; };

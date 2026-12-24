@@ -73,7 +73,7 @@ for x in donnees["fixedDungeon"]:
     if c == "minerai" or c in ("charbon", "soufre", "quartz", "chromite", "hexoquartz", "statue", "tresor"):
         reperes[c].append(r); continue   # tous pareils : la position suffit
     r.append(nom)
-    r.append(x.get("lv") or 0)
+    r.append(int(x.get("lv") or 0))
     if c == "alpha": r.append(re.sub(r"(?i)^boss_", "", x.get("id") or ""))
     if c == "marchand": r.append({"Wandering Merchant": "SalesPerson", "Pal Merchant": "PalDealer", "Black Marketeer": "Male_DarkTrader01"}[x["type"]])
     reperes[c].append(r)

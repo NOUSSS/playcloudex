@@ -15,6 +15,8 @@ final class Duels {
     final Pvp pvp;
     final Map<UUID, Map<UUID, Defi>> recus = new HashMap<>();   // receveur -> (auteur -> défi)
 
+    private final Cadence envois = new Cadence(10_000, 2);   // d'un même joueur à un même autre
+
     Duels(Pvp pvp) { this.pvp = pvp; }
 
     void proposer(Player de, Player a, Mode mode, int points) {
@@ -27,10 +29,12 @@ final class Duels {
         if (groupes) {
             if (ga != null && !ga.chef.equals(de.getUniqueId())) { Texte.dire(de, "§cSeul le chef du groupe peut défier."); return; }
             if (gb != null && !gb.chef.equals(a.getUniqueId())) { a = Bukkit.getPlayer(gb.chef); if (a == null) return; }
+            if (!pvp.fiche(a).demandes) { Texte.dire(de, "§c" + a.getName() + " n'accepte pas les défis."); return; }
         }
         // Les deux se défient au même mode : c'est déjà un accord.
         Defi croise = recu(de, a);
         if (croise != null && croise.mode == mode) { accepter(de, a); return; }
+        if (!envois.passe(List.of(de.getUniqueId(), a.getUniqueId()))) { Texte.dire(de, "§7" + a.getName() + " a déjà ton défi, attends un peu."); return; }
         recus.computeIfAbsent(a.getUniqueId(), k -> new HashMap<>()).put(de.getUniqueId(), new Defi(de.getUniqueId(), de.getName(), mode, points, groupes, System.currentTimeMillis() + 60_000));
         String manches = points > 1 ? " §7(" + points + " à gagner)" : "", qui = groupes ? de.getName() + " §7(groupe de " + (ga == null ? 1 : ga.membres.size()) + ")" : de.getName();
         Texte.dire(de, "Défi envoyé à §b" + a.getName() + " §8· §f" + mode.nom + manches);

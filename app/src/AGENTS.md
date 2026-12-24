@@ -14,8 +14,8 @@ Commentaires, partout : ce que le code ne dit pas, sans récit (`verif-ecrits.mj
   inscrit : garder le mot de passe tiré au hasard (`app/desec.json`, chiffré) jusqu'au lien cliqué.
 - Adresse du site (`AdresseSite`) : `registre.site`, jamais les liaisons des Workers, qu'une mise à jour
   réécrit. Ne jamais passer d'« override » à Cloudflare en branchant un nom : il effacerait l'adresse déjà là.
-- Plusieurs clouds sur un PC (`Groupes.cs`) : ce qui est propre à l'un va sous `Chemins.AppGroupe`, jamais
-  `Chemins.App`. L'exe vient du groupe de la racine ou de GitHub (`Versions.cs`), jamais d'un code tapé.
+- Plusieurs clouds sur un PC (`Groupes.cs`), chacun retrouvé par son adresse, jamais par un nom de site : ses fichiers
+  vont sous `Chemins.AppGroupe`, et l'exe vient du groupe de la racine ou de GitHub, jamais d'un code tapé.
 
 ## Fenêtre (`Fenetre.cs`)
 

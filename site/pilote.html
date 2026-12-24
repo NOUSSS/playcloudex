@@ -149,6 +149,8 @@
     f.showModal();
     return f;
   }
+  // Une question à deux boutons : vrai seulement si on clique sur « oui ».
+  const demander = (f, non, oui) => new Promise((fin) => { let r = false; fenetre({ ...f, boutons: [{ texte: non, style: "principal" }, oui && { texte: oui, action: () => { r = true; } }].filter(Boolean) }).addEventListener("close", () => fin(r)); });
   let minuteurMot = 0;
   function dire(texte, non) {
     document.querySelectorAll(".pl-mot").forEach((x) => x.remove());
@@ -161,7 +163,7 @@
   let compte = { relie: false }, pcs = [];
   const surCompte = [];   // Mon compte : chaque morceau y ajoute ses lignes (poste.html)
   const surRefus = {};    // clé d'un refus -> (pc, refaire) : ce qu'un morceau en fait à la place du message (poste.html)
-  const ERREURS = { mots: "Il faut les 4 mots de ta phrase.", trop: "Trop d’essais. Attends une minute.",
+  const ERREURS = { mots: "Il faut les 4 mots de ta phrase.", trop: "Trop d’essais. Réessaie un peu plus tard.",
     inconnu: "Phrase inconnue. Vérifie les mots, et que Cloudex est ouvert et à jour sur ton PC." };
   function seConnecter() {
     const champ = el("input", { "aria-label": "Phrase de compte", autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "200", placeholder: "Les 4 mots de ta phrase" });
@@ -226,7 +228,7 @@
     const contenu = el("div", {}, el("ul", { class: "pl-pcs" }, pcs.map((p) => { const l = lignePc(p); if (saitDistance(p)) l.append(distance(p)); return l; })));
     for (const f of surCompte) { const n = f(ctx()); if (n) contenu.append(n); }
     fenetre({ titre: "Mon compte", contenu, boutons: [
-      { texte: "Se déconnecter", action: () => { oublier(); poster("/api/compte/sortir").catch(() => {}).then(() => location.reload()); } }, { texte: "Fermer" }] });
+      { texte: "Se déconnecter", action: () => { oublier(true); poster("/api/compte/sortir").catch(() => {}).then(() => location.reload()); } }, { texte: "Fermer" }] });
   }
 
   // ---------- lien avec les PC ----------
@@ -286,8 +288,9 @@
   // pousse la page en arrivant. /api/compte corrige derrière.
   const SOUVENIR = "cloudex-compte";
   const retenir = () => { try { localStorage.setItem(SOUVENIR, JSON.stringify({ pseudo: compte.pseudo, serveurs: compte.serveurs, pcs: pcs.map((p) => ({ ...p, etat: null })) })); } catch (e) {} };
-  // Seulement après un compte : l'adresse et la liste d'un simple joueur reconnu restent.
-  const oublier = () => { try { if (localStorage.getItem(SOUVENIR)) for (const k of [SOUVENIR, "cloudex-mes-serveurs", "cloudex-adresses", "cloudex-consoles", "cloudex-peut-ajouter", AILLEURS]) localStorage.removeItem(k); } catch (e) {} };
+  // Seulement après un compte : l'adresse et la liste d'un simple joueur reconnu restent. « Se déconnecter » (codes) oublie
+  // aussi les codes des serveurs.
+  const oublier = (codes) => { try { if (codes || localStorage.getItem(SOUVENIR)) for (const k of Object.keys(localStorage)) if ([SOUVENIR, "cloudex-mes-serveurs", "cloudex-adresses", "cloudex-consoles", "cloudex-peut-ajouter", AILLEURS].includes(k) || (codes && k.startsWith("cloudex-code-"))) localStorage.removeItem(k); } catch (e) {} };
   // Les serveurs des autres groupes de ce PC (Groupes.cs) : dans un autre cloud, que cette page ne lit pas. Dits par la fenêtre
   // Cloudex elle-même, qui se relance sur l'autre au clic ; d'un téléphone, la page perdrait le PC.
   const AILLEURS = "cloudex-ailleurs";
@@ -584,7 +587,14 @@
     if (ENTRER) {
       const [ticket, id, suite] = location.hash.slice(1).split("/"), vers = /^[a-z0-9-]{1,40}$/.test(id || "") ? id : null;
       history.replaceState(null, "", "/entrer");   // le ticket ne reste pas dans l'historique
-      const j = ticket ? await poster("/api/compte/entrer", { ticket }).catch(() => ({})) : {};
+      const entrer = (remplacer) => poster("/api/compte/entrer", { ticket, remplacer }).catch(() => ({}));
+      let j = ticket ? await entrer(!!hote) : {};
+      // Déjà connecté ici à un autre compte, hors de la fenêtre Cloudex : on n'en change qu'avec un oui.
+      if (j.erreur === "autre") {
+        if (!(await demander({ titre: "Changer de compte ?", texte: "Ce navigateur est connecté au compte" + (j.pseudo ? " de " + j.pseudo : "") + ". Ce lien en ouvre un autre." }, "Garder ce compte", "Changer de compte"))) return partir(vers);
+        j = await entrer(true);
+        if (!j.ok) await demander({ titre: "Ce lien ne marche plus", texte: "Tu restes sur ton compte. Demande un nouveau lien, puis réessaie." }, "Continuer");
+      }
       // Seulement dans la fenêtre Cloudex, avec son ticket : un lien reçu ne lance jamais un serveur.
       if (j.ok && hote && suite === "creer") localStorage.setItem("cloudex-creer", String(Date.now()));   // gestion.html, reprendreCreation
       if (j.ok && hote && vers && suite === "heberger") localStorage.setItem("cloudex-heberger", JSON.stringify([vers, Date.now()]));   // poste.html, reprendre

@@ -57,6 +57,7 @@ public final class Pvp extends JavaPlugin implements Listener {
     final Regles regles = new Regles(this);
     final Accueil accueil = new Accueil(this);
     final Parkour parkour = new Parkour(this);
+    final Cadence annonces = new Cadence(10_000, 3);     // « cherche », « est en combat libre » : dits à tout le lobby
     final Attente attente = new Attente(this);
     final Groupes groupes = new Groupes(this);
     final Duels duels = new Duels(this);
@@ -285,7 +286,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         premiereCase(j);
         c.entrerLibre(j);
         Texte.ligne(j, Texte.PREFIXE + "Combat libre : §b" + m.nom + " ", Texte.bouton("§c[Quitter]", "/spawn", "§7Revenir au lobby"));
-        for (Player x : Bukkit.getOnlinePlayers()) if (x != j && libre(x)) Texte.ligne(x, Texte.PREFIXE + "§b" + j.getName() + " §7est en combat libre §f" + m.nom + " ", Texte.bouton("§a[Rejoindre]", "/ffa " + m.id, "§7Entrer dans l'arène"));
+        if (annonces.passe(j.getUniqueId())) for (Player x : Bukkit.getOnlinePlayers()) if (x != j && libre(x)) Texte.ligne(x, Texte.PREFIXE + "§b" + j.getName() + " §7est en combat libre §f" + m.nom + " ", Texte.bouton("§a[Rejoindre]", "/ffa " + m.id, "§7Entrer dans l'arène"));
     }
 
     // Au lobby, le papier « Rejouer » a pu être mis en main : un combat commence l'épée en main.
@@ -321,7 +322,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         affichage.arrivee(j);
         Texte.titre(j, Texte.TITRE, "§7Clique avec la boussole pour jouer", 10, 50, 20);
         garde.prevenir(j);
-        garder(fiche(j));
+        if (!fiche(j).vide()) garder(fiche(j));   // son pseudo a pu changer
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
