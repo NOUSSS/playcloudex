@@ -143,7 +143,7 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 - Relecture : avant la PR, faire relire le diff complet par un sous-agent neuf, en lui donnant
   seulement la branche de base, l'objectif en une phrase et la profondeur, jamais son propre
   raisonnement. « Aucun bug » est une réponse normale ; vérifier chaque bug rapporté avant de le
-  corriger.
+  corriger. Pas de relecture pour une PR sans code (notice, consigne, image) : relire soi-même suffit.
 - Un problème vu chez les joueurs, ou une même correction demandée deux fois, ne se corrige pas
   seulement : d'abord une vérification rapide qui échoue sur l'ancien code (banc, script de
   `app/src/tests/`), sinon une conception qui rend l'erreur impossible, sinon une ligne de consigne.
