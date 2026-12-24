@@ -25,7 +25,7 @@ import { pathToFileURL } from "node:url";
 const JETON = (process.env.CLOUDFLARE_ESSAI_JETON || "").trim();
 delete process.env.CLOUDFLARE_ESSAI_JETON;   // ni Cloudex, ni Paper et ses plugins n'en héritent
 const API = process.env.API_CLOUDFLARE || "https://api.cloudflare.com/client/v4";   // changée pour essayer ce fichier
-const PORT_VUE = 9333;
+const PORT_VUE = process.env.PORT_VUE;   // posé par essai-windows.ps1
 const LOCALE = "https://appli.survie/";
 const SERVEUR = "essai-ci", NOM = "Essai CI";
 // Sur les captures : le code du serveur, le mail et le site du compte (fichiers publics avec le dépôt).
@@ -389,13 +389,26 @@ export const connecter = (edge, adresse, code) => ongletConnecte(edge, adresse, 
   await visite.getByRole("button", { name: "Ouvrir Cloudex", exact: true }).click();
 });
 
+// Cloudex lancé, mais sa vue ne répond pas : ce que montre l'écran, et ce qui tourne.
+function sansVue(captures) {
+  const image = join(captures, "ecran-echec.png").replaceAll("'", "''");
+  try {
+    dire("Processus :\n" + execFileSync("powershell", ["-NoProfile", "-Command", `
+      [Console]::OutputEncoding = [Text.Encoding]::UTF8
+      Get-CimInstance Win32_Process -Filter "Name='Cloudex.exe' or Name='msedgewebview2.exe'" | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }
+      Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+      $e = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+      $i = New-Object Drawing.Bitmap $e.Width, $e.Height
+      [Drawing.Graphics]::FromImage($i).CopyFromScreen($e.Location, [Drawing.Point]::Empty, $e.Size)
+      $i.Save('${image}')`], { encoding: "utf8", timeout: 30000 }));
+  } catch (e) { dire("écran pas capturé : " + e.message.split("\n")[0]); }
+}
+
 async function parcours(travail) {
   const captures = join(travail, "captures");
   mkdirSync(captures, { recursive: true });
   const pc1 = new PC("PC 1", join(travail, "pc1", "Cloudex"), captures), pc2 = new PC("PC 2", join(travail, "pc2", "Cloudex"), captures);
   const marque = randomBytes(8).toString("hex");
-  // Hérité par l'appli, y compris quand c'est le navigateur qui l'ouvre.
-  process.env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=" + PORT_VUE;
   let connexion, edge, compte, garde, enCours = pc1, erreur = null;
   try {
     compte = await nettoyer();   // restes d'un essai coupé
@@ -406,7 +419,7 @@ async function parcours(travail) {
     connexion = await fausseConnexion({ pfx: readFileSync(process.env.PFX), passphrase: process.env.PFX_MOT_DE_PASSE });
 
     // Les pages que Cloudex ouvre arrivent dans cet Edge (essai-windows.ps1) : il est là avant lui.
-    edge = await chromium.launchPersistentContext(join(travail, "edge"), { channel: "msedge", headless: false, viewport: null });
+    edge = await chromium.launchPersistentContext(join(travail, "edge"), { channel: "msedge", headless: false, viewport: null, args: ["--do-not-de-elevate"] });
 
     // Sans joueur, l'appli n'envoie rien avant l'arrêt : cette option lui fait envoyer le monde quand même.
     await pc1.lancer("--test-envoi=60");
@@ -461,6 +474,7 @@ async function parcours(travail) {
   } catch (e) {
     erreur = e;
     if (enCours.page) await enCours.capturer("echec");
+    else { if (edge) await edge.close().catch(() => {}); sansVue(captures); }   // l'écran entier, sans masque : pas les onglets
   } finally {
     clearInterval(garde);
     fini = true;

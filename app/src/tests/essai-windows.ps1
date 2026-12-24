@@ -25,6 +25,13 @@ if (-not $version) {
 }
 Write-Host "WebView2 : $version"
 
+# Par où essai-windows.mjs pilote la fenêtre de Cloudex. Tout tourne en administrateur sur ces machines, et WebView2 y
+# ignore alors WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS : seule cette règle passe.
+$port = 9333
+$regle = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+New-Item $regle -Force | Out-Null
+New-ItemProperty $regle -Name 'Cloudex.exe' -Value "--remote-debugging-port=$port" -Force | Out-Null
+
 # La page de connexion de Cloudflare, jouée par essai-windows.mjs : son nom mène ici, avec un certificat d'ici.
 $pfx = Join-Path $Travail 'connexion.pfx'
 $mot = [Guid]::NewGuid().ToString('N')
@@ -46,9 +53,9 @@ foreach ($navigateur in 'Microsoft\Edge', 'Google\Chrome') {
 }
 
 # Cloudex ouvre ses pages dans le navigateur habituel. Ici, quel qu'il soit : l'Edge que pilote essai-windows.mjs, reconnu
-# à son dossier de données.
+# à son dossier de données. Sans --do-not-de-elevate, Edge se relance sans les droits d'administrateur, à côté de lui.
 $edge = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe').'(default)'
-$ouvrir = '"{0}" --user-data-dir="{1}" --single-argument %1' -f $edge, (Join-Path $Travail 'edge')
+$ouvrir = '"{0}" --user-data-dir="{1}" --do-not-de-elevate --single-argument %1' -f $edge, (Join-Path $Travail 'edge')
 $applis = Get-Item 'HKLM:\SOFTWARE\RegisteredApplications'
 $classes = @('https') + @($applis.GetValueNames() | ForEach-Object {
         (Get-ItemProperty ("HKLM:\" + $applis.GetValue($_) + '\URLAssociations') -ErrorAction SilentlyContinue).https
@@ -60,5 +67,5 @@ foreach ($classe in $classes) {
 }
 Write-Host "Navigateur : $($classes -join ', ')"
 
-"PFX=$pfx", "PFX_MOT_DE_PASSE=$mot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+"PFX=$pfx", "PFX_MOT_DE_PASSE=$mot", "PORT_VUE=$port" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 Write-Host 'Machine prête.'
