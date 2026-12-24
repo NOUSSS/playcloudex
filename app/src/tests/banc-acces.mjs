@@ -293,7 +293,14 @@ await appel("/liberer", { jeton: p.j.jeton });
   let e = await envoyer({ "ops.json": await poser("c", [{ name: "Chef", uuid: "5" }]), "banned-players.json": await poser("d", [{ name: "Tricheur", uuid: "6", reason: "Triche", expires: "forever" },
     { name: "Fini", uuid: "7", expires: fin(Date.now() - 60000) }, { name: "Bientot", uuid: "8", expires: fin(Date.now() + 1500) }]) });
   t = [await recent("Hote", "7.0.1.9"), await recent("Chef", "7.0.1.9"), await recent("Tricheur", "7.0.1.1"), await recent("Tricheur2", "7.0.1.1"), await recent("Fini", "7.0.1.2"), await recent("Bientot", "7.0.1.3")];
-  verifie("hôte et opérateur jamais venus : pseudos gardés", e.statut === 200 && t[0].raison === "pris" && t[1].raison === "pris", [e, t]);
+  verifie("hôte et opérateur jamais venus : pseudos gardés", e.statut === 200 && t[0].raison === "pris" && dit(t[1], "est réservé"), [e, t]);
+  // La majuscule d'un joueur d'avant vient du monde ; revenu au bon pseudo, il est de nouveau prévenu.
+  coord.s.acces.joueurs.zoe = { pseudo: "zoe", ips: { "7.0.2.1": Date.now() }, par: "déjà venu", quand: 1 };
+  delete coord.s.acces.listes["usercache.json"];
+  await envoyer({ "ops.json": { h: "c".repeat(64), t: 1 }, "banned-players.json": { h: "d".repeat(64), t: 1 }, "usercache.json": await poser("f", [{ name: "Zoe", uuid: "9" }]) });
+  r = [];
+  for (const n of ["zoe", "Zoe", "zoe", "zoe"]) r.push((await recent(n, "7.0.2.1")).entre === true);
+  verifie("majuscule : prévenu à chaque nouvelle erreur, puis entre", r.join() === "false,true,false,true", r);
   coord.s.acces.applis["7.0.1.1"] = { quand: Date.now(), pseudo: "Malo" };
   r = [await recent("Malo", "7.0.1.1"), await recent("Tricheur3", "7.0.1.1")];
   delete coord.s.acces.applis["7.0.1.1"]; delete coord.s.acces.joueurs.malo.ips["7.0.1.1"];

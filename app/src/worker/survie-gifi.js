@@ -45,6 +45,7 @@ const CONNUS_MAX = 200;            // pseudos vus en jeu gardés par serveur
 const ACCES_APPLI = 7 * 24 * 3600 * 1000;    // une appli vue sur une connexion lui ouvre la porte 7 jours
 const ACCES_DEMANDE = 24 * 3600 * 1000;      // une demande reste 24 h dans les applis
 const ACCES_REFUS_IP = 30 * 24 * 3600 * 1000; // la connexion d'un banni reste fermée 30 jours après son dernier essai
+const AVIS_LU = 10 * 60 * 1000;              // avertissement lu : le temps de se reconnecter quand même
 const ACCES_IPS = 8;                         // connexions gardées par joueur
 const ACCES_JOUEURS_MAX = 300;
 const ACCES_NOUVEAUX_PAR_IP = 3;             // nouveaux pseudos qui entrent seuls depuis une même IP, par jour
@@ -1133,6 +1134,8 @@ function messageEntree(r, pseudo, nom) {
     case "connexion": return { titre: "Ta connexion est bannie de " + n, texte: (r.autre || "Un joueur") + ", banni, a joué depuis cette connexion Internet.",
       faire: "Ce n'est pas toi ? Demande à l'hôte de débannir " + (r.autre || "ce joueur") + " " + hote + "." };
     case "pris": return { titre: "Le pseudo " + pseudo + " est déjà pris sur " + n, texte: "Son joueur vient d'une autre connexion Internet.",
+      faire: "C'est toi ? Ouvre Cloudex sur ce PC, puis reconnecte-toi.\nPas encore Cloudex ? Demande le lien d'invitation à l'hôte.\nCe n'est pas toi ? Choisis un autre pseudo." };
+    case "garde": return { titre: "Le pseudo " + pseudo + " est réservé sur " + n, texte: "Il est gardé pour l'hôte ou un joueur du serveur, qui n'est jamais entré depuis ta connexion.",
       faire: "C'est toi ? Ouvre Cloudex sur ce PC, puis reconnecte-toi.\nPas encore Cloudex ? Demande le lien d'invitation à l'hôte.\nCe n'est pas toi ? Choisis un autre pseudo." };
     case "casse": return { titre: "Ici, tu t'appelles " + r.autre + ", pas " + pseudo,
       texte: "Pour Minecraft, une majuscule changée fait un autre joueur. Tu arriverais sans ton personnage.", faire: ecris(r.autre) + "\nTu veux garder " + pseudo + " ? Reconnecte-toi, puis demande à l'hôte de te rendre ton personnage." };
@@ -3326,8 +3329,11 @@ export class Coordinateur {
   // Opérateurs et bannis du jeu (commandes op, ban et pardon) : la garde les suit à chaque monde envoyé.
   async suivreListes(a, salon, fichiers) {
     const lues = a.listes || (a.listes = {}), t = Date.now();
-    for (const [chemin, faire] of [["ops.json", (l) => reserverPseudos(a, l.map((x) => x.name), t)], ["banned-players.json", (l) => this.suivreBannis(a, l, t)]]) {
+    for (const [chemin, faire] of [["ops.json", (l) => reserverPseudos(a, l.map((x) => x.name), t)], ["banned-players.json", (l) => this.suivreBannis(a, l, t)],
+      ["usercache.json", (l) => l.forEach((x) => { const j = propre(a.joueurs, x.name.toLowerCase()); if (j && !j.exact) Object.assign(j, { pseudo: x.name, exact: true }); })]]) {
       const h = fichiers[chemin] ? fichiers[chemin].h : null;
+      // La majuscule d'un joueur déjà venu ne se lit qu'une fois : ensuite, elle se note à l'entrée.
+      if (chemin === "usercache.json" && lues[chemin]) continue;
       if (h === (lues[chemin] || null)) continue;
       const l = h ? await jsonDuMonde(this.env, salon, h) : [];
       if (!Array.isArray(l)) continue;   // illisible : relu au prochain envoi
@@ -3387,6 +3393,8 @@ export class Coordinateur {
       for (const vieille of Object.keys(lui.ips).sort((x, y) => lui.ips[y] - lui.ips[x]).slice(ACCES_IPS)) delete lui.ips[vieille];
       delete a.demandes[cle];
       if (a.essais) a.essais = a.essais.filter((e) => e.pseudo.toLowerCase() !== cle);
+      // Entré sous le bon pseudo : une erreur suivante est de nouveau signalée.
+      for (const k of Object.keys(a.prevenus || {})) if (k.toLowerCase() === "=" + cle || ((propre(a.joueurs, k) || {}).renomme || "").toLowerCase() === cle) delete a.prevenus[k];
       return { entre: true };
     };
     // Compte vérifié : c'est bien lui, d'où qu'il vienne. Sa connexion n'est pas notée : la garde de Fabric et NeoForge demande
@@ -3401,12 +3409,14 @@ export class Coordinateur {
     // Un avertissement se lit une fois, avant que Minecraft ne fasse un personnage neuf ; la fois d'après, le joueur entre.
     const prevenir = (k) => {
       a.prevenus = a.prevenus || {};
-      if (propre(a.prevenus, k) !== undefined) { delete a.prevenus[k]; return false; }
+      const lu = propre(a.prevenus, k);
+      delete a.prevenus[k];
+      if (lu !== undefined && t - lu < AVIS_LU) return false;
       a.prevenus[k] = t;
       return true;
     };
     if (j) {
-      if (vue === undefined && !appli && !(j.renomme && cleConnexion((propre(a.joueurs, j.renomme.toLowerCase()) || {}).ips, ip) !== undefined)) return non("pris");
+      if (vue === undefined && !appli && !(j.renomme && cleConnexion((propre(a.joueurs, j.renomme.toLowerCase()) || {}).ips, ip) !== undefined)) return non("pris", Object.keys(j.ips).length ? undefined : { cas: "garde" });
       if (j.renomme) {
         if (prevenir(cle)) return non("renomme", { autre: j.renomme });
         delete j.renomme;
