@@ -634,7 +634,7 @@
   /* Rejoindre : dans la bannière, une adresse en grand et le jeu au choix (PC seulement). */
   /* Un seul bloc aux bords alignés : le jeu et « Inviter » au-dessus, l'adresse, puis le mot de passe. */
   .rejoindre { margin-left: auto; flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; max-width: 55%; }
-  .rejoindre > :is(#adresses, .astuce) { grid-column: 1 / -1; min-width: 0; } .rejoindre > .jeux { justify-self: start; } .rejoindre > #poInviter { grid-area: 1 / 2; } .rejoindre > #poInviter:not(:hover) { background: rgba(22, 20, 18, .82); }
+  .rejoindre > :is(#adresses, .astuce, #coConsole) { grid-column: 1 / -1; min-width: 0; } .rejoindre > #coConsole { justify-self: start; } .rejoindre > .jeux { justify-self: start; } .rejoindre > #poInviter { grid-area: 1 / 2; } .rejoindre > #poInviter:not(:hover) { background: rgba(22, 20, 18, .82); }
   #adresses { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: end; } #adresses > .adresse { justify-self: stretch; }
   .jeux { display: flex; gap: 2px; padding: 3px; background: rgba(22, 20, 18, .82); border: 2px solid var(--filet); border-radius: 8px; }
   .jeux[hidden] { display: none; }
@@ -648,6 +648,8 @@
   .copier { flex: none; height: 34px; padding: 0 14px; font-size: 13px; }
   .rejoindre .vide { max-width: 320px; padding: 10px 14px; text-align: right; background: rgba(22, 20, 18, .82); border: 2px solid var(--filet); border-radius: 8px; color: var(--texte-2); }
   .rejoindre #voirAdresse { background: rgba(22, 20, 18, .82); }
+  /* Téléphone, serveur ouvert aux consoles : trois jeux et « Inviter » ne tiennent pas sur une ligne. */
+  @media (max-width: 480px) { .rejoindre:has(#coConsole) > .jeux { grid-column: 1 / -1; } .rejoindre:has(#coConsole) > #poInviter { grid-area: auto / 1 / auto / -1; justify-self: start; } }
   @media (max-width: 480px) { .adresse { gap: 6px; padding-left: 8px; } .adresse dd { font-size: clamp(12px, 3.4vw, 13px); } .astuce { padding-left: 10px; } }
   .adresse-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; align-items: end; padding: 12px; background: rgba(22, 20, 18, .92); border: 2px solid var(--filet); border-radius: 8px; }
   .adresse-form label { display: grid; gap: 4px; color: var(--texte-2); font-size: 13px; }
