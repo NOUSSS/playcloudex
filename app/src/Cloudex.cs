@@ -2856,7 +2856,7 @@ namespace SurvieGifi
                 PosterAdresse(new Dictionary<string, object> { { "erreur", erreur } });
                 return;
             }
-            Journal("[Appli] « " + s.Nom + " » a maintenant une adresse : elle marchera dès son prochain démarrage.");
+            Journal("[Appli] « " + s.Nom + " » a maintenant une adresse. Elle marchera dès son prochain démarrage.");
             PosterAdresse(new Dictionary<string, object> { { "fini", true } });
             if (apercu) { s.Joignable = true; EnvoyerEtat(); return; }
             RafraichirServeur(s);

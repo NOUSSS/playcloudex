@@ -1756,7 +1756,7 @@
     if (r.erreur) return ["Cloud injoignable", ""];
     const h = r.hebergeur;
     if (r.demande) return [sansPoint(r.demande) + " demande à entrer", "ambre"];
-    if (!h) return ["Arrêté", ""];
+    if (!h) return ["Éteint", ""];
     if (r.relais) return [h.pseudo + " veut arrêter", "ambre"];
     if (h.etat === "enligne") return [chez(h.pseudo, r.joueurs), "vert"];
     if (h.etat === "arret" || h.etat === "envoi") return [h.pseudo + " arrête le serveur…", "ambre"];
