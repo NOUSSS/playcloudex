@@ -210,7 +210,17 @@ static class EssaiRemplacer
         Cas("serveurs.json absent : perdu, et une liste vide ne s'écrit pas", sans && !File.Exists(liste));
         File.WriteAllText(liste, "{\"dernier\":null,\"serveurs\":[]}");
         Cas("serveurs.json vide : serveurs quittés, pas perdus", !perdue());
+        const string deux = "{\"dernier\":null,\"serveurs\":[{\"id\":\"un\",\"code\":\"A\"},{\"id\":\"deux\",\"code\":\"B\"}]}";
+        File.WriteAllText(liste, deux);
+        using (new FileStream(liste, FileMode.Open, FileAccess.Read, FileShare.None)) perdue();
+        // Relue par la liste des groupes : ce que MesServeurs a en mémoire reste vide.
+        appli.GetType("Cloudex.Groupes").GetMethod("Tous", tout).Invoke(null, new[] { chemins.GetField("Racine", tout).GetValue(null) });
+        var liste1 = (System.Collections.IList)serveurs.GetField("Liste", tout).GetValue(null);
+        liste1.Add(Activator.CreateInstance(appli.GetType("Cloudex.InfosServeur"), true));
+        ecrireListe();
+        Cas("serveurs.json tenu au lancement puis relu par les groupes : toujours pas écrasé", Lu(liste) == deux);
         File.Delete(liste);
+        liste1.Clear();
     }
 
     // Windows seulement, avec le vrai Remplacer : la destination est un exe qui tourne (suppression

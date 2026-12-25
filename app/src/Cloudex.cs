@@ -2430,7 +2430,7 @@ namespace Cloudex
             try
             {
                 if (Val.Liste(compte, "codes").Any() && (await RamenerServeurs(compte)).Item2 != null) prochainCompte = DateTime.Now.AddMinutes(10);
-                else MesServeurs.Perdue = false;
+                else { MesServeurs.Perdue = false; MesServeurs.Enregistrer(); }
             }
             catch (Exception ex) { Journal("[Appli] Serveurs de ce compte pas tous revenus : " + ex.Message); }
         }

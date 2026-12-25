@@ -1044,7 +1044,7 @@
         const l = ((infos && infos.versions) || []).filter((x) => !v.monde || comparer(x, v.monde.version) >= 0);
         if (infos && !l.includes(v.version)) v.version = v.monde ? l[l.length - 1] || "" : (infos && infos.conseillee) || l[0] || "";
         version.disabled = !l.length;
-        selectionner(version, l.length ? l.map((x) => [x, x + (infos.conseillee ? (x === infos.conseillee ? " (conseillée)" : "") : x === l[0] ? " (la dernière)" : "")]) : [["", infos ? "Aucune" : "Chargement…"]], v.version);
+        selectionner(version, l.length ? l.map((x) => [x, x + (infos.conseillee ? (x === infos.conseillee ? " (conseillée)" : "") : x === l[0] ? " (la dernière)" : "")]) : [["", infos ? "Aucune" : "Chargement…"]], l.length ? v.version : "");
       }
       avertir();
       // Les niveaux au hasard ne comptent que si les Pals sont mélangés.

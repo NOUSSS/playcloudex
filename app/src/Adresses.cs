@@ -380,7 +380,7 @@ namespace Cloudex
             {
                 arret.ThrowIfCancellationRequested();
                 var attente = EnAttente();
-                if (attente == null) { Oublier(); throw new Exception("Le lien du mail n'est plus valable. Recommence."); }
+                if (attente == null) { if (!Json.Illisible(Fichier)) Oublier(); throw new Exception("Le lien du mail n'est plus valable. Recommence."); }
                 string session = null;
                 string mail = Json.Texte(attente, "mail");
                 try { session = Ouvrir(mail, MotDePasse(attente, mail)); }
