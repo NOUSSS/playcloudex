@@ -16,6 +16,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
@@ -683,39 +684,33 @@ namespace Cloudex
             return Comprendre(int.Parse(statut.Groups[1].Value), Encoding.UTF8.GetString(Encoding.GetEncoding(28591).GetBytes(corps)));
         }
 
-        // Une connexion peut mourir sans le dire (Wi-Fi, box). Mais sur une ligne très lente partagée à huit, une
-        // connexion vivante se tait longtemps : attente courte seulement si la ligne vient de se montrer rapide, et
-        // entière après deux essais coupés. En ms ; pas « const » : essai-reception.cs les raccourcit.
-        static int Patience = 180000, SilenceRapide = 20000, SilenceLent = 90000;
+        // Durées en ms ; pas « const » : essai-reception.cs les raccourcit.
+        static int Patience = 180000, Silence = 20000, Insister = 60000;
         static int[] pauses = { 2000, 5000, 12000 };
-        static int Silence(int essai, bool rapide) { return essai >= 2 ? Patience : rapide ? SilenceRapide : SilenceLent; }
 
-        // Jugé sur chaque fichier reçu d'au moins PoidsJuge octets : trop petit, il ne dit rien de la ligne. Ne vaut
-        // qu'une minute, et plus rien dès qu'une réception échoue : une ligne devenue lente n'est coupée qu'une fois.
-        const int PoidsJuge = 100000, OctetsParMsRapide = 100;
-        static DateTime rapideJusqua;
-
-        // Réessaie une opération réseau qui a échoué (coupure, délai dépassé…).
-        public static void Reessayer(Action action)
+        // Ni câble ni Wi-Fi : aucune carte n'a de passerelle. GetIsNetworkAvailable compterait celles de VirtualBox ou Hyper-V.
+        static Func<bool> SansReseau = () =>
         {
-            Reessayer(essai => action(), 0, CancellationToken.None);
-        }
+            try { return !NetworkInterface.GetAllNetworkInterfaces().Any(i => i.OperationalStatus == OperationalStatus.Up && i.GetIPProperties().GatewayAddresses.Count > 0); }
+            catch (NetworkInformationException) { return true; }   // une carte s'en va pendant la question
+        };
 
-        // « insister » : quand le cloud est injoignable, durée (ms) après le premier échec où l'on essaie encore. Une
-        // erreur qu'il répond garde ses quatre essais.
-        static void Reessayer(Action<int> action, int insister, CancellationToken annulation)
+        // Réessaie une opération réseau qui a échoué (coupure, délai dépassé…). « insister » : quand le cloud est
+        // injoignable, durée (ms) après le premier échec où l'on essaie encore, sauf si ce PC n'a plus de réseau du tout.
+        // Une erreur que le cloud répond garde ses quatre essais.
+        public static void Reessayer(Action action, int insister = 0, CancellationToken annulation = default(CancellationToken))
         {
             Stopwatch panne = null;
             for (int essai = 0; ; essai++)
             {
-                try { action(essai); return; }
+                try { action(); return; }
                 catch (WebException ex)
                 {
                     var rep = ex.Response as HttpWebResponse;
                     bool neuf = rep != null && (int)rep.StatusCode == 404 && DateTime.UtcNow < NeufJusqua;
                     if (rep != null && !neuf && (int)rep.StatusCode < 500 && (int)rep.StatusCode != 408 && (int)rep.StatusCode != 429) throw;
                     if (panne == null) panne = Stopwatch.StartNew();
-                    if (essai >= pauses.Length && (rep != null || panne.ElapsedMilliseconds >= insister)) throw;
+                    if (essai >= pauses.Length && (rep != null || panne.ElapsedMilliseconds >= insister || SansReseau())) throw;
                 }
                 catch (IOException)
                 {
@@ -747,10 +742,9 @@ namespace Cloudex
             byte[] gz = File.ReadAllBytes(fichierGz);
             if (gz.Length == 0) gz = GzipVide;
             string sha = Sha(gz);
-            Reessayer(essai =>
+            Reessayer(() =>
             {
-                // Un seul bloc part d'un coup dans les tampons de Windows : seule la réponse manquante dit la panne.
-                var req = Requete("PUT", "/objet/" + hash, salon, gz.Length <= BlocEnvoi ? Silence(essai, false) : DelaiEnvoi(gz.Length));
+                var req = Requete("PUT", "/objet/" + hash, salon, DelaiEnvoi(gz.Length));
                 req.ReadWriteTimeout = DelaiBloc;
                 if (admin != null) req.Headers["X-Admin"] = admin;
                 req.Headers["X-Sha256-Gz"] = sha;
@@ -761,7 +755,7 @@ namespace Cloudex
                     for (int fait = 0; fait < gz.Length; fait += BlocEnvoi)
                         flux.Write(gz, fait, Math.Min(BlocEnvoi, gz.Length - fait));
                 using (req.GetResponse()) { }
-            }, 0, CancellationToken.None);
+            });
         }
 
         // Envoi par différence d'une région (routeDifference dans le Worker) : on donne l'empreinte de chaque
@@ -860,25 +854,24 @@ namespace Cloudex
 
         // Télécharge un fichier et vérifie son sha256 avant de le mettre en place. « annulation » : le coupe en route ; ce qui
         // est à moitié reçu (« .telechargement ») est effacé, « destination » pas touchée. « insister » : attendre la fin
-        // d'une panne de quelques minutes ; jamais pour ce dont on peut se passer.
+        // d'une panne d'une minute ; jamais pour ce dont on peut se passer.
         public static void RecupererObjet(string hash, string destination, string salon, long taille = -1, CancellationToken annulation = default(CancellationToken), bool insister = false)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(destination));
-            string temporaire = destination + ".telechargement";
+            string temporaire = destination + ".telechargement", recu = null;
             try
             {
-                Reessayer(essai =>
+                Reessayer(() =>
                 {
                     annulation.ThrowIfCancellationRequested();
-                    try { RecevoirObjet(hash, temporaire, salon, Silence(essai, DateTime.UtcNow < rapideJusqua), annulation, taille < 0 ? long.MaxValue : taille + MargeTaille); }
+                    try { recu = RecevoirObjet(hash, temporaire, salon, annulation, taille < 0 ? long.MaxValue : taille + MargeTaille); }
                     catch (Exception)
                     {
                         // Requête coupée par l'annulation : pas de nouvel essai (Reessayer attendrait).
                         if (annulation.IsCancellationRequested) throw new OperationCanceledException(annulation);
-                        rapideJusqua = DateTime.MinValue;
                         throw;
                     }
-                }, insister ? Patience : 0, annulation);
+                }, insister ? Insister : 0, annulation);
             }
             catch (OperationCanceledException)
             {
@@ -886,22 +879,67 @@ namespace Cloudex
                 catch { }
                 throw;
             }
-            Remplacer(temporaire, destination);
+            Remplacer(recu, destination);
         }
 
-        static void RecevoirObjet(string hash, string temporaire, string salon, int silence, CancellationToken annulation, long maxi)
+        // Une connexion peut mourir sans le dire (Wi-Fi, box) ou se taire sur une ligne lente : rien ne les distingue.
+        // Muette, elle garde donc sa Patience, et le fichier est aussi demandé par une autre, qui s'efface si la première
+        // reprend. Rend le fichier arrivé.
+        static string RecevoirObjet(string hash, string temporaire, string salon, CancellationToken annulation, long maxi)
         {
-            var chrono = Stopwatch.StartNew();
+            string autre = temporaire + ".telechargement";
+            int vu = Environment.TickCount, silence = Silence;
+            bool fini = false, arrive = false;
+            var verrou = new object();
+            Task secours = null;
+            using (var premiere = CancellationTokenSource.CreateLinkedTokenSource(annulation))
+            using (var seconde = CancellationTokenSource.CreateLinkedTokenSource(annulation))
+            using (new Timer(o =>
+            {
+                lock (verrou)
+                {
+                    if (fini || (secours != null && !secours.IsCompleted) || Environment.TickCount - Volatile.Read(ref vu) < Silence) return;
+                    secours = Task.Factory.StartNew(() =>
+                    {
+                        int depart = Environment.TickCount;
+                        try
+                        {
+                            RecevoirPar(hash, autre, salon, silence, seconde.Token, maxi, () => { if (Volatile.Read(ref vu) - depart > 0) throw new OperationCanceledException(); });
+                            lock (verrou) if (!fini) { arrive = true; premiere.Cancel(); }
+                        }
+                        catch (Exception) { if (Environment.TickCount - depart >= silence) silence *= 2; }
+                        if (!arrive) try { File.Delete(autre); } catch { }
+                    }, TaskCreationOptions.LongRunning);
+                }
+            }, null, Silence, Silence / 4))
+            {
+                try { RecevoirPar(hash, temporaire, salon, Patience, premiere.Token, maxi, () => Volatile.Write(ref vu, Environment.TickCount)); }
+                catch (Exception) { lock (verrou) if (!arrive) { fini = true; throw; } }
+                finally
+                {
+                    lock (verrou) fini = true;
+                    seconde.Cancel();
+                    if (secours != null) secours.Wait(1000);   // il tient peut-être encore son fichier
+                }
+            }
+            if (!arrive) return temporaire;
+            try { File.Delete(temporaire); }
+            catch { }
+            return autre;
+        }
+
+        // « recoit » : appelé à la réponse, puis à chaque morceau.
+        static void RecevoirPar(string hash, string temporaire, string salon, int silence, CancellationToken annulation, long maxi, Action recoit)
+        {
             var req = Requete("GET", "/objet/" + hash, salon, silence);
             string obtenu;
-            long poids;
             using (annulation.Register(() => { try { req.Abort(); } catch { } }))
             using (var rep = Repondre(req, salon == null))
             using (var gz = new GZipStream(rep.GetResponseStream(), CompressionMode.Decompress))
             using (var sortie = new FileStream(temporaire, FileMode.Create, FileAccess.Write))
             using (var sha = SHA256.Create())
             {
-                poids = rep.ContentLength;
+                recoit();
                 using (var crypto = new CryptoStream(sortie, sha, CryptoStreamMode.Write))
                 {
                     var tampon = new byte[81920];
@@ -910,6 +948,7 @@ namespace Cloudex
                     while ((n = gz.Read(tampon, 0, tampon.Length)) > 0)
                     {
                         annulation.ThrowIfCancellationRequested();
+                        recoit();
                         if ((recu += n) > maxi) throw new InvalidDataException("un fichier du cloud est plus gros que prévu");
                         crypto.Write(tampon, 0, n);
                     }
@@ -917,7 +956,6 @@ namespace Cloudex
                 obtenu = Hex(sha.Hash);
             }
             if (obtenu != hash) throw new IOException("fichier abîmé pendant le téléchargement");
-            if (poids >= PoidsJuge) rapideJusqua = poids >= OctetsParMsRapide * chrono.ElapsedMilliseconds ? DateTime.UtcNow.AddMinutes(1) : DateTime.MinValue;
         }
 
         static WebResponse Repondre(HttpWebRequest req, bool duMonde)

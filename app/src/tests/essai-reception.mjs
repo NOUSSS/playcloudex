@@ -27,7 +27,7 @@ http.createServer((req, res) => {
       res.on("close", () => clearTimeout(t));
       return;
     }
-    if (panne === "tard") { setTimeout(() => res.end(zlib.gzipSync(fs.readFileSync(f))), 450); return; }
+    if (panne === "tard") { setTimeout(() => res.end(zlib.gzipSync(fs.readFileSync(f))), 900); return; }
     const corps = zlib.gzipSync(fs.readFileSync(f));
     res.writeHead(200, { "content-length": corps.length });
     res.end(corps);
