@@ -303,7 +303,7 @@
   }
   .enc-vue { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
   .enc-centre { --s: 3; display: flex; flex-direction: column; gap: 14px; }
-  .ecran { position: relative; width: calc(176px * var(--s)); height: calc(166px * var(--s)); background: url("https://assets.mcasset.cloud/26.2/assets/minecraft/textures/gui/container/anvil.png") 0 0 / calc(256px * var(--s)) auto no-repeat; image-rendering: pixelated; font-size: calc(var(--s) * 1px); }
+  .ecran { position: relative; width: calc(176px * var(--s)); height: calc(166px * var(--s)); background: url("https://assets.mcasset.cloud/26.3/assets/minecraft/textures/gui/container/anvil.png") 0 0 / calc(256px * var(--s)) auto no-repeat; image-rendering: pixelated; font-size: calc(var(--s) * 1px); }
   .ecran > *, .rangee > * { position: absolute; left: calc(var(--x) * var(--s) * 1px); top: calc(var(--y) * var(--s) * 1px); }
   .ec { width: calc(16px * var(--s)); height: calc(16px * var(--s)); padding: 0; border: 0; background: none; display: grid; font-size: inherit; }
   .ec .obj { width: 100%; height: 100%; }
@@ -333,7 +333,7 @@
   .enc-cote-droit { --s: 2; flex: 1 1 260px; }
   .rangees { margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
   .rangees li { display: flex; align-items: flex-start; gap: 12px; }
-  .rangee { position: relative; flex: none; width: calc(126px * var(--s)); height: calc(18px * var(--s)); background: url("https://assets.mcasset.cloud/26.2/assets/minecraft/textures/gui/container/anvil.png") calc(-26px * var(--s)) calc(-46px * var(--s)) / calc(256px * var(--s)) auto no-repeat #c6c6c6; image-rendering: pixelated; box-shadow: 0 0 0 calc(var(--s) * 1px) #c6c6c6, 0 0 0 calc(var(--s) * 2px) #000; font-size: calc(var(--s) * 1px); }
+  .rangee { position: relative; flex: none; width: calc(126px * var(--s)); height: calc(18px * var(--s)); background: url("https://assets.mcasset.cloud/26.3/assets/minecraft/textures/gui/container/anvil.png") calc(-26px * var(--s)) calc(-46px * var(--s)) / calc(256px * var(--s)) auto no-repeat #c6c6c6; image-rendering: pixelated; box-shadow: 0 0 0 calc(var(--s) * 1px) #c6c6c6, 0 0 0 calc(var(--s) * 2px) #000; font-size: calc(var(--s) * 1px); }
   .rangees .mc canvas { width: auto !important; height: 20px; }
   .rg-texte { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .rg-texte small { color: var(--texte-3); font-size: 12px; line-height: 16px; font-weight: 500; }
   .bulle-enc { position: fixed; z-index: 40; pointer-events: none; } .bulle-enc canvas { display: block; image-rendering: pixelated; }
@@ -445,15 +445,15 @@
 <main id="vue"></main>
 <script>
 {
-  // Données du jeu en version 26.2 (Java), noms français du jeu (lang/fr_fr.json). Icônes : textures
+  // Données du jeu en version 26.3 (Java), noms français du jeu (lang/fr_fr.json). Icônes : textures
   // du jeu chez assets.mcasset.cloud, comme sur la page d'un serveur.
-  const TEX = "https://assets.mcasset.cloud/26.2/assets/minecraft/textures/";
+  const TEX = "https://assets.mcasset.cloud/26.3/assets/minecraft/textures/";
   const tex = (t) => TEX + (!/^[a-z0-9_:.\/-]+$/.test(t) ? "item/barrier" : t.includes("/") ? t : "item/" + t) + ".png";
   const ROMAINS = ["", "I", "II", "III", "IV", "V"];
   const h = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const icone = (t, ench, cls) => `<span class="obj${ench ? " ench" : ""}${cls ? " " + cls : ""}" style="--m:url('${tex(t)}')"><img src="${tex(t)}" alt="" loading="lazy"></span>`;
 
-  // Lus dans les fichiers du jeu 26.2 (data/minecraft/enchantment) : nom, niveau maximal, coût à l'enclume
+  // Lus dans les fichiers du jeu 26.3 (data/minecraft/enchantment) : nom, niveau maximal, coût à l'enclume
   // (anvil_cost : multiplicateur quand il vient d'un objet ; d'un livre, la moitié, au moins 1).
   const E = {
     protection: ["Protection", 4, 1], fire_protection: ["Protection contre le feu", 4, 2],
@@ -594,7 +594,7 @@
     { id: "dried_kelp", nom: "Algue séchée", f: 1, s: 0.6, note: "Se mange très vite" },
   ];
   const RASSASIEMENT_MAX = 14.4;
-  const HUD = "https://assets.mcasset.cloud/26.2/assets/minecraft/textures/gui/sprites/hud/";
+  const HUD = "https://assets.mcasset.cloud/26.3/assets/minecraft/textures/gui/sprites/hud/";
   const cuisses = (f) => `<span class="cuisses" aria-label="${f / 2} cuisses">${Array.from({ length: Math.ceil(f / 2) }, (_, i) => `<img src="${HUD}${f % 2 && i === Math.ceil(f / 2) - 1 ? "food_half" : "food_full"}.png" alt="">`).join("")}</span>`;
 
   // Palworld : noms des travaux du jeu (icônes T_icon_palwork_NN chez paldb.cc).
@@ -611,7 +611,7 @@
   // d'écart, ombre d'un pixel au quart de la couleur), fond et cadre des sprites tooltip, en pixels du jeu
   // sur un canvas agrandi sans lissage. Police pas lue : le texte HTML reste. Copie dans site/utilitaire.html
   // et site/serveur.html : les garder pareilles.
-  const POLICE_MC = "https://assets.mcasset.cloud/26.2/assets/minecraft/";
+  const POLICE_MC = "https://assets.mcasset.cloud/26.3/assets/minecraft/";
   let promessePoliceMc = null, glyphesMc = null;
   function chargerPoliceMcBulle() {
     if (promessePoliceMc) return promessePoliceMc;
@@ -1942,7 +1942,7 @@
   const appli = document.documentElement.classList.contains("dans-appli");
   function entete() {
     document.getElementById("onglets").innerHTML = Object.keys(VUES).map((v) => `<a href="#${v}">${TITRES[v]}</a>`).join("");
-    if (!appli) document.getElementById("jeux").innerHTML = [["minecraft", "https://assets.mcasset.cloud/26.2/assets/minecraft/textures/block/grass_block_side.png"], ["palworld", ICONE_PALWORLD]]
+    if (!appli) document.getElementById("jeux").innerHTML = [["minecraft", "https://assets.mcasset.cloud/26.3/assets/minecraft/textures/block/grass_block_side.png"], ["palworld", ICONE_PALWORLD]]
       .map(([j, src]) => `<a href="?${j === "palworld" ? "jeu=palworld" : ""}" title="${j === "palworld" ? "Palworld" : "Minecraft"}"${j === jeu ? " aria-current=\"page\"" : ""}><img src="${src}" alt="${j === "palworld" ? "Palworld" : "Minecraft"}"></a>`).join("");
     const ver = document.getElementById("version");
     if (jeu !== "minecraft") ver.hidden = true;
