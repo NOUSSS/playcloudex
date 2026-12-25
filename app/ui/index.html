@@ -193,6 +193,19 @@
   .comptes button:hover { background: var(--choisi); }
   .comptes svg { width: 12px; height: 12px; }
 
+  /* ---------- rapport de plantage (Plantage.cs), au-dessus de tout l'écran ---------- */
+  .rapport { position: fixed; inset: 0; z-index: 90; display: flex; justify-content: center; padding: 32px 24px; background: var(--mur); }
+  .rapport-corps { width: min(680px, 100%); min-height: 0; margin: auto 0; max-height: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
+  .rapport:focus { outline: none; }
+  .rapport-corps > p { color: var(--texte-2); }
+  .rapport-faits { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+  .rapport-faits li { display: flex; align-items: center; gap: 8px; }
+  .rapport-faits img, .rapport-faits svg { width: 20px; height: 20px; object-fit: contain; }
+  .rapport pre { flex: 0 1 auto; min-height: 96px; width: 100%; margin: 0; padding: 12px; overflow: auto; border-radius: var(--r); background: var(--puits); color: var(--console);
+    font: var(--t1)/18px var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+  .rapport-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .rapport .bouton { height: 40px; }
+
   /* ---------- cadre : rail des clés | serveur affiché ---------- */
   .cadre { height: 100%; display: grid; grid-template-columns: 72px minmax(0, 1fr); }
   /* Le tableau à clés : une clé par serveur, son nom et son état au survol. */
@@ -898,6 +911,20 @@
     </form>
     <p class="aide" id="aideCode" data-sur="choix rejoindre retrouver"></p>
     <small data-sur="retrouver" hidden>Pas de phrase ? Demande un lien d’invitation à ton pote<span id="sansPhrase">, ou <button class="lien" id="btnSansPhrase">connecte ton compte Cloudflare</button> si tu avais créé les serveurs</span>.</small>
+  </div>
+</section>
+
+<section class="rapport" id="rapport" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="titreRapport" hidden>
+  <div class="rapport-corps">
+    <h1 class="dymo" id="titreRapport"></h1>
+    <p>Envoie ce rapport pour aider à corriger la panne. Les pseudos, adresses et codes sont masqués.</p>
+    <ul class="rapport-faits" id="faitsRapport"></ul>
+    <pre id="journalRapport" tabindex="0" aria-label="Contenu du rapport"></pre>
+    <div class="rapport-actions">
+      <button class="bouton principal" id="btnRapportOui">Envoyer</button>
+      <button class="bouton" id="btnRapportNon">Ne pas envoyer</button>
+      <span class="aide" id="aideRapport" role="status"></span>
+    </div>
   </div>
 </section>
 
@@ -2453,6 +2480,34 @@
     siteA.ouvert = true;
     afficherSite();
   }
+
+  // { rapport } : à montrer ; sinon la suite de la réponse : envoye, rate, ou fini.
+  function recevoirRapport(m) {
+    const r = m.rapport, oui = $("btnRapportOui"), non = $("btnRapportNon"), aide = $("aideRapport");
+    aide.classList.toggle("err", !!m.rate);
+    if (m.fini) { $("rapport").hidden = true; return; }
+    if (m.envoye) { charger(oui, false); oui.hidden = non.hidden = true; aide.textContent = "Rapport envoyé, merci."; return; }
+    charger(oui, false);
+    non.disabled = false;
+    if (m.rate) { aide.textContent = "Le rapport n’est pas parti. Vérifie ta connexion et réessaie."; return; }
+    const jeu = /^Palworld/.test(r.jeu) ? "palworld" : "minecraft";
+    const fait = (image, texte) => texte ? "<li>" + image + esc(texte) + "</li>" : "";
+    $("titreRapport").textContent = r.quoi === "serveur" ? "Le serveur a planté" : "Cloudex a planté";
+    $("faitsRapport").innerHTML = fait('<svg viewBox="58.5 33.5 149 202" aria-hidden="true"><use href="#logo-cloudex"/></svg>', "Cloudex " + r.version)
+      + fait('<img src="box/windows.svg" alt="">', r.windows) + fait('<img src="jeux/' + jeu + '.png" alt="">', r.jeu);
+    $("journalRapport").textContent = r.journal;
+    aide.textContent = "";
+    oui.hidden = non.hidden = false;
+    $("rapport").hidden = false;
+    $("journalRapport").scrollTop = $("journalRapport").scrollHeight;
+    $("rapport").focus();   // pas « Envoyer » : une touche Entrée le ferait partir
+  }
+  for (const [id, oui] of [["btnRapportOui", true], ["btnRapportNon", false]]) $(id).addEventListener("click", () => {
+    if (oui) charger($(id), true);
+    $("btnRapportNon").disabled = true;
+    $("aideRapport").textContent = "";
+    envoyer({ action: "rapport", oui });
+  });
 
   // Adresse du site, pour l'admin d'une installation guidée (AdresseSite). L'appli répond { type: "site",
   // infos | attend | erreur | pret } ; infos : { site (null : workers.dev), origine, domaines: [{ nom, zone
@@ -4697,6 +4752,7 @@
       else if (m.type === "stockage") recevoirStockage(m);
       else if (m.type === "site") recevoirSite(m);
       else if (m.type === "ecran") ouvrirEcran(m.nom);
+      else if (m.type === "rapport") recevoirRapport(m);
       else if (m.type === "versSite") $("accueil").classList.add("part");
       else if (m.type === "palsJoueurs") { palsJoueurs = m; appliquer(etat); }
       else if (m.type === "sauvegardes") recevoirSauvegardes(m);

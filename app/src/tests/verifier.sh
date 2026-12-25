@@ -35,7 +35,7 @@ syntaxe() {
   set -e
   for f in app/src/worker/cloudex-serveurs.js app/src/worker/canal.js app/src/worker/palworld.js app/src/worker/palworld-donnees.js \
            app/src/worker/mcp.js app/src/worker/mcp-outils.js app/src/worker/mcp-monde.js app/src/worker/mcp-mots.js \
-           app/src/worker/mcp-agents.js app/src/worker/mcp-images.js \
+           app/src/worker/mcp-agents.js app/src/worker/mcp-images.js app/src/worker/rapports.js \
            app/src/coop/coop.js site/worker.js site/pack.js app/src/navigateur/hote-factice.js app/src/navigateur/servir.mjs; do
     node --check "$D/$f"
   done

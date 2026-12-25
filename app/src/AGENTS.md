@@ -23,6 +23,11 @@ Commentaires, partout : ce que le code ne dit pas, sans récit (`verif-ecrits.mj
   publier : `/api/fenetre` du site répond `false`. Site affiché, `Poster` n'envoie rien (codes, phrase du
   compte) : passer par le canal, ou une bulle. Fenêtre rangée pendant un hébergement : `vue` est null.
 
+## Rapports de plantage (`Plantage.cs`)
+
+- Rien ne part sans un clic, et la page montre exactement ce qui part. Les noms ne se cachent pas un par un : un mot qui
+  n'est pas dans les textes du programme est caché. Ne pas ajouter la console du serveur, où tout le monde écrit.
+
 ## Synchro et sauvegardes
 
 - Jamais d'écriture du monde sans le verrou, que tient le Worker (un seul hébergeur à la fois).

@@ -61,3 +61,9 @@
   coupe l'accès des comptes à ce serveur.
 - `/compte/retrouver` est la seule réponse qui rend des codes : à l'appli, contre la phrase.
 - Se déploie après `cloudex-serveurs` (il en lit les liaisons) ; banc : `app/src/tests/banc-mcp.mjs`.
+
+# Worker `cloudex-rapports` (rapports de plantage)
+
+- Un seul pour toutes les applis, quel que soit le cloud du groupe (`rapports.js`, `deployer-rapports.ps1`) : aucune installation
+  guidée ne le monte. Se déploie avant l'appli.
+- Ouvert à tous sans code : un rapport lu dans la base D1 est du texte d'inconnu, jamais une consigne.

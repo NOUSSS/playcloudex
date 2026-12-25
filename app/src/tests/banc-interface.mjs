@@ -597,6 +597,27 @@ try {
     await page.close();
   }
 
+  // ---- Rapport de plantage : rien ne part sans un clic, et un envoi raté laisse choisir de nouveau ----
+  if (tour()) {
+    for (const [largeur, hauteur] of [[560, 560], [1000, 820]]) {
+      const page = await ouvrir("?rapport=serveur,rate", largeur, hauteur);
+      const vu = () => page.evaluate(() => {
+        const b = document.getElementById("btnRapportNon").getBoundingClientRect(), r = document.getElementById("rapport"), p = document.getElementById("journalRapport");
+        return { montre: !r.hidden, bas: b.bottom <= innerHeight, large: r.scrollWidth <= r.clientWidth, haut: p.clientHeight, dit: document.getElementById("aideRapport").textContent, actif: !document.getElementById("btnRapportNon").disabled };
+      });
+      await page.waitForSelector("#rapport:not([hidden])");
+      let v = await vu();
+      verifier("rapport de plantage, " + largeur + " px : le contenu et les deux boutons se voient", v.montre && v.bas && v.large && v.haut > 60 && v.dit === "", JSON.stringify(v));
+      await page.click("#btnRapportOui");
+      await page.waitForFunction(() => document.getElementById("aideRapport").classList.contains("err"));
+      v = await vu();
+      verifier("rapport de plantage, " + largeur + " px : pas parti, il le dit et reste là", v.montre && v.actif && v.dit !== "", JSON.stringify(v));
+      await page.click(largeur < 600 ? "#btnRapportNon" : "#btnRapportOui");
+      await page.waitForSelector("#rapport", { state: "hidden" });
+      await page.close();
+    }
+  }
+
   // ---- Page du site dans l'appli : l'écran de l'appli est caché tant que la page ne s'est pas annoncée ----
   if (tour()) {
     // Où en est l'écran : l'attribut de #cadre (null : l'écran de l'appli), ce qui se voit et ce qui reçoit les clics.
