@@ -420,7 +420,7 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
   verifie("installation faite avec les scripts : le lien vers l'appli ne change pas", (await chez("/survie")).t.includes('encodeURIComponent(ID) + ""'));
   // La fenêtre Cloudex qui a déjà les gros styles et scripts ne les reçoit plus : recollée, la page est celle d'une première visite.
   const servi = (chemin, noms, plus) => Autre.fetch(new Request("https://cloudex.exemple.fr" + chemin, { headers: { cookie: "a=1; cloudex-m=" + noms, ...plus } }), faite, { waitUntil() {} });
-  const net = (h) => h.replace(/<script>(\(\(\) => \{\s*const siens|window\.chrome && window\.chrome\.webview && addEventListener)[^]*?<\/script>/g, "").replace(/ data-m="\w+"/g, "").replace(/"maintenant":\d+/, "");
+  const net = (h) => h.replace(/<script>(\(\(\) => \{\s*let rate|window\.chrome && window\.chrome\.webview && addEventListener)[^]*?<\/script>/g, "").replace(/ data-m="\w+"/g, "").replace(/"maintenant":\d+/, "");
   let tous = "";
   for (const chemin of ["/survie", "/entrer", "/"]) {
     const entiere = (await chez(chemin)).t, noms = [...entiere.matchAll(/ data-m="(\w+)"/g)].map((m) => m[1]).join("."), r = await servi(chemin, noms), connue = await r.text();
