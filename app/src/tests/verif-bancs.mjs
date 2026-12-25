@@ -18,7 +18,7 @@ for (const nom of noms.filter((n) => /^(banc|essai)-.*\.(mjs|cs)$/.test(n) && n 
     if (pause && +(pause[1] || pause[2]) >= 100 && !/\b(while|for)\b/.test(ligne)) faute(AILLEURS);
   });
 
-const lances = lire("verifier.sh") + lire("essais-mono.sh");
+const lances = (lire("verifier.sh") + lire("essais-mono.sh")).replace(/^\s*#.*$/gm, "");
 for (const nom of noms) {
   const m = /^(banc|verif|essai)-(.+)\.(mjs|py|cs)$/.exec(nom);
   if (!m || m[2] === "windows") continue;
