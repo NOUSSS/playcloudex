@@ -843,7 +843,7 @@
     function dessiner() {
       if (!packs) return grille.replaceChildren(...Array.from({ length: 8 }, () => el("button", { type: "button", disabled: true, "aria-hidden": "true" }, el("i"))));
       grille.replaceChildren(...packs.liste.map((p) => el("button", { type: "button", disabled: !!ouvre, "aria-busy": ouvre === p.projet ? "true" : null, clic: () => ouvrir(p) }, iconePack(p), el("span", {}, el("b", { texte: p.titre }), el("small", { texte: p.resume, title: p.resume, lang: p.anglais ? "en" : null })), ouvre === p.projet && el("span", { class: "ge-roue" }))),
-        ...(packs.muet ? [el("p", { texte: "Modrinth ne répond pas. Réessaie dans un instant." })] : packs.liste.length ? [] : [el("p", { texte: "Aucun modpack trouvé pour Minecraft " + (minimum || "1.21") + " ou plus récent." })]));
+        ...(packs.muet ? [el("p", {}, C.avecLogos("Modrinth ne répond pas. Réessaie dans un instant."))] : packs.liste.length ? [] : [el("p", { texte: "Aucun modpack trouvé pour Minecraft " + (minimum || "1.21") + " ou plus récent." })]));
     }
     async function ouvrir(p) {
       ouvre = p.projet; dessiner();
@@ -1055,7 +1055,7 @@
       const e = verifier();
       aide.classList.toggle("rouge", !!e && !(infos && !v.domaine));   // un choix qui manque n'est pas une erreur
       if (e && infos && !v.domaine && gestion().peutCreer && pc().sait.includes("ouvrirIci")) aide.replaceChildren(e, " ", bouton("Relier un domaine", () => { C.ordre(v.pc, "ouvrirIci", { quoi: "domaine" }).then(() => { f.close(); dire("Ça s’ouvre dans Cloudex, sur " + pc().nom + "."); }, (x) => dire(x.message, true)); }));
-      else if (e) aide.textContent = e; else if (mc || combats) aide.replaceChildren("Créer le serveur vaut acceptation du ", el("a", { href: "https://aka.ms/MinecraftEULA", target: "_blank", rel: "noopener", texte: "CLUF de Minecraft" }), "."); else aide.textContent = "Le serveur dédié officiel s’installe tout seul (5 Go).";
+      else if (e) aide.replaceChildren(...C.avecLogos(e)); else if (mc || combats) aide.replaceChildren("Créer le serveur vaut acceptation du ", el("a", { href: "https://aka.ms/MinecraftEULA", target: "_blank", rel: "noopener", texte: "CLUF de Minecraft" }), "."); else aide.textContent = "Le serveur dédié officiel s’installe tout seul (5 Go).";
       occuper(creer, envoi);
       if (!envoi) creer.disabled = e !== null;
     }
@@ -1109,9 +1109,9 @@
     function dessinerSuivi() {
       const l = etapes(), i = suivi.fini ? l.length : Math.max(0, l.findIndex((x) => x[0] === suivi.etape)), part = suivi.total > 0 ? (100 * suivi.fait) / suivi.total : 0;
       const fin = suivi.erreur ? [bouton("Recommencer", () => { suivi = null; vu = null; charger(); }, "principal")] : suivi.fini ? [(suivi.remarques || []).length ? el("a", { class: "pl-bouton principal", href: "/" + suivi.id, texte: "Ouvrir le serveur", clic: () => C.inviter.apresCreation(suivi.id) }) : el("span", { class: "ge-roue" })] : [annuler];
-      corps.replaceChildren(el("section", { class: "ge-tuile" }, el("h4", { texte: suivi.nom }), suivi.erreur ? el("p", { role: "alert", texte: "Le serveur n’a pas été créé : " + suivi.erreur + "." }) : el("ol", { class: "ge-etapes" }, l.map(([, nomEtape], n) => el("li", { class: n < i ? "fait" : n === i ? "la" : "" }, n < i ? ico("fait") : n === i ? el("span", { class: "ge-roue" }) : el("span"),
+      corps.replaceChildren(el("section", { class: "ge-tuile" }, el("h4", { texte: suivi.nom }), suivi.erreur ? el("p", { role: "alert" }, C.avecLogos("Le serveur n’a pas été créé : " + suivi.erreur + ".")) : el("ol", { class: "ge-etapes" }, l.map(([, nomEtape], n) => el("li", { class: n < i ? "fait" : n === i ? "la" : "" }, n < i ? ico("fait") : n === i ? el("span", { class: "ge-roue" }) : el("span"),
         el("span", {}, nomEtape, n === i && part > 0 && el("div", { class: "ge-jauge" }, el("i", { style: "width:" + part + "%" }))))))),
-        ...(suivi.remarques || []).map((r) => el("p", { class: "ge-note", texte: r.charAt(0).toUpperCase() + r.slice(1) + "." })), el("div", { class: "ge-valide" }, el("p", { texte: suivi.erreur ? "" : suivi.fini ? "Serveur créé, il démarre." : pc() && pc().ouvert ? "Laisse Cloudex ouvert sur " + pc().nom + ". Le serveur démarre tout seul à la fin." : "Le lien avec ton PC se rétablit…" }), ...fin));
+        ...(suivi.remarques || []).map((r) => el("p", { class: "ge-note" }, C.avecLogos(r.charAt(0).toUpperCase() + r.slice(1) + "."))), el("div", { class: "ge-valide" }, el("p", { texte: suivi.erreur ? "" : suivi.fini ? "Serveur créé, il démarre." : pc() && pc().ouvert ? "Laisse Cloudex ouvert sur " + pc().nom + ". Le serveur démarre tout seul à la fin." : "Le lien avec ton PC se rétablit…" }), ...fin));
     }
 
     document.body.append(f); f.showModal();
