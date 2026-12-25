@@ -20,7 +20,11 @@ jobs:
   bancs:
     # Toujours une machine jetable de GitHub (AGENTS.md, « Commandes »).
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        partie: [page, interface, reste]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,15 +32,18 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      # Sans Playwright, le banc de la page d'un serveur se saute sans échouer.
-      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+      # Sans Playwright, le banc de la page d'un serveur se saute sans échouer. Chrome est déjà sur ces machines, donc
+      # ses bibliothèques aussi : seul le Chromium sans fenêtre manque.
+      - if: matrix.partie != 'reste'
+        run: npm install --no-save playwright@1.63.0 && npx playwright install --only-shell chromium
       # Le vrai code de l'appli, sous mono. La DLL ne sert qu'à compiler.
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq mono-devel
-      - run: |
+      - if: matrix.partie == 'reste'
+        run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/webview2.zip" https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4402.50/microsoft.web.webview2.1.0.4402.50.nupkg
           echo "ce932a5fc2e49a050839434eec3d31f8ff0b7cb8e2ffcc79cb541b256f4b1f2b  $RUNNER_TEMP/webview2.zip" | sha256sum -c
           unzip -qo "$RUNNER_TEMP/webview2.zip" 'lib/net462/*' -d "$RUNNER_TEMP/webview2"
-      - run: sh app/src/tests/verifier.sh
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends mono-devel
+      - run: sh app/src/tests/verifier.sh ${{ matrix.partie }}
         env:
           BANC_INTERFACE: "1"
           DLL_WEBVIEW2: ${{ runner.temp }}/webview2/lib/net462
