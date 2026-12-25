@@ -29,11 +29,12 @@ static class EssaiOptimisation
     static Type T(string nom) { return appli.GetType("Cloudex." + nom, true); }
     static object Appel(Type t, string nom, params object[] args)
     {
-        return Methode(t, nom, args.Length).Invoke(null, args);
+        var m = Methode(t, nom, args.Length);
+        return m.Invoke(null, args.Concat(m.GetParameters().Skip(args.Length).Select(p => p.DefaultValue)).ToArray());
     }
     static MethodInfo Methode(Type t, string nom, int parametres)
     {
-        return t.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static).First(m => m.Name == nom && m.GetParameters().Length == parametres);
+        return t.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static).First(m => m.Name == nom && m.GetParameters().Length >= parametres && m.GetParameters().Skip(parametres).All(p => p.IsOptional));
     }
     static string Sha(byte[] o) { using (var s = SHA256.Create()) return BitConverter.ToString(s.ComputeHash(o)).Replace("-", "").ToLowerInvariant(); }
 
@@ -200,8 +201,9 @@ static class EssaiOptimisation
         var l3 = preparer();
         Cas("cache présent : démarrage rapide", champ(l3, "Arguments") != null && champ(l3, "Arguments").Contains("-XX:AOTCache=\"" + cache + "\"")
             && champ(l3, "Configuration") == null, champ(l3, "Arguments"));
+        Cas("cache qui a fait planter Java : effacé, relancé sans lui", (bool)Appel(dr, "Ecarter", l3) && !File.Exists(cache) && !champ(preparer(), "Arguments").Contains("AOT")
+            && !(bool)Appel(dr, "Ecarter", l1));
         Cas("autres réglages de Java : autre cache", champ(Appel(dr, "Preparer", srv, aot, java, "-Xmx6G"), "Cache") != cache);
-        File.Delete(cache);
         Appel(dr, "NoterEchec", l3, "essai");
         Cas("deux échecs pour cette version : lancement habituel", preparer() == null);
         File.WriteAllBytes(Path.Combine(srv, "versions", "26.2", "paper-26.2.jar"), Encoding.UTF8.GetBytes("un autre build"));
@@ -343,6 +345,7 @@ static class EssaiOptimisation
     // Les sites des plugins, joués ici : chaque adresse https:// de l'appli mène à ce PC.
     class Sites : IWebRequestCreate
     {
+        public string Builds;   // la liste des builds de Paper
         public readonly HashSet<string> EnPanne = new HashSet<string>(), Muets = new HashSet<string>(), Vus = new HashSet<string>();
         readonly HttpListener ecoute = new HttpListener();
         readonly string racine;
@@ -374,6 +377,7 @@ static class EssaiOptimisation
             else if (chemin.EndsWith("/latest") && hote == "download.geysermc.org") corps = Encoding.UTF8.GetBytes("{\"project_name\":\"X\",\"version\":\"2\",\"build\":3,\"downloads\":{\"spigot\":{" + jar + "}}}");
             else if (chemin.EndsWith("/versions/5.0.0")) corps = Encoding.UTF8.GetBytes("{\"downloads\":{\"PAPER\":{\"downloadUrl\":\"" + https + "/jar\",\"fileInfo\":{\"sha256Hash\":\"" + Sha(Jar) + "\"}}},\"platformDependencies\":{\"PAPER\":[\"26.3\"]}}");
             else if (chemin.EndsWith("/builds/latest")) corps = Encoding.UTF8.GetBytes("{\"id\":7,\"channel\":\"STABLE\",\"downloads\":{\"server:default\":{\"url\":\"" + https + "/jar\",\"checksums\":{" + jar + "}}}}");
+            else if (chemin.EndsWith("/builds")) corps = Encoding.UTF8.GetBytes(Builds);
             else if (hote == "fill.papermc.io" && !chemin.EndsWith("/jar")) corps = Encoding.UTF8.GetBytes("{\"version\":{\"java\":{\"version\":{\"minimum\":25}}}}");
             else if (hote == "api.github.com") c.Response.StatusCode = 403;
             try { c.Response.OutputStream.Write(corps, 0, corps.Length); c.Response.Close(); } catch (Exception) { }
@@ -425,6 +429,8 @@ static class EssaiOptimisation
         Cas("Hangar en panne : ViaVersion et ViaBackwards arrivent à un lancement suivant", sans && la(srv, "ViaVersion") && la(srv, "ViaBackwards")
             && !File.Exists(Path.Combine(srv, "plugins", "cloudex-a-ajouter.txt")), remarques + " / " + string.Join(", ", faits));
 
+        NouveauPaper(tmp, sites);
+
         sites.Muets.Add("download.geysermc.org");
         var duree = System.Diagnostics.Stopwatch.StartNew();
         releve = Appel(plugins, "Derniers", 3);
@@ -439,6 +445,78 @@ static class EssaiOptimisation
         string erreur = null;
         try { Appel(T("Paper"), "Versions"); } catch (TargetInvocationException ex) { erreur = ex.InnerException.Message; }
         Cas("PaperMC en panne : l'erreur nomme le service", erreur == "panne temporaire chez PaperMC, réessaie plus tard", erreur);
+    }
+
+    // Un nouveau build de Paper : jamais un lancement sans cache tant que l'appli peut encore le préparer.
+    static void NouveauPaper(string tmp, Sites sites)
+    {
+        Type dr = T("DemarrageRapide"), plugins = T("Plugins");
+        string java = Path.Combine(tmp, "java", "bin", "java"), version = Path.Combine("versions", "26.5", "paper-26.5.jar"), modele = Path.Combine(tmp, "modeles");
+        T("Chemins").GetField("Java").SetValue(null, java);
+        // Le jar d'un build ; « extrait » : ce que paperclip en tire.
+        Action<string, string, bool> build = (d, nom, extrait) =>
+        {
+            byte[] paper = Encoding.UTF8.GetBytes("paper " + nom);
+            Directory.CreateDirectory(d);
+            if (File.Exists(Path.Combine(modele, nom))) File.Copy(Path.Combine(modele, nom), Path.Combine(d, "server.jar"));
+            else Zip(Path.Combine(d, "server.jar"), new Dictionary<string, string> { { "META-INF/versions.list", Sha(paper) + "\t26.5\t26.5/paper-26.5.jar\n" },
+                { "META-INF/libraries.list", "00\ta:b:1\tb-1.jar\n" }, { "META-INF/main-class", "Main" } });
+            if (!extrait) return;
+            foreach (var x in new[] { Path.GetDirectoryName(version), "libraries" }) Directory.CreateDirectory(Path.Combine(d, x));
+            File.WriteAllBytes(Path.Combine(d, version), paper);
+            File.WriteAllText(Path.Combine(d, "libraries", "b-1.jar"), "lib");
+        };
+        Directory.CreateDirectory(modele);
+        var shas = new List<string>();
+        foreach (var nom in new[] { "1", "2" })
+        {
+            build(Path.Combine(tmp, "build" + nom), nom, false);
+            File.Move(Path.Combine(tmp, "build" + nom, "server.jar"), Path.Combine(modele, nom));
+            shas.Add(Sha(File.ReadAllBytes(Path.Combine(modele, nom))));
+        }
+        sites.Builds = "[" + string.Join(",", shas.Select((h, i) => "{\"id\":" + (i + 1) + ",\"channel\":\"STABLE\",\"downloads\":{\"server:default\":{\"url\":\"https://fill.papermc.io/jar\",\"checksums\":{\"sha256\":\"" + h + "\"}}}}")) + "]";
+        string reserve = (string)T("Paper").GetProperty("Reserve").GetValue(null, null);
+        Directory.CreateDirectory(reserve);
+        File.Copy(Path.Combine(modele, "2"), Path.Combine(reserve, shas[1] + ".jar"), true);
+        Func<object, string, string> champ = (l, n) => l == null ? null : (string)l.GetType().GetField(n).GetValue(l);
+        Func<string, string, bool> cache = (d, a) => (champ(Appel(dr, "Preparer", d, a, java, "-Xmx4G"), "Arguments") ?? "").Contains("-XX:AOTCache=");
+        Action<string, string> fabriquer = (d, a) => File.WriteAllText(champ(Appel(dr, "Preparer", d, a, java, "-Xmx4G"), "Cache"), "cache");
+        // Un serveur au build 1 avec son cache, lancé alors que le build 2 est sorti ; rend le build qu'il a ensuite.
+        Func<string, Action<string, string>, string[]> lancer = (nom, avant) =>
+        {
+            string d = Path.Combine(tmp, nom), a = Path.Combine(tmp, nom + "-aot");
+            build(d, "1", true);
+            Directory.CreateDirectory(Path.Combine(d, "plugins"));
+            File.WriteAllText(Path.Combine(d, "plugins", "Chunky.jar"), "");
+            File.WriteAllText(Path.Combine(d, "plugins", "ViaVersion.jar"), "");
+            fabriquer(d, a);
+            avant(d, a);
+            Appel(plugins, "MettreAJour", d, Activator.CreateInstance(typeof(List<>).MakeGenericType(plugins.GetNestedType("AFaire"))), a, "-Xmx4G");
+            return new[] { (shas.IndexOf(Sha(File.ReadAllBytes(Path.Combine(d, "server.jar")))) + 1).ToString(), cache(d, a) ? "cache" : "sans cache" };
+        };
+        var garde = lancer("paper-garde", (d, a) => { });
+        Cas("nouveau build de Paper, pas encore préparé : celui d'ici sert encore, avec son cache", garde.SequenceEqual(new[] { "1", "cache" })
+            && Appel(T("ProchainPaper"), "Poser", Path.Combine(tmp, "paper-garde"), Path.Combine(tmp, "paper-garde-aot"), java, "-Xmx4G", shas[1]) == null, string.Join(", ", garde));
+        var sansCache = lancer("paper-sans", (d, a) => { foreach (var f in Directory.GetFiles(a, "*.aot")) File.Delete(f); });
+        Cas("nouveau build et pas de cache à perdre : mis tout de suite", sansCache[0] == "2", string.Join(", ", sansCache));
+        var tard = lancer("paper-tard", (d, a) =>
+        {
+            Appel(T("ProchainPaper"), "Attendre", d, a, java, "-Xmx4G");
+            File.SetLastWriteTimeUtc(Path.Combine(a, "attente-paper.txt"), DateTime.UtcNow.AddDays(-4));
+        });
+        Cas("nouveau build jamais préparé en trois jours : mis quand même", tard[0] == "2", string.Join(", ", tard));
+        var date = new DateTime(2026, 1, 2, 3, 4, 6, DateTimeKind.Utc);
+        var pret = lancer("paper-pret", (d, a) =>
+        {
+            string s = Path.Combine(a, "prochain", "serveur"), sa = Path.Combine(a, "prochain", "aot");
+            build(s, "2", true);
+            foreach (var f in new[] { version, Path.Combine("libraries", "b-1.jar") }) File.SetLastWriteTimeUtc(Path.Combine(s, f), date);
+            fabriquer(s, sa);
+        });
+        // Java refuse un cache dont les jars n'ont plus la même date.
+        Cas("nouveau build préparé : mis avec son cache, à la date de ses jars", pret.SequenceEqual(new[] { "2", "cache" })
+            && File.GetLastWriteTimeUtc(Path.Combine(tmp, "paper-pret", version)) == date && File.GetLastWriteTimeUtc(Path.Combine(tmp, "paper-pret", "libraries", "b-1.jar")) == date
+            && !Directory.Exists(Path.Combine(tmp, "paper-pret-aot", "prochain")), string.Join(", ", pret));
     }
 
     static void Entonnoirs(string tmp)

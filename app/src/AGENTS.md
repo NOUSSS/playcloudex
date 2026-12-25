@@ -49,6 +49,7 @@ Commentaires, partout : ce que le code ne dit pas, sans récit (`verif-ecrits.mj
   (un seul accord de Windows, au premier « Héberger », pose les règles de tous les jeux).
 - Un site en panne ne bloque que ce qui ne peut pas s'en passer, et l'erreur le nomme (`Web`, `Plugins.Demander`).
 - Plugins mis à jour avant chaque hébergement, sauf si `plugins/NE-PAS-METTRE-A-JOUR.txt` existe.
+- Un nouveau build de Paper attend son démarrage rapide, trois jours au plus (`ProchainPaper`).
 - Bedrock (NetherNet) : Geyser écoute le port Bedrock de l'emplacement, en TCP (signalisation) et en
   UDP (jeu) ; Warden (`<nom>.wdn.gg`) reste pour l'ancienne adresse, son inscription voyage avec le monde.
 - Plugin maison `plugin/` (repères en jeu) : après un changement de ses sources, `construire.sh`
