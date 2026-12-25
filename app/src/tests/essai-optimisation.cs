@@ -1,6 +1,7 @@
 // Essai des optimisations d'office : régions complétées à 4 Ko, démarrage rapide de Paper, réglages de
 // Performances, place sur le disque (Allegement, sous Windows seulement), sauvegardes par différence, mesure
-// de Palworld, pré-génération ; et un site de plugins en panne pendant une création ou un lancement.
+// de Palworld, pré-génération, appels au cloud d'une appli qui ne fait rien ; et un site de plugins en panne pendant
+// une création ou un lancement.
 // Usage : mcs -codepage:utf8 -r:System.IO.Compression.dll -r:System.IO.Compression.FileSystem.dll -r:System.Web.Extensions.dll -out:/tmp/build/essai-optimisation.exe essai-optimisation.cs
 //         mono /tmp/build/essai-optimisation.exe <Cloudex.exe>
 using System;
@@ -52,6 +53,7 @@ static class EssaiOptimisation
             Mesure();
             PreGen(tmp);
             Pannes(tmp);
+            Appels();
             Place(tmp);
         }
         finally { try { Directory.Delete(tmp, true); } catch { } }
@@ -337,6 +339,125 @@ static class EssaiOptimisation
         Cas("commandes : reprise, ou carré autour de 0, 0", reprise.SequenceEqual(new[] { "chunky continue" })
             && debut.Contains("chunky center 0 0") && debut.Contains("chunky radius 1500") && debut.Contains("chunky pattern region")
             && debut.Last() == "chunky start", string.Join(" | ", debut));
+    }
+
+    // Le fil de la fenêtre, tenu par l'essai : la suite de chaque « await » attend Tourner.
+    class Fil : SynchronizationContext
+    {
+        readonly System.Collections.Concurrent.BlockingCollection<Action> suites = new System.Collections.Concurrent.BlockingCollection<Action>();
+        public override void Post(SendOrPostCallback d, object etat) { suites.Add(() => d(etat)); }
+        public void Tourner(Func<bool> encore)
+        {
+            Action suite;
+            while (encore()) { if (!suites.TryTake(out suite, 30000)) throw new Exception("l'appli attend sans fin"); suite(); }
+        }
+    }
+
+    // Chaque appel compte dans le quota gratuit de Cloudflare, partagé par tout le groupe. La vraie minuterie (TicNuage) d'une
+    // fenêtre jamais montrée, dont l'essai recule les heures notées au lieu d'attendre.
+    static void Appels()
+    {
+        if (Environment.OSVersion.Platform == PlatformID.Win32NT) return;   // la fenêtre demande WebView2 à côté de l'essai
+        const BindingFlags tout = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        var type = T("FenetrePrincipale");
+        var tic = type.GetMethod("TicNuage", tout);
+        object f = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(type);
+        var champs = type.GetFields(tout).Where(c => !c.IsStatic).ToList();
+        foreach (var c in champs.Where(c => c.GetValue(f) == null && c.FieldType.Namespace == "System.Collections.Generic" && c.FieldType.GetConstructor(Type.EmptyTypes) != null)) c.SetValue(f, Activator.CreateInstance(c.FieldType));
+        Action<string, object> mettre = (nom, v) => type.GetField(nom, tout).SetValue(f, v);
+        mettre("moi", Activator.CreateInstance(T("Moi")));
+        mettre("options", Activator.CreateInstance(T("Options"), new object[] { new[] { "x" } }));
+        mettre("ordres", null);   // LesOrdres les range
+        mettre("prochainSignalAcces", DateTime.MaxValue);   // il cherche le pseudo sur ce PC
+
+        var libre = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        libre.Start();
+        string url = "http://127.0.0.1:" + ((IPEndPoint)libre.LocalEndpoint).Port;
+        libre.Stop();
+        int appels = 0, statut = 200;
+        var cloud = new HttpListener();
+        cloud.Prefixes.Add(url + "/");
+        cloud.Start();
+        new Thread(() =>
+        {
+            while (true)
+            {
+                HttpListenerContext c;
+                try { c = cloud.GetContext(); } catch (Exception) { return; }
+                Interlocked.Increment(ref appels);
+                c.Response.StatusCode = statut;
+                var corps = Encoding.UTF8.GetBytes("{\"generation\":1,\"droits\":{\"inviter\":true}}");
+                c.Response.OutputStream.Write(corps, 0, corps.Length);
+                c.Response.Close();
+            }
+        }) { IsBackground = true }.Start();
+        var urlDe = T("Connexion").GetField("Url", tout);
+        object avant = urlDe.GetValue(null);
+        var liste = (IList)T("MesServeurs").GetField("Liste", tout).GetValue(null);
+        var fil = new Fil();
+        var filAvant = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(fil);
+        try
+        {
+            urlDe.SetValue(null, url);
+            foreach (string id in new[] { "a", "b", "c" })
+            {
+                object s = Activator.CreateInstance(T("InfosServeur"));
+                foreach (string c in new[] { "Id", "Nom", "Code" }) s.GetType().GetField(c).SetValue(s, id);
+                liste.Add(s);
+            }
+            Action<int> passer = secondes =>
+            {
+                Func<DateTime, DateTime> recule = d => d.Year < 2000 || d.Year > 9000 ? d : d.AddSeconds(-secondes);
+                foreach (var c in champs)
+                {
+                    if (c.FieldType == typeof(DateTime)) c.SetValue(f, recule((DateTime)c.GetValue(f)));
+                    var heures = c.GetValue(f) as Dictionary<string, DateTime>;
+                    if (heures != null) foreach (string k in heures.Keys.ToList()) heures[k] = recule(heures[k]);
+                }
+            };
+            Func<int, int> minutes = n =>
+            {
+                int debut = appels;
+                for (int i = 0; i < n * 12; i++)
+                {
+                    tic.Invoke(f, null);
+                    fil.Tourner(() => (bool)type.GetField("autresEnCours", tout).GetValue(f));
+                    passer(5);
+                }
+                return appels - debut;
+            };
+            int cachee = minutes(20);
+            mettre("pageprete", true);
+            int vue = minutes(20);
+            Cas("appels au cloud : liste des serveurs cachée, au plus le quart de ce qu'elle demande à l'écran", cachee >= 3 && cachee * 4 <= vue,
+                cachee + " cachée contre " + vue + " à l'écran, en 20 min pour 3 serveurs : voir ARelire (Cloudex.cs)");
+
+            // Entre deux lectures aussi espacées, « Inviter » ne se fie pas à ce qu'il savait.
+            Func<string> inviter = () =>
+            {
+                var ordre = (Delegate)((IDictionary)type.GetMethod("LesOrdres", tout).Invoke(f, null))["inviter"];
+                var r = (System.Threading.Tasks.Task<Dictionary<string, object>>)ordre.DynamicInvoke(new Dictionary<string, object> { { "id", "b" } });
+                r.ContinueWith(x => { }, System.Threading.Tasks.TaskScheduler.FromCurrentSynchronizationContext());   // réveille Tourner
+                fil.Tourner(() => !r.IsCompleted);
+                return r.IsFaulted ? r.Exception.InnerException.Message : (string)r.Result["code"];
+            };
+            ((IDictionary)type.GetField("droitsServeurs", tout).GetValue(f)).Clear();
+            bool annonce = ((string[])type.GetMethod("Annonces", tout).Invoke(f, null)).Contains("inviter");
+            string donnee = inviter();
+            statut = 401;
+            string refus = inviter();
+            Cas("inviter : permission donnée à l'instant suivie, refus du cloud dit", annonce && donnee == "b" && refus == "L'invitation de ce serveur ne marche plus.", annonce + ", " + donnee + ", " + refus);
+            cloud.Close();
+            Cas("inviter : cloud muet, la dernière permission connue sert", inviter() == "b");
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(filAvant);
+            urlDe.SetValue(null, avant);
+            liste.Clear();
+            cloud.Close();
+        }
     }
 
     // Les sites des plugins, joués ici : chaque adresse https:// de l'appli mène à ce PC.
