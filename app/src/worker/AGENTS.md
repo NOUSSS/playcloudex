@@ -40,8 +40,7 @@
   et le numéro au début de l'empreinte des vues, puis redemander les images une fois en ligne.
 - Le coffre de l'Ender n'est jamais lu.
 - `canal.js`, `palworld.js`, `palworld-donnees.js`, `ooz.wasm`, `carte.wasm` et `cloudex-serveurs.js` se déploient ensemble.
-  `palworld-donnees.js` est généré depuis paldb.cc par un script hors dépôt
-  (`/mnt/project-files/palworld/outils/gen-donnees.py`), à relancer après une mise à jour du jeu.
+  `palworld-donnees.js` est généré depuis paldb.cc par `site/outils/gen-donnees.py`, à relancer après une mise à jour du jeu.
 - Offre gratuite de Cloudflare : 10 ms de calcul par requête dans un Worker. Une route qui décompresse,
   vérifie ou dessine passe par `calculer` (liaison `CALCUL_A_PART` : installations guidées, et `offreGratuite` dans `reglages.json`).
   Sans elle, un vrai compte gratuit tolère quelques lectures de Palworld, puis répond 502.

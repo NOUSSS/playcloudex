@@ -6,15 +6,13 @@
 // --serveur=<id> : serveur affiché au lancement. S'il est inconnu de ce PC, --auto, --synchro-seule et
 //     --maj-plugins ne font rien.
 // cloudex://serveur/<id>[@<installation>][?code=<code>] : lien du site (voir LienCloudex)
-// --ajouter-code=<code> : comme si le joueur le tapait
 // --creer=<id>:<version>[:adresse][:cle=valeur…] : crée « Essai <id> », ex. :mode=creative:operateurs=Kenzo92
-// --donner-adresse : « Lui donner une adresse », pour le serveur affiché
 // --synchro-seule : met ce PC et le cloud d'accord sur le monde, puis ferme
 // --maj-plugins : met à jour les plugins du serveur nommé par --serveur, dans le monde du cloud
 // --publier-appli : envoie cette version à tous ; --moins-de-fichiers : accepte qu'elle en ait nettement moins
-// --sans-adresse (injoignable d'Internet), --auto, --auto-arret=N, --auto-passer=N, --auto-relais, --fermer-apres
+// --sans-adresse (injoignable d'Internet), --auto, --auto-arret=N, --fermer-apres
 // --test-auto : --sans-adresse --auto --auto-arret=8 --fermer-apres
-// --test-perte=N : rend le verrou en douce N s après la mise en ligne ; --test-envoi=N : envoi toutes les N s
+// --test-envoi=N : envoi toutes les N s
 // --apercu : interface remplie d'exemples, sans rien lancer (--apercu-sans-adresse, ou --serveur=creatif)
 // --interface=locale ou =site : force l'une ou l'autre (les options de test montrent sinon la locale)
 // --site-essai=<port> : le site servi par ce PC ; --port-vue=<port> : fenêtre pilotable (essai-windows.mjs)
@@ -217,13 +215,11 @@ namespace Cloudex
 
     class Options
     {
-        public bool Apercu, SansAdresse, Auto, AutoRelais, FermerApres, SynchroSeule, MajPlugins;
-        public int AutoArret, AutoPasser, TestPerte;   // secondes après la mise en ligne (0 : jamais)
+        public bool Apercu, SansAdresse, Auto, FermerApres, SynchroSeule, MajPlugins;
+        public int AutoArret;   // secondes après la mise en ligne (0 : jamais)
         public int TestEnvoi;                           // envoi périodique toutes les N s, même sans joueur (test)
         public string Serveur;                          // serveur à afficher au lancement
-        public string CodeTest;                         // code d'accès tapé tout seul au lancement (test)
         public string CreationTest;                     // « id:version[:adresse] » : création lancée toute seule (test, admin)
-        public bool AdresseTest;                        // le serveur affiché reçoit une adresse (test, admin)
         public bool Rangee;                             // --rangee : sans fenêtre, après une mise à jour pendant le sommeil (Fenetre.cs)
         public string Lien, CodeLien;                   // lien cloudex:// reçu (site), et le code d'accès qu'il donne
         public bool InterfaceLocale, InterfaceSite;     // --interface=locale ou site : force ce que montre la fenêtre (Fenetre.cs)
@@ -239,21 +235,15 @@ namespace Cloudex
             bool test = args.Contains("--test-auto");
             SansAdresse = test || args.Contains("--sans-adresse");
             Auto = test || args.Contains("--auto");
-            AutoRelais = args.Contains("--auto-relais");
             FermerApres = test || args.Contains("--fermer-apres");
             AutoArret = test ? 8 : Nombre(args, "--auto-arret=");
-            AutoPasser = Nombre(args, "--auto-passer=");
-            TestPerte = Nombre(args, "--test-perte=");
             TestEnvoi = Nombre(args, "--test-envoi=");
             SynchroSeule = args.Contains("--synchro-seule");
             MajPlugins = args.Contains("--maj-plugins");
             var s = args.FirstOrDefault(x => x.StartsWith("--serveur="));
             if (s != null) Serveur = s.Substring("--serveur=".Length);
-            var c = args.FirstOrDefault(x => x.StartsWith("--ajouter-code="));
-            if (c != null) CodeTest = c.Substring("--ajouter-code=".Length);
             var cr = args.FirstOrDefault(x => x.StartsWith("--creer="));
             if (cr != null) CreationTest = cr.Substring("--creer=".Length);
-            AdresseTest = args.Contains("--donner-adresse");
             Rangee = args.Contains("--rangee");
             InterfaceLocale = args.Contains("--interface=locale");
             InterfaceSite = args.Contains("--interface=site");
@@ -262,7 +252,7 @@ namespace Cloudex
             PortVue = Nombre(args, "--port-vue=");
             Ecran = new[] { "connexion", "creation" }.FirstOrDefault(e => args.Contains("--ecran=" + e));
             CreerSite = args.Contains("--creer-site");
-            Test = Auto || SynchroSeule || MajPlugins || CodeTest != null || CreationTest != null || AdresseTest;
+            Test = Auto || SynchroSeule || MajPlugins || CreationTest != null;
             Lien = args.Skip(1).FirstOrDefault(a => LienCloudex.Lire(a) != null);
             if (Lien != null)
             {
@@ -1635,8 +1625,6 @@ namespace Cloudex
             if (options.CodeLien != null && options.Serveur != null && MesServeurs.Trouver(options.Serveur) == null) { lienAjoute = options.Lien; AjouterCode(options.CodeLien, true); }
             DemarrerNuage();
             LireInvitation();
-            if (options.CodeTest != null) AjouterCode(options.CodeTest);
-            if (options.AdresseTest) PlusTard(5, DonnerAdresse);
             if (options.CreationTest != null)
             {
                 // Un peu plus tard : le premier tour du cloud (sondage, mise à jour) est passé.
@@ -3753,7 +3741,7 @@ namespace Cloudex
                             + " : rien n'est fait sur " + s.Nom + ".");
                         // --fermer-apres : un serveur que ce PC ne connaît pas, et qu'aucun code ne va
                         // ajouter, ne sera jamais affiché. On ferme, pour qu'un essai ne reste pas bloqué.
-                        if (options.FermerApres && inconnu && options.CodeTest == null && options.CodeLien == null
+                        if (options.FermerApres && inconnu && options.CodeLien == null
                             && etat == Etat.Arrete && jeton == null)
                         {
                             fermetureForcee = true;
@@ -3836,11 +3824,6 @@ namespace Cloudex
                     OublierBox();
                 }
                 else Precharger();
-            }
-            else if (options.AutoRelais && jeton == null && etat == Etat.Arrete && h != null && !EstMoi(h))
-            {
-                var p = Json.Dico(h, "passage");
-                if (p != null && Json.Dico(p, "candidat") == null) PrendreRelais();
             }
             if (!rattrapageFait && jeton == null && etat == Etat.Arrete && !majEnCours && !reparationEnCours && synchro.EnvoiEnAttente && DateTime.Now >= prochainRattrapage) Rattraper();
             EnvoyerEtat();
@@ -5156,13 +5139,6 @@ namespace Cloudex
                 // Sans la garde du plugin (ancien plugin gardé, pas de code), le serveur ne s'ouvre pas à Internet.
                 if (AvecAdresse) OuvrirAuxJoueurs(directPrevu && gardeDirect);
                 if (options.AutoArret > 0) PlusTard(options.AutoArret, () => { if (etat == Etat.EnLigne) { var t = Arreter(null); } });
-                if (options.AutoPasser > 0) PlusTard(options.AutoPasser, LancerPassage);
-                if (options.TestPerte > 0) PlusTard(options.TestPerte, () =>
-                {
-                    string j = jeton;
-                    Journal("[Appli] Test : verrou rendu en douce (l'appli croit encore le tenir).");
-                    Task.Run(() => Nuage.Appeler("POST", "/liberer", new Dictionary<string, object> { { "jeton", j } }));
-                });
             }
             if (attenteSauvegarde != null && Sauvegardee.IsMatch(corps)) attenteSauvegarde.TrySetResult(true);
             var m = Rejoint.Match(corps);
@@ -5496,7 +5472,6 @@ namespace Cloudex
                     ChangerEtat(Etat.EnLigne, options.SansAdresse ? "Serveur prêt (sans adresse : test)." : AvecAdresse ? "Serveur prêt. Ouverture de l'adresse…" : detail);
                     if (AvecAdresse) OuvrirAuxJoueurs(directPrevu);
                     if (options.AutoArret > 0) PlusTard(options.AutoArret, () => { if (etat == Etat.EnLigne) { var t = Arreter(null); } });
-                    if (options.AutoPasser > 0) PlusTard(options.AutoPasser, LancerPassage);
                     return;
                 }
                 prochainPalworld = DateTime.Now.AddSeconds(10);

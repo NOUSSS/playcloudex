@@ -179,6 +179,7 @@ class EssaiReception : EssaiCommun
         var ignorer = synchroType.GetField("IgnorerChangements");
         var rien = publie();
         Cas("publiée : serveur ou Worker sans version publiée, rien ne change", erreur == null && rien.Count == 0 && !(bool)ignorer.GetValue(synchro));
+        if (windows) Directory.CreateDirectory(chemin("plugins"));
         byte[] jar = Hasard(50000, 31), reglage = Encoding.ASCII.GetBytes("a: 1\n"), vieuxJar = Hasard(2000, 32);
         File.WriteAllBytes(chemin("plugins/PVP-1.0.jar"), vieuxJar);
         File.WriteAllBytes(chemin("plugins/Geyser.jar"), reglage);   // publié avant, mis à jour depuis par l'appli

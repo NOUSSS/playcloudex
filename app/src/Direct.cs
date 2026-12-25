@@ -191,7 +191,7 @@ namespace Cloudex
 
         bool BoxAVerifier()
         {
-            return AvecAdresse && !boxPassee && !options.Auto && !options.AutoRelais
+            return AvecAdresse && !boxPassee && !options.Auto
                 && !(boxPour == actuel.Id && (DateTime.Now - boxQuand).TotalMinutes < MinutesBoxVerifiee);
         }
 
