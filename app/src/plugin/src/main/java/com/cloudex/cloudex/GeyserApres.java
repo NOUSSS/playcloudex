@@ -21,7 +21,7 @@ final class GeyserApres implements Listener, EventRegistrar {
     final Cloudex plugin;
     final RegisteredListener demarrage;
     final CountDownLatch jeuRetenu = new CountDownLatch(1), fini = new CountDownLatch(1);
-    volatile boolean lance;
+    volatile boolean lance, reussi;
 
     // null : rien à reporter.
     static GeyserApres reporter(Cloudex plugin, Plugin geyser) {
@@ -55,13 +55,15 @@ final class GeyserApres implements Listener, EventRegistrar {
         try { demarrage.callEvent(e); }
         catch (Throwable t) { erreur = t; }
         fini.countDown();
-        if (erreur == null && demarrage.getPlugin().isEnabled())
+        // Sans Internet, il renonce sans lever d'erreur.
+        if (erreur == null && reussi)
             plugin.getLogger().info("Geyser a fini de démarrer (" + (System.nanoTime() - debut) / 100_000_000 / 10.0 + " s).");
         else plugin.getLogger().log(Level.SEVERE, "Geyser n'a pas démarré : les joueurs Bedrock ne peuvent pas entrer.", erreur);
     }
 
     // Geyser finit en touchant aux permissions et aux écouteurs du serveur : le fil du jeu l'attend, comme s'il était dessus.
     void retenirLeJeu() {
+        reussi = true;
         if (!lance) return;
         try { plugin.getServer().getScheduler().runTask(plugin, () -> { jeuRetenu.countDown(); attendre(fini, 30); }); }
         catch (IllegalPluginAccessException arret) { return; }   // arrêt en cours : finir() retient déjà le jeu
