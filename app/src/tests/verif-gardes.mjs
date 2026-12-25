@@ -2,8 +2,8 @@
 // ici ce qui n'en a pas besoin. Usage : node verif-gardes.mjs <dépôt>
 import { readFileSync, readdirSync } from "node:fs";
 const depot = process.argv[2], lire = (f) => readFileSync(depot + "/" + f, "utf8").replace(/\r\n/g, "\n");
-const fichiers = (dossier, fin) => readdirSync(depot + "/" + dossier).filter((f) => f.endsWith(fin)).map((f) => dossier + "/" + f);
-const cs = fichiers("app/src", ".cs").map(lire).join("\n"), jeu = lire("app/src/worker/cloudex-serveurs.js"), site = lire("site/worker.js");
+const fichiers = (dossier, fin) => readdirSync(depot + "/" + dossier).filter((f) => fin.test(f)).map((f) => dossier + "/" + f);
+const cs = fichiers("app/src", /\.cs$/).map(lire).join("\n"), jeu = lire("app/src/worker/cloudex-serveurs.js"), site = lire("site/worker.js");
 let fautes = 0;
 const dire = (nom, bon, quoi) => { console.log((bon ? "OK    " : "ECHEC ") + nom + (bon ? "" : " : " + quoi)); if (!bon) fautes++; };
 // Une méthode ou une fonction entière, jusqu'à l'accolade à son niveau.
@@ -38,13 +38,14 @@ const perdus = ordres.filter((o) => accord.has(o) === SANS_LANCER.has(o));
 dire("ordres du site (" + ordres.length + ")", ordres.length > 40 && ["heberger", "prendre", "packInstaller", "sauvegardeRevenir", "reparer"].every((o) => accord.has(o)) && !perdus.length,
   perdus + " : s'il lance ou pose quelque chose d'un serveur, dans OrdresAvecAccord (Canal.cs) ; sinon dans SANS_LANCER, ici");
 // Programmes lancés : ceux du dossier d'un serveur après LancementRefuse, les autres sans rien y lire.
-const LANCEURS = "LancerServeur LancerGarde Lancer PremierLancement Creer Tour LancerInstalleur LancerSteamCmd Commande OuvrirParefeu SuivreRelier OuvrirPageBox".split(" ");
+const LANCEURS = ("LancerServeur LancerGarde Lancer PremierLancement Creer Tour LancerInstalleur LancerSteamCmd Commande OuvrirParefeu SuivreRelier OuvrirPageBox "
+  + "Main MessageRecu OuvrirLien OuvrirCloudflare ActionDomaine VerifierMaj LienSuivi OuvrirGroupe").split(" ");
 let methode = "";
 const lanceurs = new Set();
 for (const l of cs.split("\n")) {
   const m = /^        (?:[\w<>\[\],]+ )+(\w+)\([^;]*$/.exec(l);
   if (m) methode = m[1];
-  if (l.includes("new ProcessStartInfo(")) lanceurs.add(methode);
+  if (/new ProcessStartInfo\(|\bProcess\.Start\(/.test(l)) lanceurs.add(methode);
 }
 const nouveaux = [...lanceurs].filter((m) => !LANCEURS.includes(m));
 dire("programmes lancés", lanceurs.size > 8 && !nouveaux.length, nouveaux + " : si le programme vient du dossier d'un serveur, il se lance après LancementRefuse() ; range ensuite la méthode ici");
@@ -57,7 +58,7 @@ const notes = (cs.match(/\bGroupes\.NoterSite\([^\n]*/g) || []).filter((l) => !l
 dire("site noté pour un groupe", !notes.length && !/siteDuCloud = (?!null|await Task\.Run\(\(\) => Instance\.SiteDuCloud\()/.test(cs), "seulement celui que son cloud donne (Instance.SiteDuCloud) : " + notes);
 
 // Workers et site.
-for (const f of [...fichiers("app/src/worker", ".js"), ...fichiers("site", ".js")]) {
+for (const f of [...fichiers("app/src/worker", /\.js$/), ...fichiers("site", /\.js$/)]) {
   const libres = lire(f).split("\n").filter((l) => /new DecompressionStream\(|\b(?:inflate|gunzip|unzip)\w*Sync\(/.test(l) && !/lireBorne\(|finDuTexte\(|auPlus\(|pipeTo\(empreinte\)|maxOutputLength/.test(l));
   dire(f + " : fichiers gonflés", libres.length === (f.endsWith("/mcp-monde.js") ? 1 : 0), "décompresse avec une taille maximale (lireBorne, auPlus) : " + libres.map((l) => l.trim()));
 }
@@ -67,9 +68,14 @@ worker("function lireNbt(octets, octetsGardes)", /if \(n < 0 \|\| [^\n]*throw(?:
 worker("function bornerAcces(a)", /garder\(a\.prevenus,(?:.|\n)*garder\(a\.nouveaux,(?:.|\n)*garder\(a\.ipsRefusees,/, "une table que des inconnus remplissent reste bornée");
 dire("pages du site", (site.match(/\bENTETES_PAGE\b/g) || []).length === 2 && !/script-src[^"]*'unsafe-(?:inline|eval)'/.test(site), "une page part par servirPage, sans 'unsafe-inline' : ses scripts y sont permis un par un");
 
+for (const f of fichiers("site", /\.html$/)) {
+  const poses = lire(f).match(/<(?!link )[a-z][^<>]*\son[a-z]+=[^<>]*/g) || [];
+  dire(f + " : scripts", !poses.length, "un onclick= ne part pas (servirPage) : addEventListener, dans un <script> de la page (" + poses + ")");
+}
+
 // Publication : dépôt public, une PR d'inconnu lance ces workflows.
-for (const f of fichiers(".github/workflows", ".yml")) {
-  const y = lire(f).replace(/^\s*#.*$/gm, ""), nom = f.split("/").pop(), pr = /^  pull_request:/m.test(y);
+for (const f of fichiers(".github/workflows", /\.ya?ml$/)) {
+  const y = lire(f).replace(/(^|\s)#.*$/gm, ""), nom = f.split("/").pop(), pr = /\bpull_request\b/.test(y.slice(0, y.indexOf("\njobs:\n")));
   const [tete, ...taches] = y.slice(y.indexOf("\njobs:\n") + 6).split(/\n(?=  [\w-]+:\n)/);
   dire(nom + " : machines", !tete.trim() && [...y.matchAll(/runs-on:(.*)/g)].every((m) => /^ (ubuntu|windows)-latest$/.test(m[1].trimEnd())), "seulement celles de GitHub, jamais une à soi");
   dire(nom + " : actions", [...y.matchAll(/uses:\s*(\S+)/g)].every((m) => m[1].startsWith("./") || /@[0-9a-f]{40}$/.test(m[1])), "chaque action par son commit entier, pas par un nom de version");
@@ -77,5 +83,5 @@ for (const f of fichiers(".github/workflows", ".yml")) {
   dire(nom + " : textes d'inconnus", !/\$\{\{[^}]*github\.(?:head_ref|event\.(?:pull_request|issue|comment|review|head_commit|commits))/.test(y), "passe-les par env:, jamais dans une commande");
   dire(nom + " : droits", /^permissions:\n  contents: read\n/m.test(y) && (!pr || taches.every((t) => !/secrets\.|: write/.test(t) || /^    if: [^\n]*github\.event_name != 'pull_request'/m.test(t))), "lecture seule, et ni secret ni écriture sur une PR");
 }
-dire("version.yml : paquet", /download-artifact(?:.|\n)*\| sha256sum --check --strict && (?:.|\n)*gh /.test(lire(".github/workflows/version.yml")), "les fichiers publiés sont comparés à leurs empreintes juste avant");
+dire("version.yml : paquet", /download-artifact(?:.|\n)*\| sha256sum --check --strict && (?:.|\n)*gh /.test(lire(".github/workflows/version.yml").replace(/(^|\s)#.*$/gm, "")), "les fichiers publiés sont comparés à leurs empreintes juste avant");
 process.exit(fautes ? 1 : 0);

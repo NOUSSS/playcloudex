@@ -533,20 +533,26 @@ await depuis("5.6.8.1", "/acces/jeton", { pseudo: "Copain" }, neuf);
 verifie("l'appli qui a le nouveau code l'est de nouveau", await connue("5.6.8.1"));
 Date.now = vrai;
 
-// Chaque route du Worker, lue dans son source : une nouvelle est donc essayée d'office, sans clé, puis par un membre sans aucune
-// permission. Il est refusé, sauf ici : lire, dire qui il est, ou ce que l'appli et le plugin envoient sans tenir la place.
+// Les routes du Worker, lues dans son source : une nouvelle est donc essayée d'office, sans clé, puis par un membre sans aucune
+// permission pendant qu'un autre héberge et passe la main. Il est refusé, sauf ici : lire, dire qui il est, ou ce que l'appli et
+// le plugin envoient sans tenir la place.
 const POUR_TOUS = new Set(("/serveur /etat /droits /pack /personnages /mondes /monde/manques /tuiles/preparer /reperes /inventaire /renoncer "
   + "/dns /direct/entree /direct/essai /acces/reconnu /acces/mien /acces/jeton /acces/demande").split(" "));
 await admin("/admin/droits", { id: "petit-bois", qui: "tous", droits: { ...rien, mods: false } });
+p = await demander("/prendre", { machine: "pc-hote", pseudo: "Hote" }, { ...neuf, "x-admin": env.ADMIN });
+await demander("/signal", { jeton: p.j.jeton, etat: "enligne", joueurs: [] }, neuf);
+const passe = await demander("/passer", { jeton: p.j.jeton, actif: true }, neuf);
 env.CLE_SITE = "cle-du-site";
 const exemple = { machine: "pc-malo", pseudo: "Copain", id: "petit-bois", qui: "tous", ip: "5.6.7.8", nom: "x", valeurs: { difficulte: "easy" }, fichiers: {}, base: 3 };
 const routes = [...new Set([...readFileSync(cheminWorker, "utf8").matchAll(/(?:url\.pathname === |case )"(\/[a-z][a-z/-]*)"/g)].map((m) => m[1]))].filter((c) => !c.startsWith("/public/"));
-const essayer = async (cle, corps) => { const l = []; for (const c of routes) l.push([c, (await demander(c, corps, cle)).statut]); return l; };
-const libres = [...await essayer({}), ...await essayer({}, exemple)].filter(([, n]) => n < 400);
-verifie("aucune route ne répond sans clé (" + routes.length + " essayées)", routes.length > 40 && !libres.length, libres);
-const sansDroit = { ...neuf, "x-compte": "e".repeat(64) }, reserves = (await essayer(sansDroit)).filter(([c, n]) => n < 400 && /^\/(admin|site|compte)\//.test(c));
-const ouvertes = (await essayer(sansDroit, exemple)).filter(([c, n]) => !POUR_TOUS.has(c) && ![401, 403, 404, 409, 426].includes(n));
-verifie("... ni à un membre sans permission : exige-en une (droits), la clé d'admin ou le jeton de la place, sinon range-la dans POUR_TOUS", !reserves.length && !ouvertes.length, [reserves, ouvertes]);
+const essayer = async (cle, corps) => { const l = []; for (const c of routes) l.push([c, await demander(c, corps, cle)]); return l; };
+const libres = [...await essayer({}), ...await essayer({}, exemple)].filter(([, x]) => x.statut < 400).map(([c]) => c);
+verifie("aucune route ne répond sans clé (" + routes.length + " essayées)", passe.j.ok && routes.length > 40 && !libres.length, libres);
+// Refusé pour de bon : la clé, la permission ou le jeton de la place. Un autre refus (rien à faire maintenant…) ne prouve rien.
+const refuse = ({ statut, j }) => [401, 403, 426].includes(statut) || (statut === 404 && j.erreur === "route") || (statut === 409 && !!(j.refusDroit || j.raison === "droit" || j.perdu));
+const sansDroit = { ...neuf, "x-compte": "e".repeat(64) }, reserves = (await essayer(sansDroit)).filter(([c, x]) => x.statut < 400 && /^\/(admin|site|compte)\//.test(c)).map(([c]) => c);
+const ouvertes = (await essayer(sansDroit, exemple)).filter(([c, x]) => !POUR_TOUS.has(c) && !refuse(x)).map(([c, x]) => [c, x.statut, x.j.raison || x.j.erreur]);
+verifie("... ni à un membre sans permission : exige-en une (droits), la clé d'admin ou le jeton de la place avant toute autre réponse, sinon range-la dans POUR_TOUS", !reserves.length && !ouvertes.length, [reserves, ouvertes]);
 r = await demander("/dns", { bedrock: "voleur.wdn.gg", console: "Voleur" }, sansDroit);
 verifie("... et l'adresse Bedrock ne se note que de qui peut héberger", r.statut === 200 && r.j.bedrockNote === false && r.j.consoleNote === false, r.j);
 
