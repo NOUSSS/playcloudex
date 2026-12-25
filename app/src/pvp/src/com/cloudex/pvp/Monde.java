@@ -28,6 +28,15 @@ final class Monde {
     // quand il n'est pas chargé.
     static WorldServer nms(World w) { return ((CraftWorld) w).getHandle(); }
 
+    static long cle(int cx, int cz) { return ((long) cx << 32) ^ (cz & 0xffffffffL); }
+
+    // Vide met PLAINS partout : la 1.8 n'a plus à calculer le biome de chaque tronçon avant, le plus long de sa création.
+    static void plaines(World w) throws ReflectiveOperationException {
+        var f = net.minecraft.server.v1_8_R3.WorldProvider.class.getDeclaredField("c");
+        f.setAccessible(true);
+        f.set(nms(w).worldProvider, new net.minecraft.server.v1_8_R3.WorldChunkManagerHell(net.minecraft.server.v1_8_R3.BiomeBase.PLAINS, .5f));
+    }
+
     // Écrit une série de blocs, puis la lumière de tous les tronçons touchés (finir).
     static final class Pinceau {
         final WorldServer w;
@@ -35,13 +44,20 @@ final class Monde {
         Chunk dernier;
         int dx = Integer.MIN_VALUE, dz;
         final Map<BlockPosition, Integer> pots = new HashMap<>();
+        final Map<Long, Chunk> pris;    // les seuls tronçons permis, hors du fil du jeu ; null : ceux du monde
 
-        Pinceau(World w) { this.w = nms(w); }
+        Pinceau(World w) { this(w, null); }
+
+        Pinceau(World w, Map<Long, Chunk> pris) { this.w = nms(w); this.pris = pris; }
 
         Chunk troncon(int cx, int cz) {
             if (dernier != null && cx == dx && cz == dz) return dernier;
             dx = cx; dz = cz;
-            return dernier = touches.computeIfAbsent(((long) cx << 32) ^ (cz & 0xffffffffL), k -> w.chunkProviderServer.getChunkAt(cx, cz));
+            return dernier = touches.computeIfAbsent(cle(cx, cz), k -> {
+                Chunk c = pris == null ? w.chunkProviderServer.getChunkAt(cx, cz) : pris.get(k);
+                if (c == null) throw new IllegalStateException("bloc hors du terrain, vers " + (cx << 4) + " " + (cz << 4));
+                return c;
+            });
         }
 
         void poser(int x, int y, int z, int id, int data) {
@@ -72,13 +88,12 @@ final class Monde {
     static final class Copie {
         final Map<Long, char[][]> troncons = new HashMap<>();
 
-        Copie(World monde, int x0, int z0, int x1, int z1) {
-            WorldServer w = nms(monde);
+        Copie(Map<Long, Chunk> pris, int x0, int z0, int x1, int z1) {
             for (int cx = x0 >> 4; cx <= x1 >> 4; cx++) for (int cz = z0 >> 4; cz <= z1 >> 4; cz++) {
-                ChunkSection[] s = w.chunkProviderServer.getChunkAt(cx, cz).getSections();
+                ChunkSection[] s = pris.get(cle(cx, cz)).getSections();
                 char[][] t = new char[16][];
                 for (int i = 0; i < 16; i++) if (s[i] != null) t[i] = s[i].getIdArray().clone();
-                troncons.put(((long) cx << 32) ^ (cz & 0xffffffffL), t);
+                troncons.put(cle(cx, cz), t);
             }
         }
 

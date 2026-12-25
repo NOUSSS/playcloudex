@@ -123,7 +123,7 @@ final class Accueil {
         for (ArmorStand s : textes) s.remove();
         textes.clear();
         List<Fiche> l = new ArrayList<>(pvp.fiches.values());
-        l.removeIf(f -> f.nom == null || f.nom.isEmpty());
+        l.removeIf(f -> !f.nommee());
         List<Fiche> v = new ArrayList<>(l);
         v.sort((a, b) -> b.total(x -> x.victoires) - a.total(x -> x.victoires));
         List<String> t = new ArrayList<>(List.of("§b§lVICTOIRES"));
@@ -135,12 +135,15 @@ final class Accueil {
         texte(Lobby.classement(1), t, 4.9 / (t.size() - 1));
         texte(Lobby.classement(2), temps(l, Parcours.PORT, 5));
         texte(Lobby.enseigne(), List.of("§e§lPARKOUR", "§fDu port au sommet du phare"));
-        for (Salle a : pvp.salles.values()) {
-            texte(a.nom(pvp.monde), List.of("§f§l" + a.mode.nom.toUpperCase(), "§7" + a.mode.resume));
-            List<String> r = temps(l, a.parcours, 3);
-            r.removeIf(x -> x.endsWith("§8-"));
-            texte(a.enseigne(pvp.monde).add(0, r.size() * .3, 0), r);
-        }
+        for (Salle a : pvp.salles.values()) if (a.prete) enseignes(a);
+    }
+
+    // Dans une salle d'attente : le nom du jeu, et les meilleurs temps de son parkour.
+    void enseignes(Salle a) {
+        texte(a.nom(pvp.monde), List.of("§f§l" + a.mode.nom.toUpperCase(), "§7" + a.mode.resume));
+        List<String> r = temps(pvp.fiches.values().stream().filter(Fiche::nommee).toList(), a.parcours, 3);
+        r.removeIf(x -> x.endsWith("§8-"));
+        texte(a.enseigne(pvp.monde).add(0, r.size() * .3, 0), r);
     }
 
     // Son ELO dans ce mode ; -1 : aucun combat classé.

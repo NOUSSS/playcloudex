@@ -73,6 +73,10 @@ for (const f of fichiers("site", /\.html$/)) {
   dire(f + " : scripts", !poses.length, "un onclick= ne part pas (servirPage) : addEventListener, dans un <script> de la page (" + poses + ")");
 }
 
+// Serveur PvP : ce qui se bâtit avant « Done », tout le monde l'attend à chaque démarrage. Seul le lobby prend ses tronçons au monde.
+const pinceaux = [...lire("app/src/pvp/src/com/cloudex/pvp/Pvp.java").matchAll(/new Monde\.Pinceau\(\w+(?:\.\w+)*\)/g)].length;
+dire("PvP : bâti avant « Done »", pinceaux === 1, pinceaux + " pinceaux dans Pvp.java, un seul permis (le lobby) : une salle ou une arène se bâtit dans un Travaux.Lot");
+
 // Publication : dépôt public, une PR d'inconnu lance ces workflows.
 for (const f of fichiers(".github/workflows", /\.ya?ml$/)) {
   const y = lire(f).replace(/(^|\s)#.*$/gm, ""), nom = f.split("/").pop(), pr = /\bpull_request\b/.test(y.slice(0, y.indexOf("\njobs:\n")));
