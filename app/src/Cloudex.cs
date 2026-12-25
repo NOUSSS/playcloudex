@@ -5646,7 +5646,7 @@ namespace Cloudex
             if (synchroEnCours) return;
             prochaineSynchro = DateTime.Now.Add(IntervalleEnvois());
             if (!activite && joueurs.Count == 0 && options.TestEnvoi == 0) return;   // personne n'a joué : rien de neuf
-            if (!await EnvoyerEnJeu() && etat == Etat.EnLigne && jeton != null)
+            if (!await EnvoyerEnJeu() && etat == Etat.EnLigne && serveur != null && jeton != null)
                 Journal("[Appli] Nouvel essai d'envoi dans " + MinutesEntreEnvois + " min.");
         }
 
@@ -5686,7 +5686,7 @@ namespace Cloudex
                     {
                         // Le serveur n'a pas dit « Saved the game » : ses fichiers sont peut-être encore en
                         // cours d'écriture, ils ne partent pas (le « finally » du bas lui rend l'écriture).
-                        if (etat == Etat.EnLigne) Journal("[Appli] Le serveur n'a pas fini d'enregistrer le monde en 2 minutes : rien n'est envoyé cette fois.");
+                        if (etat == Etat.EnLigne && serveur != null) Journal("[Appli] Le serveur n'a pas fini d'enregistrer le monde en 2 minutes : rien n'est envoyé cette fois.");
                         return false;
                     }
                     // Sans hacher pendant l'analyse : Preparer lit et hache une seule fois ce qui a changé.
