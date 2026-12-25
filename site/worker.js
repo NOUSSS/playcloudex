@@ -36,7 +36,7 @@ import mondeGrandsBiomes from "./creation-monde-large_biomes.jpg";
 
 const CSP = [
   "default-src 'self'",
-  "script-src 'unsafe-inline'",
+  "script-src {{SCRIPTS}}",
   "style-src 'unsafe-inline' https://fonts.googleapis.com",
   "font-src https://fonts.gstatic.com",
   "img-src 'self' data:",
@@ -65,16 +65,31 @@ const CSP_UTILITAIRE = CSP.replace("img-src 'self' data:", "img-src 'self' data:
 const CSP_LISTE = CSP.replace("img-src 'self' data:", "img-src 'self' data: https://mc-heads.net " + MCASSET + " https://cdn.modrinth.com")
   .replace("connect-src 'self'", "connect-src 'self' https://api.modrinth.com https://fill.papermc.io");
 
+// Têtes des joueurs du menu « Mes serveurs » chez mc-heads.net, comme sur la page d'un serveur.
+const CSP_PAGE = CSP.replace("img-src 'self' data:", "img-src 'self' data: https://mc-heads.net");
+
 const ENTETES_PAGE = {
   "Content-Type": "text/html; charset=utf-8",
   "Cache-Control": "public, max-age=300",
-  // Têtes des joueurs du menu « Mes serveurs » chez mc-heads.net, comme sur la page d'un serveur.
-  "Content-Security-Policy": CSP.replace("img-src 'self' data:", "img-src 'self' data: https://mc-heads.net"),
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   // Toujours en HTTPS (le code d'invitation et celui d'un serveur se tapent sur ces pages).
   "Strict-Transport-Security": "max-age=31536000",
 };
+
+// Seule porte des pages. Le navigateur n'y lance que les scripts écrits ici, reconnus à leur empreinte : du code glissé dans un nom
+// ou un message reste du texte. « modele » : la page d'avant tout contenu reçu, jamais celle qu'on envoie.
+const empreintes = new Map();
+async function servirPage(req, modele, csp, { html = modele, ...entetes } = {}) {
+  let permis = empreintes.get(modele);
+  if (!permis) {
+    const textes = [/<script(?![^>]*application\/json)[^>]*>([\s\S]*?)<\/script>/g, /<link [^>]*\sonload="([^"]*)"/g].flatMap((re) => [...modele.matchAll(re)].map((m) => m[1].replace(/\r\n?/g, "\n")));
+    const sha = await Promise.all([...new Set(textes)].map((t) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))));
+    permis = "'unsafe-hashes' " + sha.map((h) => "'sha256-" + btoa(String.fromCharCode(...new Uint8Array(h))) + "'").join(" ");
+    empreintes.set(modele, permis);
+  }
+  return new Response(req.method === "HEAD" ? null : html, { headers: { ...ENTETES_PAGE, ...entetes, "Content-Security-Policy": csp.replace("{{SCRIPTS}}", () => permis) } });
+}
 
 function json(objet, statut) {
   return new Response(JSON.stringify(objet), {
@@ -183,10 +198,10 @@ async function vueServeur(env, id) {
 function description(s) {
   return "Serveur Minecraft sur Cloudex : joueurs, classements et stuff.";   // jamais l'adresse : elle demande le code
 }
-function pageDe(id, s, env, url, chemin) {
+function pageDe(modele, id, s, url, chemin) {
   const origine = url.origin;
   // Sans theme-color : Discord en ferait la couleur du liseré de l'aperçu.
-  let html = reglee("serveur", pageServeur, env, url).replace('<meta name="cloudex-serveur" content="">', '<meta name="cloudex-serveur" content="' + id + '">')
+  let html = modele.replace('<meta name="cloudex-serveur" content="">', '<meta name="cloudex-serveur" content="' + id + '">')
     .replace(/<meta name="theme-color"[^>]*>\n?/, "");
   if (!s) return html;
   const nom = s.nom || id, desc = description(s);
@@ -208,8 +223,8 @@ function pageDe(id, s, env, url, chemin) {
 }
 async function reponsePage(req, env, id, url, chemin) {
   // Trop de demandes : la page sans son état, qu'elle ira lire elle-même.
-  const html = pageDe(id, req.method === "HEAD" || await trop(req, env) ? null : await vueServeur(env, id), env, url, chemin);
-  return new Response(req.method === "HEAD" ? null : html, { headers: { ...ENTETES_PAGE, "Content-Security-Policy": CSP_SERVEUR, "X-Robots-Tag": "noindex" } });
+  const modele = reglee("serveur", pageServeur, env, url), s = req.method === "HEAD" || await trop(req, env) ? null : await vueServeur(env, id);
+  return servirPage(req, modele, CSP_SERVEUR, { html: pageDe(modele, id, s, url, chemin), "X-Robots-Tag": "noindex" });
 }
 const PAGES_RESERVEES = new Set(["presentation", "telecharger", "api", "apercu.jpg", "creation-pvp.jpg", "index.html", "utilitaire", "entrer"]);
 
@@ -509,10 +524,11 @@ async function accueilListe(req, env, url) {
   // Installation guidée : tous ses serveurs. Sinon, seulement ceux de ce visiteur.
   const chez = installation(env);
   const liste = req.method === "HEAD" || await trop(req, env) ? null : await (chez ? tousLesServeurs(env) : siensDe(req, env));
-  let html = reglee("liste", pageListe, env, url);
+  const modele = reglee("liste", pageListe, env, url);
+  let html = modele;
   if (!chez) html = html.replace("<body>", "<body data-prive>").replace(/href="[^"]*Cloudex\.zip"/, 'href="#acces"');
   if (liste) html = html.replace('<script type="application/json" id="etatServeurs"></script>', () => '<script type="application/json" id="etatServeurs">' + JSON.stringify(liste).replace(/</g, "\\u003c") + "</script>");
-  return new Response(req.method === "HEAD" ? null : html, { headers: { ...ENTETES_PAGE, "Cache-Control": chez ? "no-cache" : "private, no-store", "Content-Security-Policy": CSP_LISTE, "X-Robots-Tag": "noindex" } });
+  return servirPage(req, modele, CSP_LISTE, { html, "Cache-Control": chez ? "no-cache" : "private, no-store", "X-Robots-Tag": "noindex" });
 }
 
 // Où est le cloud de ces serveurs : un Cloudex qui en suit un autre l'apprend du site, avec le code d'un serveur
@@ -610,11 +626,11 @@ export default {
     if (url.pathname === "/telecharger") return telecharger(req, env, url);
     if (url.pathname.startsWith("/api/")) return api(req, env, url);
     if (req.method !== "GET" && req.method !== "HEAD") return new Response(null, { status: 405 });
-    if (url.pathname === "/entrer") return new Response(req.method === "HEAD" ? null : reglee("entrer", PAGE_ENTRER, env, url), { headers: { ...ENTETES_PAGE, "Cache-Control": "no-cache", "X-Robots-Tag": "noindex" } });
+    if (url.pathname === "/entrer") return servirPage(req, reglee("entrer", PAGE_ENTRER, env, url), CSP_PAGE, { "Cache-Control": "no-cache", "X-Robots-Tag": "noindex" });
     if (url.pathname === "/") return accueilListe(req, env, url);
     // La landing demande le code d'invitation de l'installation faite avec les scripts.
     if (url.pathname === "/presentation" && installation(env)) return Response.redirect(url.origin + "/", 302);
-    if (url.pathname === "/presentation") return new Response(req.method === "HEAD" ? null : reglee("page", page, env, url), { headers: ENTETES_PAGE });
+    if (url.pathname === "/presentation") return servirPage(req, reglee("page", page, env, url), CSP_PAGE);
     const photo = { "/apercu.jpg": apercu, "/creation-pvp.jpg": photoPvp,
       "/creation-monde-normal.jpg": mondeNormal, "/creation-monde-flat.jpg": mondePlat, "/creation-monde-amplified.jpg": mondeAmplifie, "/creation-monde-large_biomes.jpg": mondeGrandsBiomes }[url.pathname];
     if (photo) {
@@ -631,7 +647,7 @@ export default {
       return new Response(req.method === "HEAD" ? null : texte, { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff" } });
     }
     if (url.pathname === "/utilitaire" || url.pathname === "/utilitaire/") {
-      return new Response(req.method === "HEAD" ? null : reglee("utilitaire", pageUtilitaire, env, url), { headers: { ...ENTETES_PAGE, "Content-Security-Policy": CSP_UTILITAIRE } });
+      return servirPage(req, reglee("utilitaire", pageUtilitaire, env, url), CSP_UTILITAIRE);
     }
     const id = url.pathname.slice(1).replace(/\/$/, "");
     if (ID.test(id) && !PAGES_RESERVEES.has(id)) return reponsePage(req, env, id, url, "/" + id);

@@ -151,9 +151,12 @@ verifie("/etat : libre de nouveau", r.j && r.j.hebergeur === null, r);
 {
   const { deflateSync, gzipSync } = await import("node:zlib");
   const h = (c) => c.repeat(64);
-  // Une région d'un seul morceau, vide (NBT : un compound sans rien) : la tuile est dessinée quand même.
+  // Une région d'un seul morceau, trafiqué (deux sections à quatre milliards de blocs l'une de l'autre) : la tuile est dessinée
+  // quand même.
   const region = new Uint8Array(8192 + 4096), dv = new DataView(region.buffer);
-  const nbt = deflateSync(new Uint8Array([10, 0, 0, 0]));
+  const nom = (t) => [t.length >> 8, t.length & 255, ...Buffer.from(t)], pierre = [10, ...nom("block_states"), 9, ...nom("palette"), 10, 0, 0, 0, 1, 8, ...nom("Name"), ...nom("minecraft:stone"), 0, 0];
+  const nbt = deflateSync(new Uint8Array([10, 0, 0, 8, ...nom("Status"), ...nom("minecraft:full"), 9, ...nom("sections"), 10, 0, 0, 0, 2,
+    ...[0x88, 0x78].flatMap((haut) => [3, ...nom("Y"), haut, 0, 0, 0, ...pierre, 0]), 0]));
   dv.setUint32(0, (2 << 8) | 1); dv.setUint32(8192, nbt.length + 1); region[8196] = 2; region.set(nbt, 8197);
   objets.set("banc/objets/" + h("d"), new Uint8Array(gzipSync(region)));
   r = await appel("/prendre", { methode: "POST", entetes: qui, corps: { machine: "pc-a", pseudo: "A" } });
@@ -685,7 +688,7 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
     return r.mods;
   };
   const vieille = async (sait) => { const r = await appel("/prendre", { methode: "POST", entetes: adm, corps: { machine: "pc-b", pseudo: "Lina", sait } }); if (r.j.jeton) await appel("/liberer", { methode: "POST", entetes: adm, corps: { jeton: r.j.jeton } }); return r; };
-  const fabric = { logiciel: "fabric", minecraft: "26.3", chargeur: "0.20.1", mods: [mod("waystones"), mod("api", { joueurs: "option" }), mod("serveur", { joueurs: "non" }), mod("ailleurs", { url: "https://ailleurs.fr/x.jar" }), mod("autre", { projet: "P7dR8mSH" }), mod("../../x")] };
+  const fabric = { logiciel: "fabric", minecraft: "26.3", chargeur: "0.20.1", mods: [mod("waystones"), mod("api", { joueurs: "option" }), mod("serveur", { joueurs: "non" }), mod("ailleurs", { url: "https://ailleurs.fr/x.jar" }), mod("detour", { url: "https://cdn.modrinth.com/data/AANobbMI/../P7dR8mSH/versions/abcdefgh/x.jar" }), mod("autre", { projet: "P7dR8mSH" }), mod("../../x")] };
   let m = await jouer({ logiciel: "paper", minecraft: "26.3", mods: [mod("voix", { joueurs: "option" })] });
   verifie("mods : un serveur Paper reste ouvert à toutes les applis", m.logiciel === "paper" && m.pack === 0 && !!(await vieille()).j.jeton, m);
   m = await jouer(fabric);

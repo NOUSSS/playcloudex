@@ -48,6 +48,8 @@ async function ouvrir(chemin, largeur = 1280) {
   const p = suivre(await c.newPage());
   p.erreurs = [];
   p.on("pageerror", (e) => p.erreurs.push(e.message));
+  // Un geste écrit dans une balise (onclick=…) ne part pas : addEventListener.
+  p.on("console", (m) => { if (!p.glisse && /Content Security Policy/.test(m.text())) verifie(chemin + " : rien de refusé par la règle de sécurité de la page", false, m.text().slice(0, 200)); });
   await p.goto(B + chemin);
   await attendre(p);
   return p;
@@ -68,6 +70,25 @@ for (const [chemin, jeu] of [["/test", "minecraft"], ["/pal", "palworld"]]) {
   const p = await ouvrir(chemin);
   const r = await p.evaluate(() => ({ jeu: document.body.dataset.jeu, cartes: document.querySelectorAll("#cartes > li:not(.squelette)").length, squelettes: [...document.querySelectorAll("#page .squelette")].filter((x) => x.offsetParent).length }));
   verifie(chemin + " : la page s'affiche (" + jeu + ")", r.jeu === jeu && r.cartes > 0 && r.squelettes === 0 && !p.erreurs.length, { ...r, erreurs: p.erreurs });
+  await fermer(p);
+}
+
+// ---------- du code glissé dans une page ne part pas, même là où un texte serait mal nettoyé ----------
+for (const chemin of ["/", "/test", "/utilitaire", "/entrer"]) {
+  if (!tour()) continue;
+  const p = await ouvrir(chemin);
+  p.glisse = true;
+  const r = await p.evaluate(async () => {
+    window.__parti = [];
+    const d = document.createElement("div"), s = document.createElement("script");
+    d.innerHTML = '<img src="x" onerror="__parti.push(1)"><iframe srcdoc="<script>parent.__parti.push(2)</scr' + 'ipt>"></iframe><a href="javascript:__parti.push(3)">x</a>';
+    s.textContent = "__parti.push(4)";
+    document.body.append(d, s);
+    d.querySelector("a").click();
+    await new Promise((fin) => setTimeout(fin, 500));
+    return window.__parti;
+  });
+  verifie(chemin + " : du code glissé dans la page ne part pas", !r.length && !p.erreurs.length, { r, erreurs: p.erreurs });
   await fermer(p);
 }
 

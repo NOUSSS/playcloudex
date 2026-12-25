@@ -243,6 +243,10 @@ verifie("CORS : préflight", r.statut === 204 && r.entetes.get("Access-Control-A
 
 r = await appel("/oauth/inscription", { methode: "POST", corps: { client_name: "Evil", redirect_uris: ["javascript:alert(1)"] } });
 verifie("inscription : retour javascript: refusé", r.statut === 400, r.j);
+for (const u of ["ms-settings:/x", "microsoft-edge:/x", "search-ms:/x", "appli:/x?vers=https://exemple.net", "appli:/x?vers=https%253A%252F%252Fexemple.net"]) {
+  r = await appel("/oauth/inscription", { methode: "POST", corps: { client_name: "Evil", redirect_uris: [u] } });
+  verifie("inscription : retour qui ouvre autre chose qu'une appli refusé (" + u + ")", r.statut === 400, r.j);
+}
 r = await appel("/oauth/inscription", { methode: "POST", corps: { client_name: "Evil", redirect_uris: ["http://exemple.net/cb"] } });
 verifie("inscription : http hors de ce PC refusé", r.statut === 400, r.j);
 r = await appel("/oauth/inscription", { methode: "POST", corps: { client_name: "Claude", redirect_uris: ["https://claude.ai/api/mcp/auth_callback"], token_endpoint_auth_method: "none" } });
@@ -412,6 +416,15 @@ t = await outil("fichiers", { dossier: "plugins/" });
 verifie("fichiers : la clé est marquée secrète", !t.erreur && /key\.pem[^\n]*\[secret, illisible\]/.test(t.texte), t.texte);
 t = await outil("fichier", { chemin: "plugins/Geyser-Spigot/key.pem" });
 verifie("fichier : clé jamais lue", t.erreur && /jamais lu/.test(t.texte) && !/BEGIN/.test(t.texte), t.texte);
+{
+  const { nettoyer } = await import(depot + "/app/src/worker/mcp-outils.js"), { gunzip, motifEtoiles } = await import(depot + "/app/src/worker/mcp-monde.js");
+  const fins = ["\n", "\r\n", "\r", "\u0085", "\u2028"].map((f) => nettoyer(["a: 1", "password:", "  secret-un", "b: 2"].join(f)));
+  verifie("fichier : secret caché, quelle que soit la fin de ligne", fins.every((x) => !/secret-/.test(x) && /b: 2/.test(x)), fins);
+  const bombe = gzipSync(new Uint8Array(20 * 1024 * 1024));
+  verifie("fichier gonflé : refusé avant d'être ouvert en entier", (await gunzip(bombe).catch((e) => e.message)).includes?.("trop gros"));
+  const debut = performance.now(), trouve = motifEtoiles("*a".repeat(3) + "*b").test("a".repeat(300));
+  verifie("recherche : un motif plein d'étoiles ne bloque pas le Worker", !trouve && performance.now() - debut < 500);
+}
 t = await outil("fichier", { chemin: "plugins/Essai/config.yml" });
 verifie("fichier : secrets cachés (fins de ligne Windows, blocs, listes, adresses), le reste gardé", !t.erreur && !/secret-/.test(t.texte) && /port: 25565/.test(t.texte) && /@base:3306/.test(t.texte), t.texte);
 t = await outil("fichier", { chemin: "plugins/Essai/bloc-notes.yml" });

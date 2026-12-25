@@ -58,7 +58,7 @@ namespace Cloudex
         static void Main()
         {
             // Lancé par un lien cloudex:// : seul le lien est lu, aucune option (voir LienCloudex.SeulLeLien).
-            var args = LienCloudex.SeulLeLien(Environment.GetCommandLineArgs());
+            var args = LienCloudex.Recus;
             // Lancé sous l'ancien nom de l'exe alors que le nouveau est là (vieux raccourci) : on passe dessus.
             if (MajAppli.SousAncienNom() && File.Exists(Chemins.Exe))
             {
@@ -329,6 +329,9 @@ namespace Cloudex
         // fenêtre.
         public static bool SansFenetre(string lien) { return Relie(lien) || (Forme.IsMatch((lien ?? "").Trim()) && Regex.IsMatch(lien.Trim(), "^cloudex:/*fond/", RegexOptions.IgnoreCase)); }
 
+        // Les arguments de ce lancement, lus ici et nulle part ailleurs.
+        public static string[] Recus { get { return SeulLeLien(Environment.GetCommandLineArgs()); } }
+
         // Si un argument est un lien cloudex://, rien d'autre n'est lu, sauf « --redemarrage ». Windows met
         // le lien tel quel à la place de « %1 » : un guillemet dedans pouvait ajouter des options
         // (--publier-appli…) chez qui clique.
@@ -410,7 +413,7 @@ namespace Cloudex
         public static readonly string App = Path.Combine(Racine, "app");
         // Le groupe suivi par ce lancement (Groupes.cs) : tout ce qui dépend de lui est dans son dossier. null : celui de
         // l'installation, rangé à la racine comme avant les groupes. Déclaré avant les chemins qui s'en servent.
-        public static readonly string Groupe = Groupes.Depart(Racine, Environment.GetCommandLineArgs());
+        public static readonly string Groupe = Groupes.Depart(Racine, LienCloudex.Recus);
         public static readonly string RacineGroupe = Groupes.Dossier(Racine, Groupe);
         public static readonly string AppGroupe = Path.Combine(RacineGroupe, "app");
         public static readonly string Serveurs = Path.Combine(RacineGroupe, "serveurs");   // un dossier Paper par serveur
@@ -3580,7 +3583,7 @@ namespace Cloudex
         // --apercu-vide : écran du premier lancement (aucun code) ; --apercu-arrete : serveur arrêté.
         void RemplirApercu()
         {
-            var args = Environment.GetCommandLineArgs();
+            var args = LienCloudex.Recus;
             if (args.Contains("--apercu-vide")) { EnvoyerEtat(); return; }
             var lagon = new InfosServeur
             {
@@ -4999,6 +5002,7 @@ namespace Cloudex
 
         void LancerServeur()
         {
+            if (LancementRefuse()) return;
             ReglagesAuLancement();
             port = LirePropriete("server-port", 25005);
             maxJoueurs = LirePropriete("max-players", 20);
@@ -5435,6 +5439,7 @@ namespace Cloudex
 
         void LancerPalworld()
         {
+            if (LancementRefuse()) return;
             port = Palworld.PortJeu;
             maxJoueurs = 32;
             joueurs.Clear();
@@ -6469,7 +6474,7 @@ namespace Cloudex
         {
             if (cacheJavaEnCours || actuel == null || EstPalworld || synchro == null || etat != Etat.Arrete || jeton != null || relais || apercu
                 || majEnCours || synchroEnCours || creationEnCours || fermetureDemandee || finServeurEnCours || (avance != null && !avance.IsCompleted)
-                || (allegement != null && !allegement.IsCompleted)) return;
+                || (allegement != null && !allegement.IsCompleted) || ConfianceAFaire()) return;
             string dossier = Ici.Dossier, aot = DossierAot, jvm = ReglagesJvm(), cle;
             try { cle = dossier + "|" + jvm + "|" + File.GetLastWriteTimeUtc(Path.Combine(dossier, "server.jar")).Ticks; }
             catch { return; }
@@ -6747,7 +6752,7 @@ namespace Cloudex
                 if (redemarrer)
                 {
                     Journal("[Appli] Mise à jour installée : redémarrage de l'appli.");
-                    var args = LienCloudex.SeulLeLien(Environment.GetCommandLineArgs()).Skip(1).Where(a => a != "--redemarrage" && a != "--rangee" && !Groupes.Passage(a) && !(endormie && LienCloudex.Lire(a) != null))
+                    var args = LienCloudex.Recus.Skip(1).Where(a => a != "--redemarrage" && a != "--rangee" && !Groupes.Passage(a) && !(endormie && LienCloudex.Lire(a) != null))
                         .Where(a => !LienCloudex.SansFenetre(a) || (!rangee && relierVers != null))   // fenêtre rouverte depuis : elle revient
                         .Where(a => !aReprendre || LienCloudex.Lire(a) == null).Concat(aReprendre ? new[] { lienAjoute } : new string[0])   // lien cliqué pendant la mise à jour
                         .Concat(rangee && lienOnglet != null && !aReprendre ? new[] { relierVers == null ? Regex.Replace(lienOnglet, "relier/", "fond/", RegexOptions.IgnoreCase) : lienOnglet } : new string[0])   // sans rouvrir un onglet déjà connecté

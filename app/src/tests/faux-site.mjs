@@ -1,9 +1,11 @@
-// Faux site pour banc-page-site.mjs : sert les pages de site/ et de fausses routes /api/ tenues en mémoire.
+// Faux site pour banc-page-site.mjs : sert les pages de site/worker.js et de fausses routes /api/ tenues en mémoire.
 // Un id qui commence par « pal » est un monde Palworld, par « pvp » un serveur PvP (« pvp-neuf » : aucun
 // combat, « pvp-ancien » : genre pas encore noté), « absent » un serveur qui n'existe pas.
 // Usage : const { serveur, etat } = fauxSite("<dépôt>"); serveur.listen(port, "127.0.0.1");
 import http from "node:http";
 import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
 const uuid = (i) => "00000000-0000-4000-8000-" + String(i).padStart(12, "0");
@@ -62,9 +64,11 @@ export function fauxSite(depot) {
         modes: i === 5 ? {} : { sumo: { v: 9 - i, d: i, tues: 9, meilleure: 4, elo: 1100 - i * 30, classes: i === 4 ? 0 : 3 } } })) };
   };
   const json = (res, o, statut = 200) => { res.writeHead(statut, { "content-type": "application/json" }); res.end(JSON.stringify(o)); };
-  // Ce que worker.js ajoute aux pages : couleurs et boutons, puis les morceaux (compte, menu, console).
-  const lire = (f) => fs.readFileSync(depot + "/site/" + f, "utf8").replace("<!-- {{COMMUN}} -->", () => fs.readFileSync(depot + "/site/commun.html", "utf8")).replace("<!-- {{PILOTE}} -->", () => ["pilote", "joueurs", "gestion", "mods", "poste", "consoles"].map((x) => fs.readFileSync(depot + "/site/" + x + ".html", "utf8")).join("\n"));
-  const page = (id) => lire("serveur.html").replace('<meta name="cloudex-serveur" content="">', '<meta name="cloudex-serveur" content="' + id + '">');
+  // Les pages viennent du vrai worker.js, avec leur règle de sécurité : un script ou un geste qu'elle refuse se voit ici.
+  const site = import("data:text/javascript;base64," + Buffer.from(fs.readFileSync(depot + "/site/worker.js", "utf8")
+    .replace(/import (\w+) from "\.\/([^"]+)";/g, (_, n, f) => "const " + n + " = " + (f.endsWith(".html") ? JSON.stringify(fs.readFileSync(depot + "/site/" + f, "utf8")) : '""') + ";")
+    .replace('"./pack.js"', JSON.stringify(pathToFileURL(path.resolve(depot, "site/pack.js")).href))).toString("base64"));
+  const env = { SITE: "cloudex-web.exemple.workers.dev", JEU: { fetch: async () => new Response("{}", { status: 503 }) } };
 
   const serveur = http.createServer(async (req, res) => {
     const u = new URL(req.url, "http://localhost");
@@ -97,10 +101,10 @@ export function fauxSite(depot) {
       joueurs: NOMS.map((_, i) => ({ uuid: uuid(i + 1), pos: [i * 30, 64, i * -20], dim: "overworld", lit: { dim: "overworld", pos: [5, 64, 5] } })), reperes: etat.reperes });
     if (u.pathname === "/api/reperes/droit") return json(res, { reconnu: false });
     if (u.pathname.startsWith("/api/")) { res.writeHead(200, { "content-type": "image/png" }); return res.end(PNG); }
-    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-    if (u.pathname === "/") return res.end(lire("liste.html"));
-    if (u.pathname === "/utilitaire") return res.end(lire("utilitaire.html"));
-    res.end(page(u.pathname.slice(1)));
+    const r = await (await site).default.fetch(new Request("https://" + req.headers.host + u.pathname), env);
+    // Le banc de l'interface la montre dans un cadre.
+    res.writeHead(r.status, { "content-type": "text/html; charset=utf-8", "content-security-policy": (r.headers.get("content-security-policy") || "").replace(/; frame-ancestors [^;]*/, "") });
+    res.end(await r.text());
   });
   return { serveur, etat, uuid };
 }

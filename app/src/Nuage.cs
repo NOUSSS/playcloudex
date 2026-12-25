@@ -131,6 +131,9 @@ namespace Cloudex
             get { return Compte.Workers.Any(w => (Url ?? "").StartsWith("https://" + w, StringComparison.OrdinalIgnoreCase) && CompteWorkers.IsMatch(Url.Substring(8 + w.Length))); }
         }
 
+        // Le cloud d'où vient l'appli : lui seul lance ses serveurs ici sans question (ConfianceAFaire).
+        public static bool DOrigine { get { return ParScripts && Chemins.Groupe == null; } }
+
         public static string AdresseDe(string installation) { return "https://cloudex." + installation + ".workers.dev"; }
 
         // Après l'« @ » d'un code ou d'un lien : l'installation, ou le site d'une installation faite avec les scripts

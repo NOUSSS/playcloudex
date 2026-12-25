@@ -213,7 +213,7 @@ const f = {
     Dimension: [8, "minecraft:the_nether"], Pos: [9, [6, [10.7, 64, -20.2]]],
     Inventory: [9, [10, [
       { Slot: [1, 2], id: [8, "minecraft:diamond_sword"], count: [3, 1], components: [10, { "minecraft:enchantments": [10, { "minecraft:sharpness": [3, 5], "minecraft:mending": [3, 1] }], "minecraft:damage": [3, 300], "minecraft:custom_name": [10, { text: [8, "Excalibur"] }] }] },
-      { Slot: [1, 12], id: [8, "minecraft:oak_log"], count: [3, 64] }]]],
+      { Slot: [1, 12], id: [8, "minecraft:oak_log"], count: [3, 64] }, { Slot: [1, 13], id: [8, "x\" onerror=\"y"], count: [3, 1] }]]],
     equipment: [10, { head: [10, { id: [8, "minecraft:netherite_helmet"], count: [3, 1] }], offhand: [10, { id: [8, "minecraft:shield"], count: [3, 1] }] }],
     EnderItems: [9, [10, [{ Slot: [1, 0], id: [8, "minecraft:elytra"], count: [3, 1] }]]],
   })),
@@ -239,6 +239,7 @@ r = await site("/api/joueur?id=survie&uuid=" + u1);
 const fi = r.j || {};
 verifie("fiche : vie 17,5, faim 18, niveau 30, Nether", r.statut === 200 && fi.vie === 17.5 && fi.faim === 18 && fi.niveau === 30 && fi.dimension === "the_nether" && fi.pos.join() === "10,64,-21", fi);
 const epee = (fi.inventaire || []).find((o) => o.slot === 2);
+verifie("fiche : un objet dont le nom n'est pas un identifiant est laissé de côté", (fi.inventaire || []).length > 1 && !/onerror/.test(JSON.stringify(fi)), fi.inventaire);
 verifie("fiche : épée nommée, enchantée, usée", epee && epee.id === "diamond_sword" && epee.nom === "Excalibur" && epee.degats === 300 && epee.ench.some((e) => e[0] === "sharpness" && e[1] === 5), epee);
 verifie("fiche : casque et bouclier", fi.equipement && fi.equipement.head.id === "netherite_helmet" && fi.equipement.offhand.id === "shield", fi.equipement);
 verifie("fiche : coffre de l'Ender jamais renvoyé", !/elytra|EnderItems/i.test(r.t), r.t);

@@ -203,7 +203,7 @@ namespace Cloudex
 
         // Options qui ne servent qu'à l'arrivée dans un groupe : une mise à jour qui relance Cloudex ne les reprend pas.
         public static bool Passage(string option) { return option == "--creer-site" || option.StartsWith("--ecran=")
-            || option.StartsWith("--serveur=") && Environment.GetCommandLineArgs().Any(a => a.StartsWith("--groupe=")); }
+            || option.StartsWith("--serveur=") && LienCloudex.Recus.Any(a => a.StartsWith("--groupe=")); }
     }
 
     partial class FenetrePrincipale
@@ -244,7 +244,7 @@ namespace Cloudex
         {
             string refus = RefusGroupe();
             if (refus != null) return refus;
-            var essai = LienCloudex.SeulLeLien(Environment.GetCommandLineArgs()).Skip(1).Where(a => a.StartsWith("--interface=") || a.StartsWith("--site-essai=") || a.StartsWith("--port-vue="));
+            var essai = LienCloudex.Recus.Skip(1).Where(a => a.StartsWith("--interface=") || a.StartsWith("--site-essai=") || a.StartsWith("--port-vue="));
             Journal("[Appli] Passage à un autre groupe de serveurs : Cloudex se relance.");
             Process.Start(File.Exists(Chemins.Exe) ? Chemins.Exe : System.Windows.Forms.Application.ExecutablePath,
                 Program.Arguments(essai.Concat(new[] { "--groupe=" + nom }).Concat(args).Concat(new[] { "--redemarrage" })));
