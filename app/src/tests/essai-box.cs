@@ -127,10 +127,16 @@ class EssaiBox : EssaiCommun
         Regler("{\"upnp\":false,\"pcp\":false,\"pmp\":false}");
         object o = Ouvrir("TCP", 25602);
         Cas("Aucune méthode : raison upnp", o.ToString() == "InvalidOperationException:upnp", o.ToString());
+        string e = Etat();
+        Cas("Box muette : pas attendue une fois par méthode", e.Split(new[] { "demande" }, StringSplitOptions.None).Length <= 3, e);
+
+        Regler("{\"upnp\":false,\"pmp\":false,\"sansAnnonce\":true}");
+        o = Ouvrir("TCP", 25602);
+        Cas("Box qui ne répond qu'aux demandes PCP : ouverte quand même", Champ(o, "Methode") == "pcp", o.ToString());
 
         Regler("{\"ip\":\"100.70.1.2\"}");
         o = Ouvrir("TCP", 25602);
-        string e = Etat();
+        e = Etat();
         Cas("IP de la box partagée (100.64/10) : raison ip, port refermé", o.ToString() == "InvalidOperationException:ip" && e.Contains("\"redirections\":{}"), o + " " + e);
 
         Regler("{\"upnp\":false,\"ip\":\"192.168.0.10\"}");

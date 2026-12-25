@@ -81,7 +81,9 @@ const pmp = dgram.createSocket("udp4");
 pmp.on("message", (m, de) => {
   const rep = (b) => pmp.send(b, de.port, de.address);
   const ip = reglage.ip.split(".").map(Number);
+  if (m[0] === 2 && m.length === 24) { if (reglage.pcp && !reglage.sansAnnonce) { const b = Buffer.alloc(24); b[0] = 2; b[1] = 0x80; rep(b); } return; }
   if (m[0] === 2 && m.length >= 60) {
+    journal.push("demande");
     if (!reglage.pcp) { if (reglage.pmp) rep(Buffer.from([0, 0x81, 0, 1])); return; }   // NAT-PMP seul : « version non prise en charge »
     const duree = m.readUInt32BE(4), proto = m[36] === 17 ? "UDP" : "TCP", interne = m.readUInt16BE(40);
     let externe = m.readUInt16BE(42);
