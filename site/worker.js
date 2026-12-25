@@ -84,13 +84,15 @@ const ALLEGER = true;
 const GROS = 5000;
 const morceaux = new Map();   // empreinte -> { texte, js }
 // Page allégée : un morceau qui échoue, ou ne répond pas en 10 s (l'appli laisse 20 s au site), la recharge. Rechargée, une page est
-// toujours entière (servirPage), et « f » la garde entière un jour. Déjà « complete » : la personne a arrêté le chargement.
+// toujours entière (servirPage), et « f » la garde entière un jour. stop() : des demandes sans réponse prennent toutes les connexions.
+// Déjà « complete » : la personne a arrêté le chargement.
 const SECOURS = `<script>(() => {
   let rate = false;
   const revenir = () => {
     if (rate || document.readyState === "complete") return;
     rate = true;
     document.cookie = "cloudex-m=f; Path=/; Max-Age=86400; Secure; SameSite=Lax";
+    window.stop();
     location.reload();
   };
   addEventListener("error", (e) => { if (/\\/m\\/\\w+\\.(js|css)$/.test(e.target.src || e.target.href || "")) revenir(); }, true);
