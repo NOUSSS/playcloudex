@@ -10,7 +10,7 @@ const { chromium } = createRequire(import.meta.url)("playwright");
 
 const depot = process.argv[2], captures = process.argv[3] || null;   // dossier de captures, facultatif
 await enMorceaux();
-const port = 8100 + partie * 200 + Math.floor(Math.random() * 200);
+const port = 8100 + partie * 100 + Math.floor(Math.random() * 100);   // sous 9300 : Chromium refuse 10080
 const serveur = spawn(process.execPath, [depot + "/app/src/navigateur/servir.mjs", String(port)], { stdio: ["ignore", "pipe", "inherit"] });
 await new Promise((ok) => serveur.stdout.once("data", ok));
 const navigateur = await chromium.launch();

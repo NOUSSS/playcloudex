@@ -317,7 +317,7 @@ static class EssaiReparer
         hote.Recevoir();
         long g8 = Generation();
         Local("POST", "/essai/effacer?cle=registre/serveurs.json");
-        for (int i = 0; i < 35 && perte() == null; i++) Thread.Sleep(1000);   // le Worker garde le registre 30 s
+        Local("POST", "/essai/avancer?s=31");   // le Worker garde le registre 30 s
         Cas("registre effacé : ni un code refusé ni une panne (" + perte() + ")", perte() == "registre");
         Statique("Reparation", "RefaireRegistre", liste, null);
         Cas("registre refait : les serveurs répondent, le monde n'a pas bougé", perte() == null && Generation() == g8);
@@ -325,7 +325,7 @@ static class EssaiReparer
         Cas("registre déjà là : refait deux fois ne casse rien", Generation() == g8);
 
         Local("POST", "/essai/seau?la=0");
-        for (int i = 0; i < 35 && perte() == null; i++) Thread.Sleep(1000);
+        Local("POST", "/essai/avancer?s=31");
         Cas("stockage effacé : dit comme tel (" + perte() + ")", perte() == "seau");
         Local("POST", "/essai/seau?la=1");
         Statique("Reparation", "RefaireRegistre", liste, null);

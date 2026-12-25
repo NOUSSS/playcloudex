@@ -456,6 +456,8 @@ async function parcours(travail) {
     await pc1.commander('data modify storage cloudex:essai marque set value "' + marque + '"', /Modified storage cloudex:essai|Nothing changed/);
     await pc1.commander("forceload add 0 0", /force load|force loaded/i);
     await pc1.commander("setblock 0 300 0 minecraft:diamond_block", /Changed the block|Could not set the block/);
+    // Un serveur neuf ne laisse aux autres qu'héberger ; PC 2 relira le monde par la console, qui ne va pas sans « joueurs ».
+    await pc1.page.evaluate("window.Cloudex.ctx().ordre('droitsChanger', { qui: 'tous', droits: { joueurs: true, console: true } }, 30000)");
     const avant = pc1.journal().length;
     await attendre("un envoi du monde pendant la partie", 600, () => /Monde envoyé au cloud \(\d+ fichier/.test(pc1.journal().slice(avant)));
     dire("PC 1 : monde envoyé pendant la partie");

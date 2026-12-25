@@ -265,7 +265,8 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
   const reg = JSON.parse(await (await SEAU.get("registre/serveurs.json")).text());
   reg.serveurs.survie.joueursMasques = [u2.toUpperCase()];
   await SEAU.put("registre/serveurs.json", JSON.stringify(reg));
-  await new Promise((r) => setTimeout(r, 30100)); // le Worker garde le registre 30 s
+  const heure = Date.now;
+  Date.now = () => heure() + 30100;   // le Worker garde le registre 30 s
   const l = await site("/api/joueurs?id=survie");
   verifie("joueur masqué absent de la liste, les autres restent", l.j && !l.j.joueurs.some((j) => j.uuid === u2) && l.j.joueurs.some((j) => j.nom === "Tom"), l.j && l.j.joueurs.map((j) => j.nom));
   const f = await site("/api/joueur?id=survie&uuid=" + u2);
@@ -342,12 +343,14 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
     site("/api/joueurs?id=pal"); // A : jamais attendue, elle ne répondra pas
     await suspendue;
     garde.clear();
-    let depart = Date.now();
-    const rb = await site("/api/joueurs?id=pal");
-    const dureeB = Date.now() - depart;
+    // Les minuteries cent fois plus courtes, leurs durées additionnées.
+    const minuterie = globalThis.setTimeout;
+    let dureeB = 0;
+    globalThis.setTimeout = (f, ms = 0, ...a) => { dureeB += ms; return minuterie(f, ms / 100, ...a); };
+    const rb = await site("/api/joueurs?id=pal").finally(() => { globalThis.setTimeout = minuterie; });
     verifie("Palworld : lecture partagée qui ne revient pas, la demande suivante lit elle-même après l'attente", rb.statut === 200 && dureeB >= 19000 && dureeB < 30000, [rb.statut, dureeB]);
     garde.clear();
-    depart = Date.now();
+    const depart = Date.now();
     const rc = await site("/api/joueurs?id=pal");
     const dureeC = Date.now() - depart;
     verifie("Palworld : la lecture morte ne retient plus la demande d'après", rc.statut === 200 && dureeC < 5000, [rc.statut, dureeC]);
