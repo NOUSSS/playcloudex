@@ -66,6 +66,13 @@ dire("lireBorne (mcp-monde.js)", /if \(n > max\) \{/.test(corps(lire("app/src/wo
 worker("async function lireBorne(flux, max)", /> max/, "ne s'arrête plus à max");
 worker("function lireNbt(octets, octetsGardes)", /if \(n < 0 \|\| [^\n]*throw(?:.|\n)*\+\+valeurs > NBT_VALEURS/, "une longueur négative ou un fichier sans fin doit être refusé");
 worker("function bornerAcces(a)", /garder\(a\.prevenus,(?:.|\n)*garder\(a\.nouveaux,(?:.|\n)*garder\(a\.ipsRefusees,/, "une table que des inconnus remplissent reste bornée");
+// Ce que la page tire d'un fichier est gardé sous le code qui l'a lu : LECTEURS cite toutes les fonctions par où passe une lecture.
+{
+  const lecteurs = ((/const LECTEURS = \[([^\]]*)\]/.exec(jeu) || [])[1] || "").match(/\w+/g) || [], lectures = [...jeu.matchAll(/\n( *)[^\n]* tirerDesFichiers\("[^]*?\n\1\}/g)].map((m) => m[0].slice(m[0].indexOf("tirerDesFichiers") + 16));
+  const fonctions = new Map([...jeu.matchAll(/^(?:async )?function (\w+)\([^]*?^\}|^const (\w+) = (?:async )?(?:\w+|\([^)]*\)) => (?:\{\n[^]*?^\}|.*)/gm)].map((m) => [m[1] || m[2], m[0]]));
+  const oublies = [...new Set([...lectures, ...lecteurs.map((n) => fonctions.get(n) || "")].join("\n").match(/\w+/g))].filter((n) => fonctions.has(n) && !lecteurs.includes(n));
+  dire("lectures gardées par fichier (" + lectures.length + ")", lectures.length === (jeu.match(/ tirerDesFichiers\("/g) || []).length && lectures.length > 0 && lecteurs.length && !oublies.length, "ajoute à LECTEURS (cloudex-serveurs.js) : " + oublies + ", sinon la page garde des jours ce que l'ancien code avait lu");
+}
 dire("pages du site", (site.match(/\bENTETES_PAGE\b/g) || []).length === 2 && !/script-src[^"]*'unsafe-(?:inline|eval)'/.test(site), "une page part par servirPage, sans 'unsafe-inline' : ses scripts y sont permis un par un");
 
 for (const f of fichiers("site", /\.html$/)) {

@@ -2577,15 +2577,27 @@
   // ---------- morts ----------
   // /api/morts, refait par le serveur en comparant les sauvegardes du monde. Cause : créature ou joueur ;
   // rien pour une chute, la lave…
-  let morts = null, cleMorts = null;
-  async function chargerMorts() {
-    if (cleMorts === d.generation) return;
-    cleMorts = d.generation;
-    try { [morts] = await Promise.all([lire("morts"), chargerLangue().catch(() => null)]); } catch (e) { morts = { erreur: true, morts: [] }; cleMorts = null; }
+  let morts = null, cleMorts = null, mortsPlusTard = 0;
+  // « lue » : jusqu'où va ce qui est déjà montré. Une longue partie que personne n'a regardée arrive en plusieurs réponses.
+  // Une lecture ratée est retentée trois fois, de plus en plus tard, sans effacer ce qui est montré.
+  async function chargerMorts(lue = 0, essais = 0) {
+    const generation = d.generation;
+    if (cleMorts === generation) return;
+    cleMorts = generation;
+    try { [morts] = await Promise.all([lire("morts"), chargerLangue().catch(() => null)]); }
+    catch (e) {
+      if (cleMorts !== generation) return;   // un monde plus récent se lit déjà
+      cleMorts = null;
+      clearTimeout(mortsPlusTard);
+      if (essais < 3) mortsPlusTard = setTimeout(() => chargerMorts(lue, essais + 1), SONDAGE * 2 ** essais);
+      if (morts && !morts.erreur) return;
+      morts = { erreur: true, morts: [] };
+    }
     pointsChanges();
     const m = /^#joueur\/(.+)$/.exec(location.hash);
     const j = m && joueurs && !joueurs.erreur && joueurs.joueurs.find((x) => x.uuid === m[1] || x.nom.replace(/^\./, "").toLowerCase() === m[1].replace(/^\./, "").toLowerCase());
     if (j) dessinerMortsFiche(j);
+    if (cleMorts === generation && morts.generation < generation && morts.generation > lue) { cleMorts = null; chargerMorts(morts.generation); }
   }
   // Comme les messages de mort du jeu : « Tué par Zombie ». Le jeu ne compte pas les morts sans
   // créature (chute, lave, noyade…) : ce qui manque à killed_by.
