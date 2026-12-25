@@ -7,11 +7,6 @@
 <title>Utilitaire · Cloudex</title>
 <meta name="description" content="Recette et façon d'obtenir chaque objet, meilleurs enchantements, couches des minerais, potions et coordonnées du Nether pour Minecraft.">
 <meta name="theme-color" content="#1d1b19">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='58.5 33.5 149 202'%3E%3Cg transform='translate(128 128) rotate(-12) translate(-65.8 -103.4) scale(9.4)'%3E%3Cpath fill='%23f0682a' d='M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z'/%3E%3Ccircle cx='7' cy='6.7' r='3.45' fill='%23141210'/%3E%3Ccircle cx='7' cy='6.7' r='2.9' fill='%23f4f1ea'/%3E%3Ccircle cx='7' cy='6.7' r='2.25' fill='%234a8af0'/%3E%3C/g%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" onload="this.onload=null;this.rel='stylesheet'">
-<noscript><link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet"></noscript>
 <!-- {{COMMUN}} -->
 <style>
   /* Utilitaire : aide de jeu, la même pour tout le monde. Enchantements dans un inventaire du jeu et
@@ -20,17 +15,13 @@
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; scrollbar-color: var(--bord) var(--puits); }
   body { margin: 0; background: var(--puits); color: var(--texte); font-family: var(--police); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; overflow-x: clip; }
-  ::selection { background: var(--cle); color: var(--encre); }
-  :focus-visible { outline: 2px solid var(--cle); outline-offset: 2px; border-radius: 4px; }
   h1, h2, p, ul { margin: 0; padding: 0; }
   li { list-style: none; }
-  [hidden] { display: none !important; }
   img { image-rendering: pixelated; }
   .dans-appli body { background: var(--mur); }   /* le mur de l'appli */
   .dans-appli .marque { display: none; }
 
   .haut { position: sticky; top: 0; z-index: 5; background: inherit; border-bottom: 2px solid var(--filet); }
-  .dans-appli .haut { background: var(--mur); }
   .haut-dedans { max-width: 1320px; margin: 0 auto; padding: 14px var(--marge); display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; }
   .marque { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; flex: none; }
   .marque svg { width: 20px; height: 28px; }
@@ -169,7 +160,6 @@
   .pw-objets .note { grid-column: 1 / -1; margin-bottom: 6px; }
   .pw-ligne-objet { background: var(--tableau); }
   .pw-ligne-objet[aria-pressed="true"] { border-color: var(--cle); }
-  .pw-fab { margin-bottom: 8px !important; }
   .pw-lache { display: flex; flex-wrap: wrap; gap: 6px; }
   .svg-ic { width: 18px; height: 18px; flex: none; }
   .pw-haut-fiche { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px; } .pw-haut-fiche .pw-retour { margin-bottom: 0; }
@@ -190,14 +180,12 @@
   .pw-couples li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .pw-couples .pw-plus { line-height: 20px; }
   /* Choix d'un pal : liste de suggestions sous le champ, par-dessus la page (rien ne bouge). */
-  .pw-choix label { font-size: 12px; font-weight: 600; color: var(--texte-3); }
   .pw-auto { position: relative; } .pw-auto input { width: 100%; }
   .pw-suggestions { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; right: 0; max-height: 320px; overflow: auto; padding: 4px; background: var(--puits); border: 2px solid var(--bord); border-radius: 8px; box-shadow: 0 12px 28px rgba(0, 0, 0, .45); }
   .pw-suggestions li { display: flex; align-items: center; gap: 10px; padding: 4px 8px 4px 4px; border-radius: 6px; color: var(--texte); font: 600 14px/18px var(--police); cursor: pointer; }
   .pw-suggestions li:hover, .pw-suggestions li[aria-selected="true"] { background: var(--survol); }
   .pw-suggestions img { width: 32px; height: 32px; border-radius: 50%; background: var(--tableau); }
   .pw-suggestions small { margin-left: auto; color: var(--texte-3); font-size: 12px; font-weight: 500; }
-  /* Quantité : − champ +, sans les flèches du navigateur. */
   /* Schéma de fabrication : arbre de gauche à droite, traits de 2 px. */
   .pw-schema { margin: 4px 0 8px; padding: 12px; background: var(--puits); border-radius: 8px; overflow-x: auto; }
   /* Recette choisie, sur ordinateur : toute la largeur, infos à gauche, schéma de haut en bas à droite
@@ -325,14 +313,11 @@
   .mc canvas { display: block; height: auto; image-rendering: pixelated; }
   .mc:not(.fait) { font: 400 calc(var(--s) * 8px)/1 var(--pixel); color: attr(data-couleur); }
   .ec-cout { position: absolute; right: calc(8px * var(--s)); left: auto !important; top: calc(67px * var(--s)); padding: calc(var(--s) * 2px) calc(var(--s) * 2px) 0; background: rgba(0, 0, 0, .31); }
-  .enc-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; color: var(--texte-2); font-weight: 500; } .enc-total b { color: var(--texte); font: 800 24px/30px var(--dymo); font-stretch: 110%; } .enc-total b.rouge { color: #ff6060; }
-  .enc-total span { color: var(--texte-2); }
   .ec.pile { cursor: pointer; } .ec.pile:hover { background: rgba(255, 255, 255, .5); }
   .ec.cible { background: rgba(128, 255, 32, .45); box-shadow: 0 0 0 calc(var(--s) * 1px) #80ff20, 0 0 0 calc(var(--s) * 2px) #1a1a1a; z-index: 1; }
   .ec.choisi { background: rgba(255, 255, 85, .45); box-shadow: 0 0 0 calc(var(--s) * 1px) #ffff55, 0 0 0 calc(var(--s) * 2px) #1a1a1a; z-index: 1; }
   .ec-coche { position: absolute; top: calc(var(--s) * -2px); right: calc(var(--s) * -2px); width: calc(var(--s) * 6px); height: calc(var(--s) * 6px); background: #ffff55; box-shadow: 0 0 0 calc(var(--s) * 1px) #1a1a1a; }
   .enc-titre { font: 800 17px/22px var(--dymo); font-stretch: 110%; }
-  .enc-sous { color: var(--texte-2); font-weight: 500; margin: 4px 0 12px; max-width: 440px; }
   .rg { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 6px 8px; border: 2px solid transparent; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
   .rg:hover { border-color: var(--filet); } .rg[aria-current] { border-color: var(--texte-3); background: var(--tableau); }
   .rg-num { flex: none; width: 24px; font: 800 20px/36px var(--dymo); color: var(--texte-2); text-align: center; } .rg[aria-current] .rg-num { color: var(--texte); }
@@ -384,7 +369,6 @@
   .tous ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 0 28px; }
   .tous li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 2px solid var(--filet); font-weight: 600; }
   .tous li b { min-width: 32px; padding: 1px 6px; background: var(--ruban); border-radius: 4px; text-align: center; font: 800 14px/20px var(--dymo); }
-  .tous li.malediction span { color: #ff7b6e; }
 
   /* Recherche (Minecraft) : champ avec suggestions, recette dans l'écran du jeu (texture recadrée à --hh px
      de haut, cases aux coordonnées du jeu), comment l'obtenir à côté. */
@@ -618,7 +602,7 @@
     "Pharmacie", "Extraction de pétrole", "Réfrigération", "Transport", "Exploitation"];
   const jeu = params.get("jeu") === "palworld" ? "palworld" : "minecraft";
 
-  const choix = { enchantements: "epee", nourriture: "golden_carrot" };
+  const choix = { enchantements: "epee" };
   let objet = "epee";
   const vue = document.getElementById("vue");
 
@@ -724,8 +708,6 @@
 
   // L'infobulle d'un objet ; l'inventaire n'est dessiné qu'une fois (le reflet des objets ne repart pas à zéro).
   function bulle(id) {
-    const vv = vue.dataset.vue, n = vv === "nourriture" && NOURRITURE.find((x) => x.id === id && !x.ench);
-    if (n) return `<div class="bulle"><div class="titre">${h(n.nom)}</div><ul><li>Rend ${n.f / 2} cuisses</li><li>Rassasiement : ${String(n.s).replace(".", ",")}</li></ul></div>${n.note ? `<p class="note">${h(n.note)}</p>` : ""}`;
     const o = OBJETS.find((x) => x.id === id);
     const lignes = lignesDe(o).map((x) => Array.isArray(x)
       ? `<li>${x.map((e) => h(nomE(e))).join("<i>ou</i>")}</li>`
@@ -734,8 +716,6 @@
   }
   const GRIS = "#aaaaaa", GRIS_FONCE = "#555555";
   function lignesBulle(id) {
-    const vv = vue.dataset.vue, n = vv === "nourriture" && NOURRITURE.find((x) => x.id === id && !x.ench);
-    if (n) return [[[n.nom, "#ffffff"]], [["Rend " + String(n.f / 2).replace(".", ",") + " cuisses", GRIS]], [["Rassasiement : " + String(n.s).replace(".", ","), GRIS]]];
     const o = OBJETS.find((x) => x.id === id);
     return [[[o.nom, "#55ffff"]]].concat(lignesDe(o).map((x) => Array.isArray(x)
       ? [[nomE(x[0]), GRIS], [" ou ", GRIS_FONCE], [nomE(x[1]), GRIS]]
@@ -1249,7 +1229,7 @@
   function tousEnchantements() {
     const ids = Object.keys(E).filter((id) => existe(id) && E[id][1] > 1).sort((a, b) => E[a][0].localeCompare(E[b][0], "fr"));
     return `<section class="tous"><h2>Tous les enchantements</h2><ul>${ids.map((id) =>
-      `<li${MALEDICTIONS.includes(id) ? ' class="malediction"' : ""}><span>${h(E[id][0])}</span><b>${ROMAINS[E[id][1]]}</b></li>`).join("")}</ul></section>`;
+      `<li><span>${h(E[id][0])}</span><b>${ROMAINS[E[id][1]]}</b></li>`).join("")}</ul></section>`;
   }
 
   // ---------- Palworld ----------
@@ -1492,11 +1472,10 @@
   const imgAtelier = (ic) => ic ? `<img src="/api/ui-palworld?sorte=atelier&n=${encodeURIComponent(ic)}" alt="" width="32" height="32" loading="lazy">` : "";
   // Combien en fabriquer : une petite pastille à côté du nom, sans libellé.
   const combien = (n) => `<span class="pw-qte"><button type="button" data-pas="-1" aria-label="Un de moins">${ICO.moins}</button><input id="pwCombien" inputmode="numeric" autocomplete="off" value="${n}" aria-label="Combien en fabriquer"><button type="button" data-pas="1" aria-label="Un de plus">${ICO.plus}</button></span>`;
-  function fabrication(o, n) {
-    const meta = (o.fait || 1) > 1 ? o.fait + " par fabrication" : "";
+  function fabrication(o) {
     return `<h3>Fabrication</h3>
       ${o.ateliers && o.ateliers.length ? `<ul class="pw-ateliers">${o.ateliers.map((a, i) => `<li>${imgAtelier((o.atIc || [])[i])}<span>${h(a)}</span></li>`).join("")}</ul>` : ""}
-      ${meta ? `<p class="pw-fab-meta">${meta}</p>` : ""}`;
+      ${o.fait > 1 ? `<p class="pw-fab-meta">${o.fait} par fabrication</p>` : ""}`;
   }
   // Comment l'obtenir sans le fabriquer : pals (et Alpha, tours), raids, carte, coffres, marchands.
   const COUCHE_DE = { "Ore": "minerai", "Coal": "charbon", "Sulfur": "soufre", "Pure Quartz": "quartz", "Chromite": "chromite", "Hexolite Quartz": "hexoquartz" };
@@ -1559,7 +1538,7 @@
       <div class="pw-recette"><div class="pw-recette-haut"><div>
       <div class="pw-tete">${o.tech ? `<span class="pw-image-niv">${imgObjet(o).replace("pw-obj", "pw-obj grand")}<b title="Niveau de technologie">Nv ${o.tech}</b></span>` : imgObjet(o).replace("pw-obj", "pw-obj grand")}<div class="pw-tete-nom"><div class="pw-nom-ligne"><h2>${h(o.nom)}</h2>${fab ? combien(n) : ""}</div>${o.type ? `<p class="note">${h(o.type)}</p>` : ""}</div></div>
       ${o.desc ? `<p class="pw-desc">${h(o.desc)}</p>` : ""}</div>
-      <div>${fab ? fabrication(o, n) : `<h3>Comment l'obtenir</h3>${sources(o) || `<p class="note">On ne sait pas encore d'où il vient.</p>`}`}</div></div>
+      <div>${fab ? fabrication(o) : `<h3>Comment l'obtenir</h3>${sources(o) || `<p class="note">On ne sait pas encore d'où il vient.</p>`}`}</div></div>
       ${schema ? `<div class="pw-schema" id="pwSchema">${schema}</div>` : ""}
       <div class="pw-recette-bas"><div id="pwTotal">${total}</div>
       ${fab && sources(o) ? `<h3>L'obtenir autrement</h3>${sources(o)}` : ""}</div></div>`;
@@ -1847,7 +1826,6 @@
     return `<h3>Sert à fabriquer</h3><div class="mc-sert">${l.slice(0, 36).map((x) => `<button type="button" class="case petite" data-mc-objet="${h(x)}" aria-label="${h(nomMc(x))}" ${bulleDe([nomMc(x)])}>${iconeMc(x)}</button>`).join("")}${l.length > 36 ? `<span class="mc-plus">+ ${l.length - 36}</span>` : ""}</div>`;
   }
 
-  // Fiche d'un objet : nom, recette(s), comment l'obtenir, ce qu'il sert à fabriquer.
   // Accueil de la Recherche (rien de tapé) : les objets qui valent le coup d'être eus.
   const A_AVOIR = [["Survie", ["totem_of_undying", "enchanted_golden_apple", "recovery_compass", "netherite_ingot"]],
     ["Déplacement", ["elytra", "firework_rocket", "ender_pearl", "trident", "wind_charge"]],
@@ -1962,8 +1940,6 @@
   const VUES = jeu === "palworld" ? { pals, elevage, recettes, carte } : { recherche, enchantements, enclume, nourriture, minerais, potions, nether };
   const TITRES = { recherche: "Recherche", enchantements: "Enchantements", enclume: "Enclume", objets: "Objets", nourriture: "Nourriture", minerais: "Minerais", potions: "Potions", nether: "Nether", pals: "Pals", elevage: "Élevage", recettes: "Recettes", carte: "Carte" };
   const appli = document.documentElement.classList.contains("dans-appli");
-  // Icône officielle de Palworld (Steam), en webp 64 px : le jeu n'a pas de logo carré.
-  const ICONE_PALWORLD = "data:image/webp;base64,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";
   function entete() {
     document.getElementById("onglets").innerHTML = Object.keys(VUES).map((v) => `<a href="#${v}">${TITRES[v]}</a>`).join("");
     if (!appli) document.getElementById("jeux").innerHTML = [["minecraft", "https://assets.mcasset.cloud/26.2/assets/minecraft/textures/block/grass_block_side.png"], ["palworld", ICONE_PALWORLD]]

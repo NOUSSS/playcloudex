@@ -27,7 +27,7 @@ appli("async Task ExigerAccordDuSite(string pour, string question, int attente)"
 // Chaque méthode qui demande un ticket de connexion : il ne part qu'au site que le cloud vient de donner. OrdresPoste le rend au
 // lien qui l'a demandé.
 const parMethode = cs.split(/\n(?=        (?:[\w<>\[\],]+ )+\w+\([^;\n]*\n        \{)/).filter((m) => /(?<!void )\bTicketDuSite\(/.test(m)).map((m) => m.slice(0, m.indexOf("\n        }\n")));
-const sansSite = parMethode.filter((m) => !m.includes("partial void OrdresPoste()") && !/\w != Instance\.SiteConfirme\b/.test(m)).map((m) => m.split("\n")[0].trim());
+const sansSite = parMethode.filter((m) => !m.includes("void OrdresPoste()") && !/\w != Instance\.SiteConfirme\b/.test(m)).map((m) => m.split("\n")[0].trim());
 dire("ticket de connexion (" + parMethode.length + " envois)", parMethode.length > 1 && !sansSite.length, sansSite + " : compare d'abord le site à Instance.SiteConfirme");
 // Ordres du site qui ne lancent ni ne posent rien d'un serveur : ils lisent, règlent, arrêtent ou publient.
 const SANS_LANCER = new Set(("adminRetirer adminsLire annulerPassage arretVide arreter bedrock boxAnnuler boxOuvrir boxPasser boxRevoir codeAjouter commande compteCouper compteLire compteRejoindre consolesLire consolesOuvrir "
@@ -60,9 +60,9 @@ dire("site noté pour un groupe", !notes.length && !/siteDuCloud = (?!null|await
 // Workers et site.
 for (const f of [...fichiers("app/src/worker", /\.js$/), ...fichiers("site", /\.js$/)]) {
   const libres = lire(f).split("\n").filter((l) => /new DecompressionStream\(|\b(?:inflate|gunzip|unzip)\w*Sync\(/.test(l) && !/lireBorne\(|finDuTexte\(|auPlus\(|pipeTo\(empreinte\)|maxOutputLength/.test(l));
-  dire(f + " : fichiers gonflés", libres.length === (f.endsWith("/mcp-monde.js") ? 1 : 0), "décompresse avec une taille maximale (lireBorne, auPlus) : " + libres.map((l) => l.trim()));
+  dire(f + " : fichiers gonflés", !libres.length, "décompresse avec une taille maximale (lireBorne, auPlus) : " + libres.map((l) => l.trim()));
 }
-dire("decompresser (mcp-monde.js)", /if \(n > max\) \{[^\n]*throw/.test(corps(lire("app/src/worker/mcp-monde.js"), "async function decompresser(flux, max)", "") || ""), "ne s'arrête plus à max");
+dire("lireBorne (mcp-monde.js)", /if \(n > max\) \{/.test(corps(lire("app/src/worker/mcp-monde.js"), "export async function lireBorne(flux, max)", "") || ""), "ne s'arrête plus à max");
 worker("async function lireBorne(flux, max)", /> max/, "ne s'arrête plus à max");
 worker("function lireNbt(octets, octetsGardes)", /if \(n < 0 \|\| [^\n]*throw(?:.|\n)*\+\+valeurs > NBT_VALEURS/, "une longueur négative ou un fichier sans fin doit être refusé");
 worker("function bornerAcces(a)", /garder\(a\.prevenus,(?:.|\n)*garder\(a\.nouveaux,(?:.|\n)*garder\(a\.ipsRefusees,/, "une table que des inconnus remplissent reste bornée");

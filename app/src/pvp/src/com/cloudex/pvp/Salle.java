@@ -164,9 +164,7 @@ final class Salle {
     // Une corniche dans la roche, où finit le parkour : un coffre, de l'or, une lanterne.
     private void arrivee(Chantier c) {
         Parcours.Marche m = parcours.marches.get(parcours.marches.size() - 1);
-        for (int x = m.x() + 1; x <= MUR + 3; x++) for (int z = m.z() - 2; z <= m.z() + m.p() + 1; z++) {
-            boolean marche = x < m.x() + m.l() && z >= m.z() && z < m.z() + m.p(), bout = x >= m.x() + m.l();
-            if (marche || !bout) continue;
+        for (int x = m.x() + m.l(); x <= MUR + 3; x++) for (int z = m.z() - 2; z <= m.z() + m.p() + 1; z++) {
             c.bloc(x, m.y(), z, SAPIN);
             for (int h = 1; h < 5; h++) if (Math.hypot(x, z) < MUR + .5) c.bloc(x, m.y() + h, z, Chantier.AIR);
         }

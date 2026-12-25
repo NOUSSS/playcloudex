@@ -189,8 +189,6 @@ final class Dropper extends Jeu {
         return m.equipe.rang == 0 ? null : "Ta place §f" + m.equipe.rang + (m.equipe.rang == 1 ? "re" : "e") + " §7sur " + c.equipes.size() + " §8· " + (k.arrive >= 0 ? "§f" + Parkour.temps(k.arrive) : "§7map §f" + (k.puits + 1) + "§7/" + puits.size()) + " §8· §f" + m.morts + " §7raté" + Texte.s(m.morts);
     }
 
-    @Override String bilan(Combat.Combattant m) { return null; }
-
     // ---------- objets, tableau ----------
 
     @Override
@@ -205,12 +203,11 @@ final class Dropper extends Jeu {
 
     @Override
     List<String> lignes(Combat.Combattant m) {
-        List<String> l = new ArrayList<>(), noms = new ArrayList<>();
+        List<String> l = new ArrayList<>();
         l.add("§7Reste §f" + Texte.temps(Math.max(0, fin - temps() + 999) / 1000));
         l.add("");
         int n = 0;
-        for (Combat.Combattant x : tries()) noms.add((x == m ? "§a" : "§f") + ++n + " " + (x.present ? "" : "§8") + (x.nom.length() > 12 ? x.nom.substring(0, 12) : x.nom) + " " + (de(x).arrive >= 0 ? "§6" + Parkour.temps(de(x).arrive).split(",")[0] : "§e" + (de(x).puits + 1) + "§7/" + puits.size()));
-        l.addAll(noms);
+        for (Combat.Combattant x : tries()) l.add((x == m ? "§a" : "§f") + ++n + " " + (x.present ? "" : "§8") + (x.nom.length() > 12 ? x.nom.substring(0, 12) : x.nom) + " " + (de(x).arrive >= 0 ? "§6" + Parkour.temps(de(x).arrive).split(",")[0] : "§e" + (de(x).puits + 1) + "§7/" + puits.size()));
         return l;
     }
 

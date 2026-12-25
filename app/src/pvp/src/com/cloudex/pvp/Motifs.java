@@ -116,7 +116,6 @@ final class Motifs {
         boolean couche = r.nextBoolean();
         long h = r.nextLong();
         Trace t = switch (f) {
-            case 0 -> (x, z) -> cellule(h, x + 100, z + 100, gi, gi);                                                             // carreaux
             case 1 -> (x, z) -> (int) Math.floor((x + 100) / Math.max(2, gi * .6));                                              // rayures
             case 2 -> (x, z) -> (int) Math.floor((x + sens * z + 200) / Math.max(2, gi * .8));                                 // en biais
             case 3 -> (x, z) -> (int) (Math.max(Math.abs(x), Math.abs(z)) / Math.max(1.5, gi * .55));                           // cadres
@@ -128,7 +127,7 @@ final class Motifs {
             case 9 -> (x, z) -> hasard(h, (int) Math.floor((Math.atan2(z, x) / Math.PI / 2 + .5) * 12), (int) (Math.hypot(x, z) / (g * 1.3)));                  // roue
             case 10 -> (x, z) -> { boolean trame = Math.floorMod((int) x + 100, gi + 1) == 0 || Math.floorMod((int) z + 100, gi + 1) == 0; return trame ? cellule(h ^ 7, x + 100, z + 100, (gi + 1) * 2, (gi + 1) * 2) : cellule(h, x + 100, z + 100, gi + 1, gi + 1); };   // grillage
             case 11 -> (x, z) -> (int) Math.floor((Math.atan2(z, x) / Math.PI / 2 + .5) * k + sens * Math.hypot(x, z) / (g * 2.2) + 50);   // spirale
-            default -> (x, z) -> cellule(h, x + 100, z + 100, gi, gi);                                                            // image, sur des carreaux
+            default -> (x, z) -> cellule(h, x + 100, z + 100, gi, gi);                                                            // carreaux, seuls ou sous une image
         };
         boolean suite = f >= 1 && f <= 4 || f == 6 || f == 11;    // formes à la file : la palette dans l'ordre, sinon deux voisines se confondent
         int[] p = palette(k);

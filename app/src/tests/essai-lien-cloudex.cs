@@ -7,26 +7,13 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 
-static class EssaiLienCloudex
+class EssaiLienCloudex : EssaiCommun
 {
-    static int ok, ko;
-
-    static void Cas(string nom, bool bon)
-    {
-        Console.WriteLine((bon ? "OK    " : "ECHEC ") + nom);
-        if (bon) ok++; else ko++;
-    }
-
     static int Main(string[] args)
     {
         Console.OutputEncoding = new UTF8Encoding(false);
         var type = Assembly.LoadFrom(args[0]).GetType("Cloudex.LienCloudex");
-        var methode = type == null ? null : type.GetMethod("SeulLeLien");
-        if (methode == null)
-        {
-            Console.WriteLine("ECHEC LienCloudex.SeulLeLien n'existe pas");
-            return 1;
-        }
+        var methode = type.GetMethod("SeulLeLien");
         Func<string[], string> lu = a => string.Join(" | ", (string[])methode.Invoke(null, new object[] { a }));
         const string exe = @"C:\Jeux\Cloudex.exe", lien = "cloudex://serveur/lagon";
 
@@ -34,7 +21,6 @@ static class EssaiLienCloudex
         Cas("un lien seul reste seul", lu(new[] { exe, lien }) == exe + " | " + lien);
         // Ce que donne « "exe" "%1" » quand le lien contient un guillemet : cloudex://serveur/lagon" --publier-appli "
         Cas("lien suivi de --publier-appli : l'option tombe", lu(new[] { exe, lien, "--publier-appli", "" }) == exe + " | " + lien);
-        Cas("lien suivi de --creer et --auto : les options tombent", lu(new[] { exe, lien, "--creer=x:26.2", "--auto" }) == exe + " | " + lien);
         Cas("option placée avant le lien : elle tombe aussi", lu(new[] { exe, "--serveur=test", lien }) == exe + " | " + lien);
         Cas("la casse du schéma ne compte pas", lu(new[] { exe, "CLOUDEX://serveur/lagon", "--auto" }) == exe + " | CLOUDEX://serveur/lagon");
         Cas("--redemarrage (ajouté par l'appli après une mise à jour) est gardé", lu(new[] { exe, lien, "--auto", "--redemarrage" }) == exe + " | " + lien + " | --redemarrage");

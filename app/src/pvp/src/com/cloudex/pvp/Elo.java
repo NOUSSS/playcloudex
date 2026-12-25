@@ -44,8 +44,7 @@ final class Elo {
     // Une fiche d'une autre règle vient d'un plugin d'avant (qui efface ce qu'il ne connaît pas en l'écrivant) :
     // tous les scores sont refaits depuis le journal, qui a chaque combat. Rend les fiches changées.
     static List<Fiche> refaire(Path combats, Map<UUID, Fiche> fiches) throws IOException {
-        List<Fiche> changees = new ArrayList<>();
-        if (fiches.values().stream().allMatch(f -> f.regle == REGLE)) return changees;
+        if (fiches.values().stream().allMatch(f -> f.regle == REGLE)) return List.of();
         List<Path> mois = new ArrayList<>();
         if (Files.isDirectory(combats)) try (var s = Files.newDirectoryStream(combats, "*.jsonl")) { s.forEach(mois::add); }
         mois.sort(null);
@@ -57,9 +56,8 @@ final class Elo {
             f.global = c.global; f.classes = c.classes; f.regle = REGLE;
             c.modes.keySet().forEach(f::bilan);
             f.modes.forEach((m, b) -> { Fiche.Bilan x = c.bilan(m); b.elo = x.elo; b.classes = x.classes; });
-            changees.add(f);
         }
-        return changees;
+        return new ArrayList<>(fiches.values());
     }
 
     static void rejouer(String ligne, Map<UUID, Fiche> calcul) {

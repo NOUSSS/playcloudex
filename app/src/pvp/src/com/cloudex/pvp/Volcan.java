@@ -93,7 +93,6 @@ final class Volcan extends Acte {
             Bati b = r.sur(c);
             // Des niches de deux blocs, une de chaque côté tour à tour ; ailleurs, les murs collent au couloir.
             for (int v = 6; v <= 46; v++) for (int q = -1; q <= 1; q += 2) { boolean niche = (v - 9) % 7 < 2 && v > 8 && v < 44 && ((v - 9) / 7 % 2 == 0) == (q > 0); if (!niche) b.boite(q * 3, 1, v, q * 4, 6, v, v % 7 == 1 ? OBSIDIENNE : SOMBRE); else b.boite(q * 3, 0, v, q * 4, 0, v, OR).boite(q * 3, 4, v, q * 4, 6, v, SOMBRE).bloc(q * 4, 3, v, LUEUR); }
-            b.boite(-2, 1, 46, 2, 1, 46, AIR);
         });
     }
 
@@ -253,9 +252,8 @@ final class Volcan extends Acte {
     }
 
     private void terrain(Chantier c) {
-        ile(c, dx, 92, (x, z) -> {
-            double m = contour(c, x, z, 88), d = Math.hypot(x, z) + (c.bruit(x * .15, z * .15) - .5) * 5;
-            if (m > 1) return null;
+        ile(c, dx, 88, (x, z, m) -> {
+            double d = Math.hypot(x, z) + (c.bruit(x * .15, z * .15) - .5) * 5;
             int bas = MER - 8 - (int) ((1 - m) * 26 * (.6 + c.bruit(x * .07, z * .07) * .8));
             int cone = d < 17 ? CRATERE - 1 : (int) (CRATERE - 1 - (d - 17) * 1.7);
             int haut = Math.max(cone, m > .8 ? MER + 1 + (int) ((m - .8) * 60 * c.relief(x * .09, z * .09)) : c.bruit(x * .12 + 30, z * .12) > .7 ? MER : MER - 3);

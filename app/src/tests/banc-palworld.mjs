@@ -102,7 +102,6 @@ verifie("uid invalide refusé", r.statut === 400, r.statut);
 r = await appel("/public/joueur?id=palworld&uuid=00000000000000000000000000000000");
 verifie("joueur inconnu : 404", r.statut === 404, r.statut);
 verifie("fiche sans code ni mot de passe", !JSON.stringify(f).includes(s.palworld.motDePasse) && !JSON.stringify(f).includes(s.code), "");
-console.log("taille de la fiche", JSON.stringify(f).length, "octets");
 
 // Paldex de la fiche : combien de chaque espèce, aptitudes au travail, pals d'une espèce (/public/pals).
 const jn = (j.joueurs || []).find((x) => x.uid === "AB04E333000000000000000000000000") || {};
@@ -119,6 +118,5 @@ r = await appel("/public/pals?id=palworld&uuid=00000000000000000000000000000000&
 verifie("pals d'un joueur inconnu : 404", r.statut === 404, r.statut);
 // SORTIE_JSON=<fichier> : garde la réponse (données des aperçus de la page).
 if (process.env.SORTIE_JSON) (await import("node:fs")).writeFileSync(process.env.SORTIE_JSON, JSON.stringify(j));
-console.log("taille de la réponse", JSON.stringify(j).length, "octets");
 console.log(ko ? ko + " échec(s)" : "tout est bon (" + ok + ")");
 process.exit(ko ? 1 : 0);

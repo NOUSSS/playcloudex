@@ -203,16 +203,11 @@ class Lecteur {
   propriete(type, taille, chemin) {
     switch (type) {
       case "BoolProperty": { const b = this.u8() !== 0; this.guidOpt(); return b; }
-      case "IntProperty": this.guidOpt(); return this.i32();
-      case "UInt32Property": this.guidOpt(); return this.u32();
-      case "Int64Property": this.guidOpt(); return this.i64();
-      case "UInt64Property": this.guidOpt(); return this.u64();
+      case "IntProperty": case "UInt32Property": case "Int64Property": case "UInt64Property": case "FloatProperty": case "DoubleProperty":
+      case "StrProperty": case "NameProperty": this.guidOpt(); return this.valeur(type);
       case "Int16Property": this.guidOpt(); return this.i16();
       case "UInt16Property": this.guidOpt(); return this.u16();
       case "Int8Property": this.guidOpt(); return this.v.getInt8(this.avance(1));
-      case "FloatProperty": this.guidOpt(); return this.f32();
-      case "DoubleProperty": this.guidOpt(); return this.f64();
-      case "StrProperty": case "NameProperty": this.guidOpt(); return this.fstring();
       case "EnumProperty": this.fstring(); this.guidOpt(); return this.dans(taille, () => this.fstring());
       case "ByteProperty": {
         const enumNom = this.fstring();
@@ -347,9 +342,6 @@ export function lireGvas(octets, garder, budget) {
   return p;
 }
 
-// Liste de paires [clé, valeur] d'une map → objet (clés en chaînes).
-const objetDe = (paires) => Object.fromEntries((paires || []).map(([k, v]) => [String(k), v]));
-
 // ------------------------------------------------------------------ données brutes (RawData)
 
 function personnage(raw, budget) {
@@ -400,7 +392,6 @@ function groupe(raw, type) {
         return g;
       } catch (e) { /* l'autre forme */ }
     }
-    g.erreur = true;
   } catch (e) { g.erreur = true; }
   return g;
 }
@@ -605,7 +596,6 @@ export async function lireMondePalworld(lire, fichiers) {
         derniere: dateTicks(sd.LastOnlineDateTime),
         plateforme: typeof sd.PlayerPlatform === "string" ? texte(sd.PlayerPlatform.split("::").pop(), 20) : null,
         technologies: (sd.UnlockedRecipeTechnologyNames || []).length,
-        pointsTechno: nombre(sd.TechnologyPoint), pointsAnciens: nombre(sd.bossTechnologyPoint),
         captures: (rec.PalCaptureCount || []).reduce((s, [, n]) => s + nombre(n), 0),
         capturesParEspece: Object.fromEntries((rec.PalCaptureCount || []).map(([k, n]) => [String(k), nombre(n)])),
         paldeck: vraies(rec.PaldeckUnlockFlag),
@@ -624,7 +614,6 @@ export async function lireMondePalworld(lire, fichiers) {
         peche: (rec.FishingCountMap || []).reduce((s, [, n]) => s + nombre(n), 0),
         fabrique: (rec.CraftItemCount || []).reduce((s, [, n]) => s + nombre(n), 0),
         arene: (rec.ArenaSoloClearCount || []).reduce((s, [, n]) => s + nombre(n), 0),
-        mutations: nombre(rec.MutationCount),
         rangs: (rec.PalRankupCount || []).reduce((s, [, n]) => s + nombre(n), 0),
         fini: rec.bIsGameCleared === true,
         quetes: (sd.CompletedQuestArray_FullRelease || []).length,
@@ -653,7 +642,6 @@ export async function lireMondePalworld(lire, fichiers) {
 
   const gt = w.GameTimeSaveData || {};
   resultat.jour = Math.floor(nombre(gt.GameDateTimeTicks) / 1e7 / 86400);
-  resultat.heuresServeur = Math.round(nombre(gt.RealDateTimeTicks) / 1e7 / 3600);
 
   // Personnages : joueurs et pals.
   const joueurs = table(), especes = table(), palsParJoueur = table(), meilleurs = [];
@@ -725,12 +713,10 @@ export async function lireMondePalworld(lire, fichiers) {
       tous: (tousDe[uid] || []).sort(tri).map(detail),
     };
   }
-  const sansSp = ({ sp, place, anciens, ...p }) => p;
-  for (const uid of Object.keys(equipes)) equipes[uid] = equipes[uid].map(sansSp);
   resultat.pals = {
     total, rares, sauvages: sansProprio,
     especes: Object.values(especes).sort((a, b) => b.n - a.n),
-    meilleurs: meilleurs.slice().sort(tri).slice(0, 12).map(sansSp),
+    meilleurs: meilleurs.slice().sort(tri).slice(0, 12),
   };
   // Inventaires : objets, armes, armure et nourriture de chacun.
   const conteneurs = new Map();
@@ -775,8 +761,7 @@ export async function lireMondePalworld(lire, fichiers) {
   // Constructions : objets posés par un joueur, par sorte et par base.
   const sortes = table();
   let construits = 0;
-  const mos = Array.isArray(w.MapObjectSaveData) ? w.MapObjectSaveData : null;
-  for (const mo of mos || []) {
+  for (const mo of Array.isArray(w.MapObjectSaveData) ? w.MapObjectSaveData : []) {
     const raw = mo && mo.Model && mo.Model.RawData;
     const o = objet(raw);
     if (!o) continue;

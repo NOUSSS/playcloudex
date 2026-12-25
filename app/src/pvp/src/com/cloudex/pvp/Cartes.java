@@ -35,7 +35,7 @@ final class Cartes {
             k.departZ = r > 5 ? 4 : 3; k.ecart = 1.6; k.parRang = r > 5 ? 7 : 5; k.cercleX = k.cercleZ = r - 2.5; k.zoneX = k.zoneZ = r + 1; k.borneX = 84; k.borneZ = 80; k.yMort = SOL - 3; k.grande = r > 5;
         }
         for (String[] c : new String[][] { { "albatre", "Pont d’Albâtre" }, { "canaux", "Les Canaux" }, { "marches", "Les Cent Marches" } }) {
-            Carte k = carte(c[0], c[1], Type.PONT, ch -> Decors.pont(ch, c[0]));
+            Carte k = carte(c[0], c[1], Type.PONT, ch -> DecorsPont.construire(ch, c[0]));
             k.departZ = 37; k.parRang = 9; k.departY = SOL + 1 + DecorsPont.TERRASSE; k.zoneX = 20; k.zoneZ = 42; k.borneX = 96; k.borneZ = 80; k.yMort = SOL - 8; k.yMin = SOL - 8; k.yMax = SOL + 8;
             // Un bloc de plus que le trou, d'un côté comme de l'autre : le miroir se fait autour de 0, les blocs autour de 0,5.
             k.but = new Zone(-3, SOL - 12, -31, 3, SOL - .2, -25);
@@ -50,13 +50,13 @@ final class Cartes {
             }
         }
         for (String[] c : new String[][] { { "hameau", "Le Hameau" }, { "safran", "Port Safran" } }) {
-            Carte k = carte(c[0], c[1], Type.LITS, ch -> Decors.lits(ch, c[0]));
+            Carte k = carte(c[0], c[1], Type.LITS, ch -> DecorsLits.construire(ch, c[0]));
             k.departZ = 26; k.parRang = 9; k.zoneX = 26; k.zoneZ = 46; k.borneX = 96; k.borneZ = 80; k.yMort = SOL - 8; k.yMin = SOL - 8; k.yMax = SOL + 14; k.litZ = 34;
             k.dedans = (x, z) -> Math.abs(x) <= 25 && Math.abs(z) <= 45;
             // Le lit et sa protection, et l'allée de bois.
             k.fragile = (x, y, z) -> Math.abs(x) <= 2 && (y > SOL ? Math.abs(z) >= 31 && Math.abs(z) <= 36 : Math.abs(z) <= 18);
         }
-        Carte s = carte("lacgele", "Lac Gelé", Type.SPLEEF, Decors::spleef);
+        Carte s = carte("lacgele", "Lac Gelé", Type.SPLEEF, DecorsPetites::lacGele);
         s.departZ = 18; s.cercleX = s.cercleZ = 21; s.zoneX = s.zoneZ = 28; s.borneX = 88; s.borneZ = 88; s.yMort = SOL - 5;
         Carte b = carte("boismort", "Bois Mort", Type.BATON, Decors::baton);
         // Un pont d'un bloc de large, profond de sept : on tombe à côté, on pose contre le flanc et on remonte.
@@ -103,10 +103,8 @@ final class Cartes {
         x.dedans = (dx, dz) -> Math.max(Math.abs(dx - .5), Math.abs(dz - .5)) < PixelParty.GALERIE;   // une perle ne mène pas sur la galerie
         // Deathrun : la carte garde son parcours, que lisent la construction et la partie.
         deathrun("idole", "Temple de l’Idole", Idole.piste(), Idole::construire);
-        deathrun("cimes", "Les Cimes Gelées", Cimes.piste(), Cimes::construire);
-        par("cimes").zoneZ = 72;   // les boules de neige partent de haut
-        deathrun("horloge", "La Tour de l’Horloge", Horloge.piste(), Horloge::construire);
-        par("horloge").yMax = 175;
+        deathrun("cimes", "Les Cimes Gelées", Cimes.piste(), Cimes::construire).zoneZ = 72;   // les boules de neige partent de haut
+        deathrun("horloge", "La Tour de l’Horloge", Horloge.piste(), Horloge::construire).yMax = 175;
     }
 
     static Carte cachette(String id, String nom, Cachette l, Consumer<Chantier> c) {
@@ -115,9 +113,10 @@ final class Cartes {
         return k;
     }
 
-    static void deathrun(String id, String nom, Piste p, java.util.function.BiConsumer<Chantier, Piste> construire) {
+    static Carte deathrun(String id, String nom, Piste p, java.util.function.BiConsumer<Chantier, Piste> construire) {
         Carte k = carte(id, nom, Type.DEATHRUN, c -> construire.accept(c, p));
         k.piste = p; k.exemplaires = 1; k.zoneX = k.zoneZ = 90; k.borneZ = 94; k.borneX = Acte.ECART + 94; k.yMort = 40; k.yMax = 130; k.vue = 50; k.grande = true;
+        return k;
     }
 
     // À plus de deux camps sur un pont : répartis d'un bout à l'autre, tournés vers le milieu.
@@ -134,8 +133,6 @@ final class Cartes {
         k.yMort = SOL - 12; k.yMin = SOL - 5; k.yMax = SOL + 16; k.grande = true;
         k.dedans = (x, z) -> Decors.forme(x, z) < 1.0;
     }
-
-    static Carte par(String id) { for (Carte c : TOUTES) if (c.id.equals(id)) return c; return null; }
 
     // Lits et leur protection : du jeu, pas du décor. Tête au fond, deux couches (planches, laine).
     static void lit(Chantier c, int camp, int litZ, boolean protege) {

@@ -20,7 +20,7 @@ final class Poudriere {
 
     static final B ANDESITE = de(Material.STONE, 6), ANDESITE_BRUTE = de(Material.STONE, 5), DIORITE = de(Material.STONE, 4), GRAVIER = de(Material.GRAVEL), CISELEE = de(Material.SMOOTH_BRICK, 3), MOUSSUE = de(Material.SMOOTH_BRICK, 1),
         FENDUE = de(Material.SMOOTH_BRICK, 2), BRIQUES = de(Material.BRICK), NOIR_BOIS = de(Material.LOG_2, 1), TRONC = de(Material.LOG, 1), GRILLE = de(Material.IRON_FENCE), CLOTURE = de(Material.SPRUCE_FENCE),
-        MURET = de(Material.COBBLE_WALL), DALLE = de(Material.STEP, 5), DALLE_BOIS = de(Material.WOOD_STEP, 5), INVISIBLE = de(Material.BARRIER), FEUILLES = de(Material.LEAVES, 4), TUF = de(Material.SANDSTONE, 2), TURQUOISE = de(Material.PRISMARINE, 1), ABYSSE = de(Material.PRISMARINE, 2);
+        MURET = de(Material.COBBLE_WALL), DALLE = de(Material.STEP, 5), INVISIBLE = de(Material.BARRIER), FEUILLES = de(Material.LEAVES, 4), TUF = de(Material.SANDSTONE, 2), TURQUOISE = de(Material.PRISMARINE, 1), ABYSSE = de(Material.PRISMARINE, 2);
 
     // L'habillage d'un bâtiment.
     record Style(B bas, B haut, B coin, B bandeau, B plancher, B vitre, Material marche) { }

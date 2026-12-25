@@ -64,7 +64,6 @@ if (-not $SansZip) {
 # L'adresse du Worker des serveurs, pour /api/cloud.
 $sous = (Verifier (Cf "$api/workers/subdomain") 'Nom workers.dev').result.subdomain
 
-# Script : worker.js et pack.js (modules), index.html, commun.html, liste.html, serveur.html, pilote.html, joueurs.html, gestion.html, mods.html, poste.html, consoles.html, utilitaire.html, utilitaire-palworld.json, utilitaire-palworld-carte.json et utilitaire-minecraft.json (modules texte), secret et liaisons dans les métadonnées.
 $meta = [ordered]@{
     main_module        = 'worker.js'
     compatibility_date = '2026-06-01'

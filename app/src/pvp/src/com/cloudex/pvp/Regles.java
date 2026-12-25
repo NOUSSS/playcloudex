@@ -24,15 +24,11 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
-import org.bukkit.event.block.BlockBurnEvent;
 import org.bukkit.event.block.BlockFadeEvent;
 import org.bukkit.event.block.BlockFormEvent;
 import org.bukkit.event.block.BlockFromToEvent;
-import org.bukkit.event.block.BlockGrowEvent;
 import org.bukkit.event.block.BlockIgniteEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
-import org.bukkit.event.block.BlockSpreadEvent;
-import org.bukkit.event.block.LeavesDecayEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
@@ -47,7 +43,6 @@ import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.hanging.HangingBreakEvent;
 import org.bukkit.event.inventory.CraftItemEvent;
 import org.bukkit.event.player.PlayerArmorStandManipulateEvent;
-import org.bukkit.event.player.PlayerBedEnterEvent;
 import org.bukkit.event.player.PlayerBucketEmptyEvent;
 import org.bukkit.event.player.PlayerBucketFillEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
@@ -85,7 +80,6 @@ final class Regles implements Listener {
         Entity d = x.getDamager();
         if (d instanceof Player p) return p;
         if (d instanceof Projectile p && p.getShooter() instanceof Player j) return j;
-        if (d instanceof TNTPrimed t && t.getSource() instanceof Player j) return j;
         return null;
     }
 
@@ -309,7 +303,6 @@ final class Regles implements Listener {
     @EventHandler public void ramasser(PlayerPickupItemEvent e) { Combat.Combattant m = enJeu(e.getPlayer()); if (m == null) e.setCancelled(true); else pvp.combat(e.getPlayer()).jeu.ramasser(e, m); }
     @EventHandler public void fabriquer(CraftItemEvent e) { if (!batit((Player) e.getWhoClicked())) e.setCancelled(true); }
     @EventHandler public void portail(org.bukkit.event.player.PlayerPortalEvent e) { e.setCancelled(true); }
-    @EventHandler public void dormir(PlayerBedEnterEvent e) { e.setCancelled(true); }
 
     // ---------- déplacements ----------
 
@@ -514,11 +507,7 @@ final class Regles implements Listener {
 
     void non(Cancellable e) { e.setCancelled(true); }
     @EventHandler public void feu(BlockIgniteEvent e) { non(e); }
-    @EventHandler public void bruler(BlockBurnEvent e) { non(e); }
     @EventHandler public void fondre(BlockFadeEvent e) { non(e); }
-    @EventHandler public void pousser(BlockGrowEvent e) { non(e); }
-    @EventHandler public void repandre(BlockSpreadEvent e) { non(e); }
-    @EventHandler public void feuilles(LeavesDecayEvent e) { non(e); }
     @EventHandler public void cadre(HangingBreakEvent e) { non(e); }
     @EventHandler public void meteo(WeatherChangeEvent e) { if (e.toWeatherState()) non(e); }
     @EventHandler public void chute(EntityChangeBlockEvent e) { non(e); }

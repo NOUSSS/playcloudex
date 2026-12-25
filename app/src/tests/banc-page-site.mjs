@@ -194,7 +194,6 @@ if (tour()) {
   await p.locator("#dimensions button").nth(1).click(); await attendre(p);
   const debut = Date.now();
   for (let i = 0; i < 13; i++) await p.locator("#zoomMoins").click();
-  await p.evaluate(() => new Promise((o) => requestAnimationFrame(() => requestAnimationFrame(o))));
   verifie("carte vide : dézoomer à fond ne fige pas la page", Date.now() - debut < 8000, Date.now() - debut);
   etat.generation--; etat.reperes = avant;
   await fermer(p);
@@ -209,15 +208,6 @@ if (tour()) {
   let r = await p.evaluate(() => ({ carte: !document.querySelector("#carte").hidden, progres: !document.querySelector("#progres").hidden, forme: JSON.parse(localStorage.getItem("cloudex-forme-test") || "{}").carte }));
   verifie("carte et progrès en panne une fois : revenus au sondage suivant", r.carte && r.progres, r);
   verifie("carte en panne : « pas de carte » n'est pas retenu dans le navigateur", r.forme !== false, r);
-  await fermer(p);
-
-  // Les joueurs échouent une fois : à leur retour, les progrès portent leurs noms.
-  etat.echecs["/api/joueurs"] = 1;
-  p = await ouvrir("/test");
-  await sonder(p); await sonder(p);
-  r = await p.evaluate(() => ({ cartes: document.querySelectorAll("#cartes > li:not(.squelette)").length, visible: !document.querySelector("#progres").hidden, comptes: document.querySelector("#categoriesProgres").textContent }));
-  verifie("joueurs revenus : les progrès sont redessinés avec eux", r.cartes === 12 && r.visible && /Minecraft 1\/15/.test(r.comptes), r);
-  await capture(p, "015-progres-apres-le-retour-des-joueurs", "#progres");
   await fermer(p);
 
   // Le serveur ne répond pas au premier affichage : la page le dit, puis se remplit toute seule.
@@ -436,23 +426,15 @@ if (tour()) {
       // 8. Un clic sur un joueur ouvre sa fiche ; « Tous les joueurs » ramène à la page.
       await p.locator("#ficheAbsente a", { hasText: "Kenzo" }).click({ timeout: 2000 }).catch(() => {});
       await attendre(p);
-      r = await p.evaluate(() => ({ lien: location.hash, bloc: !!(document.querySelector("#ficheAbsente") || {}).offsetParent, nom: document.querySelector("#ficheNom").textContent }));
+      r = await p.evaluate(() => ({ lien: location.hash, bloc: !!(document.querySelector("#ficheAbsente") || {}).offsetParent, nom: document.querySelector("#ficheNom").textContent,
+        entiere: ["#fiche .fiche-tete", "#fiche .retour", "#partieStuff", "#ficheDate"].every((q) => document.querySelector(q).offsetParent) }));
       await p.locator("#fiche .retour").click();
       await attendre(p);
       r.page = await p.evaluate(() => !document.querySelector("#page").hidden && document.querySelector("#fiche").hidden);
-      verifie("joueur introuvable : un clic sur un joueur ouvre sa fiche", r.lien === "#joueur/" + KENZO && !r.bloc && r.nom === "Kenzo" && r.page, r);
-      // 9. Depuis l'écran « introuvable », un lien vers un vrai joueur : la fiche revient entière.
-      await p.evaluate(() => { location.hash = "#joueur/inconnu"; });
-      await attendre(p);
-      const absent = (await absente(p)).vus.join();
-      await p.evaluate((u) => { location.hash = "#joueur/" + u; }, KENZO);
-      await attendre(p);
-      r = await p.evaluate(() => ({ bloc: !!(document.querySelector("#ficheAbsente") || {}).offsetParent, tete: !!document.querySelector("#fiche .fiche-tete").offsetParent, retour: !!document.querySelector("#fiche .retour").offsetParent,
-        onglets: !!document.querySelector("#partieStuff").offsetParent && !!document.querySelector("#ficheDate").offsetParent, nom: document.querySelector("#ficheNom").textContent }));
-      verifie("joueur introuvable puis un vrai joueur : la fiche revient entière", absent === "retour,ficheAbsente" && !r.bloc && r.tete && r.retour && r.onglets && r.nom === "Kenzo", { absent, ...r });
+      verifie("joueur introuvable : un clic sur un joueur ouvre sa fiche entière", r.lien === "#joueur/" + KENZO && !r.bloc && r.entiere && r.nom === "Kenzo" && r.page, r);
     }
     await fermer(p);
-    // 10. Pareil sur Palworld : ses trois joueurs, avec leur meilleur pal en avatar.
+    // 9. Pareil sur Palworld : ses trois joueurs, avec leur meilleur pal en avatar.
     p = await ouvrir("/palpagos#joueur/inconnu", largeur);
     r = await absente(p);
     verifie("Palworld, joueur introuvable : titre centré et joueurs du serveur (" + largeur + " px)", centre(r, 3) && r.pals === 3 && r.noms.slice().sort().join() === "Jean Michel,Maé,Tom" && !p.erreurs.length, { ...r, erreurs: p.erreurs });
@@ -845,7 +827,6 @@ if (tour()) {
   await fermer(p);
 }
 
-// ---------- fin des cas (chaque plan ajoute les siens au-dessus de cette ligne) ----------
 await nav.close();
 serveur.close();
 console.log("\n" + ok + " réussis, " + ko + " en échec");

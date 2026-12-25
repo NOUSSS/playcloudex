@@ -9,8 +9,7 @@ const lire = (nom) => {
   return m ? new RegExp(m[1].replace(/""/g, '"')) : null;
 };
 const enTete = lire("EnTete");
-// Avant le correctif il n'y a pas d'en-tête retiré : les expressions cherchent dans toute la ligne.
-const corps = (ligne) => { if (!enTete) return ligne; const m = enTete.exec(ligne); return m ? ligne.slice(m[0].length) : null; };
+const corps = (ligne) => { const m = enTete.exec(ligne); return m ? ligne.slice(m[0].length) : null; };
 const detecte = (nom, ligne) => { const r = lire(nom), c = corps(ligne); return !!(r && c !== null && r.test(c)); };
 
 const H = "[18:05:40 INFO]: ";

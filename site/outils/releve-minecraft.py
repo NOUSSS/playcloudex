@@ -257,7 +257,6 @@ for f in dans("data/minecraft/loot_table/"):
             else: src = ["casse", b]
         elif sorte == "entities":
             m = nom.split("/")[1]
-            if m in ("sheep",) and "/" in nom[len("entities/sheep"):]: m = "sheep"
             src = ["monstre", m]
         elif sorte == "chests":
             parties = nom.split("/")[1:]
@@ -283,12 +282,11 @@ MAIN = {
     "water_bucket": "Seau dans de l'eau", "lava_bucket": "Seau dans de la lave", "powder_snow_bucket": "Seau dans de la neige poudreuse",
     "axolotl_bucket": "Seau d'eau sur un axolotl", "tadpole_bucket": "Seau d'eau sur un têtard", "salmon_bucket": "Seau d'eau sur un saumon",
     "cod_bucket": "Seau d'eau sur une morue", "pufferfish_bucket": "Seau d'eau sur un poisson-globe", "tropical_fish_bucket": "Seau d'eau sur un poisson tropical",
-    "honey_bottle": "Fiole sur une ruche pleine", "written_book": "Signer un livre et plume", "experience_bottle": "Jamais à l'établi",
+    "honey_bottle": "Fiole sur une ruche pleine", "written_book": "Signer un livre et plume", 
     "trident": "Lâché par un noyé qui en tient un", "music_disc_creator_music_box": "Pot décoré cassé (chambre des épreuves)",
     "flow_pottery_sherd": "Coffre-fort de la chambre des épreuves", "guster_pottery_sherd": "Coffre-fort de la chambre des épreuves",
-    "scrape_pottery_sherd": "Coffre-fort de la chambre des épreuves", "firework_star": "Établi : poudre à canon et colorants", "glass_bottle": "Fiole vide après avoir bu",
+    "scrape_pottery_sherd": "Coffre-fort de la chambre des épreuves", "firework_star": "Établi : poudre à canon et colorants",
 }
-MAIN.pop("experience_bottle"); MAIN.pop("glass_bottle")
 for i, t in MAIN.items():
     if i in O:
         S[i] = [s for s in S.get(i, []) if s[0] != "bloc"]

@@ -18,7 +18,7 @@ export function fauxSite(depot) {
   const T0 = Date.now();
   // Ce que les essais changent : etat.echecs["/api/carte"] = 2 fait échouer les 2 prochains appels (502).
   const etat = {
-    generation: 5, echecs: {}, appels: {}, enJeu: ["Tom", "Kenzo"], palIllisible: false,
+    generation: 5, echecs: {}, enJeu: ["Tom", "Kenzo"], palIllisible: false,
     adresses: { java: "survie.exemple.fr", bedrock: "survie.wdn.gg" },
     serveurs: [
       { id: "creatif", nom: "Créatif", jeu: "minecraft", hebergeur: null, majMonde: T0 - 50 * 3600e3 },
@@ -74,7 +74,6 @@ export function fauxSite(depot) {
     const u = new URL(req.url, "http://localhost");
     const id = u.searchParams.get("id") || "";
     const pal = id.startsWith("pal"), pvp = id.startsWith("pvp");
-    etat.appels[u.pathname] = (etat.appels[u.pathname] || 0) + 1;
     if (etat.echecs[u.pathname] > 0) { etat.echecs[u.pathname]--; return json(res, { erreur: "serveurs" }, 502); }
     if (u.pathname === "/api/serveur") {
       if (id === "absent") return json(res, { erreur: "absent" }, 404);

@@ -29,7 +29,6 @@ final class Accueil {
         pvp.parkour.oublier(j.getUniqueId());
         pvp.neuf(j);
         j.setGameMode(GameMode.ADVENTURE);
-        j.setAllowFlight(false);
         if (teleporter) j.teleport(lieu());
         clics.put(j.getUniqueId(), System.currentTimeMillis() + 300);
         barre(j);
@@ -46,11 +45,11 @@ final class Accueil {
     void barre(Player j) {
         if (!pvp.libre(j)) return;
         Map<Integer, Consumer<Player>> a = new HashMap<>();
+        actions.put(j.getUniqueId(), a);
         j.getInventory().clear();
         boolean attente = pvp.attente.de(j) != null;
         if (pvp.parkour.de(j) != null) {
             pvp.parkour.barre(j, a, attente);
-            actions.put(j.getUniqueId(), a);
             j.updateInventory();
             return;
         }
@@ -61,7 +60,6 @@ final class Accueil {
             if (g == null || pvp.groupes.chef(j)) objet(j, a, 5, Material.COMPASS, 0, "§b§lChanger de jeu", x -> pvp.menus.jouer(x));
             objet(j, a, 7, Material.BOOK, 0, "§e§lDisposer mes kits", x -> pvp.menus.kits(x));
             objet(j, a, 8, Material.INK_SACK, 1, "§c§lQuitter la salle", x -> pvp.attente.quitter(x, true));
-            actions.put(j.getUniqueId(), a);
             j.updateInventory();
             return;
         }
@@ -79,7 +77,6 @@ final class Accueil {
         objet(j, a, 7, Material.BOOK, 0, "§e§lDisposer mes kits", x -> pvp.menus.kits(x));
         if (attente) objet(j, a, 8, Material.INK_SACK, 1, "§c§lArrêter la recherche", x -> pvp.attente.quitter(x, true));
         else { j.getInventory().setItem(8, Texte.nomme(Menus.tete(j), "§f§lProfil")); a.put(8, x -> pvp.menus.profil(x, pvp.fiche(x), x.getName())); }
-        actions.put(j.getUniqueId(), a);
         j.updateInventory();
     }
 
@@ -123,7 +120,6 @@ final class Accueil {
     // ---------- classements ----------
 
     void classements() {
-        if (pvp.monde == null) return;
         for (ArmorStand s : textes) s.remove();
         textes.clear();
         List<Fiche> l = new ArrayList<>(pvp.fiches.values());

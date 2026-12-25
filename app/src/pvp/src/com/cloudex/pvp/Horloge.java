@@ -249,12 +249,11 @@ final class Horloge {
         }
     }
 
-    interface Sol { B en(int u, int v); }
 
     static B parquet(int u, int v) { return Math.floorMod(v, 5) == 0 ? CHENE_NOIR : Math.floorMod(u, 2) == 0 ? SAPIN : ACACIA; }
 
     // Un bout de chemin : le plancher, sa poutre, son garde-corps du côté qu'on veut (0 : aucun, 1 : droite, -1 : gauche, 2 : les deux).
-    static void voie(Bati b, Piege.Profil sol, int demi, int v0, int v1, Sol s, int garde) {
+    static void voie(Bati b, Piege.Profil sol, int demi, int v0, int v1, Maison.Sol s, int garde) {
         for (int v = v0; v <= v1; v++) {
             int h = sol.en(v), avant = v > v0 ? sol.en(v - 1) : h;
             for (int u = -demi; u <= demi; u++) {

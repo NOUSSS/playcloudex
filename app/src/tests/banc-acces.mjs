@@ -1,4 +1,3 @@
-if (!crypto.subtle.timingSafeEqual) crypto.subtle.timingSafeEqual = (a, b) => { const x = new Uint8Array(a.buffer ? a.buffer.slice(a.byteOffset, a.byteOffset + a.byteLength) : a), y = new Uint8Array(b.buffer ? b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) : b); if (x.length !== y.length) throw new TypeError("longueurs"); let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i]; return d === 0; };
 // Banc « qui peut entrer » et connexion directe : Worker cloudex-serveurs en mémoire, faux DNS de Cloudflare,
 // fausse prise du Worker vers le PC de l'hôte.
 import http from "node:http";
@@ -280,10 +279,10 @@ verifie("essai en IPv6 : au port de Paper sur le PC, aucune box ne le traduit", 
 r = await depuis("82.66.1.7", "/direct/essai", { port: 25005, mot });
 verifie("essai en IPv4 au port du PC : refusé", r.statut === 400, r.j);
 // Héberger.
-ouverts.add("82.66.1.2:25602"); ouverts.add("82.66.1.2:25565"); ouverts.add("82.66.1.2:19202");
+ouverts.add("82.66.1.2:25602"); ouverts.add("82.66.1.2:19202");
 let p = await appel("/prendre", { machine: "pc-hote", pseudo: "Ami" });
-r = await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.2", port25565: true, portBedrock: 19202 });
-verifie("joignable : A vers la box, SRV inchangé", r.j.direct && r.j.joignable && r.j.p25565 && r.j.bedrock && de(NOM)[0].content === "82.66.1.2" && de(NOM)[0].ttl === 60 && srvDe().data.target === NOM, [r.j, entrees]);
+r = await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.2", portBedrock: 19202 });
+verifie("joignable : A vers la box, SRV inchangé", r.j.direct && r.j.joignable && r.j.bedrock && de(NOM)[0].content === "82.66.1.2" && de(NOM)[0].ttl === 60 && srvDe().data.target === NOM, [r.j, entrees]);
 ouverts.delete("82.66.1.2:25602");
 await coord.alarm(); await coord.alarm();
 r = await appel("/etat");

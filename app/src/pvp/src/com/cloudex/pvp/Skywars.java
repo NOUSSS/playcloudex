@@ -10,7 +10,6 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.server.v1_8_R3.BlockPosition;
 import net.minecraft.server.v1_8_R3.Blocks;
-import net.minecraft.server.v1_8_R3.Packet;
 import net.minecraft.server.v1_8_R3.PacketPlayOutBlockAction;
 import net.minecraft.server.v1_8_R3.PacketPlayOutWorldBorder;
 import net.minecraft.server.v1_8_R3.WorldBorder;
@@ -19,7 +18,6 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.block.Block;
-import org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
@@ -112,7 +110,7 @@ final class Skywars extends Jeu {
             if (n == avant) continue;
             e.getValue().vus = n;
             Location l = new Location(c.terrain.monde, c.terrain.ox + e.getKey().x() + .5, e.getKey().y() + .5, c.terrain.oz + e.getKey().z() + .5);
-            for (Player j : c.presents()) envoyer(j, new PacketPlayOutBlockAction(new BlockPosition(l.getBlockX(), l.getBlockY(), l.getBlockZ()), Blocks.CHEST, 1, n));
+            for (Player j : c.presents()) Deguisement.envoyer(j, new PacketPlayOutBlockAction(new BlockPosition(l.getBlockX(), l.getBlockY(), l.getBlockZ()), Blocks.CHEST, 1, n));
             if (n == 0 || avant == 0) c.terrain.monde.playSound(l, n == 0 ? Sound.CHEST_CLOSE : Sound.CHEST_OPEN, .6f, 1);
         }
     }
@@ -175,7 +173,7 @@ final class Skywars extends Jeu {
             long reste = Math.max(0, (TEMPETE + FERMETURE) * 1000L - tics * 50L);
             if (reste > 0) b.transitionSizeBetween(cote(), SERRE, reste); else b.setSize(SERRE);
             b.setWarningDistance(3);
-            envoyer(j, new PacketPlayOutWorldBorder(b, PacketPlayOutWorldBorder.EnumWorldBorderAction.INITIALIZE));
+            Deguisement.envoyer(j, new PacketPlayOutWorldBorder(b, PacketPlayOutWorldBorder.EnumWorldBorderAction.INITIALIZE));
         }
         bordes.removeIf(u -> { Player j = Bukkit.getPlayer(u); if (j != null && c.pvp.combat(j) == c) return false; sansBord(j); return true; });
         double r = cote() / 2;
@@ -190,9 +188,7 @@ final class Skywars extends Jeu {
         }
     }
 
-    void sansBord(Player j) { if (j != null) envoyer(j, new PacketPlayOutWorldBorder(Monde.nms(c.terrain.monde).getWorldBorder(), PacketPlayOutWorldBorder.EnumWorldBorderAction.INITIALIZE)); }
-
-    static void envoyer(Player j, Packet<?> p) { ((CraftPlayer) j).getHandle().playerConnection.sendPacket(p); }
+    void sansBord(Player j) { if (j != null) Deguisement.envoyer(j, new PacketPlayOutWorldBorder(Monde.nms(c.terrain.monde).getWorldBorder(), PacketPlayOutWorldBorder.EnumWorldBorderAction.INITIALIZE)); }
 
     @Override void fermer() { for (UUID u : bordes) sansBord(Bukkit.getPlayer(u)); bordes.clear(); }
 

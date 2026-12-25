@@ -13,18 +13,11 @@ using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
 
-static class EssaiReparer
+class EssaiReparer : EssaiCommun
 {
     const BindingFlags Tout = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
-    static int ok, ko;
     static Assembly appli;
-    static string url, travail;
-
-    static void Cas(string nom, bool bon)
-    {
-        Console.WriteLine((bon ? "OK    " : "ECHEC ") + nom);
-        if (bon) ok++; else ko++;
-    }
+    static string travail;
 
     static Type T(string n) { return appli.GetType("Cloudex." + n, true); }
     static object Lire(object o, string n)
@@ -41,19 +34,6 @@ static class EssaiReparer
     {
         try { return T(type).GetMethods(Tout).First(m => m.Name == n && m.GetParameters().Length == a.Length).Invoke(null, a); }
         catch (TargetInvocationException ex) { throw ex.InnerException; }
-    }
-
-    static string Sha(byte[] o) { using (var s = SHA256.Create()) return string.Concat(s.ComputeHash(o).Select(b => b.ToString("x2"))); }
-    static byte[] Hasard(int taille, int graine) { var o = new byte[taille]; new Random(graine).NextBytes(o); return o; }
-
-    static Dictionary<string, object> Local(string methode, string chemin)
-    {
-        var req = (HttpWebRequest)WebRequest.Create(url + chemin);
-        req.Method = methode;
-        if (methode == "POST") req.ContentLength = 0;
-        using (var rep = req.GetResponse())
-        using (var l = new StreamReader(rep.GetResponseStream()))
-            return (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(l.ReadToEnd());
     }
 
     static Dictionary<string, object> Cloud(string methode, string chemin, Dictionary<string, object> corps)
@@ -79,12 +59,7 @@ static class EssaiReparer
             string d = Path.Combine(travail, nom);
             Racine = Path.Combine(d, "monde"); Sauvegardes = Path.Combine(d, "sauvegardes");
             Directory.CreateDirectory(Racine); Directory.CreateDirectory(Path.Combine(d, "etat"));
-            var ici = Activator.CreateInstance(T("ServeurLocal"));
-            Action<string, string> champ = (n, v) => ici.GetType().GetField(n).SetValue(ici, v);
-            champ("Id", id); champ("Dossier", Racine); champ("Sauvegardes", Sauvegardes);
-            champ("Index", Path.Combine(d, "etat", "index.json")); champ("Manifeste", Path.Combine(d, "etat", "manifeste.json"));
-            champ("EtatLocal", Path.Combine(d, "etat", "etat.json")); champ("Envoi", Path.Combine(d, "etat", "envoi"));
-            Synchro = Activator.CreateInstance(T("SynchroServeur"), ici);
+            Synchro = Activator.CreateInstance(T("SynchroServeur"), ServeurLocal(appli, id, Racine, Sauvegardes, Path.Combine(d, "etat")));
             var arbre = Lire(Synchro, "Arbre");
             arbre.GetType().GetField("Separateur").SetValue(arbre, Path.DirectorySeparatorChar);
         }
@@ -112,7 +87,7 @@ static class EssaiReparer
         }
         public void Recevoir()
         {
-            Faire(Synchro, "Recuperer", Faire(Synchro, "Analyser", true), Faire(Synchro, "Telecharger", Generation()));
+            Faire(Synchro, "Recuperer", Faire(Synchro, "Analyser", true), Faire(Synchro, "Telecharger", Generation()), System.Threading.CancellationToken.None);
         }
         // Une sauvegarde de fin de partie du dossier tel qu'il est.
         public void Sauver()
@@ -195,20 +170,7 @@ static class EssaiReparer
 
         // 2. Ce PC n'a plus ce contenu que dans une sauvegarde, par différence avec la suivante.
         var regions = T("Regions");
-        Func<int, byte[]> region = graine =>
-        {
-            var octets = new List<byte>(new byte[8192]);
-            for (int i = 0; i < 20; i++)
-            {
-                var brut = Hasard(3000, i).Concat(Encoding.ASCII.GetBytes("tours:" + graine)).Concat(new byte[5000]).ToArray();
-                var c = (byte[])regions.GetMethod("Compresser", Tout).Invoke(null, new object[] { brut });
-                int n = (c.Length + 4095) / 4096, ou = octets.Count / 4096;
-                octets[4 * i + 1] = (byte)(ou >> 8); octets[4 * i + 2] = (byte)ou; octets[4 * i + 3] = (byte)n;
-                octets.AddRange(c); octets.AddRange(new byte[n * 4096 - c.Length]);
-            }
-            return octets.ToArray();
-        };
-        var a = region(1); var b = region(2);
+        var a = Region(regions, 1); var b = Region(regions, 2);
         long g2 = hote.Jouer(new Dictionary<string, byte[]> { { r0, a } });
         hote.Sauver();
         hote.Poser(r0, b);

@@ -163,7 +163,6 @@ final class Combat {
         pvp.neuf(j);
         j.setGameMode(mode.construire ? GameMode.SURVIVAL : GameMode.ADVENTURE);
         j.setMaximumNoDamageTicks(mode.invulnerable);
-        j.setMaxHealth(mode.vieMax); j.setHealth(mode.vieMax);
         j.teleport(m.place = jeu.depart(m));
         equiper(m, j);
         if (fige && mode.figer && !libre) figer(j, true);
@@ -215,9 +214,9 @@ final class Combat {
                 continue;
             }
             Location l = j.getLocation();
-            if (l.getY() < terrain.carte.yMort) { tomber(m, j); if (etat != Etat.COURS) return; continue; }
+            if (l.getY() < terrain.carte.yMort) { mourir(m, j, true); if (etat != Etat.COURS) return; continue; }
             if (mode.but == Mode.But.PONT) { buts(m, j, l); if (etat != Etat.COURS) return; }
-            if (mode.but == Mode.But.LIT_SAUT && !chacun && terrain.carte.surLit(1 - m.equipe.n, terrain.x(l), l.getY(), terrain.z(l))) { marquer(m, "§7a sauté dans le lit"); return; }
+            if (mode.but == Mode.But.LIT_SAUT && terrain.carte.surLit(1 - m.equipe.n, terrain.x(l), l.getY(), terrain.z(l))) { marquer(m, "§7a sauté dans le lit"); return; }
             if (m.perle > 0) {
                 long d = m.perle - System.currentTimeMillis();
                 if (d <= 0) { m.perle = 0; j.setExp(0); j.setLevel(0); Texte.barre(j, "§aPerle prête"); }
@@ -260,7 +259,6 @@ final class Combat {
 
     static ItemStack[] copie(ItemStack[] t) { ItemStack[] c = new ItemStack[t.length]; for (int i = 0; i < t.length; i++) c[i] = t[i] == null ? null : t[i].clone(); return c; }
 
-    void tomber(Combattant m, Player j) { mourir(m, j, true); }
 
     // Reviendra-t-il après cette mort ? Compte la vie perdue des modes à vies.
     boolean revient(Combattant m) { return mode.respawn() && !(mode.but == Mode.But.LITS && !m.equipe.lit) && !(mode.but == Mode.But.VIES && --m.vies <= 0); }
@@ -305,7 +303,6 @@ final class Combat {
         else fantome(j, chute);
     }
 
-    void eclair(Location l) { terrain.monde.strikeLightningEffect(l); }
 
     void recompenser(Combattant t, Player j) { j.setHealth(j.getMaxHealth()); equiper(t, j); t.perle = 0; j.setExp(0); j.setLevel(0); }
 
@@ -335,8 +332,7 @@ final class Combat {
 
     void buts(Combattant m, Player j, Location l) {
         double x = terrain.x(l), z = terrain.z(l), y = l.getY();
-        if (chacun) return;
-        if (terrain.carte.but(m.equipe.n).contient(x, y, z)) { tomber(m, j); return; }
+        if (terrain.carte.but(m.equipe.n).contient(x, y, z)) { mourir(m, j, true); return; }
         if (terrain.carte.but(1 - m.equipe.n).contient(x, y, z)) marquer(m, "§7a marqué");
     }
 
@@ -346,7 +342,6 @@ final class Combat {
         son(Sound.LEVEL_UP, 1);
         if (m.equipe.points >= points) { finir(m.equipe); return; }
         for (Player p : presents()) Texte.titre(p, m.equipe.couleur + m.nom, score(), 0, 30, 5);
-        for (Combattant c : combattants.values()) if (c.present && c.joueur() != null && !c.vivant) { c.vivant = true; c.retour = -1; }
         if (mode.remettre) remettre();
         manche(3);
     }
@@ -385,9 +380,8 @@ final class Combat {
             boolean gagne = m.equipe == e;
             Texte.titre(j, e == null ? "§eÉgalité" : gagne ? "§6§lVICTOIRE" : "§c§lDÉFAITE", jeu.fin() != null ? jeu.fin() : e == null ? "" : e.couleur + (chacun ? e.nom : e.court()) + " §7l'emporte", 0, 50, 10);
             Texte.son(j, gagne ? Sound.LEVEL_UP : Sound.NOTE_BASS, 1, gagne ? 1 : .6f);
-            if (m.vivant && e != null && !gagne) fantome(j, false);
-            else if (gagne) { j.setHealth(j.getMaxHealth()); j.setFireTicks(0); j.setAllowFlight(true); }
-            else if (!m.vivant) fantome(j, false);
+            if (gagne) { j.setHealth(j.getMaxHealth()); j.setFireTicks(0); j.setAllowFlight(true); }
+            else if (e != null || !m.vivant) fantome(j, false);
         }
         for (UUID u : spectateurs) { Player j = Bukkit.getPlayer(u); if (j != null && e != null) Texte.titre(j, e.couleur + (chacun ? e.nom : e.court()), jeu.fin() != null ? jeu.fin() : "§7remporte le combat", 0, 50, 10); }
         pvp.resultats.terminer(this);

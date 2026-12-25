@@ -141,7 +141,7 @@ final class Boutique {
 
     // ---------- la boutique ----------
 
-    void ouvrir(Bedwars b, Combat.Combattant m, Player j) {
+    static void ouvrir(Bedwars b, Combat.Combattant m, Player j) {
         Menus.Menu f = new Menus.Menu("§8Boutique", 6);
         rayon(f, new Client(b, m, j), 0);
         j.openInventory(f.inv);
@@ -149,7 +149,7 @@ final class Boutique {
 
     static ItemStack vitre(int couleur) { return Texte.nomme(new ItemStack(Material.STAINED_GLASS_PANE, 1, (short) couleur), "§r"); }
 
-    void rayon(Menus.Menu f, Client c, int n) {
+    static void rayon(Menus.Menu f, Client c, int n) {
         f.inv.clear(); f.actions.clear();
         for (int i = 0; i < RAYONS.size(); i++) {
             Rayon r = RAYONS.get(i);
@@ -204,13 +204,13 @@ final class Boutique {
     static final int[] PROTECTION = { 2, 4, 8, 16 }, HATE = { 2, 4 }, FORGE = { 2, 4, 6, 8 };
     static final String[] FORGES = { "Une fois et demie plus de fer et d'or", "Deux fois plus de fer et d'or", "Fait aussi des émeraudes", "Trois fois plus de fer et d'or" };
 
-    void ameliorations(Bedwars b, Combat.Combattant m, Player j) {
+    static void ameliorations(Bedwars b, Combat.Combattant m, Player j) {
         Menus.Menu f = new Menus.Menu("§8Améliorations", 5);
         equipe(f, new Client(b, m, j));
         j.openInventory(f.inv);
     }
 
-    void equipe(Menus.Menu f, Client c) {
+    static void equipe(Menus.Menu f, Client c) {
         f.inv.clear(); f.actions.clear();
         Camp k = c.camp();
         offre(f, c, 11, Material.IRON_SWORD, "Lames affûtées", "Tranchant I sur les épées", k.tranchant ? 1 : 0, new int[] { 4 }, () -> k.tranchant = true);
@@ -232,7 +232,7 @@ final class Boutique {
         for (int i = 0; i < 3; i++) f.inv.setItem(32 + i, i < n ? Texte.nomme(new ItemStack(k.pieges.get(i).icone, i + 1), "§fPiège " + (i + 1) + " : §b" + k.pieges.get(i).nom) : Texte.nomme(new ItemStack(Material.STAINED_GLASS_PANE, i + 1, (short) 8), "§7Piège " + (i + 1) + " : aucun"));
     }
 
-    void offre(Menus.Menu f, Client c, int s, Material icone, String nom, String resume, int niveau, int[] prix, Runnable fait) {
+    static void offre(Menus.Menu f, Client c, int s, Material icone, String nom, String resume, int niveau, int[] prix, Runnable fait) {
         boolean fini = niveau >= prix.length;
         String t = nom + (prix.length > 1 ? " " + new String[] { "I", "II", "III", "IV" }[Math.min(niveau, prix.length - 1)] : "");
         f.bouton(s, Texte.nomme(new ItemStack(icone, Math.max(1, niveau)), (fini ? "§7" : Bedwars.compte(c.j, Monnaie.DIAMANT) >= prix[niveau] ? "§a" : "§c") + t, fini ? null : Monnaie.DIAMANT.compte(prix[niveau]), "§7" + resume, fini ? "§8Déjà au plus haut" : null), (q, x) -> {

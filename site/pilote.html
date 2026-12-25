@@ -147,6 +147,7 @@
     return n;
   };
   const heure = (t) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", "\u00a0h\u00a0");
+  const telephone = matchMedia("(pointer: coarse)").matches && !/Windows/.test(navigator.userAgent);
   const poster = async (chemin, corps) => {
     const r = await fetch(chemin, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corps || {}) });
     return r.json();
@@ -426,7 +427,6 @@
   function heberger() {
     if (!peut("heberger")) return refuser("heberger");
     const l = miens(), ouverts = l.filter((p) => p.ouvert), libres = ouverts.filter((p) => p.sait.includes("heberger"));
-    const telephone = matchMedia("(pointer: coarse)").matches && !/Windows/.test(navigator.userAgent);
     if (!ouverts.length) return telephone || hote ? direAbsent(l[0]) : window.Cloudex.ouvrirCloudex();
     if (!libres.length) return dire(REFUS.version, true);
     const lancer = (p) => { choisi = p.pc; const c = S.donnees() && S.donnees().coupure; if (c && c.pseudo !== pseudoDe(p)) confirmerCoupure(p); else agir("heberger", {}, p); };
@@ -501,17 +501,17 @@
   const visibles = () => { const jeu = jeuIci(), p = pcActif(); return pages.filter((x) => (!x.si || x.si()) && (!x.jeux || x.jeux.includes(jeu)) && (!x.sait || (p && p.sait.includes(x.sait)))); };
   const jeuIci = () => (S.donnees() || {}).jeu || "minecraft";
   let menuDit = "", hoteDit = null, refusee = false;
-  const telephone = matchMedia("(max-width: 760px)"), suite = el("div", { class: "pl-suite", id: "plSuite", popover: true });
+  const etroit = matchMedia("(max-width: 760px)"), suite = el("div", { class: "pl-suite", id: "plSuite", popover: true });
   const plus = el("button", { type: "button", class: "pl-plus", popovertarget: "plSuite" });
   plus.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>Plus';
-  telephone.addEventListener("change", () => { if (menu) dessinerMenu(); });
+  etroit.addEventListener("change", () => { if (menu) dessinerMenu(); });
   const estRefusee = (p) => !!p.droit && !peut(p.droit);
   function dessinerMenu() {
-    const image = (x) => (typeof x.icone === "function" ? x.icone() : x.icone), l = visibles(), j = l.map((x) => x.cle + image(x)).join() + vue + telephone.matches;
+    const image = (x) => (typeof x.icone === "function" ? x.icone() : x.icone), l = visibles(), j = l.map((x) => x.cle + image(x)).join() + vue + etroit.matches;
     if (j === menuDit) return;
     menuDit = j;
     const boutons = l.map((x) => el("button", { type: "button", "aria-current": x.cle === vue ? "page" : null, clic: () => { if (suite.matches(":popover-open")) suite.hidePopover(); aller(x.cle); } }, el("img", { src: image(x), alt: "" }), x.nom));
-    const reste = telephone.matches && l.length > 5 ? boutons.splice(4) : [];   // cinq noms au plus tiennent sans se toucher
+    const reste = etroit.matches && l.length > 5 ? boutons.splice(4) : [];   // cinq noms au plus tiennent sans se toucher
     suite.replaceChildren(...reste);
     if (reste.some((b) => b.hasAttribute("aria-current"))) plus.setAttribute("aria-current", "true"); else plus.removeAttribute("aria-current");
     if (reste.length) boutons.push(plus, suite);
@@ -680,7 +680,7 @@
     pcsLus();
     relier();
   }
-  window.Cloudex = { page, surCompte: (f) => surCompte.push(f), actions: ACTIONS, surRefus, refuser, avisRefus, ordre: ordreA, garder: () => { gardee = true; }, ctx, redessiner, fenetre, dire, el };
+  window.Cloudex = { page, surCompte: (f) => surCompte.push(f), actions: ACTIONS, surRefus, refuser, avisRefus, ordre: ordreA, garder: () => { gardee = true; }, ctx, redessiner, fenetre, dire, el, poster, telephone };
   // Après les autres morceaux : leurs pages sont déjà inscrites. « interactive » passe avant le premier affichage.
   document.addEventListener("readystatechange", ouvrirDeMemoire, { once: true });
   setTimeout(partirDici, 0);

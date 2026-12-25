@@ -1,6 +1,5 @@
 package com.cloudex.pvp;
 
-import static com.cloudex.pvp.Chantier.B.de;
 import static com.cloudex.pvp.Chantier.SOL;
 import static com.cloudex.pvp.Decors.*;
 

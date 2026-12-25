@@ -34,12 +34,6 @@ final class TntTag extends Jeu {
 
     TntTag(Combat c) { super(c); }
 
-    List<Combat.Combattant> vivants() {
-        List<Combat.Combattant> l = new ArrayList<>();
-        for (Combat.Combattant m : c.combattants.values()) if (m.present && m.vivant && m.joueur() != null) l.add(m);
-        return l;
-    }
-
     static int duree(int manche, int vivants) { return vivants <= FINALE ? DUREES_FINALE[Math.max(0, vivants - 2)] : Math.max(DUREES_FINALE[FINALE - 2], DUREE - MOINS * (manche - 1)); }
 
     static int porteurs(int vivants) { return vivants <= FINALE ? 1 : (vivants + 2) / 3; }

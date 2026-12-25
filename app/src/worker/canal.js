@@ -46,9 +46,9 @@ const ORDRES = {
   memeJoueur: {},   // MemeJoueur.cs
 };
 
-const json = (o, statut = 200) => new Response(JSON.stringify(o), { status: statut, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+export const json = (o, statut = 200) => new Response(JSON.stringify(o), { status: statut, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 const court = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
-const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+export const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 const sha = async (t) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)));
 const hasard = () => hex(crypto.getRandomValues(new Uint8Array(32)));
 

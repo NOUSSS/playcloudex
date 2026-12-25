@@ -28,7 +28,7 @@ final class Fantomes {
 
     static EntityPlayer nms(Player j) { return ((CraftPlayer) j).getHandle(); }
 
-    private static EntityTrackerEntry suivi(EntityPlayer e) { EntityTracker t = e.u().getTracker(); return t.trackedEntities.get(e.getId()); }
+    static EntityTrackerEntry suivi(EntityPlayer e) { EntityTracker t = e.u().getTracker(); return t.trackedEntities.get(e.getId()); }
 
     // Il vient de passer spectateur : les coureurs oublient son vrai corps, les autres fantômes et lui se voient tout de suite.
     void devenir(Player j, Iterable<Player> autres) {

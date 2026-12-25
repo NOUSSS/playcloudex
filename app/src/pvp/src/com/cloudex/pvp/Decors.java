@@ -171,8 +171,7 @@ final class Decors {
         } else {
             // Gradins du Colisée, pleins de monde.
             for (int k = 0; k < 9; k++) c.anneau(0, SOL + 2 + k, 0, R + 12 + k, R + 25, k % 3 == 2 ? argile(4) : GRES_LISSE);
-            c.anneau(0, SOL, 0, 0, R + 25, GRES); c.anneau(0, SOL + 1, 0, R + 11, R + 25, GRES_TAILLE);
-            for (int x = -R; x <= R; x++) for (int z = -R; z <= R; z++) { double d = Math.sqrt(x * x + z * z); int m = Math.max(Math.abs(x), Math.abs(z)); if (m < R) c.bloc(x, SOL, z, d < 5 ? (d < 4 ? argile(4) : argile(1)) : c.palette(x, z, .2, SABLE, GRES_LISSE, SABLE)); }
+            c.disque(0, SOL, 0, R + 25, (x, z, d) -> Math.max(Math.abs(x), Math.abs(z)) < R ? null : GRES); c.anneau(0, SOL + 1, 0, R + 11, R + 25, GRES_TAILLE);
             for (int k = 0; k < 9; k++) for (int i = 0; i < 130; i++) { double a = i * Math.PI / 65 + k * .3; if (c.hasard.nextDouble() < .55) c.bloc((int) Math.round(Math.cos(a) * (R + 12.6 + k)), SOL + 3 + k, (int) Math.round(Math.sin(a) * (R + 12.6 + k)), laine(c.hasard.nextInt(15))); }
         }
         if (wano) DecorsArenes.dojo(c); else DecorsArenes.colisee(c);
@@ -216,28 +215,7 @@ final class Decors {
         for (int h = 3; h < 8; h++) for (int j = -2; j <= 2; j++) c.bloc(x + 1, y + h, z + j, laine(h % 2 == 0 ? 0 : 14));
     }
 
-    // ---------- pont ----------
-
-    static void pont(Chantier c, String id) { DecorsPont.construire(c, id); }
-
-    // Petite maison à colombages : murs clairs, toit en pente.
-    static void maison(Chantier c, int x, int y, int z, int r, int h, int mur, int toit) {
-        for (int i = -r; i <= r; i++) for (int j = -r; j <= r; j++) {
-            boolean bord = Math.abs(i) == r || Math.abs(j) == r, coin = Math.abs(i) == r && Math.abs(j) == r;
-            c.bloc(x + i, y - 1, z + j, BRIQUE);
-            for (int k = 0; k < h; k++) if (bord) c.bloc(x + i, y + k, z + j, coin ? de(Material.LOG, 1) : k % 4 == 2 && (Math.abs(i) == 1 || Math.abs(j) == 1) ? verre(4) : k % 4 == 0 ? SAPIN : argile(mur));
-            c.bloc(x + i, y + h - 1, z + j, SAPIN);
-        }
-        for (int k = 0; k <= r + 1; k++) for (int j = -r - 1; j <= r + 1; j++) { c.bloc(x - r - 1 + k, y + h + k, z + j, argile(toit)); c.bloc(x + r + 1 - k, y + h + k, z + j, argile(toit)); if (Math.abs(j) == r) for (int i = -r + k; i <= r - k; i++) c.bloc(x + i, y + h + k, z + j, argile(mur)); }
-    }
-
-    // ---------- lits ----------
-
-    static void lits(Chantier c, String id) { DecorsLits.construire(c, id); }
-
     // ---------- petites cartes ----------
-
-    static void spleef(Chantier c) { DecorsPetites.lacGele(c); }
 
     static void baton(Chantier c) {
         for (int s = -1; s <= 1; s += 2) {
@@ -266,10 +244,7 @@ final class Decors {
         c.disque(0, bas, 0, 58, EAU);
         for (int s = -1; s <= 1; s += 2) {
             int camp = s < 0 ? 14 : 11;
-            for (int z = s < 0 ? 1 : ouvert; z <= fond; z++) {
-                if (z < ouvert) continue;
-                for (int y = bas; y <= haut; y++) for (int x = -6; x <= 6; x += 12) c.bloc(x, y, s * z, murHika(z, y, camp, fort));
-            }
+            for (int z = Math.max(ouvert, s < 0 ? 1 : 0); z <= fond; z++) for (int y = bas; y <= haut; y++) for (int x = -6; x <= 6; x += 12) c.bloc(x, y, s * z, murHika(z, y, camp, fort));
             for (int x = -6; x <= 6; x++) for (int y = bas; y <= haut; y++) c.bloc(x, y, s * fond, Math.abs(x) == 6 ? OBSIDIENNE : fondHika(x, y, camp));
             if (fort) fortin(c, s, ouvert, fond, haut, camp); else falaise(c, s, fond, haut);
             // Le lit, posé à hauteur de pas sur le bout du pont, la tête contre le mur ; au-dessus, contre le mur aussi, la

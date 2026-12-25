@@ -17,7 +17,6 @@ final class Commandes implements TabExecutor {
 
     @Override
     public boolean onCommand(CommandSender s, Command k, String nom, String[] a) {
-        if (k.getName().equals("cloudex-direct")) { if (!(s instanceof Player)) pvp.garde.commande(a); return true; }
         if (k.getName().equals("recul")) { recul(s, a); return true; }
         if (!(s instanceof Player j)) { s.sendMessage("Commande réservée aux joueurs."); return true; }
         Player autre = a.length > 0 ? Bukkit.getPlayer(a[0]) : null;

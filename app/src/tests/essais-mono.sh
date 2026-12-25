@@ -10,7 +10,7 @@ D="$1"; T="$(mktemp -d)"; P=$((20000 + $$ % 380 * 32)); ESSAIS= LISTE= FAUX=
 trap 'kill $ESSAIS $FAUX 2>/dev/null || true; rm -rf "$T"' EXIT
 trap 'exit 1' TERM INT
 
-compiler() { mcs -langversion:5 -codepage:utf8 -r:System.Web.Extensions.dll -r:System.IO.Compression.dll -r:System.IO.Compression.FileSystem.dll -out:"$T/$1/essai-$1.exe" "$ICI/essai-$1.cs"; }
+compiler() { mcs -langversion:5 -codepage:utf8 -r:System.Web.Extensions.dll -r:System.IO.Compression.dll -r:System.IO.Compression.FileSystem.dll -out:"$T/$1/essai-$1.exe" "$ICI/essai-$1.cs" $2; }
 # essai <nom> <titre> <arguments> : compile l'essai puis le lance, en fond, dans un dossier à lui où l'appli est
 # copiée ; « appli » en premier argument devient le chemin de cette copie. HOME et TMPDIR y sont aussi : ce que
 # l'appli écrit ne se croise pas.
@@ -18,7 +18,7 @@ essai() {
   nom="$1"; titre="$2"; shift 2
   dossier="$T/$nom"; mkdir -p "$dossier/tmp"; cp "$T/Cloudex.exe" "$dossier/"
   if [ "$1" = appli ]; then shift; set -- "$dossier/Cloudex.exe" "$@"; fi
-  (export HOME="$dossier" TMPDIR="$dossier/tmp"; compiler "$nom" && exec mono "$dossier/essai-$nom.exe" "$@") > "$dossier.txt" 2>&1 &
+  (export HOME="$dossier" TMPDIR="$dossier/tmp"; compiler "$nom" "$ICI/essai-commun.cs" && exec mono "$dossier/essai-$nom.exe" "$@") > "$dossier.txt" 2>&1 &
   suivre $! "$nom" "$titre"
 }
 suivre() { ESSAIS="$ESSAIS $1"; LISTE="$LISTE $1:$2"; echo "== $3 (mono)" > "$T/$2.titre"; }
@@ -52,7 +52,7 @@ essai reglages "Essai des réglages d'un serveur" appli
 essai lien-cloudex "Essai des liens cloudex://" appli
 essai optimisation "Essai des optimisations d'office" appli
 # Une fausse box et quatre ports par groupe.
-mkdir "$T/box"; compiler box
+mkdir "$T/box"; compiler box "$ICI/essai-commun.cs"
 for g in 1 2 3 4 5 6 7; do
   b=$((P + g * 4))
   faux "$ICI/essai-box.mjs" $b $((b + 1)) $((b + 2))

@@ -59,9 +59,6 @@ class Maison {
         else for (int x = x0; x <= x1; x++) { b(x, y + h, z0, de(Material.DARK_OAK_STAIRS, 7)); b(x, y + h, z1, de(Material.DARK_OAK_STAIRS, 6)); }
     }
 
-    // Une rangée de poutres au plafond, dans le sens de z, tous les quatre blocs.
-    void poutres(int x0, int z0, int x1, int z1, int y) { for (int x = x0 + 3; x < x1 - 1; x += 4) for (int z = z0; z <= z1; z++) if (c.vide(x, y, z)) b(x, y, z, de(Material.LOG_2, 9)); }
-
     void tapis(int x0, int z0, int x1, int z1, int y, int fond, int bord) {
         for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) if (c.vide(x, y, z)) b(x, y, z, de(Material.CARPET, x == x0 || x == x1 || z == z0 || z == z1 ? bord : fond));
     }

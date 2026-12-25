@@ -144,11 +144,9 @@ final class Menus implements Listener {
         if (x.partie()) {
             if (n <= x.max) l.add(salle(j, x));
         } else l.addAll(files(j, x));
-        if (g == null) {
-            if (x.libre()) {
-                Combat c = pvp.combatLibre(x);
-                l.add(new Case(Texte.nomme(new ItemStack(Material.GOLD_AXE), "§6§lCombat libre", "§7On entre et on sort quand on veut", c == null ? null : "§7Dans l'arène §f" + c.combattants.size(), "", "§aClic : entrer"), (q, k) -> { q.closeInventory(); pvp.entrerLibre(q, x); }));
-            }
+        if (g == null && x.libre()) {
+            Combat c = pvp.combatLibre(x);
+            l.add(new Case(Texte.nomme(new ItemStack(Material.GOLD_AXE), "§6§lCombat libre", "§7On entre et on sort quand on veut", c == null ? null : "§7Dans l'arène §f" + c.combattants.size(), "", "§aClic : entrer"), (q, k) -> { q.closeInventory(); pvp.entrerLibre(q, x); }));
         }
         if (n == 1 && x.camps()) l.add(new Case(Texte.nomme(new ItemStack(Material.CAKE), "§d§lEn équipes", "§72v1, 5v4, 5v5… le nombre que vous voulez", "", g == null ? "§aClic : ouvrir un groupe" : "§aClic : voir ton groupe"), (q, k) -> {
             if (pvp.groupes.de(q) != null) { groupe(q); return; }
@@ -320,7 +318,7 @@ final class Menus implements Listener {
             f.setAccessible(true);
             f.set(m, ((org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer) j).getProfile());
             i.setItemMeta(m);
-        } catch (ReflectiveOperationException e) { return Texte.tete(j.getName()); }
+        } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
         return i;
     }
 
@@ -329,7 +327,7 @@ final class Menus implements Listener {
     // Un clic prend une case, un second l'échange avec une autre ; les touches 1 à 9 envoient dans la barre.
     static final class Edition {
         final Pvp pvp; final Mode mode; final Menu menu; final ItemStack[] kit; int[] ordre; int prise = -1;
-        Edition(Pvp pvp, Mode mode, Menu menu, int[] ordre) { this.pvp = pvp; this.mode = mode; this.menu = menu; kit = mode.kit.pour(DyeColor.RED); this.ordre = ordre; }
+        Edition(Pvp pvp, Mode mode, Menu menu, int[] garde) { this.pvp = pvp; this.mode = mode; this.menu = menu; kit = mode.kit.pour(DyeColor.RED); ordre = garde != null && garde.length == 36 ? garde.clone() : neuf(kit); }
 
         static int caseDe(int raw) { return raw < 0 ? -1 : raw < 27 ? raw + 9 : raw >= 36 && raw < 45 ? raw - 36 : -1; }
         static int brute(int s) { return s < 9 ? s + 36 : s - 9; }
@@ -376,9 +374,8 @@ final class Menus implements Listener {
 
     void editer(Player j, Mode x) {
         Menu m = new Menu("§8Kit " + x.nom, 6);
-        ItemStack[] kit = x.kit.pour(DyeColor.RED);
         int[] garde = pvp.fiche(j).kits.get(x.id);
-        m.edition = new Edition(pvp, x, m, garde != null && garde.length == 36 ? garde.clone() : Edition.neuf(kit));
+        m.edition = new Edition(pvp, x, m, garde);
         m.edition.dessiner();
         j.openInventory(m.inv);
     }

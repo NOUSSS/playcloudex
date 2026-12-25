@@ -45,8 +45,6 @@ def section(s, titre, fin="card mt-3"):
 def valeurs(s):
     # Blocs « clé / valeur » des cartes Stats, Movement et Others.
     r = {}
-    for b in re.findall(r'<div class="d-flex justify-content-between p-2 align-items-center border-bottom">(.*?)</div>\s*</div>?', s, re.S):
-        pass
     for m in re.finditer(r'border-bottom">\s*<div>(.*?)</div>(.*?)<div>([^<]*)</div>\s*</div>', s, re.S):
         r.setdefault(texte(m.group(1)), texte(m.group(3)))   # la 1re valeur : stats de base (pas celles du niveau 80)
     return r
@@ -142,7 +140,6 @@ for href in objets_liens:
         ats = [(texte(n), ic) for ic, n in re.findall(r'T_icon_buildObject_([A-Za-z0-9_]+)\.webp"[^>]*class="size32"/>([^<]+)</a>', prod) if not n.startswith("fr_")][:6]
         o["ateliers"] = [n for n, _ in ats]
         o["atIc"] = [ic for _, ic in ats]   # icônes des ateliers (T_icon_buildObject_…)
-        rang = re.search(r"<tbody>\s*<tr>(.*?)</tr>|<tbody>(.*?)(?:<tr>|$)", bloc, re.S)
         lignes = re.split(r"<tr>", bloc.split("<tbody>", 1)[-1])
         # La table liste aussi les recettes qui UTILISENT l'objet : garder la ligne dont le produit est l'objet.
         premiere = next((l for l in lignes if len(l.split("<td>")) > 2 and re.search(r'href="' + re.escape(href) + '"', l.split("<td>")[2])), "")

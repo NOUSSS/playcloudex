@@ -44,7 +44,7 @@ namespace Cloudex
             Nuage.EnParallele(aPoser.Select(e => e.Value).GroupBy(f => f.H).Select(g => g.First()).ToList(), Nuage.Transferts, f =>
             {
                 annulation.ThrowIfCancellationRequested();
-                Nuage.RecupererObjet(f.H, Path.Combine(reception, f.H), null, null, annulation, Math.Max(0, f.T));
+                Nuage.RecupererObjet(f.H, Path.Combine(reception, f.H), null, Math.Max(0, f.T), annulation);
             });
             annulation.ThrowIfCancellationRequested();
 

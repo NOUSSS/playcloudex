@@ -37,20 +37,26 @@ export const duree = (secondes) => {
 export const TEXTE_MAX = 16 * 1024 * 1024;
 const OBJET_MAX = 48 * 1024 * 1024, NBT_MAX = 16 * 1024 * 1024, JSON_MAX = 8 * 1024 * 1024;
 const NBT_VALEURS = 1e6;   // valeurs lues dans un fichier NBT
-async function decompresser(flux, max) {
-  const lecteur = flux.pipeThrough(new DecompressionStream("gzip")).getReader(), morceaux = [];
+// Tout un flux, ou null s'il dépasse max octets (lu par morceaux, jamais en entier).
+export async function lireBorne(flux, max) {
+  const lecteur = flux.getReader(), morceaux = [];
   let n = 0;
   for (;;) {
     const { done, value } = await lecteur.read();
     if (done) break;
     n += value.length;
-    if (n > max) { lecteur.cancel().catch(() => {}); throw new Error("fichier trop gros : plus de " + max / 1048576 + " Mo"); }
+    if (n > max) { lecteur.cancel().catch(() => {}); return null; }
     morceaux.push(value);
   }
   const tout = new Uint8Array(n);
   let i = 0;
   for (const m of morceaux) { tout.set(m, i); i += m.length; }
   return tout;
+}
+async function decompresser(flux, max) {
+  const o = await lireBorne(flux.pipeThrough(new DecompressionStream("gzip")), max);
+  if (!o) throw new Error("fichier trop gros : plus de " + max / 1048576 + " Mo");
+  return o;
 }
 export async function octetsObjet(env, id, h, max = OBJET_MAX) {
   if (!/^[0-9a-f]{64}$/.test(h || "")) return null;
@@ -84,12 +90,8 @@ export async function octetsGardes(env, id, h) {
   return o;
 }
 
-export async function texteObjet(env, id, h) {
-  const o = await octetsObjet(env, id, h, JSON_MAX);
-  return o ? new TextDecoder().decode(o) : null;
-}
 export async function jsonObjet(env, id, h) {
-  try { const t = await texteObjet(env, id, h); return t == null ? null : JSON.parse(t); } catch (e) { return null; }
+  try { const o = await octetsObjet(env, id, h, JSON_MAX); return o ? JSON.parse(new TextDecoder().decode(o)) : null; } catch (e) { return null; }
 }
 
 // Manifeste d'une génération : { generation, date, par, base, fichiers: { chemin: { h, t } } }.
@@ -210,7 +212,6 @@ export function morceau(region, k) {
   try {
     if (sorte === 2) return new Uint8Array(inflateSync(brut, { maxOutputLength: NBT_MAX }));
     if (sorte === 3) return brut;
-    if (sorte === 1) return null;   // gzip par chunk : jamais vu depuis 1.2, non géré
   } catch (e) { return null; }
   return null;
 }
@@ -287,7 +288,7 @@ export const AIRS = new Set(["air", "cave_air", "void_air"]);
 
 // ------------------------------------------------------------------ objets
 
-const nombre = (v, defaut = 0) => (Number.isFinite(v) ? v : defaut);
+export const nombre = (v, defaut = 0) => (Number.isFinite(v) ? v : defaut);
 
 // Un texte écrit par un joueur tient sur une ligne : ni retour à la ligne, ni caractère invisible.
 export const uneLigne = (t) => String(t == null ? "" : t).replace(/[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]+/g, " ");

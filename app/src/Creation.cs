@@ -160,7 +160,7 @@ namespace Cloudex
                     foreach (var v in versions)
                     {
                         string s = v as string;
-                        if (s != null && VersionFinale.IsMatch(s) && Comparer(s, "1.21") >= 0) liste.Add(s);
+                        if (s != null && VersionFinale.IsMatch(s) && Comparer(s, Modpacks.Minimum) >= 0) liste.Add(s);
                     }
                 }
             liste.Sort((a, b) => Comparer(b, a));
@@ -671,7 +671,7 @@ namespace Cloudex
             }
             // Un monde sans identifiant valable (dossier renommé) en reçoit un neuf : seule la carte
             // découverte des joueurs, rangée sous l'ancien nom, ne suivrait pas.
-            if (MondePalworld == null) MondePalworld = NouveauMonde();
+            if (MondePalworld == null) MondePalworld = Guid.NewGuid().ToString("N").ToUpperInvariant();
             var corps = Corps();
             corps["essai"] = true;
             Verifier(Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, ""));
@@ -682,14 +682,12 @@ namespace Cloudex
 
             string temp = Dossier + ".creation";
             if (Directory.Exists(temp)) Directory.Delete(temp, true);
-            Directory.CreateDirectory(temp);
             try
             {
                 if (SourcePalworld != null)
                 {
                     Etape("lancement", "Copie du monde (l'original n'est pas touché)…", 0, 0);
-                    Directory.Delete(temp);
-                    global::Cloudex.Palworld.Importer(SourcePalworld, temp, t => { });
+                    global::Cloudex.Palworld.Importer(SourcePalworld, temp);
                     if (compteSteam != null)
                     {
                         Etape("lancement", "Reprise du personnage de l'hôte, de ses pals et de sa guilde…", 0, 0);
@@ -704,7 +702,7 @@ namespace Cloudex
                     // Lus au démarrage seulement : le premier hébergement les prend.
                     if (partie.Count > 0) File.WriteAllBytes(Path.Combine(temp, ReglagesPalworld.Fichier), ReglagesPalworld.Avec(null, partie));
                 }
-                if (!global::Cloudex.Palworld.AUnMonde(temp)) throw new Exception("pas de Level.sav dans le monde créé");
+                if (!File.Exists(Path.Combine(temp, "Level.sav"))) throw new Exception("pas de Level.sav dans le monde créé");
             }
             catch
             {
@@ -726,13 +724,6 @@ namespace Cloudex
             if (string.IsNullOrEmpty(Json.Texte(r.Donnees, "relais")))
                 Remarques.Add("le cloud ne lui a pas donné d'adresse, on ne pourra pas le rejoindre tant qu'il n'en a pas");
             return r.Donnees;
-        }
-
-        static string NouveauMonde()
-        {
-            var octets = new byte[16];
-            using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(octets);
-            return BitConverter.ToString(octets).Replace("-", "").ToUpperInvariant();
         }
 
         Dictionary<string, object> Corps()
@@ -766,12 +757,11 @@ namespace Cloudex
                 case "monde-pris": throw new Exception("ce monde est déjà ton serveur « " + Json.Texte(r.Donnees, "nom") + " »");
                 case "existe": throw new Exception("un serveur porte déjà cette adresse");
                 case "dns-pris": throw new Exception(Json.Texte(r.Donnees, "nom") + " est déjà utilisé. Choisis une autre adresse");
-                case "sous-domaine": throw new Exception("cette adresse est réservée ou invalide");
+                case "sous-domaine": case "id": throw new Exception("cette adresse est réservée ou invalide");
                 case "dns": throw new Exception("l'adresse n'a pas pu être vérifiée : " + Json.Texte(r.Donnees, "detail"));
                 case "domaine": throw new Exception("ce domaine ne peut pas servir d'adresse");
                 case "jeton-dns": if (Connexion.Installation != null) throw new Exception("choisis d'abord un domaine pour l'adresse du serveur");
                     throw new Exception("ton cloud n'a pas de jeton DNS Cloudflare (secret CF_DNS)");
-                case "id": throw new Exception("cette adresse est réservée ou invalide");
                 case "nom": throw new Exception("il faut un nom au serveur");
                 case "jeu": throw new Exception("ton cloud ne connaît pas ce jeu. Redéploie-le (worker\\deployer.ps1)");
                 case "monde": throw new Exception("identifiant du monde Palworld invalide");
@@ -1001,11 +991,6 @@ namespace Cloudex
                     Remarques.Add(j + " n'est pas dans la liste blanche (pseudo inconnu chez Mojang ?)");
         }
 
-        // Transport des joueurs Bedrock : depuis Bedrock 26.60, les clients ne parlent plus que NetherNet.
-        public const string Transport = "nethernet";
-
-        public static bool NetherNet { get { return Transport != "raknet"; } }
-
         // Réglages de Geyser, remis à la création, à chaque lancement et quand l'adresse est connue. Vrai si
         // le fichier a changé. annonce : « ip:port » de la box où jouer en UDP, ou null pour garder celle
         // déjà écrite. portBedrock : Geyser l'écoute en TCP (signalisation, qui ne peut pas partager le port
@@ -1017,29 +1002,27 @@ namespace Cloudex
             if (!File.Exists(f)) return false;
             string avant = File.ReadAllText(f, Encoding.UTF8);
             var y = new ConfigYaml(avant);
-            bool propre = portBedrock > 0 && NetherNet;
+            bool propre = portBedrock > 0;
             y.Regler("bedrock/address", propre && reseau ? "0.0.0.0" : "127.0.0.1");
             y.Regler("bedrock/clone-remote-port", propre ? "false" : "true");
             if (propre) y.Regler("bedrock/port", portBedrock.ToString());
-            y.Regler("bedrock/transport", Transport);
-            if (NetherNet)
+            // Depuis Bedrock 26.60, les clients ne parlent plus que NetherNet.
+            y.Regler("bedrock/transport", "nethernet");
+            y.Regler("bedrock/webrtc-port", "0");   // NetherNet sur le port du jeu
+            // Consoles (Consoles.cs) : sans port de l'emplacement, il faut une signalisation locale (port
+            // de Java + 1) vers laquelle MCXboxBroadcast relaie les joueurs.
+            y.Regler("bedrock/signaling/mode", propre || Consoles.Installee(dossier) ? "hybrid" : "nxs");
+            // Sans adresse annoncée, Geyser trouverait par STUN celle de la box, sans savoir si le port
+            // y est ouvert : ainsi, il attend celle que le Worker a jointe pour démarrer NetherNet.
+            y.Regler("bedrock/signaling/stun-discovery", "false");
+            y.Regler("advanced/nxs/stun-discovery", "false");
+            if (annonce != null)
             {
-                y.Regler("bedrock/webrtc-port", "0");   // NetherNet sur le port du jeu
-                // Consoles (Consoles.cs) : sans port de l'emplacement, il faut une signalisation locale (port
-                // de Java + 1) vers laquelle MCXboxBroadcast relaie les joueurs.
-                y.Regler("bedrock/signaling/mode", propre || Consoles.Installee(dossier) ? "hybrid" : "nxs");
-                // Sans adresse annoncée, Geyser trouverait par STUN celle de la box, sans savoir si le port
-                // y est ouvert : ainsi, il attend celle que le Worker a jointe pour démarrer NetherNet.
-                y.Regler("bedrock/signaling/stun-discovery", "false");
-                y.Regler("advanced/nxs/stun-discovery", "false");
-                if (annonce != null)
-                {
-                    var liste = annonce.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
-                    // Une seule liste depuis Geyser 2.12.1, sous signaling ; l'ancienne (signaling > nxs)
-                    // reste pour un Geyser plus vieux.
-                    y.ReglerListe("bedrock/signaling/advertise-addresses", liste);
-                    y.ReglerListe("bedrock/signaling/nxs/advertise-addresses", liste);
-                }
+                var liste = annonce.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+                // Une seule liste depuis Geyser 2.12.1, sous signaling ; l'ancienne (signaling > nxs)
+                // reste pour un Geyser plus vieux.
+                y.ReglerListe("bedrock/signaling/advertise-addresses", liste);
+                y.ReglerListe("bedrock/signaling/nxs/advertise-addresses", liste);
             }
             string apres = y.Texte();
             if (apres == avant) return false;
@@ -1438,7 +1421,6 @@ namespace Cloudex
                 m["avant"] = vus;
                 m["rayon"] = Rayon;
                 m["finie"] = false;
-                m.Remove("fin");
                 Json.Ecrire(Path.Combine(dossier, Marque), m);
                 return;
             }
@@ -1455,7 +1437,6 @@ namespace Cloudex
             var m = LireMarque(dossier);
             if (m == null) return;
             m["finie"] = true;
-            m["fin"] = DateTime.UtcNow.ToString("s") + "Z";
             Json.Ecrire(Path.Combine(dossier, Marque), m);
         }
 
@@ -1504,11 +1485,6 @@ namespace Cloudex
             var e = zip.GetEntry(nom);
             if (e == null) return null;
             using (var flux = e.Open()) return new UTF8Encoding(false).GetString(Flux.Lire(flux, 1 << 20)).TrimStart('\uFEFF');
-        }
-
-        static string Sha(string texte)
-        {
-            using (var sha = SHA256.Create()) return Nuage.Hex(sha.ComputeHash(Encoding.UTF8.GetBytes(texte)));
         }
 
         // Le jar extrait par paperclip est-il celui de ce server.jar ? Même nom d'une version de Paper à
@@ -1577,7 +1553,7 @@ namespace Cloudex
             catch { }
             try { modules = new FileInfo(Path.Combine(racineJava, "lib", "modules")).Length.ToString(); }
             catch { }
-            string cle = Sha(versions + "|" + bibliotheques + "|" + principale + "|" + release + "|" + modules + "|" + jvm).Substring(0, 16);
+            string cle = Nuage.Sha(versions + "|" + bibliotheques + "|" + principale + "|" + release + "|" + modules + "|" + jvm).Substring(0, 16);
             // Deux échecs (cache pas fabriqué, ou serveur arrêté avant d'être prêt) : lancement habituel.
             if (Echecs(dossierAot, cle) >= EchecsMax) return null;
             var lancement = new Lancement { Classpath = classpath, Cle = cle, DossierAot = dossierAot, Empreintes = empreintes };
@@ -1603,7 +1579,6 @@ namespace Cloudex
 
         public static void NoterEchec(Lancement l, string detail)
         {
-            if (l == null) return;
             try { File.AppendAllText(Path.Combine(l.DossierAot, "paper-" + l.Cle + FinEchecs), DateTime.Now.ToString("s") + " " + detail + "\n"); }
             catch { }
         }
@@ -1790,7 +1765,6 @@ namespace Cloudex
             using (var p = new Process { StartInfo = infos })
             {
                 p.OutputDataReceived += (o, a) => { if (a.Data != null && a.Data.Contains("Done (")) pret.Set(); };
-                p.ErrorDataReceived += (o, a) => { };
                 p.Start();
                 GroupeProcessus.Rattacher(p);
                 try { p.PriorityClass = ProcessPriorityClass.BelowNormal; }
@@ -1865,9 +1839,7 @@ namespace Cloudex
         // Renvoie ce qu'il faut dire au journal (null : rien à faire).
         public static string Fabriquer(string dossier, string java, string jvm, Lancement l, CancellationToken annul)
         {
-            if (l == null || l.Configuration == null || l.Cache == null || File.Exists(l.Cache)) return null;
             var conf = new FileInfo(l.Configuration);
-            if (!conf.Exists) return null;
             string partiel = l.Cache + ".partiel";
             try { File.Delete(partiel); }
             catch { }
@@ -1937,10 +1909,11 @@ namespace Cloudex
         static DateTime cacheDu;
         static readonly object verrouCache = new object();
 
-        public static List<AFaire> DerniersEnCache()
+        // memeVieux : le réseau seulement si l'appli n'a encore rien vérifié.
+        public static List<AFaire> DerniersEnCache(bool memeVieux = false)
         {
             lock (verrouCache)
-                if (enCache != null && DateTime.Now - cacheDu < TimeSpan.FromMinutes(50)) return enCache;
+                if (enCache != null && (memeVieux || DateTime.Now - cacheDu < TimeSpan.FromMinutes(50))) return enCache;
             return Derniers();
         }
 
@@ -2096,9 +2069,7 @@ namespace Cloudex
                 return faits;
             }
             if (la.Count == Geyser.Length) return faits;
-            List<AFaire> derniers;
-            lock (verrouCache) derniers = enCache;
-            if (derniers == null) derniers = DerniersEnCache();
+            var derniers = DerniersEnCache(true);
             var aPoser = derniers.Where(p => DeBedrock(p) && !File.Exists(Path.Combine(dossier, p.Fichier))).ToList();
             var poses = aPoser.TakeWhile(p => DepuisReserve(p, Path.Combine(dossier, p.Fichier))).ToList();
             if (poses.Count < aPoser.Count)
@@ -2119,11 +2090,8 @@ namespace Cloudex
         {
             var faits = new List<string>();
             if (!AMettreAJour(dossier)) return faits;
-            // Même vieilles de plus de 50 min : ce sont celles de la réserve. Le réseau seulement si l'appli
-            // n'a encore rien vérifié.
-            List<AFaire> derniers;
-            lock (verrouCache) derniers = enCache;
-            if (derniers == null) derniers = DerniersEnCache();
+            // Même vieilles de plus de 50 min : ce sont celles de la réserve.
+            var derniers = DerniersEnCache(true);
             foreach (var p in derniers)
             {
                 string chemin = Path.Combine(dossier, p.Fichier);
@@ -2172,10 +2140,7 @@ namespace Cloudex
             if (jar == null) return false;
             string chemin = Path.Combine(dossier, Fichier.Replace('\\', Path.DirectorySeparatorChar));
             if (File.Exists(chemin) && File.ReadAllBytes(chemin).SequenceEqual(jar)) return false;
-            Directory.CreateDirectory(Path.GetDirectoryName(chemin));
-            File.WriteAllBytes(chemin + ".tmp", jar);
-            if (File.Exists(chemin)) File.Delete(chemin);
-            File.Move(chemin + ".tmp", chemin);
+            ServeurPvp.Ecrire(chemin, jar);
             return true;
         }
 
@@ -2312,7 +2277,6 @@ namespace Cloudex
             var pile = new List<KeyValuePair<int, string>>();
             for (int i = 0; i < lignes.Count; i++)
             {
-                if (Vide(lignes[i]) || lignes[i].TrimStart().StartsWith("-")) continue;
                 var m = Cle.Match(lignes[i]);
                 if (!m.Success) continue;
                 int r = m.Groups[1].Length;

@@ -3,22 +3,14 @@
 // groupes, à lancer ensemble, chacun avec sa fausse box.
 // Usage : node essai-box.mjs 19000 15351 18790 & mono essai-box.exe <Cloudex.exe> 19000 15351 18790 <groupe, de 1 à 7>
 using System;
-using System.IO;
 using System.Net;
 using System.Reflection;
 using System.Text;
 
-static class EssaiBox
+class EssaiBox : EssaiCommun
 {
-    static int ok, ko;
     static string http;
     static Type box;
-
-    static void Cas(string nom, bool bon, string detail = "")
-    {
-        Console.WriteLine((bon ? "OK    " : "ECHEC ") + nom + (bon || detail == "" ? "" : " : " + detail));
-        if (bon) ok++; else ko++;
-    }
 
     static string Requete(string chemin, string corps)
     {
@@ -47,7 +39,6 @@ static class EssaiBox
     {
         Console.OutputEncoding = new UTF8Encoding(false);
         box = Assembly.LoadFrom(args[0]).GetType("Cloudex.Box");
-        if (box == null) { Console.WriteLine("ECHEC Box introuvable"); return 1; }
         box.GetField("PortSsdp").SetValue(null, int.Parse(args[1]));
         box.GetField("PortPmp").SetValue(null, int.Parse(args[2]));
         http = "http://127.0.0.1:" + args[3];

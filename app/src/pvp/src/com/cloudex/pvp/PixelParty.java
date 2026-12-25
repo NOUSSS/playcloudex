@@ -73,7 +73,6 @@ final class PixelParty extends Jeu {
         WorldServer w = Monde.nms(c.terrain.monde);
         int bx = c.terrain.ox + x, bz = c.terrain.oz + z;
         ChunkSection s = w.chunkProviderServer.getChunkAt(bx >> 4, bz >> 4).getSections()[y >> 4];
-        if (s == null) return;
         s.setType(bx & 15, y & 15, bz & 15, Block.getById(m.getId()).fromLegacyData(data));
         w.getPlayerChunkMap().flagDirty(new BlockPosition(bx, y, bz));
     }
@@ -144,12 +143,6 @@ final class PixelParty extends Jeu {
             case COURIR -> tomber();
             case CHUTE -> trier();
         }
-    }
-
-    private List<Combat.Combattant> vivants() {
-        List<Combat.Combattant> l = new ArrayList<>();
-        for (Combat.Combattant m : c.combattants.values()) { Player j = m.joueur(); if (j != null && c.actif(j) == m) l.add(m); }
-        return l;
     }
 
     private void annoncer() {

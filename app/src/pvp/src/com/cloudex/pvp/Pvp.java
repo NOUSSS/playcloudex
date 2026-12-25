@@ -63,7 +63,6 @@ public final class Pvp extends JavaPlugin implements Listener {
     final Duels duels = new Duels(this);
     final Rejouer rejouer = new Rejouer(this);
     final Menus menus = new Menus(this);
-    final Boutique boutique = new Boutique();
     final Affichage affichage = new Affichage(this);
     final Resultats resultats = new Resultats(this);
     final Camera camera = new Camera(this);
@@ -321,7 +320,6 @@ public final class Pvp extends JavaPlugin implements Listener {
         accueil.accueillir(j, false);
         affichage.arrivee(j);
         Texte.titre(j, Texte.TITRE, "§7Clique avec la boussole pour jouer", 10, 50, 20);
-        garde.prevenir(j);
         if (!fiche(j).vide()) garder(fiche(j));   // son pseudo a pu changer
     }
 

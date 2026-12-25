@@ -27,7 +27,7 @@ final class Piste {
             return false;
         }
 
-        // Distance parcourue le long du chemin, de 0 à longueur().
+        // Distance parcourue le long du chemin.
         double avance(double x, double y, double z) {
             double fait = 0, mieux = 0, pres = Double.MAX_VALUE;
             for (int i = 0; i + 1 < chemin.length; i++) {
@@ -40,8 +40,6 @@ final class Piste {
             }
             return mieux;
         }
-
-        double longueur() { double l = 0; for (int i = 0; i + 1 < chemin.length; i++) { int[] a = chemin[i], b = chemin[i + 1]; l += Math.sqrt(Math.pow(b[0] - a[0], 2) + Math.pow(b[1] - a[1], 2) + Math.pow(b[2] - a[2], 2)); } return l; }
 
         // Tombé trop bas, ou parti ailleurs.
         boolean dehors(double x, double y, double z) {

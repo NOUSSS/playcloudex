@@ -171,13 +171,12 @@ final class Deguisement {
 
     // Ce qu'un coup peut toucher : le bloc vu par les autres, là où il est ou là où il était il y a un instant.
     boolean touche(net.minecraft.server.v1_8_R3.Vec3D a, net.minecraft.server.v1_8_R3.Vec3D b) {
-        if (pose != null) return coupe(ici(), 0, a, b);
-        for (Location l : traces) if (coupe(l, .1, a, b)) return true;
+        for (Location l : traces) if (coupe(l, a, b)) return true;
         return false;
     }
 
-    private static boolean coupe(Location l, double marge, net.minecraft.server.v1_8_R3.Vec3D a, net.minecraft.server.v1_8_R3.Vec3D b) {
-        AxisAlignedBB t = new AxisAlignedBB(l.getX() - .5 - marge, l.getY() - marge, l.getZ() - .5 - marge, l.getX() + .5 + marge, l.getY() + 1 + marge, l.getZ() + .5 + marge);
+    private static boolean coupe(Location l, net.minecraft.server.v1_8_R3.Vec3D a, net.minecraft.server.v1_8_R3.Vec3D b) {
+        AxisAlignedBB t = new AxisAlignedBB(l.getX() - .6, l.getY() - .1, l.getZ() - .6, l.getX() + .6, l.getY() + 1.1, l.getZ() + .6);
         return a.a >= t.a && a.a <= t.d && a.b >= t.b && a.b <= t.e && a.c >= t.c && a.c <= t.f || t.a(a, b) != null;
     }
 

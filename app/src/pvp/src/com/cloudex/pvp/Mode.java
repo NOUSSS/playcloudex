@@ -38,7 +38,6 @@ final class Mode {
     boolean degats = true, chute = true, faim, regen = true, construire, figer, voirSante, remettre, recharge, jeter, fixe;   // recharge : la flèche revient ; jeter : même ses armes ; fixe : l'inventaire ne se range pas et ne se jette pas
     int reapparition;               // tics avant de revenir
     double perle = 16;              // secondes entre deux perles
-    int vieMax = 20;
     // Partie à plusieurs, par une salle d'attente et sans ELO : de min à max joueurs (max à 0 : pas une
     // partie), en « equipes » équipes au plus de parEquipe au plus (1 : chacun pour soi).
     int min = 2, max, parEquipe = 1, equipes = Integer.MAX_VALUE;
@@ -108,12 +107,13 @@ final class Mode {
 
     static final Enchantment TRANCHANT = Enchantment.DAMAGE_ALL, PROT = Enchantment.PROTECTION_ENVIRONMENTAL, SOLIDE = Enchantment.DURABILITY,
         FEU = Enchantment.FIRE_ASPECT, EFFICACE = Enchantment.DIG_SPEED, PROJ = Enchantment.PROTECTION_PROJECTILE, PUISSANCE = Enchantment.ARROW_DAMAGE,
-        INFINI = Enchantment.ARROW_INFINITE, RECUL = Enchantment.KNOCKBACK, CHUTE = Enchantment.PROTECTION_FALL;
+        INFINI = Enchantment.ARROW_INFINITE, RECUL = Enchantment.KNOCKBACK;
 
     static ItemStack o(Material m) { return Texte.objet(m); }
     static ItemStack o(Material m, int n) { return Texte.objet(m, n, 0); }
     static ItemStack o(Material m, int n, int d) { return Texte.objet(m, n, d); }
-    static ItemStack e(ItemStack i, Object... p) { return Texte.enchanter(i, p); }
+    // e(objet, enchantement, niveau, …) : au-delà des niveaux normaux aussi.
+    static ItemStack e(ItemStack i, Object... p) { for (int k = 0; k < p.length; k += 2) i.addUnsafeEnchantment((Enchantment) p[k], (Integer) p[k + 1]); return i; }
     static ItemStack inc(ItemStack i) { return Texte.incassable(i); }
 
     static ItemStack[] vide() { return new ItemStack[40]; }

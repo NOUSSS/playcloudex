@@ -4,14 +4,12 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows.Forms;
 
 namespace Cloudex
 {
@@ -470,8 +468,7 @@ namespace Cloudex
             directEtat = joint ? "actif" : "bloque";
             directRaison = raison;
             dernierEssaiDirect = DateTime.Now;
-            if (joint && directEtape != null) directEtape = "fini";
-            else directEtape = joint ? directEtape : null;
+            directEtape = joint && directEtape != null ? "fini" : null;
             string avant = souciAdresse == null ? null : souciAdresse.Code;
             souciAdresse = joint ? null : SouciBox(raison);
             if (joint) entrent();
@@ -539,16 +536,15 @@ namespace Cloudex
                 bool refaire = false;
                 foreach (var x in toutes)
                 {
-                    var y = x;
                     try
                     {
-                        Box.Ouverture n = await Task.Run(() => ConnexionDirecte.Renouveler(y));
-                        if (n != null && n.IpExterne != y.IpExterne) { y.IpExterne = n.IpExterne; refaire = true; }
+                        Box.Ouverture n = await Task.Run(() => ConnexionDirecte.Renouveler(x));
+                        if (n != null && n.IpExterne != x.IpExterne) { x.IpExterne = n.IpExterne; refaire = true; }
                     }
-                    catch (Exception ex) { Journal("[Appli] Ta box n'a pas redonné le port " + y.Externe + " (" + ex.Message + ")."); refaire = true; }
+                    catch (Exception ex) { Journal("[Appli] Ta box n'a pas redonné le port " + x.Externe + " (" + ex.Message + ")."); refaire = true; }
                 }
                 // Arrêté ou refermé pendant le renouvellement : rien ne doit rester ouvert.
-                if (directOuverture != o) { foreach (var x in toutes) { var y = x; var t = Task.Run(() => ConnexionDirecte.Fermer(y)); } continue; }
+                if (directOuverture != o) { foreach (var x in toutes) { var t = Task.Run(() => ConnexionDirecte.Fermer(x)); } continue; }
                 if (refaire) EssayerDirect();
             }
         }

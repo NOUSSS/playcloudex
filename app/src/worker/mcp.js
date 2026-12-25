@@ -13,6 +13,7 @@
 import { MOTS } from "./mcp-mots.js";
 import { LOGOS, agentDe } from "./mcp-agents.js";
 import { IMAGES, ICONES } from "./mcp-images.js";
+import { lireBorne } from "./mcp-monde.js";
 import { lireRegistre, normaliserCode, NOMS_JEU, listeOutils, appelerOutil, INSTRUCTIONS } from "./mcp-outils.js";
 
 const VERSIONS_ANCIENNES = ["2025-11-25", "2025-06-18", "2025-03-26"];   // avec initialize
@@ -216,22 +217,11 @@ const nomPropre = (n) => String(n || "").replace(/[\p{Cc}\p{Cf}<>]/gu, "").trim(
 const logoPropre = (l) => (typeof l === "string" && /^https:\/\//.test(l) && l.length < 400 ? l : null);
 
 const FORMULAIRE_MAX = 65536, MCP_MAX = 1024 * 1024;   // octets d'un corps reçu
-// Corps d'une réponse ou d'une requête en texte, ou null s'il dépasse max octets (lu par morceaux, jamais en entier).
+// Corps d'une réponse ou d'une requête en texte, ou null s'il dépasse max octets.
 async function texteBorne(r, max) {
   if (!r.body) return "";
-  const lecteur = r.body.getReader(), morceaux = [];
-  let n = 0;
-  for (;;) {
-    const { done, value } = await lecteur.read();
-    if (done) break;
-    n += value.length;
-    if (n > max) { lecteur.cancel().catch(() => {}); return null; }
-    morceaux.push(value);
-  }
-  const tout = new Uint8Array(n);
-  let i = 0;
-  for (const m of morceaux) { tout.set(m, i); i += m.length; }
-  return new TextDecoder().decode(tout);
+  const o = await lireBorne(r.body, max);
+  return o && new TextDecoder().decode(o);
 }
 
 // client_id → { id, nom, logo, retours, cimd } ou null.
@@ -485,10 +475,10 @@ async function autoriser(requete, env, o) {
   const state = lire("state");
   // Demande fautive : renvoyée à l'agent s'il est connu ou sur ce PC ; sinon une page, pour que Cloudex
   // ne serve pas à rediriger vers n'importe quel site (l'inscription est ouverte à tous, RFC 9700 §4.11.2).
-  const connu = agentDe(client, retour);
-  const versAgent = (champs) => (new URL(retour).protocol === "http:" || connu.cle
+  const qui = agentDe(client, retour);
+  const versAgent = (champs) => (new URL(retour).protocol === "http:" || qui.cle
     ? Response.redirect(urlRetour(retour, { ...champs, state, iss: o }), 302)
-    : pageErreur("Demande refusée", connu.nom + " a envoyé une demande de connexion incomplète (" + champs.error + "). Relance la connexion depuis l'agent."));
+    : pageErreur("Demande refusée", qui.nom + " a envoyé une demande de connexion incomplète (" + champs.error + "). Relance la connexion depuis l'agent."));
   if (lire("response_type") !== "code") return versAgent({ error: "unsupported_response_type" });
   const defi = lire("code_challenge");
   if (lire("code_challenge_method") !== "S256" || !/^[A-Za-z0-9_-]{43}$/.test(defi || ""))
@@ -497,7 +487,6 @@ async function autoriser(requete, env, o) {
   if (ressource && !ressourceValide(ressource, o)) return versAgent({ error: "invalid_target" });
   if (!env.POIVRE) return pageErreur("Cloudex n'est pas prêt", "Le secret POIVRE de cloudex-mcp manque (deployer-mcp.ps1).");
 
-  const qui = agentDe(client, retour);
   const demande = { client_id: client.id, redirect_uri: retour, state, code_challenge: defi, code_challenge_method: "S256", scope: lire("scope"), resource: ressource, response_type: "code" };
   if (get) return pagePhrase(qui, demande);
   if (!(await limite(env.LIMITE, "autoriser:" + ipDe(requete)))) return pagePhrase(qui, demande, { erreur: "Trop d'essais d'un coup : attends une minute." });
@@ -614,7 +603,7 @@ async function appelOutil(params, env, session) {
 function nomEnTete(v) {
   const m = /^=\?base64\?(.*)\?=$/.exec(v || "");
   if (!m) return v;
-  try { return new TextDecoder().decode(Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0))); } catch (e) { return null; }
+  try { return new TextDecoder().decode(deB64url(m[1])); } catch (e) { return null; }
 }
 
 // Protocole 2026-07-28 : sans état, version et client dans _meta de chaque requête.
@@ -695,9 +684,9 @@ async function routeMcp(requete, env, o) {
 
 // ------------------------------------------------------------------ API de l'appli (Mon compte)
 
-// POST /compte/creer { appli, pseudo, codes } ; /compte/synchro { phrase, appli, pseudo, codes } ;
+// POST /compte/creer { appli, codes } ; /compte/synchro { phrase, appli, codes } ;
 // /compte/retrouver, comme synchro, rend en plus les codes des serveurs (PC réinstallé), jamais aux agents ;
-// /compte/couper { phrase, agent } ; /compte/quitter { phrase, appli } ; /compte/changer { phrase, graine, appli, pseudo,
+// /compte/couper { phrase, agent } ; /compte/quitter { phrase, appli } ; /compte/changer { phrase, graine, appli,
 // codes } : une phrase neuve remplace l'ancienne. Réponse : phrase, adresse MCP, serveurs, agents.
 async function reponseCompte(env, o, mots, r, avecCodes) {
   // Compte créé avant le premier serveur : R2 n'a pas encore de registre.
@@ -734,7 +723,6 @@ async function routeCompte(action, requete, env, o) {
   try { d = JSON.parse(await texteBorne(requete, FORMULAIRE_MAX)); } catch (e) { d = null; }
   if (!d || typeof d !== "object") return json({ erreur: "JSON attendu." }, 400);
   const appli = typeof d.appli === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(d.appli) ? d.appli : null;
-  const pseudo = nomPropre(d.pseudo).slice(0, 40);
   if (["creer", "synchro", "retrouver", "quitter", "changer"].includes(action) && !appli) return json({ erreur: "Identifiant d'appli manquant." }, 400);
 
   if (action === "creer") {
@@ -742,7 +730,7 @@ async function routeCompte(action, requete, env, o) {
     if (!Object.keys(serveurs).length && !(await estAdmin(requete, env))) return json({ erreur: "Aucun code de serveur valable : rejoins d'abord un serveur." }, 403);
     for (let essai = 0; essai < 5; essai++) {
       const mots = nouvellePhrase();
-      const r = await gardien(env, "creer", { phrase: await empreintePhrase(env, { cle: mots.map(sansAccent).join(" ") }), appli, pseudo, serveurs });
+      const r = await gardien(env, "creer", { phrase: await empreintePhrase(env, { cle: mots.map(sansAccent).join(" ") }), appli, serveurs });
       if (!r.erreur) return reponseCompte(env, o, mots, r);
     }
     return json({ erreur: "Impossible de créer le compte, réessaie." }, 500);
@@ -752,13 +740,13 @@ async function routeCompte(action, requete, env, o) {
   const phrase = await empreintePhrase(env, p);
   let r;
   const reseau = reseauDe(requete);
-  if (action === "synchro" || action === "retrouver") r = await gardien(env, action, { phrase, reseau, appli, pseudo, serveurs: await serveursDesCodes(env, d.codes) });
+  if (action === "synchro" || action === "retrouver") r = await gardien(env, action, { phrase, reseau, appli, serveurs: await serveursDesCodes(env, d.codes) });
   else if (action === "couper") r = await gardien(env, "couper", { phrase, reseau, agent: String(d.agent || "") });
   else if (action === "quitter") r = await gardien(env, "quitter", { phrase, reseau, appli });
   else if (action === "changer") {
     if (!/^[0-9a-f]{32}$/.test(d.graine || "")) return json({ erreur: "Graine manquante." }, 400);
     p.mots = await phraseSuivante(env, p, d.graine);
-    r = await gardien(env, "changer", { phrase, reseau, appli, pseudo, nouvelle: await empreintePhrase(env, { cle: p.mots.map(sansAccent).join(" ") }), serveurs: await serveursDesCodes(env, d.codes) });
+    r = await gardien(env, "changer", { phrase, reseau, appli, nouvelle: await empreintePhrase(env, { cle: p.mots.map(sansAccent).join(" ") }), serveurs: await serveursDesCodes(env, d.codes) });
     if (r.erreur === "existe") return json({ erreur: "Cette phrase est déjà prise. Réessaie." }, 409);
   } else return json({ erreur: "Action inconnue." }, 404);
   if (r.erreur === "trop") return json({ erreur: "Trop d'essais en ce moment : réessaie dans quelques minutes." }, 429);
@@ -770,7 +758,6 @@ async function routeCompte(action, requete, env, o) {
 // ------------------------------------------------------------------ entrée du Worker
 
 const imagesOctets = {};
-const deBase64 = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
 export default {
   async fetch(requete, env) {
@@ -790,12 +777,12 @@ export default {
       if (compte && post) return await routeCompte(compte[1], requete, env, o);
       const image = /^\/jeux\/([a-z]+)\.png$/.exec(chemin);
       if (image && Object.hasOwn(IMAGES, image[1])) {
-        const octets = imagesOctets[image[1]] || (imagesOctets[image[1]] = deBase64(IMAGES[image[1]]));
+        const octets = imagesOctets[image[1]] || (imagesOctets[image[1]] = deB64url(IMAGES[image[1]]));
         return new Response(octets, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=86400" } });
       }
       // Icône de Cloudex : lue aussi par les agents et les services d'icônes, depuis d'autres sites.
       if (Object.hasOwn(ICONES, chemin) && (requete.method === "GET" || requete.method === "HEAD")) {
-        const octets = imagesOctets[chemin] || (imagesOctets[chemin] = deBase64(ICONES[chemin].base64));
+        const octets = imagesOctets[chemin] || (imagesOctets[chemin] = deB64url(ICONES[chemin].base64));
         return new Response(requete.method === "HEAD" ? null : octets, { headers: {
           "Content-Type": ICONES[chemin].type, "Content-Length": String(octets.length), "Cache-Control": "public, max-age=86400",
           "Access-Control-Allow-Origin": "*", "Cross-Origin-Resource-Policy": "cross-origin", "X-Content-Type-Options": "nosniff",
@@ -814,7 +801,7 @@ export default {
 // ------------------------------------------------------------------ Gardien (Durable Object)
 
 // Un seul exemplaire (« comptes »). Clés : p:<empreinte phrase> → id du compte ; c:<id> → compte
-// { id, cree, avant (empreinte de la phrase d'avant), applis: { <appli>: { quand, pseudo, serveurs: { id: empreinte du code } } }, agents, reseaux } ;
+// { id, cree, avant (empreinte de la phrase d'avant), applis: { <appli>: { quand, serveurs: { id: empreinte du code } } }, agents, reseaux } ;
 // g:<id> → agent { id, compte, client, qui, exclus, cree, vu } ; o:<code> code d'autorisation ; t:<ticket>
 // page d'autorisation en cours ; a:<jeton> accès ; r:<jeton> renouvellement ; e:<réseau> dates de ses phrases
 // fausses. Codes, tickets, jetons et réseaux : par leur empreinte.
@@ -900,7 +887,7 @@ export class Gardien {
     switch (action) {
       case "creer": {
         if (await this.st.get("p:" + d.phrase)) return { erreur: "existe" };
-        const compte = { id: aleatoire(12), cree: maintenant, applis: { [d.appli]: { quand: maintenant, pseudo: d.pseudo, serveurs: d.serveurs || {} } }, agents: [] };
+        const compte = { id: aleatoire(12), cree: maintenant, applis: { [d.appli]: { quand: maintenant, serveurs: d.serveurs || {} } }, agents: [] };
         await this.st.put({ ["p:" + d.phrase]: compte.id, ["c:" + compte.id]: compte });
         return this.vue(compte);
       }
@@ -908,10 +895,9 @@ export class Gardien {
       case "retrouver": {
         const { compte, erreur } = await this.compteDe(d.phrase, d.reseau);
         if (erreur) return { erreur };
-        compte.applis = compte.applis || {};
         // Retrouver : ce que cette appli avait rangé reste (même PC, liste de serveurs perdue).
         const avant = action === "retrouver" && compte.applis[d.appli] ? compte.applis[d.appli].serveurs : {};
-        compte.applis[d.appli] = { quand: maintenant, pseudo: d.pseudo, serveurs: { ...avant, ...d.serveurs } };
+        compte.applis[d.appli] = { quand: maintenant, serveurs: { ...avant, ...d.serveurs } };
         for (const vieille of Object.keys(compte.applis).sort((x, y) => compte.applis[y].quand - compte.applis[x].quand).slice(APPLIS_MAX)) delete compte.applis[vieille];
         await this.st.put("c:" + compte.id, compte);
         return this.vue(compte);
@@ -929,7 +915,7 @@ export class Gardien {
         const { compte, lieu, erreur } = await this.compteDe(d.phrase, d.reseau);
         if (erreur) return { erreur };
         const serveurs = Object.assign({}, ...Object.values(compte.applis || {}).sort((x, y) => x.quand - y.quand).map((a) => a.serveurs), d.serveurs);
-        const neuf = { ...compte, avant: d.phrase, applis: { [d.appli]: { quand: maintenant, pseudo: d.pseudo, serveurs } }, agents: [], reseaux: [lieu] };
+        const neuf = { ...compte, avant: d.phrase, applis: { [d.appli]: { quand: maintenant, serveurs } }, agents: [], reseaux: [lieu] };
         await this.st.put({ ["p:" + d.nouvelle]: compte.id, ["c:" + compte.id]: neuf });
         await this.st.delete("p:" + d.phrase);
         for (const agent of compte.agents || []) await this.st.delete("g:" + agent);

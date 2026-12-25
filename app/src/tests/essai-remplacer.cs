@@ -6,22 +6,14 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Threading;
 
-static class EssaiRemplacer
+class EssaiRemplacer : EssaiCommun
 {
-    static int ok, ko;
     static string racine;
     static int numero;
-
-    static void Cas(string nom, bool bon)
-    {
-        Console.WriteLine((bon ? "OK    " : "ECHEC ") + nom);
-        if (bon) ok++; else ko++;
-    }
 
     // Un dossier neuf par cas.
     static string Neuf()
@@ -50,14 +42,9 @@ static class EssaiRemplacer
         var appli = Assembly.LoadFrom(args[0]);
         var nuage = appli.GetType("Cloudex.Nuage");
         var creation = appli.GetType("Cloudex.Creation");
-        var remplacer4 = nuage == null ? null : nuage.GetMethod("Remplacer", new[] { typeof(string), typeof(string), typeof(Action<string>), typeof(Action<string, string>) });
-        var remplacer2 = nuage == null ? null : nuage.GetMethod("Remplacer", new[] { typeof(string), typeof(string) });
-        var placer = creation == null ? null : creation.GetMethod("PlacerPuisEnregistrer", new[] { typeof(string), typeof(string), typeof(Action) });
-        if (remplacer4 == null || remplacer2 == null || placer == null)
-        {
-            Console.WriteLine("ECHEC Nuage.Remplacer(source, destination, supprimer, deplacer) ou Creation.PlacerPuisEnregistrer n'existe pas");
-            return 1;
-        }
+        var remplacer4 = nuage.GetMethod("Remplacer", new[] { typeof(string), typeof(string), typeof(Action<string>), typeof(Action<string, string>) });
+        var remplacer2 = nuage.GetMethod("Remplacer", new[] { typeof(string), typeof(string) });
+        var placer = creation.GetMethod("PlacerPuisEnregistrer", new[] { typeof(string), typeof(string), typeof(Action) });
         racine = Path.Combine(Path.GetTempPath(), "essai-remplacer-" + Process.GetCurrentProcess().Id);
         if (Directory.Exists(racine)) Directory.Delete(racine, true);
         Directory.CreateDirectory(racine);
@@ -81,7 +68,6 @@ static class EssaiRemplacer
 
     static void Remplacer(MethodInfo remplacer4, MethodInfo remplacer2)
     {
-        Action<string> supprimer = File.Delete;
         Action<string, string> deplacer = File.Move;
         // Windows refuse de supprimer un exe ou une DLL qui tourne, mais accepte de les renommer.
         Action<string> utilise = f => { throw new IOException("fichier utilisé (joué par l'essai)"); };
@@ -106,10 +92,9 @@ static class EssaiRemplacer
         // Le cas du plan : l'ancien est parti en « .ancien », puis le nouveau ne prend pas sa place.
         d = Neuf(); source = Path.Combine(d, "x.telechargement"); destination = Path.Combine(d, "x.exe");
         File.WriteAllText(source, "nouveau"); File.WriteAllText(destination, "ancien");
-        string s = source;
         Action<string, string> nouveauRefuse = (de, vers) =>
         {
-            if (de == s) throw new IOException("nouveau fichier tenu (joué par l'essai)");
+            if (de == source) throw new IOException("nouveau fichier tenu (joué par l'essai)");
             File.Move(de, vers);
         };
         var erreur = Erreur(() => remplacer4.Invoke(null, new object[] { source, destination, utilise, nouveauRefuse }));
@@ -134,7 +119,7 @@ static class EssaiRemplacer
 
         d = Neuf(); source = Path.Combine(d, "absent.telechargement"); destination = Path.Combine(d, "x.exe");
         File.WriteAllText(destination, "ancien");
-        erreur = Erreur(() => remplacer4.Invoke(null, new object[] { source, destination, supprimer, deplacer }));
+        erreur = Erreur(() => remplacer2.Invoke(null, new object[] { source, destination }));
         Cas("ancien fichier libre, nouveau introuvable : l'erreur remonte (comme avant)", erreur != null);
     }
 
@@ -143,8 +128,7 @@ static class EssaiRemplacer
         string d = Neuf(), temp = Path.Combine(d, "monde.creation"), dossier = Path.Combine(d, "monde");
         Directory.CreateDirectory(temp); File.WriteAllText(Path.Combine(temp, "paper.jar"), "jar");
         bool enPlaceAvant = false; int enregistrements = 0;
-        string t1 = temp, d1 = dossier;
-        Action enregistrer = () => { enregistrements++; enPlaceAvant = File.Exists(Path.Combine(d1, "paper.jar")) && !Directory.Exists(t1); };
+        Action enregistrer = () => { enregistrements++; enPlaceAvant = File.Exists(Path.Combine(dossier, "paper.jar")) && !Directory.Exists(temp); };
         placer.Invoke(null, new object[] { temp, dossier, enregistrer });
         Cas("création : le dossier est à sa place avant l'enregistrement", enPlaceAvant && enregistrements == 1);
         Cas("création : à la fin, le dossier est en place et le dossier de préparation n'existe plus",

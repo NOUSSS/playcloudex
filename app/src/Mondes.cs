@@ -10,7 +10,6 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -285,7 +284,7 @@ namespace Cloudex
         // (Sodium et les autres mods d'affichage n'y laissent rien) : ses blocs tranchent (BlocDeMod).
         static string Mods(Dictionary<string, object> d)
         {
-            var marques = Val.Liste(d, "ServerBrands").Select(x => (x as string ?? "").ToLowerInvariant()).ToList();
+            var marques = Json.Textes(d, "ServerBrands").Select(x => x.ToLowerInvariant()).ToList();
             foreach (var m in new[] { "NeoForge", "Forge", "Fabric", "Quilt" })
                 if (marques.Any(x => x.Contains(m.ToLowerInvariant()))) return m;
             return d.ContainsKey("fml") || d.ContainsKey("FML") ? "Forge" : null;
@@ -307,8 +306,7 @@ namespace Cloudex
                 }
             object graine;
             if ((g == null || !g.TryGetValue("seed", out graine)) && !level.TryGetValue("RandomSeed", out graine)) return null;
-            using (var sha = SHA256.Create())
-                return Nuage.Hex(sha.ComputeHash(Encoding.UTF8.GetBytes("minecraft:" + graine + ":" + Path.GetFileName(dossier).ToLowerInvariant()))).Substring(0, 32);
+            return Nuage.Sha("minecraft:" + graine + ":" + Path.GetFileName(dossier).ToLowerInvariant()).Substring(0, 32);
         }
 
         // ---------------------------------------------------------------- blocs de mods

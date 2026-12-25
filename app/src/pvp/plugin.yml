@@ -21,6 +21,5 @@ commands:
   ping: { description: Son ping }
   inv: { description: Inventaire de fin de combat }
   recul: { description: Régler le recul, permission: pvp.admin, aliases: [kb] }
-  cloudex-direct: { description: Tapé par l'appli Cloudex, permission: pvp.admin }
 permissions:
   pvp.admin: { default: op }
