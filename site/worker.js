@@ -83,19 +83,18 @@ const ENTETES_PAGE = {
 const ALLEGER = true;
 const GROS = 5000;
 const morceaux = new Map();   // empreinte -> { texte, js }
-// Page allégée : « f » (page entière pendant un jour) d'avance, retiré quand tout est arrivé. Un morceau qui échoue recharge la page
-// aussitôt, et une page rechargée est toujours entière (servirPage). Déjà « complete » : la personne a arrêté le chargement.
+// Page allégée : un morceau qui échoue, ou ne répond pas en 10 s (l'appli laisse 20 s au site), la recharge. Rechargée, une page est
+// toujours entière (servirPage), et « f » la garde entière un jour. Déjà « complete » : la personne a arrêté le chargement.
 const SECOURS = `<script>(() => {
-  const siens = (/(?:^|; )cloudex-m=([0-9a-f.]*)/.exec(document.cookie) || ["", ""])[1];
-  const poser = (l, duree) => { document.cookie = "cloudex-m=" + l + "; Path=/; Max-Age=" + duree + "; Secure; SameSite=Lax"; };
   let rate = false;
-  poser("f", 86400);
-  addEventListener("error", (e) => {
-    if (rate || !/\\/m\\/\\w+\\.(js|css)$/.test(e.target.src || e.target.href || "")) return;
+  const revenir = () => {
+    if (rate || document.readyState === "complete") return;
     rate = true;
-    if (document.readyState !== "complete") location.reload();
-  }, true);
-  addEventListener("DOMContentLoaded", () => { if (!rate && siens.length > 1) poser(siens, 31536000); });
+    document.cookie = "cloudex-m=f; Path=/; Max-Age=86400; Secure; SameSite=Lax";
+    location.reload();
+  };
+  addEventListener("error", (e) => { if (/\\/m\\/\\w+\\.(js|css)$/.test(e.target.src || e.target.href || "")) revenir(); }, true);
+  setTimeout(() => { if (document.readyState === "loading") revenir(); }, 10000);
 })();</script>`;
 // Page entière affichée dans la fenêtre Cloudex : ce qu'elle contenait est repris un par un, à la plus basse priorité, pour la
 // prochaine fois. Sans cookie, rien.

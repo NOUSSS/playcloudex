@@ -50,9 +50,9 @@ try {
     e.panne = ""; await fermer(); r = await ouvrir(); dire("  puis, réseau revenu : entière, sans rien redemander", r.dedans > 5 && r.pages.length === 1 && r.m === 0, { pages: r.pages, m: r.m });
     await oublier(); await fermer(); await ouvrir(); await rodee();
   }
-  await vider(); await fermer(); e.panne = "pend"; await ouvrir({ sans: true }); for (let i = 0; i < 120 && !/Interface locale à la place/.test(journal().slice(jj)); i++) await dormir(250);
-  dire("morceau qui ne répond jamais : l'appli passe à son interface", /Interface locale à la place/.test(journal().slice(jj)), journal().slice(jj).split("\n").filter((l) => /Interface locale à la place/.test(l)));
-  await fermer(); r = await ouvrir(); dire("  puis rouverte, la panne toujours là : entière", r.dedans > 5 && !r.gardes && r.cartes > 0 && !r.local, r);
+  await vider(); await fermer(); e.panne = "pend"; const t0 = Date.now(); r = await ouvrir();
+  dire("morceau qui ne répond jamais : revenue entière en " + Math.round((Date.now() - t0) / 1000) + " s, sans passer par l'interface locale", r.dedans > 5 && !r.gardes && r.pages.length === 2 && r.cookie === "f" && r.cartes > 0 && !r.local, r);
+  await fermer(); r = await ouvrir(); dire("  puis rouverte, la panne toujours là : entière tout de suite", r.dedans > 5 && r.pages.length === 1 && r.cartes > 0 && !r.local, r);
   e.panne = ""; await oublier(); await fermer(); await ouvrir(); await rodee();
   // Mise en ligne pendant que la page est ouverte
   e.site = "suivante"; await dormir(1500); r = bilan(await lire()); dire("mise en ligne, page ouverte : elle ne bouge pas", r.cartes > 0 && !r.local, { cartes: r.cartes });
@@ -61,6 +61,7 @@ try {
   e.site = "ancien"; await fermer(); r = await ouvrir(); dire("retour en arrière du site : l'ancienne page, entière", !r.dedans && !r.gardes && r.cartes > 0 && r.pages.length === 1 && !r.local, r);
   e.site = "suivante"; await fermer(); r = await ouvrir(); dire("puis de nouveau la nouvelle : légère, ses morceaux toujours là", !r.dedans && r.m === 0 && r.cartes > 0, r);
   // Lien lent (400 ms, 50 ko/s) : ouverture de la fenêtre, une fois chacun son tour
+  for (let i = 0; i < 6; i++) { await fermer(); r = await ouvrir(); await p.goto(B + "/").catch(() => {}); e.demandes.length = 0; await p.goto(B + "/entrer#" + "t".repeat(40) + "/essai").catch(() => {}); for (let k = 0; k < 60; k++) { r = await lire().catch(() => ({})); if (r.cartes && r.url === "/essai") break; await dormir(250); } r = bilan(await lire()); dire("ticket, tour " + i + " : légère", !r.dedans && r.m === 0 && r.cookie !== "f", { pages: r.pages, cookie: r.cookie }); }
   const t = { ancien: [], suivante: [] }; e.lent = true;
   for (let i = 0; i < 6; i++) for (const s of ["ancien", "suivante"]) { e.site = s; await fermer(); r = await ouvrir(); t[s].push([r.fcp, r.dcl]); if (s === "suivante" && r.dedans) dire("mesure : pas légère", false, r); }
   const med = (l) => l.sort((a, b) => a - b)[l.length >> 1]; for (const s in t) console.log("LENT " + s + " : 1er affichage " + med(t[s].map((x) => x[0])) + " ms, page prête " + med(t[s].map((x) => x[1])) + " ms ; " + JSON.stringify(t[s]));
