@@ -55,6 +55,7 @@ import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.Repairable;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 
 // Les repères du serveur dans le jeu : /reperes les liste, /repere ajouter <nom> note l'endroit où l'on est.
@@ -82,6 +83,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
     String worker, serveur, nom, site;
     volatile String code;
     Fermes fermes;
+    GeyserApres geyser;
 
     @Override
     public void onEnable() {
@@ -102,6 +104,14 @@ public final class Cloudex extends JavaPlugin implements Listener {
         // L'appli attend cette ligne avant d'ouvrir le serveur à Internet (connexion directe).
         if (pret()) getLogger().info("Garde de la connexion directe active.");
         else getLogger().info("Lancé sans l'appli Cloudex : /reperes ne sait pas où lire les repères.");
+        Plugin g = getServer().getPluginManager().getPlugin("Geyser-Spigot");
+        try { if (g != null && g.isEnabled()) geyser = GeyserApres.reporter(this, g); }
+        catch (Exception | LinkageError e) { getLogger().info("Geyser démarre avec le serveur (" + e + ")."); }
+    }
+
+    @Override
+    public void onDisable() {
+        if (geyser != null) geyser.finir();
     }
 
     // Une liste de repères à jour (réponse du Worker) : les fermes la suivent.

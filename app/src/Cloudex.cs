@@ -969,6 +969,9 @@ namespace Cloudex
         // Geyser inscrit chez Warden (NetherNet) : « Registered with the external signaling service. Players
         // can join at https://… (instance …). ».
         static readonly Regex AdresseWarden = new Regex(@"^(?:Registered with the external signaling service\. )?Players can join at (?:https://)?([A-Za-z0-9.-]+)(?::(\d+))?/? \(instance");
+        // Lignes du plugin Cloudex : Geyser démarre après « Done », sur un autre fil (GeyserApres.java).
+        static readonly Regex GeyserAttendu = new Regex(@"^Geyser démarrera une fois le serveur prêt\.$");
+        static readonly Regex GeyserFini = new Regex(@"^Geyser (?:a fini de démarrer \([\d.]+ s\)|n'a pas démarré : les joueurs Bedrock ne peuvent pas entrer)\.$");
         static readonly Regex LienWarden = new Regex(@"https://panel\.warden\.cloud/claim/\S+");
         const int MaxHistorique = 800;
         const int MinutesEntreEnvois = 2;     // monde envoyé au cloud toutes les… (par différence : quelques Ko)
@@ -1015,6 +1018,7 @@ namespace Cloudex
         int lancement;           // numéro du lancement du serveur : les minuteurs d'un lancement passé ne font rien
         bool nxsOccupe;          // Geyser est en train de s'inscrire chez Warden (lancement ou rechargement)
         DateTime nxsDepuis;
+        TaskCompletionSource<bool> geyserDemarre;   // fini quand Geyser a démarré ou raté ; null : démarré avec le serveur
         bool nxsEchec;           // sa dernière inscription a raté
         bool annonceDonnee;      // la config de Geyser a l'adresse Bedrock de ce lancement
         bool annonceEnAttente, nxsRessaye;
@@ -4987,6 +4991,7 @@ namespace Cloudex
             nxsOccupe = true;
             nxsDepuis = DateTime.Now;
             annonceEnAttente = nxsRessaye = nxsEchec = annonceDonnee = false;
+            geyserDemarre = null;
             adresseEtat = "";
             souciAdresse = null;
             aEteEnLigne = false;
@@ -5155,6 +5160,13 @@ namespace Cloudex
             if (w.Success && portBedrock == 0) NoterAdresseWarden(w.Groups[1].Value.ToLowerInvariant(), w.Groups[2].Success ? w.Groups[2].Value : "443");
             if (nxsFini) AppliquerAnnonce();
             bool change = false;
+            if (GeyserAttendu.IsMatch(corps)) geyserDemarre = new TaskCompletionSource<bool>();
+            else if (geyserDemarre != null && GeyserFini.IsMatch(corps) && geyserDemarre.TrySetResult(true))
+            {
+                nxsDepuis = DateTime.Now;   // son inscription commence seulement
+                AppliquerAnnonce();
+                if (directBedrock != null && !directBedrockVerifie) EssayerDirect();   // rien si un essai est en cours
+            }
             if (etat == Etat.Demarrage && Pret.IsMatch(corps))
             {
                 aEteEnLigne = true;
@@ -5229,6 +5241,7 @@ namespace Cloudex
         {
             if (annonceBedrock == null || etat != Etat.EnLigne || serveur == null || serveur.HasExited) return;
             // Rechargé pendant qu'il s'inscrit, Geyser n'arrive plus à s'inscrire (« State directory
+            if (geyserDemarre != null && !geyserDemarre.Task.IsCompleted) return;   // en plein démarrage, il refuse d'être rechargé
             // is already active ») : on attend la fin de son inscription, une minute au plus.
             int attente = 61 - (int)(DateTime.Now - nxsDepuis).TotalSeconds;
             if (nxsOccupe && attente > 0)
@@ -6326,6 +6339,7 @@ namespace Cloudex
             serveur = null;
             entreeServeur = null;
             NoterBoxOuverte();
+            if (geyserDemarre != null) geyserDemarre.TrySetResult(false);
             FermerDirect();
             directEtat = "";
             directPrevu = false;

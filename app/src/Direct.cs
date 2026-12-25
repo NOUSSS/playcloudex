@@ -413,6 +413,7 @@ namespace Cloudex
             {
                 directEtat = "actif";
                 directRaison = null;
+                if (directEtape != null) directEtape = "fini";
                 if (directAvertiPour != "") Journal("[Appli] Tes potes entrent directement chez toi : personne entre vous.");
                 directAvertiPour = "";
                 InfoAdresse("ok", "Adresse prête, tes potes peuvent se connecter.");
@@ -446,6 +447,13 @@ namespace Cloudex
                 if (o != null) corps["ip"] = o.IpExterne;
                 if (boxIp6 != null) corps["ip6"] = boxIp6;
                 if (!pal && portBedrock > 0 && bedrockReseau) corps["portBedrock"] = portBedrock;
+                // Le Worker va essayer le port Bedrock : Geyser d'abord, une minute au plus.
+                if (directBedrock != null && geyserDemarre != null)
+                {
+                    if (await Task.WhenAny(geyserDemarre.Task, Task.Delay(60000)) != geyserDemarre.Task)
+                        Journal("[Appli] Geyser est très long à démarrer : son port sera essayé quand il aura fini.");
+                    if (fini()) { if (!portRepris()) FermerDirect(); return; }
+                }
                 var r = await dire(corps);
                 vise = Json.Vrai(r.Donnees, "direct");
                 joint = vise && Json.Vrai(r.Donnees, "joignable");

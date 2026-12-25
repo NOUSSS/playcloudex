@@ -91,6 +91,15 @@ if (reelles && existsSync(reelles))
     if (i < 0) { console.log("ECHEC ligne réelle mal formée (attendu : Expression<TAB>ligne) : " + l); process.exit(1); }
     cas.push([l.slice(0, i), true, l.slice(i + 1)]); nReelles++;
   }
+// Les lignes que l'appli attend du plugin Cloudex, lues dans son source, et le Cloudex.jar du dépôt refait avec lui.
+const plugin = depot + "/app/src/plugin/", source = plugin + "src/main/java/com/cloudex/cloudex/GeyserApres.java";
+const dites = [...(existsSync(source) ? readFileSync(source, "utf8") : "").matchAll(/"(Geyser [^"]*)"(?: \+ [^"]* \+ "([^"]*)")?/g)].map((m) => m[1] + (m[2] ? "7.9" + m[2] : ""));
+for (const [nom, combien] of [["GeyserAttendu", 1], ["GeyserFini", 2]]) {
+  const lignes = dites.filter((d) => detecte(nom, H + "[Cloudex] " + d));
+  cas.push(...lignes.flatMap((d) => [[nom, true, H + "[Cloudex] " + d], [nom, false, H + "<Bob> " + d]]));
+  if (lignes.length !== combien) cas.push([nom, true, "(GeyserApres.java : " + lignes.length + " ligne au lieu de " + combien + ")"]);
+}
+if (!readFileSync(plugin + "Cloudex.jar").includes("com/cloudex/cloudex/GeyserApres.class")) cas.push(["GeyserAttendu", true, "(Cloudex.jar sans GeyserApres : construire.sh)"]);
 let ok = 0, ko = 0;
 for (const [nom, attendu, ligne] of cas) {
   const bon = detecte(nom, ligne) === attendu;

@@ -53,7 +53,8 @@ Commentaires, partout : ce que le code ne dit pas, sans récit (`verif-ecrits.mj
   UDP (jeu) ; Warden (`<nom>.wdn.gg`) reste pour l'ancienne adresse, son inscription voyage avec le monde.
 - Plugin maison `plugin/` (repères en jeu) : après un changement de ses sources, `construire.sh`
   (JDK 25, Maven) refait `plugin/Cloudex.jar`, gardé dans le dépôt et mis dans l'exe. Le code du
-  serveur lui arrive par l'environnement de Java, jamais écrit dans le monde.
+  serveur lui arrive par l'environnement de Java, jamais écrit dans le monde. Il démarre aussi Geyser, serveur
+  déjà prêt (`GeyserApres`) : l'appli attend sa ligne de fin avant de le recharger.
 - Fabric et NeoForge (`Mods.cs`) : `cloudex-mods.json` voyage avec le monde et décide seul de ce qui est lancé. La garde
   à l'entrée y est un agent de Java (`garde/construire.sh` refait `Garde.jar`), lancé à part si le jeu veut Java 21
   (`Java21`). Côté d'un mod : l'API v3 de Modrinth ; `client_side` (v2) et les modpacks se trompent.
