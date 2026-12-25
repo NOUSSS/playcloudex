@@ -15,6 +15,11 @@ const appli = gardee(cs, "        "), worker = gardee(jeu, "");
 for (const m of ["async void MajPluginsSeule()", "async void ChangerReglages(Dictionary<string, object> message)", "async Task<string> FaireRetour(string id)", "public bool PartieAEnvoyer(long generation)"])
   appli(m, /\bsync(hro)?\.EnvoiEnAttente/, "ne teste pas synchro.EnvoiEnAttente");
 
+// « save-all flush » fige le jeu jusqu'à la dernière écriture ; sans lui, la copie prend des tronçons à moitié écrits.
+appli("async Task<bool> EnvoyerEnJeu()", /await Enregistrer\("save-all"\);(?:.|\n)*\bSecondesAvantFlush\b(?:.|\n)*await Enregistrer\("save-all flush"\)(?:.|\n)*synchro\.Preparer\(/,
+  "dans l'ordre : Enregistrer(\"save-all\"), l'attente SecondesAvantFlush, Enregistrer(\"save-all flush\"), puis synchro.Preparer");
+dire("« save-all flush »", (cs.match(/"save-all flush"/g) || []).length === 1, "il fige le jeu : une écriture du monde passe par EnvoyerEnJeu, qui le prépare");
+
 // Le serveur d'un autre cloud ne lance ni ne pose rien ici sans un oui donné sur ce PC.
 for (const m of ["async void Demarrer()", "async void PrendreRelais()", "async void RevenirA(string id)", "async void Reparer(string accord)", "async void Rattraper()", "void RecevoirDAvance(DateTime t)",
   "async void SuivrePack()", "async Task<Dictionary<string, object>> PackInstaller(", "async void CacheJavaEnAttente()", "bool LancementRefuse()"])
