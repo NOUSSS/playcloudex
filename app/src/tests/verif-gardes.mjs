@@ -1,17 +1,81 @@
-// Ce qui publie une génération sans partir du dossier de ce PC (plugins, réglages, retour à une
-// sauvegarde) passerait devant une partie que ce PC n'a pas encore envoyée (synchro.EnvoiEnAttente) :
-// chacune de ces portes doit la tester avant de réserver le serveur. Lu dans le source, sans rien lancer.
-// Usage : node verif-gardes.mjs <dépôt>
-import { readFileSync } from "node:fs";
-const cs = ["Cloudex.cs", "Reglages.cs", "Reparation.cs"].map((f) => readFileSync(process.argv[2] + "/app/src/" + f, "utf8")).join("\n");
-const portes = ["async void MajPluginsSeule()", "async void ChangerReglages(Dictionary<string, object> message)", "async Task<string> FaireRetour(string id)", "public bool PartieAEnvoyer(long generation)"];
+// Les passages obligés du code, lus dans le source sans rien lancer. Un échec dit quoi faire : passer par la garde, ou ranger
+// ici ce qui n'en a pas besoin. Usage : node verif-gardes.mjs <dépôt>
+import { readFileSync, readdirSync } from "node:fs";
+const depot = process.argv[2], lire = (f) => readFileSync(depot + "/" + f, "utf8").replace(/\r\n/g, "\n");
+const fichiers = (dossier, fin) => readdirSync(depot + "/" + dossier).filter((f) => f.endsWith(fin)).map((f) => dossier + "/" + f);
+const cs = fichiers("app/src", ".cs").map(lire).join("\n"), jeu = lire("app/src/worker/cloudex-serveurs.js"), site = lire("site/worker.js");
 let fautes = 0;
-for (const porte of portes) {
-  const debut = cs.indexOf("        " + porte);
-  const fin = debut < 0 ? -1 : cs.indexOf("\n        }", debut);   // fin de la méthode : accolade à son niveau
-  if (fin < 0) { console.log("ECHEC " + porte + " : introuvable"); fautes++; continue; }
-  const bon = cs.slice(debut, fin).match(/\bsync(hro)?\.EnvoiEnAttente/);
-  console.log((bon ? "OK    " : "ECHEC ") + porte + (bon ? "" : " : ne teste pas synchro.EnvoiEnAttente"));
-  if (!bon) fautes++;
+const dire = (nom, bon, quoi) => { console.log((bon ? "OK    " : "ECHEC ") + nom + (bon ? "" : " : " + quoi)); if (!bon) fautes++; };
+// Une méthode ou une fonction entière, jusqu'à l'accolade à son niveau.
+const corps = (source, debut, marge) => { const i = source.indexOf("\n" + marge + debut), j = i < 0 ? -1 : source.indexOf("\n" + marge + "}", i); return j < 0 ? null : source.slice(i, j); };
+const gardee = (source, marge) => (debut, garde, quoi) => { const c = corps(source, debut, marge); dire(debut, c && garde.test(c), c ? quoi : "introuvable : mets son nouveau nom ici"); };
+const appli = gardee(cs, "        "), worker = gardee(jeu, "");
+
+// Publier sans partir du dossier de ce PC passerait devant une partie pas encore envoyée.
+for (const m of ["async void MajPluginsSeule()", "async void ChangerReglages(Dictionary<string, object> message)", "async Task<string> FaireRetour(string id)", "public bool PartieAEnvoyer(long generation)"])
+  appli(m, /\bsync(hro)?\.EnvoiEnAttente/, "ne teste pas synchro.EnvoiEnAttente");
+
+// Le serveur d'un autre cloud ne lance ni ne pose rien ici sans un oui donné sur ce PC.
+for (const m of ["async void Demarrer()", "async void PrendreRelais()", "async void RevenirA(string id)", "async void Reparer(string accord)", "async void Rattraper()", "void RecevoirDAvance(DateTime t)",
+  "async void SuivrePack()", "async Task<Dictionary<string, object>> PackInstaller(", "async void CacheJavaEnAttente()", "bool LancementRefuse()"])
+  appli(m, /\bif \([^\n]*ConfianceAFaire\(\)|\|\| ConfianceAFaire\(\)\) return;/, "ne teste pas ConfianceAFaire()");
+for (const m of ["void LancerServeur()", "void LancerPalworld()"]) appli(m, /^[^\n]*\n[^\n]*\n +\{\n +if \(LancementRefuse\(\)\) return;/, "doit commencer par « if (LancementRefuse()) return; »");
+appli("bool ConfianceAFaire()", /if \(actuel == null \|\| EstAdmin \|\| Connexion\.DOrigine\) return false;/, "seuls l'admin et le cloud d'origine (Connexion.DOrigine) se passent de la question");
+appli("async void SuivrePack()", /!Connexion\.MemeCloud\(chez\)\) return;/, "les mods suivent le cloud qui les a posés, pas l'identifiant du serveur");
+appli("async void ExecuterOrdre(Dictionary<string, object> m)", /if \(OrdresAvecAccord\.Contains\(nom\)\) await ExigerConfiance\(\);/, "ne demande plus la confiance avant un ordre du site");
+appli("async Task ExigerAccordDuSite(string pour, string question, int attente)", /^ +await ExigerAccordIci\(/m, "ne demande plus l'accord sur ce PC");
+// Chaque méthode qui demande un ticket de connexion : il ne part qu'au site que le cloud vient de donner. OrdresPoste le rend au
+// lien qui l'a demandé.
+const parMethode = cs.split(/\n(?=        (?:[\w<>\[\],]+ )+\w+\([^;\n]*\n        \{)/).filter((m) => /(?<!void )\bTicketDuSite\(/.test(m)).map((m) => m.slice(0, m.indexOf("\n        }\n")));
+const sansSite = parMethode.filter((m) => !m.includes("partial void OrdresPoste()") && !/\w != Instance\.SiteConfirme\b/.test(m)).map((m) => m.split("\n")[0].trim());
+dire("ticket de connexion (" + parMethode.length + " envois)", parMethode.length > 1 && !sansSite.length, sansSite + " : compare d'abord le site à Instance.SiteConfirme");
+// Ordres du site qui ne lancent ni ne posent rien d'un serveur : ils lisent, règlent, arrêtent ou publient.
+const SANS_LANCER = new Set(("adminRetirer adminsLire annulerPassage arretVide arreter bedrock boxAnnuler boxOuvrir boxPasser boxRevoir codeAjouter commande compteCouper compteLire compteRejoindre consolesLire consolesOuvrir "
+  + "creationInfos creer creerAnnuler creerChezMoi diagnostic distance droitsChanger droitsLire inviter joueurGerer joueursLire laisserTourner lienChanger logicielChanger memeJoueur modpackChanger modsChanger modsLire ouvrirIci "
+  + "parefeu passer phraseChanger phraseMontrer pseudo reglagesChanger reglagesLire renoncer sauvegardesLire serveurSupprimer stockageJours stockageLire stockageReconnecter stockageVider ticketAppareil").split(" "));
+const accord = new Set(((/OrdresAvecAccord = new HashSet<string> \{([^}]*)\}/.exec(cs) || [])[1] || "").match(/\w+/g)), ordres = [...new Set([...cs.matchAll(/\bordres\["(\w+)"\] =/g)].map((m) => m[1]))];
+const perdus = ordres.filter((o) => accord.has(o) === SANS_LANCER.has(o));
+dire("ordres du site (" + ordres.length + ")", ordres.length > 40 && ["heberger", "prendre", "packInstaller", "sauvegardeRevenir", "reparer"].every((o) => accord.has(o)) && !perdus.length,
+  perdus + " : s'il lance ou pose quelque chose d'un serveur, dans OrdresAvecAccord (Canal.cs) ; sinon dans SANS_LANCER, ici");
+// Programmes lancés : ceux du dossier d'un serveur après LancementRefuse, les autres sans rien y lire.
+const LANCEURS = "LancerServeur LancerGarde Lancer PremierLancement Creer Tour LancerInstalleur LancerSteamCmd Commande OuvrirParefeu SuivreRelier OuvrirPageBox".split(" ");
+let methode = "";
+const lanceurs = new Set();
+for (const l of cs.split("\n")) {
+  const m = /^        (?:[\w<>\[\],]+ )+(\w+)\([^;]*$/.exec(l);
+  if (m) methode = m[1];
+  if (l.includes("new ProcessStartInfo(")) lanceurs.add(methode);
 }
+const nouveaux = [...lanceurs].filter((m) => !LANCEURS.includes(m));
+dire("programmes lancés", lanceurs.size > 8 && !nouveaux.length, nouveaux + " : si le programme vient du dossier d'un serveur, il se lance après LancementRefuse() ; range ensuite la méthode ici");
+
+// Les arguments de l'appli : un lien cliqué ne peut pas y glisser d'option. Un lien ne dit pas non plus où va un code.
+dire("arguments de l'appli", (cs.match(/GetCommandLineArgs\(\)/g) || []).length === 1, "lis LienCloudex.Recus, jamais Environment.GetCommandLineArgs()");
+const parSite = cs.replace(corps(cs, "public static Groupe PourLien(", "        "), "").match(/\b(?!Instance\.)\w+\.Site == [^\n]*/g) || [];
+dire("groupe d'un site", !parSite.length, "un nom de site ne choisit pas un groupe : demande au site son cloud, puis Connexion.MemeCloud (" + parSite + ")");
+const notes = (cs.match(/\bGroupes\.NoterSite\([^\n]*/g) || []).filter((l) => !l.startsWith("Groupes.NoterSite(Chemins.Racine, g, siteDuCloud);"));
+dire("site noté pour un groupe", !notes.length && !/siteDuCloud = (?!null|await Task\.Run\(\(\) => Instance\.SiteDuCloud\()/.test(cs), "seulement celui que son cloud donne (Instance.SiteDuCloud) : " + notes);
+
+// Workers et site.
+for (const f of [...fichiers("app/src/worker", ".js"), ...fichiers("site", ".js")]) {
+  const libres = lire(f).split("\n").filter((l) => /new DecompressionStream\(|\b(?:inflate|gunzip|unzip)\w*Sync\(/.test(l) && !/lireBorne\(|finDuTexte\(|auPlus\(|pipeTo\(empreinte\)|maxOutputLength/.test(l));
+  dire(f + " : fichiers gonflés", libres.length === (f.endsWith("/mcp-monde.js") ? 1 : 0), "décompresse avec une taille maximale (lireBorne, auPlus) : " + libres.map((l) => l.trim()));
+}
+dire("decompresser (mcp-monde.js)", /if \(n > max\) \{[^\n]*throw/.test(corps(lire("app/src/worker/mcp-monde.js"), "async function decompresser(flux, max)", "") || ""), "ne s'arrête plus à max");
+worker("async function lireBorne(flux, max)", /> max/, "ne s'arrête plus à max");
+worker("function lireNbt(octets, octetsGardes)", /if \(n < 0 \|\| [^\n]*throw(?:.|\n)*\+\+valeurs > NBT_VALEURS/, "une longueur négative ou un fichier sans fin doit être refusé");
+worker("function bornerAcces(a)", /garder\(a\.prevenus,(?:.|\n)*garder\(a\.nouveaux,(?:.|\n)*garder\(a\.ipsRefusees,/, "une table que des inconnus remplissent reste bornée");
+dire("pages du site", (site.match(/\bENTETES_PAGE\b/g) || []).length === 2 && !/script-src[^"]*'unsafe-(?:inline|eval)'/.test(site), "une page part par servirPage, sans 'unsafe-inline' : ses scripts y sont permis un par un");
+
+// Publication : dépôt public, une PR d'inconnu lance ces workflows.
+for (const f of fichiers(".github/workflows", ".yml")) {
+  const y = lire(f).replace(/^\s*#.*$/gm, ""), nom = f.split("/").pop(), pr = /^  pull_request:/m.test(y);
+  const [tete, ...taches] = y.slice(y.indexOf("\njobs:\n") + 6).split(/\n(?=  [\w-]+:\n)/);
+  dire(nom + " : machines", !tete.trim() && [...y.matchAll(/runs-on:(.*)/g)].every((m) => /^ (ubuntu|windows)-latest$/.test(m[1].trimEnd())), "seulement celles de GitHub, jamais une à soi");
+  dire(nom + " : actions", [...y.matchAll(/uses:\s*(\S+)/g)].every((m) => m[1].startsWith("./") || /@[0-9a-f]{40}$/.test(m[1])), "chaque action par son commit entier, pas par un nom de version");
+  dire(nom + " : déclencheurs", !/pull_request_target|workflow_run|issue_comment/.test(y), "aucun qui donne les droits du dépôt à une PR d'inconnu");
+  dire(nom + " : textes d'inconnus", !/\$\{\{[^}]*github\.(?:head_ref|event\.(?:pull_request|issue|comment|review|head_commit|commits))/.test(y), "passe-les par env:, jamais dans une commande");
+  dire(nom + " : droits", /^permissions:\n  contents: read\n/m.test(y) && (!pr || taches.every((t) => !/secrets\.|: write/.test(t) || /^    if: [^\n]*github\.event_name != 'pull_request'/m.test(t))), "lecture seule, et ni secret ni écriture sur une PR");
+}
+dire("version.yml : paquet", /download-artifact(?:.|\n)*\| sha256sum --check --strict && (?:.|\n)*gh /.test(lire(".github/workflows/version.yml")), "les fichiers publiés sont comparés à leurs empreintes juste avant");
 process.exit(fautes ? 1 : 0);

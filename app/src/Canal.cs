@@ -496,13 +496,28 @@ namespace Cloudex
         // La note porte l'adresse du cloud : le même identifiant ailleurs est un autre serveur.
         bool ConfianceAFaire()
         {
-            if (actuel == null || EstAdmin || (Connexion.ParScripts && Chemins.Groupe == null)) return false;
+            if (actuel == null || EstAdmin || Connexion.DOrigine) return false;
             string pour = actuel.Id + "|" + Connexion.Url;
             if (confianceDonnee.Contains(pour)) return false;
             try { if (!File.Exists(NoteConfiance) || File.ReadAllText(NoteConfiance).Trim() != Connexion.Url) return true; }
             catch (IOException) { return true; }
             confianceDonnee.Add(pour);
             return false;
+        }
+
+        // Dernier barrage, au moment de lancer le jeu : un chemin qui aurait oublié la question s'arrête ici.
+        bool LancementRefuse()
+        {
+            if (!ConfianceAFaire()) return false;
+            Journal("[Appli] Lancement arrêté : personne n'a accepté ce serveur sur ce PC.");
+            RendreSansLancer();
+            return true;
+        }
+
+        async void RendreSansLancer()
+        {
+            await Liberer(false);
+            ChangerEtat(Etat.Arrete, "Clique sur Héberger pour accepter de lancer ce serveur sur ce PC.");
         }
 
         // Serveurs déjà pris sur ce PC avant que la question existe : pas reposée. Une seule fois, au lancement.

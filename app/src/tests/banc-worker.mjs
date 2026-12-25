@@ -685,7 +685,7 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
     return r.mods;
   };
   const vieille = async (sait) => { const r = await appel("/prendre", { methode: "POST", entetes: adm, corps: { machine: "pc-b", pseudo: "Lina", sait } }); if (r.j.jeton) await appel("/liberer", { methode: "POST", entetes: adm, corps: { jeton: r.j.jeton } }); return r; };
-  const fabric = { logiciel: "fabric", minecraft: "26.3", chargeur: "0.20.1", mods: [mod("waystones"), mod("api", { joueurs: "option" }), mod("serveur", { joueurs: "non" }), mod("ailleurs", { url: "https://ailleurs.fr/x.jar" }), mod("autre", { projet: "P7dR8mSH" }), mod("../../x")] };
+  const fabric = { logiciel: "fabric", minecraft: "26.3", chargeur: "0.20.1", mods: [mod("waystones"), mod("api", { joueurs: "option" }), mod("serveur", { joueurs: "non" }), mod("ailleurs", { url: "https://ailleurs.fr/x.jar" }), mod("detour", { url: "https://cdn.modrinth.com/data/AANobbMI/../P7dR8mSH/versions/abcdefgh/x.jar" }), mod("autre", { projet: "P7dR8mSH" }), mod("../../x")] };
   let m = await jouer({ logiciel: "paper", minecraft: "26.3", mods: [mod("voix", { joueurs: "option" })] });
   verifie("mods : un serveur Paper reste ouvert à toutes les applis", m.logiciel === "paper" && m.pack === 0 && !!(await vieille()).j.jeton, m);
   m = await jouer(fabric);

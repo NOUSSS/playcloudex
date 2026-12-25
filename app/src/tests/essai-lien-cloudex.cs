@@ -1,7 +1,8 @@
 // Essai de LienCloudex.SeulLeLien : lancée par un lien cloudex://, l'appli ne garde aucune option glissée à
-// côté.
+// côté, et rien d'un autre cloud n'est cru sur parole.
 // Usage : mcs -codepage:utf8 -out:/tmp/build/essai-lien-cloudex.exe essai-lien-cloudex.cs && mono /tmp/build/essai-lien-cloudex.exe <Cloudex.exe>
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Text;
@@ -106,6 +107,29 @@ static class EssaiLienCloudex
         System.IO.File.WriteAllText(dernier, "mien");
         Cas("groupes : un groupe encore vide ne se rouvre pas tout seul", part(new string[0]) == "-");
         System.IO.Directory.Delete(racine, true);
+
+        // Ce qui vient d'un autre cloud : son site, ses serveurs, leurs fichiers.
+        var connexion = type.Assembly.GetType("Cloudex.Connexion");
+        Func<string, bool> origine = u => { connexion.GetField("Url").SetValue(null, u); return (bool)connexion.GetProperty("DOrigine").GetValue(null, null); };
+        string worker = ((string[])type.Assembly.GetType("Cloudex.Compte").GetField("Workers").GetValue(null))[0];
+        Cas("sans question : seulement le cloud d'où vient l'appli", origine("https://" + worker + "exemple.workers.dev") && !origine("https://" + worker + "a.b.workers.dev")
+            && !origine("https://" + worker + "exemple.workers.dev.exemple.fr") && !origine("https://jeux.exemple.workers.dev") && !origine("https://cloudex.cloudex-7f3k2p.workers.dev") && !origine(null));
+        var site = connexion.GetMethod("EstSite");
+        Cas("un nom à point est toujours un site, jamais une installation", new[] { "cloudex.exemple.fr", "x.1abc", "a.workers.dev" }.All(n => (bool)site.Invoke(null, new object[] { n }))
+            && !(bool)site.Invoke(null, new object[] { "cloudex-7f3k2p" }));
+        Func<string, string, object, bool> refuse = (t, m, v) =>
+        {
+            try { type.Assembly.GetType("Cloudex." + t).GetMethod(m).Invoke(null, new[] { v }); return false; }
+            catch (TargetInvocationException ex) { return ex.InnerException is ArgumentException || ex.InnerException is System.IO.InvalidDataException; }
+        };
+        Cas("identifiant de serveur : jamais un chemin", new[] { "..", "../x", @"..\x", "a/b", "C:", "" }.All(x => refuse("ServeurLocal", "Pour", x)) && !refuse("ServeurLocal", "Pour", "lagon"));
+        Func<string, object> liste = h => new Dictionary<string, object> { { "generation", 1 }, { "fichiers", new Dictionary<string, object> { { "world/level.dat", new Dictionary<string, object> { { "h", h }, { "t", 3 } } } } } };
+        string bonne = new string('a', 64);
+        Cas("empreinte d'un fichier du monde : jamais un chemin", !refuse("Manifeste", "Depuis", liste(bonne)) && new[] { @"..\..\x", bonne + "/x", "../" + bonne.Substring(3), bonne.ToUpperInvariant(), "" }.All(h => refuse("Manifeste", "Depuis", liste(h))));
+        var modrinth = type.Assembly.GetType("Cloudex.Modrinth");
+        Func<string, string, bool> sur = (m, v) => (bool)modrinth.GetMethod(m).Invoke(null, new object[] { v });
+        Cas("empreinte et nom d'un mod : jamais un chemin", sur("EmpreinteSure", bonne + bonne) && sur("NomSur", "Lithium 1.2.jar")
+            && !new[] { null, bonne, bonne + bonne + "\n", "../" + bonne + bonne.Substring(3) }.Any(v => sur("EmpreinteSure", v)) && !new[] { null, "../x.jar", @"a\b.jar", ".x.jar", "x.exe" }.Any(v => sur("NomSur", v)));
 
         Console.WriteLine();
         Console.WriteLine(ok + " réussis, " + ko + " en échec");

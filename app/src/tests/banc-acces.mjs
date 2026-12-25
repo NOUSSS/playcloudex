@@ -2,6 +2,7 @@ if (!crypto.subtle.timingSafeEqual) crypto.subtle.timingSafeEqual = (a, b) => { 
 // Banc « qui peut entrer » et connexion directe : Worker cloudex-serveurs en mémoire, faux DNS de Cloudflare,
 // fausse prise du Worker vers le PC de l'hôte.
 import http from "node:http";
+import { readFileSync } from "node:fs";
 const [, , cheminWorker] = process.argv;
 const mod = await import(cheminWorker);
 const W = mod.default, Coordinateur = mod.Coordinateur;
@@ -531,6 +532,23 @@ Date.now = () => vrai() + 5 * 60000;
 await depuis("5.6.8.1", "/acces/jeton", { pseudo: "Copain" }, neuf);
 verifie("l'appli qui a le nouveau code l'est de nouveau", await connue("5.6.8.1"));
 Date.now = vrai;
+
+// Chaque route du Worker, lue dans son source : une nouvelle est donc essayée d'office, sans clé, puis par un membre sans aucune
+// permission. Il est refusé, sauf ici : lire, dire qui il est, ou ce que l'appli et le plugin envoient sans tenir la place.
+const POUR_TOUS = new Set(("/serveur /etat /droits /pack /personnages /mondes /monde/manques /tuiles/preparer /reperes /inventaire /renoncer "
+  + "/dns /direct/entree /direct/essai /acces/reconnu /acces/mien /acces/jeton /acces/demande").split(" "));
+await admin("/admin/droits", { id: "petit-bois", qui: "tous", droits: { ...rien, mods: false } });
+env.CLE_SITE = "cle-du-site";
+const exemple = { machine: "pc-malo", pseudo: "Copain", id: "petit-bois", qui: "tous", ip: "5.6.7.8", nom: "x", valeurs: { difficulte: "easy" }, fichiers: {}, base: 3 };
+const routes = [...new Set([...readFileSync(cheminWorker, "utf8").matchAll(/(?:url\.pathname === |case )"(\/[a-z][a-z/-]*)"/g)].map((m) => m[1]))].filter((c) => !c.startsWith("/public/"));
+const essayer = async (cle, corps) => { const l = []; for (const c of routes) l.push([c, (await demander(c, corps, cle)).statut]); return l; };
+const libres = [...await essayer({}), ...await essayer({}, exemple)].filter(([, n]) => n < 400);
+verifie("aucune route ne répond sans clé (" + routes.length + " essayées)", routes.length > 40 && !libres.length, libres);
+const sansDroit = { ...neuf, "x-compte": "e".repeat(64) }, reserves = (await essayer(sansDroit)).filter(([c, n]) => n < 400 && /^\/(admin|site|compte)\//.test(c));
+const ouvertes = (await essayer(sansDroit, exemple)).filter(([c, n]) => !POUR_TOUS.has(c) && ![401, 403, 404, 409, 426].includes(n));
+verifie("... ni à un membre sans permission : exige-en une (droits), la clé d'admin ou le jeton de la place, sinon range-la dans POUR_TOUS", !reserves.length && !ouvertes.length, [reserves, ouvertes]);
+r = await demander("/dns", { bedrock: "voleur.wdn.gg", console: "Voleur" }, sansDroit);
+verifie("... et l'adresse Bedrock ne se note que de qui peut héberger", r.statut === 200 && r.j.bedrockNote === false && r.j.consoleNote === false, r.j);
 
 api.close();
 console.log("\n" + ok + " réussis, " + ko + " en échec");
