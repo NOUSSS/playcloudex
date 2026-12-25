@@ -1257,6 +1257,8 @@ namespace Cloudex
             lock (verrou)
             {
                 ChargerIndex();
+                // La date se demande fichier par fichier : NTFS ne la met à jour dans la liste du dossier (DirectoryInfo.GetFiles)
+                // qu'une fois le fichier refermé, et le jeu tient ses régions ouvertes.
                 var infos = Lister().Select(r => new KeyValuePair<string, FileInfo>(r, new FileInfo(Chemin(r))))
                     .Where(p => p.Value.Exists).ToList();
                 Func<KeyValuePair<string, FileInfo>, bool> aJour = p =>

@@ -4,7 +4,8 @@
 // Routes de l'essai, en plus de celles du Worker :
 //   GET  /essai/compte        envois reçus : entiers (PUT /objet), empreintes et morceaux (différence), octets
 //   POST /essai/mode?m=…      « » normal, « ancien » (Worker sans la différence), « corrompre » (un octet
-//                             des morceaux changé en route : le Worker doit refuser)
+//                             des morceaux changé en route : le Worker doit refuser), « memoire » (Cloudflare
+//                             coupe la reconstruction : Worker à court de mémoire)
 //   POST /essai/effacer?h=…   efface un objet du serveur « essai » dans R2 ; ?cle=… n'importe quelle clé
 //   POST /essai/seau?la=0     tout le bucket est effacé (?la=1 : recréé, vide)
 //   POST /essai/avancer?s=…   avance l'horloge du Worker (il garde le registre 30 s)
@@ -85,6 +86,7 @@ http.createServer(async (req, res) => {
   if (difference && req.method === "POST") { compte.empreintes++; compte.octets += corps.length; }
   if (difference && req.method === "PUT") {
     compte.morceaux++; compte.octets += corps.length;
+    if (mode === "memoire") { res.writeHead(503); return res.end("error code: 1102"); }
     if (mode === "corrompre") { const b = gunzipSync(corps); b[b.length - 1] ^= 1; corps = gzipSync(b); }
   }
   const entetes = new Headers();

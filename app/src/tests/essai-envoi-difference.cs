@@ -160,6 +160,13 @@ class EssaiEnvoiDifference : EssaiCommun
         apres = compte();
         Cas("fichier refait faux : refusé par le Worker, la région part entière", ecart(avant, apres, "morceaux") == 1 && ecart(avant, apres, "entiers") == 1);
 
+        Local("POST", "/essai/mode?m=memoire");
+        monde[grande] = monde[grande].Take(4096 * 25).Concat(Hasard(4096, 15)).Concat(monde[grande].Skip(4096 * 26)).ToArray();
+        avant = compte();
+        envoyer("Worker à court de mémoire");
+        apres = compte();
+        Cas("Worker à court de mémoire : la région part entière", ecart(avant, apres, "morceaux") == 1 && ecart(avant, apres, "entiers") == 1);
+
         // 5. Worker d'avant cette route : la région part entière, et plus d'essai ensuite.
         Local("POST", "/essai/mode?m=ancien");
         monde[grande] = monde[grande].Take(4096 * 30).Concat(Hasard(4096, 13)).Concat(monde[grande].Skip(4096 * 31)).ToArray();
