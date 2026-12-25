@@ -138,7 +138,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         mondes.remove(Monde.nms(fin));
         Bukkit.getScheduler().runTask(this, () -> mondes.add(Monde.nms(fin)));
         monde.setSpawnLocation(Lobby.X, (int) Lobby.Y, Lobby.Z);
-        try { Monde.plaines(monde); } catch (ReflectiveOperationException x) { getLogger().warning("Biomes calculés pour rien, démarrage plus long : " + x); }
+        try { Monde.plaines(monde); } catch (Exception | LinkageError x) { getLogger().warning("Biomes calculés pour rien, démarrage plus long : " + x); }
         terrains();
         accueil.classements();
     }
