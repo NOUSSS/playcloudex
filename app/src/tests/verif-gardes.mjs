@@ -81,7 +81,7 @@ for (const f of fichiers(".github/workflows", /\.ya?ml$/)) {
   dire(nom + " : actions", [...y.matchAll(/uses:\s*(\S+)/g)].every((m) => m[1].startsWith("./") || /@[0-9a-f]{40}$/.test(m[1])), "chaque action par son commit entier, pas par un nom de version");
   dire(nom + " : déclencheurs", !/pull_request_target|workflow_run|issue_comment/.test(y), "aucun qui donne les droits du dépôt à une PR d'inconnu");
   dire(nom + " : textes d'inconnus", !/\$\{\{[^}]*github\.(?:head_ref|event\.(?:pull_request|issue|comment|review|head_commit|commits))/.test(y), "passe-les par env:, jamais dans une commande");
-  dire(nom + " : droits", /^permissions:\n  contents: read\n/m.test(y) && (!pr || taches.every((t) => !/secrets\.|: write/.test(t) || /^    if: [^\n]*github\.event_name != 'pull_request'/m.test(t))), "lecture seule, et ni secret ni écriture sur une PR");
+  dire(nom + " : droits", /^permissions:\n(?:  [\w-]+: (?:read|none)\n)+/m.test(y) && !/: write/.test(y.slice(0, y.indexOf("\njobs:\n"))) && (!pr || taches.every((t) => !/secrets\.|: write/.test(t) || /^    if: [^\n]*github\.event_name != 'pull_request'/m.test(t))), "lecture seule, et ni secret ni écriture sur une PR");
 }
 dire("version.yml : paquet", /download-artifact(?:.|\n)*\| sha256sum --check --strict && (?:.|\n)*gh /.test(lire(".github/workflows/version.yml").replace(/(^|\s)#.*$/gm, "")), "les fichiers publiés sont comparés à leurs empreintes juste avant");
 process.exit(fautes ? 1 : 0);
