@@ -804,7 +804,7 @@ namespace Cloudex
         }
 
         // Au-delà, refaire une région au Worker (et ici, à la réception) prend plus de temps que ses octets.
-        static readonly Debit Montant = new Debit(20000000 / 8), Descendant = new Debit(40000000 / 8);
+        static readonly Debit Montant = new Debit(12000000 / 8), Descendant = new Debit(40000000 / 8);
         static volatile bool tronconsAbsents;   // Worker d'avant cette route : plus d'essai jusqu'à la fermeture
         public static int TronconsRefuses { get { return tronconsRefuses; } }
         static int tronconsRefuses;             // une région refaite n'est pas la bonne : après trois, plus d'essai non plus
@@ -865,10 +865,10 @@ namespace Cloudex
             return n;
         }
 
-        // Une région dont ce PC a une autre version (« fichier », de sha256 « base_ ») : par la différence de leurs tronçons, sinon
-        // entière. La première part entière pour connaître la ligne, et s'arrête si elle est lente.
+        // Une région dont ce PC a une autre version (« fichier », de sha256 « base_ ») : par la différence de leurs tronçons si la ligne
+        // est lente, sinon entière. La première part entière pour connaître la ligne, et les autres l'attendent.
         const int RegionTroncons = 1 << 20;
-        static int ligneEssayee;
+        static int ligneEssayee;   // 1 : en cours, 2 : finie
         public static void RecupererRegion(string hash, string base_, string relatif, string fichier, string destination, long taille, CancellationToken annulation)
         {
             if (taille >= RegionTroncons && taille <= Regions.TailleTrajet && TronconsUtiles(Descendant))
@@ -879,8 +879,11 @@ namespace Cloudex
                     {
                         try { RecupererObjet(hash, destination, null, taille, arret.Token); return; }
                         catch (OperationCanceledException) { annulation.ThrowIfCancellationRequested(); }
+                        finally { Interlocked.Exchange(ref ligneEssayee, 2); }
                     }
-                if (RecupererTroncons(hash, base_, relatif, fichier, destination, taille, annulation)) return;
+                while (Descendant.Lente == null && Volatile.Read(ref ligneEssayee) == 1)
+                    if (annulation.WaitHandle.WaitOne(50)) annulation.ThrowIfCancellationRequested();
+                if (Descendant.Lente == true && RecupererTroncons(hash, base_, relatif, fichier, destination, taille, annulation)) return;
                 annulation.ThrowIfCancellationRequested();
             }
             RecupererObjet(hash, destination, null, taille, annulation);

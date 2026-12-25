@@ -173,6 +173,7 @@ class EssaiEnvoiDifference : EssaiCommun
         {
             var ligneLente = nuage.GetField(sens, BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
             ligneLente.GetType().GetField("lente", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(ligneLente, long.MaxValue);
+            ligneLente.GetType().GetField("ms", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(ligneLente, 1000.0);
         }
         for (int tour = 0; tour < 6; tour++)
         {
