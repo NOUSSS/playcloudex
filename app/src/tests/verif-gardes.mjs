@@ -70,6 +70,7 @@ worker("function bornerAcces(a)", /garder\(a\.prevenus,(?:.|\n)*garder\(a\.nouve
 {
   const lecteurs = ((/const LECTEURS = \[([^\]]*)\]/.exec(jeu) || [])[1] || "").match(/\w+/g) || [], lectures = [...jeu.matchAll(/\n( *)[^\n]* tirerDesFichiers\("[^]*?\n\1\}/g)].map((m) => m[0].slice(m[0].indexOf("tirerDesFichiers") + 16));
   const fonctions = new Map([...jeu.matchAll(/^(?:async )?function (\w+)\([^]*?^\}|^const (\w+) = (?:async )?(?:\w+|\([^)]*\)) => (?:\{\n[^]*?^\}|.*)/gm)].map((m) => [m[1] || m[2], m[0]]));
+  for (const [ligne] of jeu.matchAll(/^const [A-Z_]+ = [\d.].*/gm)) for (const [, nom] of ligne.matchAll(/\b([A-Z_]+) = [\d.]/g)) fonctions.set(nom, "");   // les limites aussi
   const oublies = [...new Set([...lectures, ...lecteurs.map((n) => fonctions.get(n) || "")].join("\n").match(/\w+/g))].filter((n) => fonctions.has(n) && !lecteurs.includes(n));
   dire("lectures gardées par fichier (" + lectures.length + ")", lectures.length === (jeu.match(/ tirerDesFichiers\("/g) || []).length && lectures.length > 0 && lecteurs.length && !oublies.length, "ajoute à LECTEURS (cloudex-serveurs.js) : " + oublies + ", sinon la page garde des jours ce que l'ancien code avait lu");
 }

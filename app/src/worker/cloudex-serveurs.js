@@ -1820,19 +1820,24 @@ async function aLaFois(liste, faire, places = A_LA_FOIS) {
 }
 
 // Ce que la page tire de chaque fichier ({ h, t }), gardé sous l'empreinte du fichier : une génération neuve ne relit que ce qui a changé.
-// Un seul texte par sorte et par serveur : l'offre gratuite compte aussi les appels au cache.
-const TIRES_MAX = 4e6;
+// Un seul texte par sorte et par serveur : l'offre gratuite compte aussi les appels au cache. Le jour est dans la clé : tout est relu au
+// moins une fois par jour.
+const TIRES_MAX = 4e6, UN_JOUR = 86400;
 const tires = new Map();   // clé du cache -> texte, la plus récente à la fin
 // « lire » ne dépend que du contenu. undefined : illisible, relu la prochaine fois ; null : rien à montrer. Après « max » réponses à
 // montrer, le reste n'est pas lu.
 async function tirerDesFichiers(sorte, id, liste, lire, { max = Infinity, places } = {}) {
   // Le code qui lit est dans la clé : dès qu'il change, plus rien de ce qu'il avait tiré ne sert (verif-gardes.mjs tient LECTEURS à jour).
-  const LECTEURS = [statsJoueur, dateUsercache, dimCourte, jsonDuMonde, octetsDuMonde, lireBorne, gunzip, lireNbt];
-  const cle = "https://cache.cloudex-serveurs/fichiers/" + sorte + "/" + createHash("sha256").update([lire, ...LECTEURS].join("\n")).digest("hex").slice(0, 16) + "/" + id;
+  const LECTEURS = [statsJoueur, dateUsercache, dimCourte, jsonDuMonde, octetsDuMonde, lireBorne, gunzip, lireNbt, OBJET_MAX, JSON_MAX, NBT_MAX, NBT_VALEURS];
+  const cle = "https://cache.cloudex-serveurs/fichiers/" + sorte + "/" + createHash("sha256").update([lire, ...LECTEURS].join("\n")).digest("hex").slice(0, 16) + "/" + Math.floor(Date.now() / 1000 / UN_JOUR) + "/" + id;
   const cache = typeof caches !== "undefined" ? caches.default : null;
-  let texte = tires.get(cle);
-  if (texte === undefined && cache) { const deja = await cache.match(cle); if (deja) texte = await deja.text(); }
-  const avant = new Map(texte ? JSON.parse(texte) : []), apres = new Map();
+  let texte = tires.get(cle), avant = new Map();
+  const apres = new Map();
+  // Cache en panne ou abîmé : tout se lit dans R2, comme s'il était vide.
+  try {
+    if (texte === undefined && cache) { const deja = await cache.match(cle); if (deja) texte = await deja.text(); }
+    if (texte) avant = new Map(JSON.parse(texte));
+  } catch (e) { texte = undefined; console.error("page de " + id + " : ce qui était gardé (" + sorte + ") est illisible, tout est relu", e && e.message); }
   let montres = 0, neuf = false;
   const valeurs = await aLaFois(liste, async ({ h }) => {
     if (montres >= max) return undefined;
@@ -1844,7 +1849,8 @@ async function tirerDesFichiers(sorte, id, liste, lire, { max = Infinity, places
   }, places);
   if (neuf) {
     texte = JSON.stringify([...apres]);
-    if (cache) await cache.put(cle, new Response(texte, { headers: { "cache-control": "max-age=604800" } }));
+    try { if (cache) await cache.put(cle, new Response(texte, { headers: { "cache-control": "max-age=" + UN_JOUR } })); }
+    catch (e) { console.error("page de " + id + " : rien gardé (" + sorte + ")", e && e.message); }
   }
   if (texte !== undefined) {
     tires.delete(cle);
@@ -2454,52 +2460,29 @@ async function progresPublics(env, id, s, masques) {
 // killed.minecraft:player monte. Rangé dans <id>/morts.json, qui survit au ménage et aux retours à une
 // sauvegarde. La première génération lue ne donne que la dernière mort de chacun, « avant » sa date.
 const MORTS_MAX = 2000;
-// Fichiers lus au plus par requête (1 000 appels en offre gratuite) : le reste à la requête d'après.
-const MORTS_LECTURES = 500;
-// Rend l'historique et s'il est à jour et rangé (« fini »). Six générations à la fois : manifestes, puis fiches changées, puis lieux ;
-// les morts se comptent toujours dans l'ordre des générations.
+// Fichiers lus au plus par requête, le reste à la suivante : Cloudflare refuse au-delà de 1 000 appels en offre gratuite, 10 000 en payante.
+const MORTS_LECTURES = 500, MORTS_LECTURES_PAYANT = 8000;
+// Rend l'historique et s'il est à jour et rangé (« fini »).
 async function majMorts(env, id, budgetMs, max = MORTS_LECTURES) {
   const cle = id + "/morts.json";
-  const [objet, manifestes] = await Promise.all([
-    env.SEAU.get(cle).then(async (o) => o && { etag: o.etag, texte: await o.text() }), listerTout(env.SEAU, id + "/mondes/")]);
+  const objet = await env.SEAU.get(cle);
   let h = null;
-  if (objet) try { h = JSON.parse(objet.texte); } catch (e) {}
+  if (objet) try { h = JSON.parse(await objet.text()); } catch (e) {}
   if (!h || h.v !== 1) h = { v: 1, derniere: 0, date: 0, debut: 0, suivi: {}, morts: [] };
-  const gens = manifestes
+  const gens = (await listerTout(env.SEAU, id + "/mondes/"))
     .map((o) => ({ n: parseInt(o.key.split("/").pop()), cle: o.key, date: o.uploaded.getTime(), t: o.size }))
     .filter((g) => g.n > h.derniere).sort((a, b) => a.n - b.n);
   const debut = Date.now();
-  let change = false, lectures = 0, fini = true;
-  for (let i = 0; i < gens.length && fini; i += A_LA_FOIS) {
+  let change = false, lectures = 0, fini = true, textes = [];
+  for (const [i, g] of gens.entries()) {
     if (Date.now() - debut > budgetMs || lectures > max) { fini = false; break; }
-    const lot = await aLaFois(gens.slice(i, i + A_LA_FOIS), async (g) => {
-      const o = await env.SEAU.get(g.cle);
-      return { g, ...fichiersDesMorts(o && await o.text()) };
-    });
-    lectures += lot.length;
-    // Les fiches qui changent d'une génération à l'autre ; « prets » : les générations qui tiennent dans « max », une au moins.
-    const suite = new Map(Object.entries(h.suivi).map(([uuid, x]) => [uuid, x.s])), aLire = new Map();
-    let prets = 0;
-    for (const { stats } of lot) {
-      const neuves = stats.filter((x) => suite.get(x.uuid) !== x.h);
-      if (prets && lectures + aLire.size + neuves.length > max) { fini = false; break; }
-      for (const x of neuves) { suite.set(x.uuid, x.h); aLire.set(x.h, x); }
-      prets++;
-    }
-    const compteurs = new Map(), lieux = [];
-    await aLaFois([...aLire.values()], async (x) => { compteurs.set(x.h, await compteursDe(env, id, x.h)); });
-    for (const { g, stats, fiches } of lot.slice(0, prets)) {
-      mortsDeGeneration(h, stats, fiches, g, compteurs, lieux);
-      if (!h.debut) h.debut = g.date;
-      h.derniere = g.n; h.date = g.date; change = true;
-    }
-    await aLaFois(lieux, async ({ mort, h: fiche }) => {
-      try {
-        const o = await octetsDuMonde(env, id, fiche), l = o && (lireNbt(await gunzip(o)) || {}).LastDeathLocation;
-        if (l && Array.isArray(l.pos) && l.pos.length === 3) { mort.pos = l.pos.slice(0, 3); mort.dim = dimCourte(l.dimension) || "overworld"; }
-      } catch (e) {}
-    });
-    lectures += aLire.size + lieux.length;
+    // Un manifeste illisible se saute ; une panne de R2, elle, remonte. Ils se lisent par six, d'avance ; les morts se comptent dans l'ordre.
+    if (i % A_LA_FOIS === 0) textes = await aLaFois(gens.slice(i, i + A_LA_FOIS), async (x) => { const o = await env.SEAU.get(x.cle); return o && o.text(); });
+    let m = null;
+    try { m = JSON.parse(textes[i % A_LA_FOIS]); } catch (e) {}
+    lectures += 1 + await mortsDeGeneration(env, id, h, (m && m.fichiers) || {}, g);
+    if (!h.debut) h.debut = g.date;
+    h.derniere = g.n; h.date = g.date; change = true;
   }
   if (change) {
     if (h.morts.length > MORTS_MAX) h.morts = h.morts.slice(-MORTS_MAX);
@@ -2511,44 +2494,37 @@ async function majMorts(env, id, budgetMs, max = MORTS_LECTURES) {
 
 // Toutes les morts à lire, avant un ménage ; faux s'il en reste. Offre gratuite : une requête par morceau.
 async function rattraperMorts(env, id) {
-  if (!env.CALCUL_A_PART) return (await majMorts(env, id, 120000, Infinity)).fini;
+  if (!env.CALCUL_A_PART) return (await majMorts(env, id, 120000, MORTS_LECTURES_PAYANT)).fini;
   for (let i = 0; i < 40; i++)
     if ((await (await calculer(env, "morts", id, new Request("https://coordinateur/morts"))).json()).fini) return true;
   return false;
 }
 
-// D'un manifeste : les statistiques de chaque joueur, et sa fiche (UUID → fichier). Illisible ou sans monde : rien.
-function fichiersDesMorts(texte) {
-  let fichiers = {};
-  try { fichiers = JSON.parse(texte).fichiers || {}; } catch (e) {}
-  const monde = dossierMonde(fichiers), stats = [], fiches = new Map();
-  if (monde) for (const [chemin, f] of Object.entries(fichiers)) {
-    if (!chemin.startsWith(monde + "/")) continue;
-    const s = /^[^/]+\/(?:players\/)?stats\/([0-9a-f-]{36})\.json$/i.exec(chemin);
-    const p = !s && /\/(?:players\/data|playerdata)\/([0-9a-f-]{36})\.dat$/i.exec(chemin), uuid = (s || p || [])[1];
-    if (s) stats.push({ uuid: uuid.toLowerCase(), h: f.h, t: f.t });
-    else if (p && !fiches.has(uuid.toLowerCase())) fiches.set(uuid.toLowerCase(), f);
-  }
-  return { stats, fiches };
-}
-
-// Les compteurs d'un joueur : morts, causes, joueurs tués, ticks depuis la dernière mort. null : fichier illisible.
-async function compteursDe(env, id, h) {
-  const j = await jsonDuMonde(env, id, h);
-  if (!j || !j.stats || typeof j.stats !== "object") return null;
-  const nombre = (v) => (Number.isFinite(v) ? v : 0), custom = j.stats["minecraft:custom"] || {}, k = {};
-  for (const [e, v] of Object.entries(j.stats["minecraft:killed_by"] || {})) if (Number.isFinite(v) && v > 0) k[court(e)] = v;
-  return { d: nombre(custom["minecraft:deaths"]), k, p: nombre((j.stats["minecraft:killed"] || {})["minecraft:player"]), depuisMort: custom["minecraft:time_since_death"] };
-}
-
-// Ajoute à « h » les morts d'une génération, et à « lieux » la fiche où lire l'endroit de chacune.
-function mortsDeGeneration(h, stats, fiches, g, compteurs, lieux) {
+// Rend le nombre de fichiers lus.
+async function mortsDeGeneration(env, id, h, fichiers, g) {
+  const monde = dossierMonde(fichiers);
+  if (!monde) return 0;
+  let lectures = 0;
   const premiere = h.derniere === 0;
-  const lus = [];
-  for (const { uuid, h: s } of stats) {
-    const avant = h.suivi[uuid], c = avant && avant.s === s ? null : compteurs.get(s);
-    if (c) lus.push({ uuid, avant, s, ...c });
+  const changes = [], lieux = [];
+  for (const [chemin, f] of Object.entries(fichiers)) {
+    const x = /^([^/]+)\/(?:players\/)?stats\/([0-9a-f-]{36})\.json$/i.exec(chemin);
+    if (!x || x[1] !== monde) continue;
+    const uuid = x[2].toLowerCase(), avant = h.suivi[uuid];
+    if (avant && avant.s === f.h) continue;
+    changes.push({ uuid, avant, h: f.h, t: f.t });
   }
+  lectures += changes.length;
+  const lus = (await aLaFois(changes, async ({ uuid, avant, h: s }) => {
+    const j = await jsonDuMonde(env, id, s);
+    if (!j || !j.stats || typeof j.stats !== "object") return null;
+    const nombre = (v) => (Number.isFinite(v) ? v : 0);
+    const custom = j.stats["minecraft:custom"] || {};
+    const k = {};
+    for (const [e, v] of Object.entries(j.stats["minecraft:killed_by"] || {})) if (Number.isFinite(v) && v > 0) k[court(e)] = v;
+    return { uuid, avant, s, d: nombre(custom["minecraft:deaths"]), k,
+      p: nombre((j.stats["minecraft:killed"] || {})["minecraft:player"]), depuisMort: custom["minecraft:time_since_death"] };
+  })).filter(Boolean);
   const tueurs = lus.filter((c) => c.avant && c.p > (c.avant.p || 0)).map((c) => c.uuid);
   for (const c of lus) {
     // Joueur apparu après la première génération lue : il partait de zéro.
@@ -2569,14 +2545,22 @@ function mortsDeGeneration(h, stats, fiches, g, compteurs, lieux) {
         // Plusieurs morts entre deux sauvegardes : entre « depuis » et « quand » (la dernière).
         if (mort.n > 1 && h.date) mort.depuis = h.date;
       }
-      const fiche = fiches.get(c.uuid);
-      if (fiche) lieux.push({ mort, h: fiche.h, t: fiche.t });
+      const chemin = Object.keys(fichiers).find((x) => x.startsWith(monde + "/") && new RegExp("/(?:players/data|playerdata)/" + c.uuid + "\\.dat$", "i").test(x));
+      if (chemin) lieux.push({ mort, ...fichiers[chemin] });
       h.morts.push(mort);
     }
     // Retour à une sauvegarde (compteur qui redescend) : les morts déjà notées restent, toutes parties
     // confondues ; on repart du compteur repris.
     h.suivi[c.uuid] = { s: c.s, d: c.d, k: c.k, p: c.p };
   }
+  await aLaFois(lieux, async ({ mort, h: fiche }) => {
+    try {
+      const o = await octetsDuMonde(env, id, fiche);
+      const l = o && (lireNbt(await gunzip(o)) || {}).LastDeathLocation;
+      if (l && Array.isArray(l.pos) && l.pos.length === 3) { mort.pos = l.pos.slice(0, 3); mort.dim = dimCourte(l.dimension) || "overworld"; }
+    } catch (e) {}
+  });
+  return lectures + lieux.length;
 }
 
 // La page déplie une ligne par mort : 1 000 par entrée, 10 000 en tout, les plus récentes d'abord.
@@ -2868,13 +2852,9 @@ async function lireVue(env, id, n, vue) {
 // tuiles dessinées.
 async function dessinerVue(env, id, n, vue, generation, suivi) {
   const morceaux = [];
-  let deja = [];
-  for (const [i, m] of vue.membres.entries()) {
-    if (i % A_LA_FOIS === 0) deja = await Promise.all(vue.membres.slice(i, i + A_LA_FOIS).map(async (x) => {
-      const o = n === "2" ? await lireVue(env, id, "1", x) : await env.SEAU.get(cleTuile(id, x.dim, x.h));
-      return o && new Uint8Array(await o.arrayBuffer());
-    }));
-    let image = deja[i % A_LA_FOIS];
+  for (const m of vue.membres) {
+    const range = n === "2" ? await lireVue(env, id, "1", m) : await env.SEAU.get(cleTuile(id, m.dim, m.h));
+    let image = range && new Uint8Array(await range.arrayBuffer());
     if (!image) {
       if (Date.now() > suivi.limite) return null;
       image = n === "2" ? await dessinerVue(env, id, "1", m, generation, suivi) : await dessinerTuile(env, id, m.dim, m.h, generation, m.x, m.z);
