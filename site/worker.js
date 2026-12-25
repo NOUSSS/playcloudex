@@ -82,7 +82,8 @@ const ENTETES_PAGE = {
 const GROS = 5000;
 const morceaux = new Map();   // empreinte -> { texte, js }
 // Un morceau qui n'arrive pas (effacé du navigateur, puis coupure ou mise en ligne) : la page revient entière, et le reste un jour.
-const SECOURS = `<script>addEventListener("error", (e) => { if (!window.pageRate && /\\/m\\/\\w+\\.(js|css)$/.test(e.target.src || e.target.href || "")) { window.pageRate = true; document.cookie = "cloudex-m=f; Path=/; Max-Age=86400; Secure; SameSite=Lax"; location.reload(); } }, true);</script>`;
+// Déjà « complete » : c'est la personne qui a arrêté le chargement.
+const SECOURS = `<script>addEventListener("error", (e) => { if (!window.pageRate && document.readyState !== "complete" && /\\/m\\/\\w+\\.(js|css)$/.test(e.target.src || e.target.href || "")) { window.pageRate = true; document.cookie = "cloudex-m=f; Path=/; Max-Age=86400; Secure; SameSite=Lax"; location.reload(); } }, true);</script>`;
 // Page affichée : ce qu'elle contenait est repris un par un, à la plus basse priorité, pour la prochaine fois. Sans cookie (iframe
 // de l'appli), rien.
 const RETENIR = `<script>addEventListener("load", () => setTimeout(async () => {

@@ -425,11 +425,12 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
     const entiere = (await chez(chemin)).t, noms = [...entiere.matchAll(/ data-m="(\w+)"/g)].map((m) => m[1]), r = await servi(chemin, noms.join(".")), connue = await r.text();
     let recollee = connue, permis = true;
     for (const [balise, u, type, sri] of connue.matchAll(/<(?:script src|link rel="stylesheet" href)="(\/m\/\w+\.(js|css))"(?: integrity="(\S+)")?>(?:<\/script>)?/g)) {
-      const b = type === "js" ? "script" : "style", x = await (await servi(u, "")).text();
+      const b = type === "js" ? "script" : "style", m = await servi(u, ""), x = await m.text();
+      if (!/immutable/.test(m.headers.get("Cache-Control"))) permis = false;
       if (type === "js" && (sri !== "sha256-" + createHash("sha256").update(x).digest("base64") || !r.headers.get("Content-Security-Policy").includes("'" + sri + "'"))) permis = false;
       recollee = recollee.replace(balise, () => "<" + b + ">" + x + "</" + b + ">");
     }
-    verifie("page " + chemin + " déjà vue : légère, la même une fois recollée, ses scripts permis", noms.length > 1 && connue.length < 45000 && net(recollee) === net(entiere) && permis, [noms.length, connue.length, entiere.length, permis]);
+    verifie("page " + chemin + " déjà vue : légère, la même une fois recollée, ses morceaux gardés et permis (gros <style> ou <script> sans attribut ni {{…}} : servirPage)", noms.length > 1 && connue.length < 45000 && net(recollee) === net(entiere) && permis, [noms.length, connue.length, entiere.length, permis]);
   }
   const perime = await servi("/m/0123456789ab.js", "");
   verifie("morceau d'une autre version : refusé, et ce refus n'est jamais gardé", perime.status === 404 && perime.headers.get("Cache-Control") === "no-store", perime.status);
