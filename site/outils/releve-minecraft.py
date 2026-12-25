@@ -223,22 +223,31 @@ def objets_de(entree, notes, chance, pool_poids, r, profondeur=0):
     elif ty == "loot_table" and profondeur < 4:
         val = entree.get("value") or entree.get("name")
         t = lire("data/minecraft/loot_table/" + court(val) + ".json") if isinstance(val, str) and ("data/minecraft/loot_table/" + court(val) + ".json") in fichiers else val if isinstance(val, dict) else None
-        if t: table(t, r, n, p, profondeur + 1)
+        if t:
+            dedans = {}
+            table(t, dedans, n, profondeur + 1)
+            for i, (q, m) in dedans.items():
+                a = r.setdefault(i, [0, set()]); a[0] = max(a[0], p * q); a[1] |= m
     for c in entree.get("children", []):
         objets_de(c, n, p, 0, r, profondeur)
 
-def table(t, r, notes=frozenset(), chance=1.0, profondeur=0):
+def table(t, r, notes=frozenset(), profondeur=0):
+    # Chance d'avoir au moins une fois chaque objet. Présent plusieurs fois dans un pool, ses poids s'additionnent.
     for pool in t.get("pools", []):
         conds = conditions(pool)
-        # Pool tiré seulement une fois sur N (random_chance) : sa chance baisse d'autant.
-        pc = chance * chance_de(conds)
         n = set(notes) | exige(conds)
-        poids = sum(e.get("weight", 1) for e in pool.get("entries", []) if court(e.get("type", "")) != "empty") + sum(e.get("weight", 1) for e in pool.get("entries", []) if court(e.get("type", "")) == "empty")
+        entrees = pool.get("entries", [])
+        poids = sum(e.get("weight", 1) for e in entrees)
+        tirage = {}
+        for e in entrees:
+            une = {}
+            objets_de(e, n, 1.0, poids, une, profondeur)
+            for i, (p, m) in une.items():
+                a = tirage.setdefault(i, [0, set()]); a[0] += p; a[1] |= m
         k = tirages(pool.get("rolls", 1))
-        for e in pool.get("entries", []):
-            # chance d'au moins un tirage de cette entrée dans le pool
-            q = e.get("weight", 1) / poids if poids else 1
-            objets_de(e, n, pc * (1 - (1 - q) ** k) / q if q else pc, poids, r, profondeur)
+        for i, (p, m) in tirage.items():
+            p = chance_de(conds) * (1 - (1 - min(p, 1)) ** k)
+            a = r.setdefault(i, [0, set()]); a[0] = 1 - (1 - a[0]) * (1 - p); a[1] |= m
 
 S = {}  # objet -> liste de sources [sorte, quoi, chance?, notes?]
 def ajouter(i, src):

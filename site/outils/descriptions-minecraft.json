@@ -210,7 +210,7 @@
     ["(^|_)shulker_box$", "Garde son contenu quand on la casse : un coffre à emporter."],
     ["(^|_)bundle$", "Range plusieurs objets différents dans une seule case."],
     ["_bed$", "Dormir passe la nuit et fixe ton point de réapparition. Explose dans le Nether et l'End."],
-    ["_cushion$", "Se pose partout, pour s'asseoir."],
+    ["_cushion$", "Se pose sur un bloc, pour s'asseoir."],
     ["_map$", "Te guide jusqu'à l'endroit de son nom."],
     ["_banner$", "Se décore au métier à tisser ; sur un bouclier, en change le dessin."],
     ["_armor_trim_smithing_template$", "Décore une pièce d'armure à la table de forgeron."],
