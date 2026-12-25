@@ -12,14 +12,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { nom: vitesse }
-          - { nom: jeu, appli: sans, worker: sans, paper: '26.2-135', java: JAVA_HOME_25_X64 }
-          - { nom: jeu, appli: avant, worker: sans, paper: '26.2-135', java: JAVA_HOME_25_X64 }
-          - { nom: jeu, appli: sans, worker: avant, paper: '1.21.11-133', java: JAVA_HOME_21_X64 }
+        nom: ["5,3,3,0", "50,1,3,0", "5,3,2,60"]
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0, persist-credentials: false }
       - shell: pwsh
-        run: ./mesure-envoi2/lancer.ps1 -Nom '${{ matrix.nom }}' -Appli '${{ matrix.appli }}' -Worker '${{ matrix.worker }}' -Paper '${{ matrix.paper }}' -Java '${{ matrix.java }}'
+        run: ./mesure-envoi2/lancer.ps1 -Nom '${{ matrix.nom }}'

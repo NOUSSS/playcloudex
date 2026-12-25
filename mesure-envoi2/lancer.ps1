@@ -22,34 +22,16 @@ function Servir([string]$w, [int]$port, [string]$bancs) {
     $p
 }
 $rates = @()
-if ($Nom -eq 'vitesse') {
-    & "$t\Mesure.exe" sha
-    # À tour de rôle : la machine change d'allure d'une minute à l'autre.
-    foreach ($tour in 1, 2) { foreach ($v in 'avant', 'avec', 'sans') { & "$t\Mesure.exe" vitesse $v "$t\$v\Cloudex.exe" "$t\v" 60 5 5 } }
-    & "$env:JAVA_HOME_21_X64\bin\javac.exe" -encoding UTF-8 -d "$t\cls" "$PSScriptRoot\Tenu.java"
-    & "$t\Mesure.exe" tenu "$env:JAVA_HOME_21_X64\bin\java.exe" "$t\cls" "$t\tenu"
-    $port = 20100
-    foreach ($k in @('sans', 'sans', 'sans'), @('avant', 'sans', 'avant'), @('sans', 'avant', 'sans')) {
-        $a, $w, $b = $k; $port++   # appli, Worker, bancs
-        $p = Servir $w $port $sources.sans
-        Copy-Item "$t\$a\Cloudex.exe" (New-Item "$t\e$port" -ItemType Directory).FullName
-        & $csc /nologo /codepage:65001 /langversion:5 $ref "/out:$t\e$port\e.exe" "$($sources[$b])\app\src\tests\essai-envoi-difference.cs" "$($sources[$b])\app\src\tests\essai-commun.cs"
-        Write-Host "== essai-envoi-difference : appli $a, Worker $w"
-        & "$t\e$port\e.exe" "$t\e$port\Cloudex.exe" $port "$t\e$port\t" | Where-Object { $_ -notmatch '^OK ' }; if ($LASTEXITCODE) { $rates += "$a-$w" }
-        $p | Stop-Process -Force
-    }
-} else {
-    $j = [Environment]::GetEnvironmentVariable($Java); if (-not $j) { throw "pas de $Java ici" }
-    $papers = @{ '26.2-135' = 'ef3dbc68b013deafdbbee3bebf1ba351671ebcda94a8f136809b7532d5ba2fe1'; '1.21.11-133' = '2b1e11c038d4ea44d7932c3bbd00c41b120f7e5b7824dd008fdc4dd18e5e8db1' }
-    $d = "$t\paper"; New-Item $d -ItemType Directory | Out-Null
-    Invoke-WebRequest "https://fill-data.papermc.io/v1/objects/$($papers[$Paper])/paper-$Paper.jar" -OutFile "$d/paper.jar" -UserAgent 'mesure'
-    if ((Get-FileHash "$d/paper.jar").Hash -ne $papers[$Paper]) { throw 'paper.jar' }
-    Set-Content "$d/eula.txt" 'eula=true'
-    Set-Content "$d/server.properties" "server-port=25777`nserver-ip=127.0.0.1`nonline-mode=false`nlevel-seed=42`nview-distance=4"
-    Set-Content "$d/spigot.yml" "settings:`n  timeout-time: 900`n  restart-on-crash: false"
-    $p = Servir $Worker 20200 $sources.sans
-    Write-Host "== vrai Paper $Paper, appli $Appli, Worker $Worker"
-    & "$t\Mesure.exe" jeu "$t\$Appli\Cloudex.exe" "$j\bin\java.exe" $d 20200 9; if ($LASTEXITCODE) { $rates += 'jeu' }
-    $p | Stop-Process -Force
-}
+$env:MF = "$t\mf"; New-Item $env:MF -ItemType Directory | Out-Null; Push-Location $env:MF; npm init -y | Out-Null; npm install --silent --no-fund --no-audit miniflare@4 | Out-Null; Pop-Location
+$env:MUTER = "$PSScriptRoot\muter.mjs"
+& $csc /nologo /optimize+ /codepage:65001 /langversion:5 $ref "/out:$t\Bench.exe" "$PSScriptRoot\Bench.cs"; if ($LASTEXITCODE) { throw 'Bench' }
+$n, $reps, $tours, $touchees = $Nom -split ','
+$m = "$t\m0"; node "$PSScriptRoot\monde.mjs" $m ([Math]::Max([int]$n, [int]$touchees)); $port = 20300; $env:TOUCHEES = $touchees
+foreach ($tour in 1..$tours) { foreach ($v in 'avant', 'sans') {
+    $port++; $c = "$t\c$port"; Copy-Item $m $c -Recurse; Copy-Item "$m-region.json" "$c-region.json"
+    $p = Start-Process node "`"$PSScriptRoot\workerd.mjs`" $port `"$($sources[$v])\app\src\worker`"" -PassThru -NoNewWindow
+    for ($i = 0; -not (Test-Connection 127.0.0.1 -TcpPort $port -Quiet); $i++) { if ($i -eq 150) { throw 'workerd muet' }; Start-Sleep -Milliseconds 200 }
+    $env:ETIQ = "$v "; & "$t\Bench.exe" "$t\$v\Cloudex.exe" $port $c $n $n $reps 50 50 1250000; if ($LASTEXITCODE) { $rates += "$v" }
+    Stop-Process $p -Force; Get-Process workerd -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1; Remove-Item $c -Recurse -Force
+} }
 if ($rates) { throw "en échec : $($rates -join ', ')" }
