@@ -33,8 +33,8 @@ final class Attente {
 
     Place de(Player j) { return places.get(j.getUniqueId()); }
 
-    // Où ce joueur doit être : la salle du jeu qu'il attend. null : le lobby.
-    Salle lieu(Player j) { Place p = de(j); return p != null && p.taille == 0 ? pvp.salles.get(p.modes.get(0)) : null; }
+    // Où ce joueur doit être : la salle du jeu qu'il attend, une fois bâtie. null : le lobby.
+    Salle lieu(Player j) { Place p = de(j); Salle s = p != null && p.taille == 0 ? pvp.salles.get(p.modes.get(0)) : null; return s != null && s.prete ? s : null; }
 
     long enAttente(Mode m, int taille) { return places.values().stream().filter(p -> p.taille == taille && p.modes != null && p.veut(m)).count(); }
 
@@ -47,7 +47,7 @@ final class Attente {
             if (p.modes.isEmpty()) quitter(j, true); else Texte.dire(j, "§7Tu ne cherches plus de " + mode.nom + ".");
             return;
         }
-        if (p != null && p.taille == taille && p.modes != null) { p.modes.add(mode); annoncer(j, p, mode); apparier(); return; }
+        if (p != null && p.taille == taille && p.modes != null) { if (pvp.enPanne(mode, 2 * taille)) { Texte.dire(j, Pvp.panne(mode)); return; } p.modes.add(mode); annoncer(j, p, mode); apparier(); return; }
         entrer(j, mode, taille);
     }
 
@@ -64,15 +64,17 @@ final class Attente {
         if (taille == 0 && l.size() > mode.max) { Texte.dire(j, "§cTon groupe est trop grand : " + mode.max + " joueurs au plus."); return; }
         if (taille > 0 && l.size() > taille) { Texte.dire(j, "§cTon groupe est trop grand pour du " + taille + "v" + taille + " : choisis « Entre nous »."); return; }
         for (Player x : l) if (!pvp.libre(x)) { Texte.dire(j, "§c" + x.getName() + " n'est pas au lobby."); return; }
-        // Après les refus : un clic refusé ne fait pas perdre sa place à tout le groupe.
-        quitter(j, false);
+        if (mode != null && pvp.enPanne(mode, 2 * taille)) { Texte.dire(j, Pvp.panne(mode)); return; }
+        // Après les refus : un clic refusé ne fait pas perdre sa place à tout le groupe. Chacun quitte ce qu'il attendait, pas que j.
         List<UUID> ids = new ArrayList<>();
-        for (Player x : l) { ids.add(x.getUniqueId()); places.remove(x.getUniqueId()); }
+        for (Player x : l) { ids.add(x.getUniqueId()); quitter(x, false); }
         pvp.rejouer.quitter(l);
         Place p = new Place(ids, taille, mode == null ? null : new ArrayList<>(List.of(mode)));
         for (UUID u : ids) places.put(u, p);
         for (Player x : l) { Texte.son(x, Sound.CLICK, 1, 1.2f); if (taille == 0) pvp.accueil.placer(x, lieu(x)); else pvp.accueil.barre(x); }
         annoncer(j, p, mode);
+        boolean salle = taille == 0 && pvp.travaux.presser(mode), arene = mode != null && pvp.travaux.presser(mode.carte);
+        if (arene || salle) for (Player x : l) Texte.dire(x, salle ? "§7La salle d'attente se construit encore, tu y seras dans quelques secondes." : "§7L'arène se construit encore, la partie part dès qu'elle est prête.");
         apparier();
     }
 
@@ -87,10 +89,20 @@ final class Attente {
     }
 
     void quitter(Player j, boolean dire) {
+        pvp.travaux.oublier(j);
         Place p = places.get(j.getUniqueId());
         if (p == null) return;
         for (UUID u : p.joueurs) { places.remove(u); Player x = Bukkit.getPlayer(u); if (x != null) { if (dire) Texte.dire(x, p.taille == 0 ? "§7Tu quittes la salle d'attente." : "§7Recherche arrêtée."); pvp.accueil.barre(x); } }
         if (dire && p.taille == 0 && bruits.passe(j.getUniqueId())) for (Player x : joueurs(salle(p.modes.get(0)))) Texte.dire(x, "§b" + j.getName() + " §7quitte la salle d'attente.");
+    }
+
+    // Les jeux dont aucune arène n'a pu être bâtie : personne ne les attend pour rien.
+    void renoncer() {
+        for (Place p : new HashSet<>(places.values())) if (p.modes != null) for (Mode m : List.copyOf(p.modes)) if (pvp.enPanne(m, 2 * p.taille)) {
+            List<Player> l = joueurs(List.of(p));
+            for (Player x : l) Texte.dire(x, Pvp.panne(m));
+            if (p.modes.size() > 1) p.modes.remove(m); else if (!l.isEmpty()) quitter(l.get(0), true);
+        }
     }
 
     // Les premiers arrivés d'abord ; à égalité, un mode au hasard parmi ceux que tous veulent.
@@ -187,7 +199,7 @@ final class Attente {
         int manque = Math.max(2, m.min) - l.size();
         String attend = manque > 0 ? "§7Il manque §f" + manque + " §7joueur" + Texte.s(manque)
             : jouent.isEmpty() ? "§7Ces groupes ne tiennent pas ensemble"
-            : absents.isEmpty() ? "§7Une arène va se libérer"
+            : absents.isEmpty() ? pvp.travaux.enCours(m.carte) ? "§7L'arène finit de se construire" : "§7Une arène va se libérer"
             : "§7On attend §f" + (absents.size() > 3 ? absents.size() + " joueurs" : String.join("§7, §f", absents));
         for (Player j : l) if (pvp.parkour.de(j) == null)
             Texte.barre(j, !pret(j) ? "§eMets-toi prêt pour lancer la partie" : jouent.isEmpty() || jouent.contains(j) ? attend : "§7Partie pleine, tu joues la suivante");
@@ -198,6 +210,7 @@ final class Attente {
         for (Place p : l) groupes.add(new ArrayList<>(p.joueurs.stream().map(Bukkit::getPlayer).toList()));
         java.util.Collections.shuffle(groupes, pvp.hasard);
         if (pvp.lancer(m, equipes(groupes, m.parEquipe, m.equipes), false, 0) != null) { pleines.remove(m); return; }
+        if (pvp.travaux.enCours(m.carte)) return;
         if (pleines.add(m)) for (Player j : joueurs(l)) Texte.dire(j, "§cToutes les arènes sont prises§7, la partie part dès qu'une se libère.");
     }
 

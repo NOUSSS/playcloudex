@@ -47,7 +47,8 @@ final class Lumiere {
                 lumiere[i] = (byte) n;
             }
         }
-        for (int i = 0; i < lumiere.length; i++) if (lumiere[i] > 1) ajouter(i, lumiere[i]);
+        // Le ciel est déjà descendu dans chaque colonne : seule une case bien plus claire que sa voisine de côté a de quoi répandre.
+        for (int i = 0; i < lumiere.length; i++) { int n = lumiere[i] - 1; if (n > 0 && (sombre(i - 1, n) || sombre(i + 1, n) || sombre(i - lx, n) || sombre(i + lx, n))) ajouter(i, n + 1); }
         repandre();
         for (Chunk c : l) for (ChunkSection s : c.getSections()) if (s != null) ecrire(c, s, s.getSkyLightArray());
         // Les lampes.
@@ -56,6 +57,8 @@ final class Lumiere {
         repandre();
         for (Chunk c : l) for (ChunkSection s : c.getSections()) if (s != null) ecrire(c, s, s.getEmittedLightArray());
     }
+
+    private boolean sombre(int i, int n) { return i >= 0 && i < lumiere.length && lumiere[i] < n; }
 
     private interface Case { void voir(ChunkSection s, int k, int i); }
 

@@ -67,6 +67,7 @@ public final class Pvp extends JavaPlugin implements Listener {
     final Resultats resultats = new Resultats(this);
     final Camera camera = new Camera(this);
     final Garde garde = new Garde(this);
+    final Travaux travaux = new Travaux(this);
     final Journal journal = new Journal(this);
 
     @Override public ChunkGenerator getDefaultWorldGenerator(String nom, String id) { return new Monde.Vide(); }
@@ -82,7 +83,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         for (Fiche f : Fiche.toutes(dossierJoueurs())) fiches.put(f.id, f);
         try { for (Fiche f : Elo.refaire(journal.dossier(), fiches)) garder(f); }
         catch (java.io.IOException e) { getLogger().warning("ELO pas refait : " + e.getMessage()); }
-        for (Listener l : List.of(this, garde, recul, regles, menus, camera, new Voyage(this), new Skins(getDataFolder().toPath()))) getServer().getPluginManager().registerEvents(l, this);
+        for (Listener l : List.of(this, garde, recul, regles, menus, camera, travaux, new Voyage(this), new Skins(getDataFolder().toPath()))) getServer().getPluginManager().registerEvents(l, this);
         Commandes c = new Commandes(this);
         for (String n : getDescription().getCommands().keySet()) { getCommand(n).setExecutor(c); getCommand(n).setTabCompleter(c); }
         getServer().getScheduler().runTaskTimer(this, this::chaqueTic, 1, 1);
@@ -92,11 +93,13 @@ public final class Pvp extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        travaux.arreter();
         journal.fermer();
     }
 
     void chaqueTic() {
         tic++;
+        travaux.tic();
         for (Combat c : List.copyOf(enCours)) {
             try { c.tic(); } catch (RuntimeException e) {
                 getLogger().log(java.util.logging.Level.SEVERE, "Combat " + c.id + " (" + c.mode.id + ") arrêté", e);
@@ -135,6 +138,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         mondes.remove(Monde.nms(fin));
         Bukkit.getScheduler().runTask(this, () -> mondes.add(Monde.nms(fin)));
         monde.setSpawnLocation(Lobby.X, (int) Lobby.Y, Lobby.Z);
+        try { Monde.plaines(monde); } catch (ReflectiveOperationException x) { getLogger().warning("Biomes calculés pour rien, démarrage plus long : " + x); }
         terrains();
         accueil.classements();
     }
@@ -147,51 +151,50 @@ public final class Pvp extends JavaPlugin implements Listener {
 
     // Lobby à l'origine, les salles d'attente d'un côté ; de l'autre une ligne par carte, une colonne par
     // exemplaire. Tout est refait à chaque démarrage et rien n'est écrit : pas d'arène abîmée, presque rien à
-    // envoyer au cloud.
+    // envoyer au cloud. Seul le lobby est prêt à « Done » ; le reste suit (Travaux).
     void terrains() {
         long t0 = System.currentTimeMillis();
-        for (int i = 0; i < Cartes.TOUTES.size(); i++) for (int k = 0; k < Cartes.TOUTES.get(i).exemplaires; k++) terrains.add(new Terrain(Cartes.TOUTES.get(i), Cartes.TOUTES.get(i).fin ? fin : monde, DEBUT + k * ECART, i * ECART));
+        List<Travaux.Lot> lots = new ArrayList<>();
+        for (Salle s : Salle.toutes(-DEBUT, ECART)) {
+            salles.put(s.mode, s);
+            lots.add(new Travaux.Lot("Salle d'attente " + s.mode.nom, monde, Set.of(s.mode), p -> s.construire(new Chantier(p, s.ox, s.oz, 11 + s.oz)), () -> { s.finir(monde); s.prete = true; accueil.enseignes(s); })
+                .zone(s.ox, s.oz, Salle.RAYON, Salle.RAYON));
+        }
+        for (int i = 0; i < Cartes.TOUTES.size(); i++) {
+            Carte c = Cartes.TOUTES.get(i);
+            // Les cartes d'à côté se voient de loin : on n'y joue qu'une fois celle-ci finie.
+            Set<Object> pour = new HashSet<>();
+            for (Carte x : Cartes.TOUTES.subList(Math.max(0, i - 1), Math.min(Cartes.TOUTES.size(), i + 2))) pour.add(x.type);
+            for (int k = 0; k < c.exemplaires; k++) {
+                Terrain t = new Terrain(c, c.fin ? fin : monde, DEBUT + k * ECART, i * ECART);
+                terrains.add(t);
+                Monde.Copie[] neuf = new Monde.Copie[1];
+                Travaux.Lot l = new Travaux.Lot(c.nom + " (" + (k + 1) + ")", t.monde, pour, p -> neuf[0] = t.construire(p, getDataFolder(), getLogger()), () -> t.copie = neuf[0]).zone(t.ox, t.oz, c.borneX, c.borneZ);
+                if (c.piste != null) l.zone(t.ox + c.piste.podium.x, t.oz + c.piste.podium.z, Podium.RAYON, Podium.RAYON);
+                lots.add(l);
+            }
+        }
+        for (int cx = -Lobby.RAYON >> 4; cx <= Lobby.RAYON >> 4; cx++) for (int cz = -Lobby.RAYON >> 4; cz <= Lobby.RAYON >> 4; cz++) vider(monde, cx, cz);
         Monde.Pinceau p = new Monde.Pinceau(monde);
-        garder(monde, 0, 0, Lobby.RAYON, Lobby.RAYON);
         Chantier port = new Chantier(p, 0, 0, 7);
         Lobby.construire(port);
         Ajouts.poser(port, Lobby.RAYON, Lobby.RAYON, getDataFolder(), "lobby", getLogger());
-        List<Monde.Pinceau> pinceaux = new ArrayList<>(List.of(p));
-        for (Salle s : Salle.toutes(-DEBUT, ECART)) {
-            salles.put(s.mode, s);
-            p = new Monde.Pinceau(monde);
-            garder(monde, s.ox, s.oz, Salle.RAYON, Salle.RAYON);
-            s.construire(new Chantier(p, s.ox, s.oz, 11 + s.oz));
-            pinceaux.add(p);
-        }
-        for (Terrain t : terrains) {
-            p = new Monde.Pinceau(t.monde);
-            garder(t.monde, t.ox, t.oz, t.carte.borneX, t.carte.borneZ);
-            if (t.carte.piste != null) garder(t.monde, t.ox + t.carte.piste.podium.x, t.oz + t.carte.piste.podium.z, Podium.RAYON, Podium.RAYON);
-            Chantier ch = new Chantier(p, t.ox, t.oz, t.carte.id.hashCode());
-            ch.jeuX = t.carte.zoneX; ch.jeuZ = t.carte.zoneZ; ch.jeuY = t.carte.yMax + 8;
-            t.carte.construire.accept(ch);
-            Ajouts.poser(ch, t.carte.borneX, t.carte.borneZ, getDataFolder(), t.carte.id, getLogger());
-            pinceaux.add(p);
-            t.copier();
-        }
-        // La lumière, le plus long, se calcule sur tous les cœurs : les terrains ne se touchent pas.
-        pinceaux.parallelStream().forEach(Monde.Pinceau::finir);
-        pinceaux.forEach(Monde.Pinceau::fleurir);
+        p.finir();
+        p.fleurir();
         Lobby.finir(monde);
-        for (Salle s : salles.values()) s.finir(monde);
-        getLogger().info(terrains.size() + " terrains construits en " + (System.currentTimeMillis() - t0) / 1000.0 + " s.");
+        travaux.commencer(lots);
+        getLogger().info("Lobby construit en " + (System.currentTimeMillis() - t0) / 1000.0 + " s, les terrains suivent.");
     }
 
-    // Vidés d'abord : un démarrage sans le plugin a pu écrire un monde ordinaire au même endroit.
-    void garder(World monde, int ox, int oz, int bx, int bz) {
-        for (int cx = ox - bx >> 4; cx <= ox + bx >> 4; cx++) for (int cz = oz - bz >> 4; cz <= oz + bz >> 4; cz++) {
-            gardes.add(((long) cx << 32) ^ (cz & 0xffffffffL));
-            java.util.Arrays.fill(Monde.nms(monde).chunkProviderServer.getChunkAt(cx, cz).getSections(), null);
-        }
+    // Un tronçon à nous, qui reste en mémoire. Vidé : un démarrage sans le plugin a pu écrire un monde ordinaire au même endroit.
+    net.minecraft.server.v1_8_R3.Chunk vider(World monde, int cx, int cz) {
+        gardes.add(Monde.cle(cx, cz));
+        var c = Monde.nms(monde).chunkProviderServer.getChunkAt(cx, cz);
+        java.util.Arrays.fill(c.getSections(), null);
+        return c;
     }
 
-    @EventHandler public void decharger(ChunkUnloadEvent e) { Chunk c = e.getChunk(); if (gardes.contains(((long) c.getX() << 32) ^ (c.getZ() & 0xffffffffL))) e.setCancelled(true); }
+    @EventHandler public void decharger(ChunkUnloadEvent e) { Chunk c = e.getChunk(); if (gardes.contains(Monde.cle(c.getX(), c.getZ()))) e.setCancelled(true); }
 
     Terrain terrain(Location l) { for (Terrain t : terrains) if (Math.abs(t.x(l)) <= Math.max(ECART / 2, t.carte.borneX) && Math.abs(t.z(l)) <= ECART / 2) return t; return null; }
 
@@ -238,9 +241,11 @@ public final class Pvp extends JavaPlugin implements Listener {
 
     // ---------- combats ----------
 
+    // Rien tant que toutes les cartes de ce genre ne sont pas bâties : le choix reste le même qu'après.
     Terrain chercher(Mode m, int joueurs) {
+        if (travaux.enCours(m.carte)) return null;
         List<Terrain> l = new ArrayList<>();
-        for (Terrain t : terrains) if (!t.occupe && t.carte.type == m.carte) l.add(t);
+        for (Terrain t : terrains) if (!t.occupe && t.copie != null && t.carte.type == m.carte) l.add(t);
         // À plusieurs, une grande carte : obligée en sumo (le petit ring n'est que pour deux), sinon s'il en
         // reste. Au Murder et au Prop Hunt, le manoir ne sort qu'à neuf.
         boolean sumo = m.carte == Carte.Type.SUMO, hika = m.carte == Carte.Type.HIKA, cache = m.carte == Carte.Type.MANOIR;
@@ -249,6 +254,11 @@ public final class Pvp extends JavaPlugin implements Listener {
         Collections.shuffle(l, hasard);
         return l.isEmpty() ? null : l.get(0);
     }
+
+    // Aucune arène pour ce jeu avant le prochain démarrage : toutes ont échoué (Travaux).
+    boolean enPanne(Mode m, int joueurs) { return !travaux.enCours(m.carte) && terrains.stream().noneMatch(t -> t.copie != null && t.carte.type == m.carte && (t.carte.grande || joueurs <= 2 || m.carte != Carte.Type.SUMO)); }
+
+    static String panne(Mode m) { return "§c" + m.nom + " est en panne : son arène n'a pas pu être construite."; }
 
     Combat lancer(Mode m, List<List<Player>> camps, boolean classe, int points) {
         if (!m.accepte(camps)) return null;
@@ -264,7 +274,7 @@ public final class Pvp extends JavaPlugin implements Listener {
     }
 
     // Pourquoi lancer() n'a rien lancé.
-    String refus(Mode m, List<List<Player>> camps) { return m.accepte(camps) ? "§cToutes les arènes sont prises." : m.camarades ? "§c" + m.nom + " : " + Mode.GROUPE + " joueurs au plus." : "§c" + m.nom + " : " + (m.secret ? "de " + m.min + " à " + m.max + " joueurs" : m.max + " joueurs au plus") + (m.parEquipe > 1 ? ", par équipes de " + m.parEquipe : "") + "."; }
+    String refus(Mode m, List<List<Player>> camps) { return m.accepte(camps) ? enPanne(m, camps.stream().mapToInt(List::size).sum()) ? panne(m) : "§cToutes les arènes sont prises." : m.camarades ? "§c" + m.nom + " : " + Mode.GROUPE + " joueurs au plus." : "§c" + m.nom + " : " + (m.secret ? "de " + m.min + " à " + m.max + " joueurs" : m.max + " joueurs au plus") + (m.parEquipe > 1 ? ", par équipes de " + m.parEquipe : "") + "."; }
 
     Combat combatLibre(Mode m) { for (Combat c : enCours) if (c.libre && c.mode == m && c.etat != Combat.Etat.FINI) return c; return null; }
 
@@ -275,8 +285,9 @@ public final class Pvp extends JavaPlugin implements Listener {
         attente.quitter(j, false);
         Combat c = combatLibre(m);
         if (c == null) {
+            if (travaux.attendre(m.carte, j, () -> entrerLibre(j, m))) return;
             Terrain t = chercher(m, 8);
-            if (t == null) { Texte.dire(j, "§cToutes les arènes sont prises."); return; }
+            if (t == null) { Texte.dire(j, enPanne(m, 8) ? panne(m) : "§cToutes les arènes sont prises."); return; }
             c = new Combat(this, m, t, List.of(), false, 0, true);
             enCours.add(c);
             c.commencer();

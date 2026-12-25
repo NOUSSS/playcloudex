@@ -7,6 +7,8 @@
   d'accord avec lui avant de lancer (`app/src/Pvp.cs`). Elle fabrique le `server.jar` : PandaSpigot, dont `Main-Class` devient
   `Lanceur` ; il retire `--nogui` et `plugins/Cloudex.jar`, que la 1.8 refuse. Le plugin refait donc ce que l'appli attend de
   Cloudex.jar et de Paper (`Garde.java`, lignes de console de `Pvp.java`).
+- « Done » vient dès que le lobby est prêt ; salles d'attente et arènes suivent sur d'autres fils, plusieurs à la fois
+  (`Travaux.java`). Un constructeur de carte n'appelle donc ni le monde ni Bukkit, et ne change aucun champ statique que lit une autre carte.
 - Le monde est reconstruit à chaque démarrage et jamais écrit. Ce qui voyage : `plugins/PVP/`
   (`joueurs/`, et `combats/`, une ligne par combat, à ne jamais effacer).
   Une fiche écrite par un plugin d'avant, ou `Elo.REGLE` montée, fait refaire tous les ELO depuis ce journal

@@ -12,7 +12,7 @@ final class Terrain {
     final World monde;
     final int ox, oz;
     boolean occupe;
-    Monde.Copie copie;
+    Monde.Copie copie;    // null : pas encore bâti (Travaux)
 
     Terrain(Carte carte, World monde, int ox, int oz) { this.carte = carte; this.monde = monde; this.ox = ox; this.oz = oz; }
 
@@ -32,7 +32,14 @@ final class Terrain {
 
     Location centre(double dy) { return new Location(monde, ox + .5, Chantier.SOL + dy, oz + .5); }
 
-    void copier() { copie = new Monde.Copie(monde, ox - carte.zoneX, oz - carte.zoneZ, ox + carte.zoneX, oz + carte.zoneZ); }
+    // Décor posé, et sa copie pour le remettre à neuf. Hors du fil du jeu (Travaux).
+    Monde.Copie construire(Monde.Pinceau p, java.io.File dossier, java.util.logging.Logger journal) {
+        Chantier ch = new Chantier(p, ox, oz, carte.id.hashCode());
+        ch.jeuX = carte.zoneX; ch.jeuZ = carte.zoneZ; ch.jeuY = carte.yMax + 8;
+        carte.construire.accept(ch);
+        Ajouts.poser(ch, carte.borneX, carte.borneZ, dossier, carte.id, journal);
+        return new Monde.Copie(p.pris, ox - carte.zoneX, oz - carte.zoneZ, ox + carte.zoneX, oz + carte.zoneZ);
+    }
 
     void prendre() { occupe = true; }
 

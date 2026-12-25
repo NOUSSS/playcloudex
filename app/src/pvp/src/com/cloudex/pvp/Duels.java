@@ -52,6 +52,14 @@ final class Duels {
     void accepter(Player j, Player auteur) {
         Defi d = recu(j, auteur);
         if (d == null) { Texte.dire(j, "§cCe défi n'est plus valable."); return; }
+        if (pvp.travaux.enCours(d.mode.carte)) Texte.dire(auteur, "§b" + j.getName() + " §7accepte ton défi, l'arène se construit encore.");
+        commencer(j, auteur, d);
+    }
+
+    // Accepté à temps : le délai ne compte plus pendant que l'arène se construit. Refusé, remplacé ou son auteur parti : il ne vaut plus.
+    private void commencer(Player j, Player auteur, Defi d) {
+        if (recus.get(j.getUniqueId()).get(auteur.getUniqueId()) != d) { Texte.dire(j, "§cCe défi n'est plus valable."); return; }
+        if (pvp.travaux.attendre(d.mode.carte, j, () -> commencer(j, auteur, d))) return;
         recus.get(j.getUniqueId()).remove(auteur.getUniqueId());
         // Rejoint depuis le défi : les mêmes joueurs seraient dans les deux camps.
         if (d.groupes && pvp.groupes.de(j) != null && pvp.groupes.de(j) == pvp.groupes.de(auteur)) { Texte.dire(j, "§cVous êtes dans le même groupe : lance le combat depuis le groupe."); return; }
