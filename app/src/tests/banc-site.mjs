@@ -418,6 +418,21 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
   const inconnu = await chez("/");
   verifie("installation faite avec les scripts : l'accueil ne montre aucun serveur à un inconnu, et pas de liste publique", inconnu.t.includes("<body data-prive>") && inconnu.t.includes('href="#acces"') && !/"id":"(survie|pal|foret)"/.test(inconnu.t) && (await chez("/api/serveurs")).statut === 404, inconnu.t.slice(-300));
   verifie("installation faite avec les scripts : le lien vers l'appli ne change pas", (await chez("/survie")).t.includes('encodeURIComponent(ID) + ""'));
+  // Le navigateur qui a déjà les gros styles et scripts ne les reçoit plus : recollée, la page est celle d'une première visite.
+  const servi = (chemin, noms) => Autre.fetch(new Request("https://cloudex.exemple.fr" + chemin, { headers: { cookie: "a=1; cloudex-m=" + noms } }), faite, { waitUntil() {} });
+  const net = (h) => h.replace(/<script>addEventListener\("(load|error)"[^]*?<\/script>/g, "").replace(/ data-m="\w+"/g, "").replace(/"maintenant":\d+/, "");
+  for (const chemin of ["/survie", "/entrer", "/", "/utilitaire"]) {
+    const entiere = (await chez(chemin)).t, noms = [...entiere.matchAll(/ data-m="(\w+)"/g)].map((m) => m[1]), r = await servi(chemin, noms.join(".")), connue = await r.text();
+    let recollee = connue, permis = true;
+    for (const [balise, u, type, sri] of connue.matchAll(/<(?:script src|link rel="stylesheet" href)="(\/m\/\w+\.(js|css))"(?: integrity="(\S+)")?>(?:<\/script>)?/g)) {
+      const b = type === "js" ? "script" : "style", x = await (await servi(u, "")).text();
+      if (type === "js" && (sri !== "sha256-" + createHash("sha256").update(x).digest("base64") || !r.headers.get("Content-Security-Policy").includes("'" + sri + "'"))) permis = false;
+      recollee = recollee.replace(balise, () => "<" + b + ">" + x + "</" + b + ">");
+    }
+    verifie("page " + chemin + " déjà vue : légère, la même une fois recollée, ses scripts permis", noms.length > 1 && connue.length < 45000 && net(recollee) === net(entiere) && permis, [noms.length, connue.length, entiere.length, permis]);
+  }
+  const perime = await servi("/m/0123456789ab.js", "");
+  verifie("morceau d'une autre version : refusé, et ce refus n'est jamais gardé", perime.status === 404 && perime.headers.get("Cache-Control") === "no-store", perime.status);
   delete envJeu.CLE_SITE;
 }
 console.log(`\n${ok} réussis, ${ko} en échec`);
