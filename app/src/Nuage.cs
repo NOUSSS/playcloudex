@@ -1157,6 +1157,7 @@ namespace Cloudex
         {
             public long T, D;
             public string H;
+            public string E;   // région lue pendant que le jeu la tenait ouverte : empreinte de son entête
         }
 
         public Arbre(string racine, string fichierIndex, Func<string, bool> dossierInclus, Func<string, bool> fichierInclus)
@@ -1213,7 +1214,7 @@ namespace Cloudex
                 foreach (var e in Json.Lire(fichierIndex))
                 {
                     var d = e.Value as Dictionary<string, object>;
-                    if (d != null) index[e.Key] = new Entree { T = Json.Nombre(d, "t"), D = Json.Nombre(d, "d"), H = Json.Texte(d, "h") };
+                    if (d != null) index[e.Key] = new Entree { T = Json.Nombre(d, "t"), D = Json.Nombre(d, "d"), H = Json.Texte(d, "h"), E = Json.Texte(d, "e") };
                 }
             }
             catch { }
@@ -1222,9 +1223,45 @@ namespace Cloudex
         void EnregistrerIndex()
         {
             var d = new Dictionary<string, object>();
-            foreach (var e in index) d[e.Key] = new Dictionary<string, object> { { "t", e.Value.T }, { "d", e.Value.D }, { "h", e.Value.H } };
+            foreach (var e in index)
+            {
+                var v = new Dictionary<string, object> { { "t", e.Value.T }, { "d", e.Value.D }, { "h", e.Value.H } };
+                if (e.Value.E != null) v["e"] = e.Value.E;
+                d[e.Key] = v;
+            }
             try { Json.Ecrire(fichierIndex, d); }
             catch { }
+        }
+
+        // Windows peut ne dater un fichier que quand le jeu le referme. L'entête d'une région (8 Ko) dit où est chaque
+        // tronçon et de quand il est : elle change à chaque écriture.
+        static bool AJour(Entree e, FileInfo info)
+        {
+            if (e.H == null || e.T != info.Length || e.D != info.LastWriteTimeUtc.Ticks) return false;
+            if (e.E == null) return true;
+            try
+            {
+                using (var flux = new FileStream(info.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var lecteur = new BinaryReader(flux)) return Entete(lecteur.ReadBytes(8192)) == e.E;
+            }
+            catch (Exception) { return false; }   // Preparer le relira
+        }
+
+        static string Entete(byte[] contenu)
+        {
+            using (var sha = SHA256.Create()) return Nuage.Hex(sha.ComputeHash(contenu, 0, Math.Min(8192, contenu.Length)));
+        }
+
+        // Une région que Preparer vient de lire. « info » : prise avant la lecture, une écriture survenue depuis la change.
+        public void NoterLue(string relatif, FileInfo info, byte[] contenu, string hash)
+        {
+            if (!relatif.EndsWith(".mca", StringComparison.OrdinalIgnoreCase) || !info.Exists || info.Length != contenu.Length) return;
+            var e = new Entree { T = info.Length, D = info.LastWriteTimeUtc.Ticks, H = hash, E = Entete(contenu) };
+            lock (verrou)
+            {
+                ChargerIndex();
+                index[relatif] = e;
+            }
         }
 
         public List<string> Lister()
@@ -1262,7 +1299,7 @@ namespace Cloudex
                 Func<KeyValuePair<string, FileInfo>, bool> aJour = p =>
                 {
                     Entree e;
-                    return index.TryGetValue(p.Key, out e) && e.T == p.Value.Length && e.D == p.Value.LastWriteTimeUtc.Ticks && e.H != null;
+                    return index.TryGetValue(p.Key, out e) && AJour(e, p.Value);
                 };
                 long total = hacher ? infos.Where(p => !aJour(p)).Sum(p => p.Value.Length) : 0, fait = 0;
 
@@ -1305,7 +1342,7 @@ namespace Cloudex
                 var info = new FileInfo(Chemin(relatif));
                 if (!info.Exists) return null;
                 Entree e;
-                if (index.TryGetValue(relatif, out e) && e.T == info.Length && e.D == info.LastWriteTimeUtc.Ticks && e.H != null) return e.H;
+                if (index.TryGetValue(relatif, out e) && AJour(e, info)) return e.H;
                 string h = Nuage.HacherPartage(info.FullName);
                 index[relatif] = new Entree { T = info.Length, D = info.LastWriteTimeUtc.Ticks, H = h };
                 return h;
@@ -1473,11 +1510,15 @@ namespace Cloudex
             Nuage.EnParallele(aLire, Nuage.Preparations, relatif =>
             {
                 byte[] contenu;
-                try { contenu = Nuage.LireFichier(Arbre.Chemin(relatif)); }
+                var info = new FileInfo(Arbre.Chemin(relatif));
+                info.Refresh();
+                try { contenu = Nuage.LireFichier(info.FullName); }
                 catch (FileNotFoundException) { lock (verrou) envoi.Fichiers.Remove(relatif); return; }
                 catch (DirectoryNotFoundException) { lock (verrou) envoi.Fichiers.Remove(relatif); return; }
+                byte[] lu = contenu;
                 contenu = Nuage.Completer(relatif, contenu);
                 string h = Nuage.Sha(contenu);
+                Arbre.NoterLue(relatif, info, lu, h);
                 bool aCompresser;
                 lock (verrou)
                 {

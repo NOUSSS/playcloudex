@@ -142,6 +142,22 @@ class EssaiEnvoiDifference : EssaiCommun
         string ligne = journal.LastOrDefault(l => l.StartsWith("[Appli] Régions envoyées")) ?? "";
         Cas("secteurs changés : le journal le dit (" + ligne + ")", ligne.StartsWith("[Appli] Régions envoyées par différence : 1 (1 envoyée(s) en entier), "));
 
+        // Une région lue en jeu n'est pas relue tant que ni sa date ni son entête ne bougent. Windows peut tarder à dater
+        // un fichier que le jeu tient ouvert : l'entête seul doit suffire.
+        {
+            var arbre = synchroType.GetField("Arbre").GetValue(synchro);
+            Func<string> empreinte = () => (string)arbre.GetType().GetMethod("Empreinte").Invoke(arbre, new object[] { grande });
+            var date = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            var lue = (byte[])monde[grande].Clone();
+            File.SetLastWriteTimeUtc(chemin(grande), date);
+            arbre.GetType().GetMethod("NoterLue").Invoke(arbre, new object[] { grande, new FileInfo(chemin(grande)), lue, "notée" });
+            Cas("région lue en jeu : pas relue sans changement", empreinte() == "notée");
+            lue[4096]++;
+            File.WriteAllBytes(chemin(grande), lue);
+            File.SetLastWriteTimeUtc(chemin(grande), date);
+            Cas("région lue en jeu : réécrite sans que sa date bouge, elle est relue", empreinte() == Sha(Complete(grande, lue)));
+        }
+
         // 3. Version d'avant absente du cloud : la région part entière.
         var h2 = Sha(Complete(grande, monde[grande]));
         Local("POST", "/essai/effacer?h=" + h2);
