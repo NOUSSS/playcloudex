@@ -1823,10 +1823,12 @@ async function aLaFois(liste, faire, places = A_LA_FOIS) {
 // Un seul texte par sorte et par serveur : l'offre gratuite compte aussi les appels au cache.
 const TIRES_MAX = 4e6;
 const tires = new Map();   // clé du cache -> texte, la plus récente à la fin
-// « lire » ne dépend que du contenu : changer le numéro de « sorte » avec lui. undefined : illisible, relu la prochaine fois ;
-// null : rien à montrer. Après « max » réponses à montrer, le reste n'est pas lu.
+// « lire » ne dépend que du contenu. undefined : illisible, relu la prochaine fois ; null : rien à montrer. Après « max » réponses à
+// montrer, le reste n'est pas lu.
 async function tirerDesFichiers(sorte, id, liste, lire, { max = Infinity, places } = {}) {
-  const cle = "https://cache.cloudex-serveurs/fichiers/" + sorte + "/" + id;
+  // Le code qui lit est dans la clé : dès qu'il change, plus rien de ce qu'il avait tiré ne sert (verif-gardes.mjs tient LECTEURS à jour).
+  const LECTEURS = [statsJoueur, dateUsercache, dimCourte, jsonDuMonde, octetsDuMonde, lireBorne, gunzip, lireNbt];
+  const cle = "https://cache.cloudex-serveurs/fichiers/" + sorte + "/" + createHash("sha256").update([lire, ...LECTEURS].join("\n")).digest("hex").slice(0, 16) + "/" + id;
   const cache = typeof caches !== "undefined" ? caches.default : null;
   let texte = tires.get(cle);
   if (texte === undefined && cache) { const deja = await cache.match(cle); if (deja) texte = await deja.text(); }
@@ -1904,7 +1906,6 @@ async function gunzip(octets) {
   return lireBorne(new Response(octets).body.pipeThrough(new DecompressionStream("gzip")), NBT_MAX);
 }
 
-// Gardé par fichier : ce qu'elle rend change, « stats-1 » aussi.
 function statsJoueur(j) {
   const p = (j && j.stats && j.stats["minecraft:custom"]) || {};
   const n = (k) => (Number.isFinite(p["minecraft:" + k]) ? p["minecraft:" + k] : 0);
@@ -1976,7 +1977,7 @@ async function mondeMinecraft(env, id, fichiers) {
     .filter((j) => j.uuid !== "00000000-0000-0000-0000-000000000000" && noms[j.uuid])
     .sort((x, y) => (noms[y.uuid].derniere || 0) - (noms[x.uuid].derniere || 0))
     .slice(0, JOUEURS_PUBLICS_MAX);
-  const stats = await tirerDesFichiers("stats-1", id, liste, async (h) => {
+  const stats = await tirerDesFichiers("stats", id, liste, async (h) => {
     const j = await jsonDuMonde(env, id, h, 2 * 1024 * 1024);
     return j ? statsJoueur(j) : undefined;
   }, { places: A_LA_FOIS - 1 });
@@ -2429,7 +2430,7 @@ async function progresPublics(env, id, s, masques) {
     const m = await manifestePublic(env, id, v.generation);
     const fichiers = (m && m.fichiers) || {};
     const liste = fichesDe(fichiers, /^[^/]+\/(?:players\/)?advancements\/([0-9a-f-]{36})\.json$/i);
-    const lus = await tirerDesFichiers("progres-1", id, liste, async (h) => {
+    const lus = await tirerDesFichiers("progres", id, liste, async (h) => {
       const a = await jsonDuMonde(env, id, h);
       if (!a || typeof a !== "object") return undefined;
       const faits = [];
@@ -2705,7 +2706,7 @@ async function cartePublique(env, id, s, masques) {
     }
     // Joueurs : dernière position et lit (respawn depuis 1.21.5, SpawnX… avant).
     const liste = fichesDe(fichiers, /^[^/]+\/(?:players\/data|playerdata)\/([0-9a-f-]{36})\.dat$/i);
-    const lus = await tirerDesFichiers("positions-1", id, liste, async (h) => {
+    const lus = await tirerDesFichiers("positions", id, liste, async (h) => {
       try {
         const n = lireNbt(await gunzip(await octets(h))) || {}, j = {};
         if (Array.isArray(n.Pos) && n.Pos.length === 3) { j.pos = n.Pos.map((c) => Math.floor(c)); j.dim = dimCourte(n.Dimension) || "overworld"; }
@@ -3081,7 +3082,7 @@ async function bannisPublics(env, id, s) {
   return parGeneration("bannis", id, v.generation, async () => {
     const m = await manifestePublic(env, id, v.generation);
     const f = m && m.fichiers && m.fichiers["banned-players.json"];
-    const [liste] = await tirerDesFichiers("bannis-1", id, f ? [f] : [], async (h) => {
+    const [liste] = await tirerDesFichiers("bannis", id, f ? [f] : [], async (h) => {
       const l = await jsonDuMonde(env, id, h).catch(() => null);
       return Array.isArray(l) ? l.filter((b) => b && typeof b.uuid === "string").map((b) => b.uuid.toLowerCase()) : undefined;
     });
