@@ -137,7 +137,7 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   fusion de main sans conflit ne se revérifie pas ici : la CI de la PR le fait.
 - Un test ne reste que s'il attrape une régression plausible que les bancs existants ne verraient pas ; « Tests
   gardés : aucun » est une réponse normale. Un contrôle neuf a échoué une fois, le défaut remis exprès. Étendre un
-  banc existant plutôt que créer un fichier. Pas de test qui recopie une constante ou guette une fonction retirée.
+  banc existant plutôt que créer un fichier. Pas de test qui recopie une constante ou guette un retrait.
 - Une fonction s'essaie avec une vraie réponse du service ou un vrai client du jeu, jamais seulement
   avec des données écrites à la main ou des bots en local ; si elle échoue ou ne fait rien, elle le dit
   dans le journal. Ce qui n'a pas pu être essayé en vrai se dit dans la PR.
