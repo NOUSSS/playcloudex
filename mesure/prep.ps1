@@ -7,7 +7,7 @@ $w = '1.0.4258.31'; Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/mi
 if ((Get-FileHash "$t\wv.zip").Hash -ne '56f7f4b8bf9aee4b8efefbbdd4f67d5f74ebd1b100ed0806da71bf76af481aa9') { throw 'webview2' }
 [IO.Compression.ZipFile]::ExtractToDirectory("$t\wv.zip", "$t\wv")
 foreach ($v in $env:VERSIONS -split ' ') {
-  $n, $sha = $v -split '='; git worktree add --detach "$t\$n" $sha 2>&1 | Out-Null; New-Item -ItemType Directory -Force "$t\$n\app\bin" | Out-Null
+  $n, $sha = $v -split '='; git worktree add -q --detach "$t\$n" $sha; New-Item -ItemType Directory -Force "$t\$n\app\bin" | Out-Null
   Copy-Item "$t\wv\lib\net462\Microsoft.Web.WebView2.Core.dll", "$t\wv\lib\net462\Microsoft.Web.WebView2.WinForms.dll", "$t\wv\runtimes\win-x64\native\WebView2Loader.dll" "$t\$n\app\bin"
   & "$t\$n\app\src\compiler.ps1" -Sortie "$t\$n.exe"; if ($LASTEXITCODE) { throw "compil $n" }
 }
