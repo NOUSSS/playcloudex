@@ -25,8 +25,8 @@ Commentaires, partout : ce que le code ne dit pas, sans récit (`verif-ecrits.mj
 
 ## Rapports de plantage (`Plantage.cs`)
 
-- Rien ne part sans un clic, et la page montre exactement ce qui part. Les noms ne se cachent pas un par un : un mot qui
-  n'est pas dans les textes du programme est caché. Ne pas ajouter la console du serveur, où tout le monde écrit.
+- Rien ne part sans un clic, et la page montre exactement ce qui part. Un mot absent des textes du programme est
+  caché. Ne pas ajouter la console du serveur, où tout le monde écrit.
 
 ## Synchro et sauvegardes
 
