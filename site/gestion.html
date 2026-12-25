@@ -592,7 +592,7 @@
           const r = await c.ordre("bedrock", { actif: v.bedrock }, 70000);
           if (r.enMarche) { attend++; lus.bedrockAttend = !lus.bedrockAttend; }
           fait("bedrock");
-          if (!r.pret) dire("Les joueurs Bedrock pourront entrer un peu plus tard, le temps d’un téléchargement.");
+          if (!r.pret) dire(r.panne ? "Panne temporaire chez GeyserMC : les joueurs Bedrock pourront entrer plus tard, sans rien refaire." : "Les joueurs Bedrock pourront entrer un peu plus tard, le temps d’un téléchargement.");
         }
         const { arretVide, bedrock, logo: image, ...valeurs } = v, reste = Object.keys(v).filter((k) => k !== "arretVide" && k !== "bedrock");
         if (reste.length) {
@@ -988,7 +988,7 @@
       if (v.id.length < 2 || !/^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/.test(v.id)) return "Adresse : 2 à 32 lettres minuscules, chiffres ou tirets.";
       if (RESERVES.includes(v.id)) return "Cette adresse est réservée. Choisis-en une autre.";
       if (infos.ids.includes(v.id)) return "Un serveur a déjà cette adresse.";
-      if (v.jeu === "minecraft" && !v.version) return "Aucune version de Minecraft trouvée. Réessaie dans un instant.";
+      if (v.jeu === "minecraft" && !v.version) return infos.erreurVersions ? infos.erreurVersions.charAt(0).toUpperCase() + infos.erreurVersions.slice(1) + "." : "Aucune version de Minecraft trouvée. Réessaie dans un instant.";
       return null;
     }
     function montrer() {
