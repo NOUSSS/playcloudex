@@ -10,18 +10,11 @@ using System.Reflection;
 using System.Text;
 using System.Threading;
 
-static class EssaiPalworld
+class EssaiPalworld : EssaiCommun
 {
-    static int ok, ko;
     static string appels, manifeste, steamcmd;
     static MethodInfo installer;
     static readonly List<string> journal = new List<string>();
-
-    static void Cas(string nom, bool bon, string detail)
-    {
-        Console.WriteLine((bon ? "OK    " : "ECHEC ") + nom + (bon ? "" : " : " + detail));
-        if (bon) ok++; else ko++;
-    }
 
     static void Script(string corps)
     {
@@ -86,8 +79,7 @@ static class EssaiPalworld
             return 0;
         }
 
-        var limite = type.GetField("SecondesVersion", BindingFlags.NonPublic | BindingFlags.Static);
-        if (limite != null) limite.SetValue(null, 2);
+        type.GetField("SecondesVersion", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, 2);
         // Forme relevée sur le vrai SteamCMD (les depots, avec leur propre « public », viennent avant).
         const string INFOS = "printf '\"2394010\"\\n{\\n\\t\"depots\"\\n\\t{\\n\\t\\t\"1004\"\\n\\t\\t{\\n\\t\\t\\t\"manifests\"\\n\\t\\t\\t{\\n\\t\\t\\t\\t\"public\"\\n\\t\\t\\t\\t{\\n\\t\\t\\t\\t\\t\"gid\"\\t\\t\"76043\"\\n\\t\\t\\t\\t}\\n\\t\\t\\t}\\n\\t\\t}\\n"
             + "\\t\\t\"branches\"\\n\\t\\t{\\n\\t\\t\\t\"public\"\\n\\t\\t\\t{\\n\\t\\t\\t\\t\"buildid\"\\t\\t\"200\"\\n\\t\\t\\t}\\n\\t\\t}\\n\\t}\\n}\\n'";

@@ -11,7 +11,6 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.WebSockets;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -56,8 +55,7 @@ namespace Cloudex
                 if (c < '\u0300' || c > '\u036f') lettres.Append(char.ToLowerInvariant(c));
             var mots = Regex.Matches(lettres.ToString(), "[a-z]+").Cast<Match>().Select(m => m.Value).ToArray();
             if (mots.Length != 4) return null;
-            using (var sha = SHA256.Create())
-                return Nuage.Hex(sha.ComputeHash(Encoding.UTF8.GetBytes("cloudex-site:" + string.Join(" ", mots)))).ToLowerInvariant();
+            return Nuage.Sha("cloudex-site:" + string.Join(" ", mots));
         }
 
         // Vit jusqu'à la coupure (exception ou fermeture en face). « pret » : le lien est ouvert.
@@ -141,10 +139,6 @@ namespace Cloudex
         readonly HashSet<string> ordresSansServeur = new HashSet<string>();
         // Ordres que ce PC n'annonce au site que s'il les accepterait (clé d'admin…) : le site ne montre pas le reste.
         readonly Dictionary<string, Func<bool>> ordresSi = new Dictionary<string, Func<bool>>();
-        partial void OrdresGestion();
-        partial void OrdresJoueurs();
-        partial void OrdresMods();
-        partial void OrdresPoste();
 
         Canal canal;
         bool canalPret, siteRegarde, siteEtatChange;
@@ -301,15 +295,14 @@ namespace Cloudex
 
         Dictionary<string, object> MessageBonjour()
         {
-            using (var sha = SHA256.Create())
-                return new Dictionary<string, object>
-                {
-                    { "t", "bonjour" },
-                    // Tiré de l'identifiant de ce PC, sans le donner : il sert de preuve à celui qui héberge.
-                    { "pc", Nuage.Hex(sha.ComputeHash(Encoding.UTF8.GetBytes("canal:" + moi.Machine))).Substring(0, 32).ToLowerInvariant() },
-                    { "nom", Environment.MachineName }, { "pseudo", moi.Pseudo }, { "pseudoPalworld", moi.PseudoPalworld }, { "version", MajAppli.VersionLocale().ToString() },
-                    { "sait", Annonces() }, { "codes", Compte.Codes() }, { "distance", moi.Distance }
-                };
+            return new Dictionary<string, object>
+            {
+                { "t", "bonjour" },
+                // Tiré de l'identifiant de ce PC, sans le donner : il sert de preuve à celui qui héberge.
+                { "pc", Nuage.Sha("canal:" + moi.Machine).Substring(0, 32) },
+                { "nom", Environment.MachineName }, { "pseudo", moi.Pseudo }, { "pseudoPalworld", moi.PseudoPalworld }, { "version", MajAppli.VersionLocale().ToString() },
+                { "sait", Annonces() }, { "codes", Compte.Codes() }, { "distance", moi.Distance }
+            };
         }
 
         void Dire(Dictionary<string, object> m)
@@ -392,7 +385,7 @@ namespace Cloudex
         // porte le code qui relie le compte Xbox du serveur, seulement chez l'admin : le lien ne va qu'à son compte.
         static readonly string[] ChampsPourSite = { "etat", "mode", "detail", "joueurs", "maxJoueurs", "debut", "hebergeur", "passage", "reserve", "coupure", "relais", "annulable",
             "arretAuto", "garderAllume", "fermeture", "pseudo", "progression", "alerte", "souciAdresse", "direct", "directPropose", "box", "envoiRate", "maj", "majPlugins", "reglages", "retour", "peutChanger", "codeRefuse",
-            "gestion", "mods", "poste", "consoles", "reparation", "cloudPerdu", "cloudPerduAdmin" };
+            "gestion", "mods", "consoles", "reparation", "cloudPerdu", "cloudPerduAdmin" };
 
         void EtatPourSite(Dictionary<string, object> etat)
         {
@@ -401,7 +394,6 @@ namespace Cloudex
             object v;
             foreach (string k in ChampsPourSite) if (etat.TryGetValue(k, out v)) d[k] = v;
             d["serveur"] = actuel == null ? null : new Dictionary<string, object> { { "id", actuel.Id }, { "nom", actuel.Nom }, { "jeu", actuel.Jeu ?? "minecraft" } };
-            d["nuage"] = erreurNuage == null;
             // La liste d'entrée du cloud, pour la page Joueurs : refus récents, bannis, pseudos peut-être changés.
             var acces = EstPalworld ? null : Json.Dico(distant, "acces");
             d["entrees"] = acces == null ? null : new Dictionary<string, object> { { "essais", Json.Dicos(acces, "essais") }, { "refuses", Json.Dicos(acces, "refuses") },
@@ -423,7 +415,6 @@ namespace Cloudex
             Dire(new Dictionary<string, object> { { "t", "ticket" }, { "n", n } });
         }
 
-        bool CanalRelie { get { return canalPret; } }
 
         // ---------------------------------------------------------------- les ordres
 
@@ -496,13 +487,28 @@ namespace Cloudex
         // La note porte l'adresse du cloud : le même identifiant ailleurs est un autre serveur.
         bool ConfianceAFaire()
         {
-            if (actuel == null || EstAdmin || (Connexion.ParScripts && Chemins.Groupe == null)) return false;
+            if (actuel == null || EstAdmin || Connexion.DOrigine) return false;
             string pour = actuel.Id + "|" + Connexion.Url;
             if (confianceDonnee.Contains(pour)) return false;
             try { if (!File.Exists(NoteConfiance) || File.ReadAllText(NoteConfiance).Trim() != Connexion.Url) return true; }
             catch (IOException) { return true; }
             confianceDonnee.Add(pour);
             return false;
+        }
+
+        // Dernier barrage, au moment de lancer le jeu : un chemin qui aurait oublié la question s'arrête ici.
+        bool LancementRefuse()
+        {
+            if (!ConfianceAFaire()) return false;
+            Journal("[Appli] Lancement arrêté : personne n'a accepté ce serveur sur ce PC.");
+            RendreSansLancer();
+            return true;
+        }
+
+        async void RendreSansLancer()
+        {
+            await Liberer(false);
+            ChangerEtat(Etat.Arrete, "Clique sur Héberger pour accepter de lancer ce serveur sur ce PC.");
         }
 
         // Serveurs déjà pris sur ce PC avant que la question existe : pas reposée. Une seule fois, au lancement.

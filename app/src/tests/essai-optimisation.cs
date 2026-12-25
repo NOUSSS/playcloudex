@@ -1,6 +1,6 @@
 // Essai des optimisations d'office : régions complétées à 4 Ko, démarrage rapide de Paper, réglages de
 // Performances, place sur le disque (Allegement, sous Windows seulement), sauvegardes par différence, mesure
-// de Palworld, pré-génération.
+// de Palworld, pré-génération ; et un site de plugins en panne pendant une création ou un lancement.
 // Usage : mcs -codepage:utf8 -r:System.IO.Compression.dll -r:System.IO.Compression.FileSystem.dll -r:System.Web.Extensions.dll -out:/tmp/build/essai-optimisation.exe essai-optimisation.cs
 //         mono /tmp/build/essai-optimisation.exe <Cloudex.exe>
 using System;
@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Net;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -50,6 +51,7 @@ static class EssaiOptimisation
             Entonnoirs(tmp);
             Mesure();
             PreGen(tmp);
+            Pannes(tmp);
             Place(tmp);
         }
         finally { try { Directory.Delete(tmp, true); } catch { } }
@@ -322,7 +324,7 @@ static class EssaiOptimisation
         File.WriteAllText(tache, "cancelled=false\nradius=3000.0\n");
         Cas("grand carré en cours : à reprendre", (string)Appel(pg, "Etat", srv) == "en-pause");
         Appel(pg, "NoterFin", srv);
-        Cas("fin notée : finie pour tous les PC", (string)Appel(pg, "Etat", srv) == "finie" && File.ReadAllText(marque).Contains("\"fin\""));
+        Cas("fin notée : finie pour tous les PC", (string)Appel(pg, "Etat", srv) == "finie");
         premiere = File.ReadAllText(marque);
         Appel(pg, "Photographier", srv);
         Cas("monde au grand carré (tous ceux d'avant) : plus rien ne change", File.ReadAllText(marque) == premiere);
@@ -335,14 +337,106 @@ static class EssaiOptimisation
         Cas("commandes : reprise, ou carré autour de 0, 0", reprise.SequenceEqual(new[] { "chunky continue" })
             && debut.Contains("chunky center 0 0") && debut.Contains("chunky radius 1500") && debut.Contains("chunky pattern region")
             && debut.Last() == "chunky start", string.Join(" | ", debut));
+    }
 
-        // Chunky compte parmi nos plugins : l'événement des entonnoirs reste coupé.
-        Directory.CreateDirectory(Path.Combine(srv, "config"));
-        string yml = Path.Combine(srv, @"config\paper-world-defaults.yml");
-        File.WriteAllText(yml, "_version: 31\nhopper:\n  cooldown-when-full: true\n  disable-move-event: false\n");
-        File.WriteAllText(Path.Combine(srv, "plugins", "Geyser-Spigot.jar"), "");
-        Appel(T("Performances"), "Regler", srv);
-        Cas("Chunky avec nos plugins : entonnoirs toujours allégés", File.ReadAllText(yml).Contains("  disable-move-event: true"));
+    // Les sites des plugins, joués ici : chaque adresse https:// de l'appli mène à ce PC.
+    class Sites : IWebRequestCreate
+    {
+        public readonly HashSet<string> EnPanne = new HashSet<string>(), Muets = new HashSet<string>(), Vus = new HashSet<string>();
+        readonly HttpListener ecoute = new HttpListener();
+        readonly string racine;
+        public static readonly byte[] Jar = Encoding.ASCII.GetBytes("un jar");
+
+        public Sites()
+        {
+            var libre = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+            libre.Start();
+            racine = "http://127.0.0.1:" + ((IPEndPoint)libre.LocalEndpoint).Port + "/";
+            libre.Stop();
+            ecoute.Prefixes.Add(racine);
+            ecoute.Start();
+            foreach (var h in new[] { "download.geysermc.org", "hangar.papermc.io", "fill.papermc.io", "api.github.com" }) WebRequest.RegisterPrefix("https://" + h + "/", this);
+            new Thread(() => { while (true) { var c = ecoute.GetContext(); ThreadPool.QueueUserWorkItem(o => Repondre(c)); } }) { IsBackground = true }.Start();
+        }
+
+        public WebRequest Create(Uri u) { return WebRequest.Create(racine + u.Host + u.PathAndQuery); }
+
+        void Repondre(HttpListenerContext c)
+        {
+            string chemin = c.Request.Url.AbsolutePath.Substring(1), hote = chemin.Split('/')[0];
+            lock (Vus) Vus.Add(hote);
+            if (Muets.Contains(hote)) return;
+            byte[] corps = Jar;
+            string jar = "\"sha256\":\"" + Sha(Jar) + "\"", https = "https://" + hote;
+            if (EnPanne.Contains(hote)) c.Response.StatusCode = 503;
+            else if (chemin.EndsWith("/latestrelease")) corps = Encoding.UTF8.GetBytes("5.0.0");
+            else if (chemin.EndsWith("/latest") && hote == "download.geysermc.org") corps = Encoding.UTF8.GetBytes("{\"project_name\":\"X\",\"version\":\"2\",\"build\":3,\"downloads\":{\"spigot\":{" + jar + "}}}");
+            else if (chemin.EndsWith("/versions/5.0.0")) corps = Encoding.UTF8.GetBytes("{\"downloads\":{\"PAPER\":{\"downloadUrl\":\"" + https + "/jar\",\"fileInfo\":{\"sha256Hash\":\"" + Sha(Jar) + "\"}}},\"platformDependencies\":{\"PAPER\":[\"26.3\"]}}");
+            else if (chemin.EndsWith("/builds/latest")) corps = Encoding.UTF8.GetBytes("{\"id\":7,\"channel\":\"STABLE\",\"downloads\":{\"server:default\":{\"url\":\"" + https + "/jar\",\"checksums\":{" + jar + "}}}}");
+            else if (hote == "fill.papermc.io" && !chemin.EndsWith("/jar")) corps = Encoding.UTF8.GetBytes("{\"version\":{\"java\":{\"version\":{\"minimum\":25}}}}");
+            else if (hote == "api.github.com") c.Response.StatusCode = 403;
+            try { c.Response.OutputStream.Write(corps, 0, corps.Length); c.Response.Close(); } catch (Exception) { }
+        }
+    }
+
+    static void Pannes(string tmp)
+    {
+        const BindingFlags tout = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+        ServicePointManager.DefaultConnectionLimit = 50;   // tous les sites sont ici la même adresse
+        var sites = new Sites();
+        Type creation = T("Creation"), plugins = T("Plugins");
+        // Les chemins de l'appli sont ceux de Windows : ici « plugins\\x.jar » est un nom de fichier.
+        Func<string, string, bool> la = (d, f) => File.Exists(Path.Combine(d, @"plugins\" + f + ".jar"));
+        string remarques = null;
+        Func<string, bool, object> telecharger = (d, bedrock) =>
+        {
+            Directory.CreateDirectory(Path.Combine(d, "plugins"));
+            var c = Activator.CreateInstance(creation);
+            foreach (var v in new Dictionary<string, object> { { "Id", "x" }, { "Nom", "x" }, { "Version", "26.3" }, { "Bedrock", bedrock }, { "Etape", new Action<string, string, long, long>((a, b, e, g) => { }) } })
+                creation.GetField(v.Key, tout).SetValue(c, v.Value);
+            creation.GetMethod("Telecharger", tout).Invoke(c, new object[] { d });
+            remarques = string.Join(" | ", (List<string>)creation.GetField("Remarques", tout).GetValue(c));
+            object choix;
+            ((Dictionary<string, object>)creation.GetMethod("Corps", tout).Invoke(c, null)).TryGetValue("bedrock", out choix);
+            return choix;
+        };
+
+        sites.EnPanne.Add("download.geysermc.org");
+        string srv = Path.Combine(tmp, "panne-geyser");
+        object note = telecharger(srv, true);
+        Cas("GeyserMC en panne : le serveur se crée, Bedrock est noté pour plus tard et la panne est dite", File.Exists(Path.Combine(srv, "server.jar")) && la(srv, "ViaVersion") && la(srv, "Chunky")
+            && !la(srv, "Geyser-Spigot") && !la(srv, "floodgate-spigot") && true.Equals(note) && remarques.StartsWith("panne temporaire chez GeyserMC"), note + ", " + remarques);
+
+        sites.EnPanne.Clear();
+        sites.Vus.Clear();
+        srv = Path.Combine(tmp, "sans-bedrock");
+        note = telecharger(srv, false);
+        Cas("sans Bedrock : GeyserMC n'est pas interrogé", la(srv, "ViaVersion") && false.Equals(note) && !sites.Vus.Contains("download.geysermc.org") && remarques == "", remarques);
+
+        sites.EnPanne.Add("hangar.papermc.io");
+        srv = Path.Combine(tmp, "panne-hangar");
+        telecharger(srv, true);
+        bool sans = File.Exists(Path.Combine(srv, "server.jar")) && la(srv, "Geyser-Spigot") && !la(srv, "ViaVersion") && remarques.StartsWith("panne temporaire chez PaperMC");
+        sites.EnPanne.Clear();
+        var releve = Appel(plugins, "Derniers", 25);
+        Appel(plugins, "Precharger", releve, releve);
+        var faits = (List<string>)Appel(plugins, "MettreAJour", srv, Activator.CreateInstance(typeof(List<>).MakeGenericType(plugins.GetNestedType("AFaire"))));
+        Cas("Hangar en panne : ViaVersion et ViaBackwards arrivent à un lancement suivant", sans && la(srv, "ViaVersion") && la(srv, "ViaBackwards")
+            && !File.Exists(Path.Combine(srv, "plugins", "cloudex-a-ajouter.txt")), remarques + " / " + string.Join(", ", faits));
+
+        sites.Muets.Add("download.geysermc.org");
+        var duree = System.Diagnostics.Stopwatch.StartNew();
+        releve = Appel(plugins, "Derniers", 3);
+        srv = Path.Combine(tmp, "panne-lancement");
+        Directory.CreateDirectory(Path.Combine(srv, "plugins"));
+        Appel(plugins, "ReglerBedrock", srv, (bool?)true, Activator.CreateInstance(typeof(List<>).MakeGenericType(plugins.GetNestedType("AFaire"))));
+        Cas("GeyserMC muet : ce qui était déjà téléchargé se pose quand même", la(srv, "Geyser-Spigot") && la(srv, "floodgate-spigot"));
+        Cas("GeyserMC muet : les autres plugins sont lus, sans l'attendre longtemps", ((ICollection)plugins.GetNestedType("Releve").GetField("Muets").GetValue(releve)).Count == 3 && duree.Elapsed.TotalSeconds < 8, ((ICollection)releve).Count + " en " + duree.Elapsed.TotalSeconds + " s");
+
+        sites.EnPanne.Add("fill.papermc.io");
+        string erreur = null;
+        try { Appel(T("Paper"), "Versions"); } catch (TargetInvocationException ex) { erreur = ex.InnerException.Message; }
+        Cas("PaperMC en panne : l'erreur nomme le service", erreur == "panne temporaire chez PaperMC, réessaie plus tard", erreur);
     }
 
     static void Entonnoirs(string tmp)

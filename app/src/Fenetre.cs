@@ -11,9 +11,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Net;
-using System.Text;
 using System.Text.RegularExpressions;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
@@ -120,7 +118,7 @@ namespace Cloudex
 
         // Sans compte (Compte.Base), pas de canal : le site ne piloterait rien. Le site d'essai s'en passe.
         bool AvecCanal { get { return options.SiteEssai != null || Compte.Base != null; } }
-        bool SiteJointCePc { get { return options.SiteEssai != null || CanalRelie; } }
+        bool SiteJointCePc { get { return options.SiteEssai != null || canalPret; } }
 
         // Les essais lancés en ligne de commande pilotent l'interface locale.
         bool SiteVoulu
@@ -179,7 +177,7 @@ namespace Cloudex
             if (!initialise) Initialiser();
             string serveurVu = actuel == null ? null : actuel.Id;
             var fin = DateTime.Now.AddSeconds(options.SiteEssai != null ? 0 : moi.Phrase == null ? SecondesCompte : SecondesCanal);
-            while (!CanalRelie && DateTime.Now < fin)
+            while (!canalPret && DateTime.Now < fin)
             {
                 await Task.Delay(100);
                 if (n != numeroVue || !surSite || IsDisposed) return;
@@ -238,7 +236,7 @@ namespace Cloudex
                 for (var fin = DateTime.Now.AddSeconds(SecondesPremier); SiteVoulu && !pret && DateTime.Now < fin; )
                 {
                     if (moi.Phrase == null && !CompteEnCours) prochainCompte = DateTime.MinValue;   // Worker à peine créé : pas 10 min d'attente
-                    pret = CanalRelie && await Task.Run(() => FenetreSite.Repond(site, true));
+                    pret = canalPret && await Task.Run(() => FenetreSite.Repond(site, true));
                     if (!pret) await Task.Delay(1000);
                     if (essai != essaiPremier || n != numeroVue || IsDisposed) return;
                 }
@@ -267,7 +265,6 @@ namespace Cloudex
             dernierGeste = DateTime.Now;
             var coeur = vue.CoreWebView2;
             coeur.SetVirtualHostNameToFolderMapping("appli.survie", Chemins.Ui, CoreWebView2HostResourceAccessKind.Allow);
-            Directory.CreateDirectory(Chemins.Cache);
             // Pas app\cache : cette vue contient aussi la page du site. Seule la conversion d'une partie l'a (ConvertirCoop).
             dossiersMontres = true;
             coeur.Navigate(FenetreSite.Locale + "index.html");

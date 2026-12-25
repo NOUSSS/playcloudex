@@ -164,14 +164,13 @@ final class Faubourg extends Acte {
     private void auvents(Bati r) {
         p.etape(r, 9, 6, 9, pt(0, 0, 0), pt(0, 0, 5), pt(0, -21, 41), pt(0, -22, 45), pt(0, -22, BOUT)).arche(r.a(0, -22, BOUT), 2, 4);
         for (int k = 0; k < 3; k++) { int k0 = k * 35; int[][] l = java.util.Arrays.stream(AUVENTS).filter(q -> q[3] == k0).toArray(int[][]::new); B b = laine(k == 0 ? 14 : k == 1 ? 4 : 13); p.piege("Dans le canal", r, 105, 1, (i, t) -> { int q = tour(t, k0, 105); if (q < 78) for (int[] a : l) for (int u = a[0]; u < a[0] + 3; u++) i.boite(u, a[2], a[1], u, a[2], a[1] + 2, q > 58 && q / 4 % 2 == 0 ? laine(8) : u == a[0] + 1 ? laine(0) : b); if (q == 78) for (int[] a : l) i.son(a[0], a[2], a[1], Sound.HORSE_ARMOR, .6f, 1.4f); }); }
-        Style t = VILLE;
         decor(c -> {
             Bati b = r.sur(c);
             // Un canal au fond : tomber d'un auvent, c'est tomber à l'eau.
             b.boite(-6, -23, 5, 6, -23, 43, EAU).boite(-6, -24, 5, 6, -24, 43, PIERRE).boite(-6, -23, 44, 6, -22, 47, CALCAIRE).boite(-6, -22, 45, 6, -22, 47, BRIQUE);
             // Deux façades de boutiques, de chaque côté.
             for (int q = -1; q <= 1; q += 2) for (int v = 6; v <= 46; v++) for (int e = -23; e <= 3 - v / 9; e++) for (int o = 0; o < 2; o++) { int k = v % 6, f = Math.floorMod(e + 23, 6), u = q * (7 + o); b.bloc(u, e, v, k == 0 ? CALCAIRE : f == 0 ? CALCAIRE : k > 1 && k < 5 && f > 1 && f < 5 ? o == 0 ? VITRE : (v / 6 + (e + 23) / 6) % 3 == 0 ? LUEUR : CHENE_NOIR : (v / 6) % 2 == 0 ? BRIQUES : argile(4)); }
-            portail(r.a(0, -22, BOUT).sur(c), t, 2, 4);
+            portail(r.a(0, -22, BOUT).sur(c), VILLE, 2, 4);
             for (int[] a : AUVENTS) { int q = a[0] < -1 ? -1 : 1; for (int u = Math.min(q * 6, a[0] + 1); u <= Math.max(q * 6, a[0] + 1); u++) if (u < a[0] || u > a[0] + 2) b.bloc(u, a[2], a[1] + 1, BARREAU); }
         });
     }
@@ -249,7 +248,7 @@ final class Faubourg extends Acte {
         Bati g = new Bati(null, r.x, r.y, r.z, r.vx, r.vz, r.ux, r.uz);
         for (int n = 0; n < 3; n++) {
             int w = -4 + n * 3, k = n * 41;
-            p.piege("Un train", g, 123, 1, (i, t) -> { int q = tour(t, k, 123); if (q < 24) { if (q % 6 < 3) i.boite(44, 1, w + 1, 44, 2, w + 1, REDSTONE); if (q == 0) i.son(40, 2, w, Sound.GHAST_SCREAM2, .5f, 1.6f); return; } int tete = -44 + (q - 24); for (int d = 0; d < 26; d++) { int v = -(tete - d); if (v < 7 || v > 44 || d % 9 == 8) continue; i.masse(v, 1, w, v, d == 0 ? 2 : 3, w + 2, d == 0 ? LUEUR : d < 8 ? CHARBON : laine(n0(w))); } if (q % 12 == 0) i.son(Math.max(7, Math.min(44, -tete)), 2, w, Sound.MINECART_BASE, 1, .5f); });
+            p.piege("Un train", g, 123, 1, (i, t) -> { int q = tour(t, k, 123); if (q < 24) { if (q % 6 < 3) i.boite(44, 1, w + 1, 44, 2, w + 1, REDSTONE); if (q == 0) i.son(40, 2, w, Sound.GHAST_SCREAM2, .5f, 1.6f); return; } int tete = -44 + (q - 24); for (int d = 0; d < 26; d++) { int v = -(tete - d); if (v < 7 || v > 44 || d % 9 == 8) continue; i.masse(v, 1, w, v, d == 0 ? 2 : 3, w + 2, d == 0 ? LUEUR : d < 8 ? CHARBON : laine(w == -4 ? 14 : w == -1 ? 13 : 11)); } if (q % 12 == 0) i.son(Math.max(7, Math.min(44, -tete)), 2, w, Sound.MINECART_BASE, 1, .5f); });
         }
         decor(c -> {
             sol(c, r, PLAT, 4, 5, 46, 0, false);
@@ -258,8 +257,6 @@ final class Faubourg extends Acte {
             b.boite(-5, 9, 44, 5, 9, 44, ACIER);
         });
     }
-
-    private static int n0(int w) { return w == -4 ? 14 : w == -1 ? 13 : 11; }
 
     // Une maison de ville : façades percées, toit à deux pans, cheminée.
     private void maison(Chantier c, int x, int z, int l, int p, int haut, int teinte) {
@@ -276,9 +273,7 @@ final class Faubourg extends Acte {
     }
 
     private void ville(Chantier c) {
-        ile(c, dx, 92, (x, z) -> {
-            double m = contour(c, x, z, 90);
-            if (m > 1) return null;
+        ile(c, dx, 90, (x, z, m) -> {
             return new int[] { x > 46 && x < 58 && z < -5 && z > -47 ? RUE - 5 : RUE, RUE - 9 - (int) ((1 - m) * 24 * (.6 + c.bruit(x * .07, z * .07) * .8)) };
         }, PAVE, PIERRE, PIERRE);
         for (int x = -90; x <= 90; x++) for (int z = -90; z <= 90; z++) { if (contour(c, x, z, 90) > .97) continue; if (x > 46 && x < 58 && z < -5 && z > -47) for (int y = RUE - 4; y < RUE; y++) c.bloc(x + dx, y, z, EAU); else c.bloc(x + dx, RUE, z, (Math.floorMod(x + 6, 52) < 12 || Math.floorMod(z + 6, 52) < 12) ? choix(c, VILLE.sol(), x, 0, z) : CALCAIRE); }

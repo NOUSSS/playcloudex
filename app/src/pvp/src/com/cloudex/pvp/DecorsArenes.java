@@ -5,6 +5,7 @@ import static com.cloudex.pvp.Chantier.AIR;
 import static com.cloudex.pvp.Chantier.B.de;
 import static com.cloudex.pvp.Chantier.SOL;
 import static com.cloudex.pvp.Decors.*;
+import static com.cloudex.pvp.DecorsLits.LAPIS;
 import static com.cloudex.pvp.DecorsLits.POUTRE;
 import static com.cloudex.pvp.DecorsPetites.*;
 
@@ -57,15 +58,14 @@ final class DecorsArenes {
             a.boite(3, 2, 5, 4, 6, 5, laine(k)).bloc(3, 4, 5, OR).bloc(4, 4, 5, OR);
             // Un colosse assis.
             a.boite(8, 1, 4, 12, 3, 9, GRES_TAILLE).boite(8, 4, 7, 12, 7, 9, GRES_LISSE).boite(8, 4, 4, 9, 4, 6, GRES_LISSE).boite(11, 4, 4, 12, 4, 6, GRES_LISSE).boite(8, 1, 3, 9, 3, 3, GRES_LISSE).boite(11, 1, 3, 12, 3, 3, GRES_LISSE).boite(9, 8, 6, 11, 11, 8, GRES_LISSE);
-            for (int h = 7; h <= 11; h++) a.boite(8, h, 7, 8, h, 8, h % 2 == 0 ? OR : LAPIS_).boite(12, h, 7, 12, h, 8, h % 2 == 0 ? OR : LAPIS_);
-            a.boite(8, 12, 6, 12, 12, 8, OR).bloc(10, 13, 6, OR).bloc(9, 10, 6, CHARBON).bloc(11, 10, 6, CHARBON).boite(10, 7, 6, 10, 8, 6, LAPIS_);
+            for (int h = 7; h <= 11; h++) a.boite(8, h, 7, 8, h, 8, h % 2 == 0 ? OR : LAPIS).boite(12, h, 7, 12, h, 8, h % 2 == 0 ? OR : LAPIS);
+            a.boite(8, 12, 6, 12, 12, 8, OR).bloc(10, 13, 6, OR).bloc(9, 10, 6, CHARBON).bloc(11, 10, 6, CHARBON).boite(10, 7, 6, 10, 8, 6, LAPIS);
             // Un obélisque.
             for (int h = 1; h <= 17; h++) a.boite(17, h, 7, 18, h, 8, h == 17 ? OR : h % 5 == 0 ? argile(1) : GRES_LISSE); a.boite(16, 1, 6, 19, 1, 9, GRES_TAILLE).bloc(17, 18, 7, OR);
             b.c.palmier(a.wx(20, 14), b.y + 1, a.wz(20, 14), 8, q); b.c.palmier(a.wx(15, 20), b.y + 1, a.wz(15, 20), 9, q + 1);
         }
     }
 
-    static final B LAPIS_ = de(Material.LAPIS_BLOCK);
 
     // ---------- Cap Givre : le village et son beffroi, la grande salle des gens du nord ----------
 
@@ -109,10 +109,8 @@ final class DecorsArenes {
         for (int u = -24; u <= 24; u += 8) b.bloc(u, 22, 7, OR).bloc(u, 22, 12, OR);
         for (int u = -20; u <= 20; u += 40) b.boite(u - 1, 21, 7, u + 1, 21, 7, EAU).boite(u - 1, 1, 6, u + 1, 21, 6, EAU).boite(u - 3, 1, 4, u + 3, 1, 6, QUARTZ_TAILLE).boite(u - 2, 1, 5, u + 2, 1, 6, EAU);
         // Une rotonde au milieu, devant les arches.
-        b.boite(-7, 1, 4, 7, 9, 18, AIR).boite(-7, 11, 4, 7, 21, 18, AIR).disque(0, 1, 12, 0, 8.4, QUARTZ_TAILLE).disque(0, 2, 12, 0, 7.4, QUARTZ);
+        b.boite(-7, 1, 4, 7, 21, 18, AIR).disque(0, 1, 12, 0, 8.4, QUARTZ_TAILLE).disque(0, 2, 12, 0, 7.4, QUARTZ);
         for (int i = 0; i < 10; i++) { double a = (i + .5) * Math.PI / 5; b.boite((int) Math.round(Math.cos(a) * 6.4), 3, 12 + (int) Math.round(Math.sin(a) * 6.4), (int) Math.round(Math.cos(a) * 6.4), 12, 12 + (int) Math.round(Math.sin(a) * 6.4), COLONNE); }
-        b.boite(-7, 10, 4, 7, 10, 18, AIR);
-        for (int i = 0; i < 10; i++) { double a = (i + .5) * Math.PI / 5; b.bloc((int) Math.round(Math.cos(a) * 6.4), 10, 12 + (int) Math.round(Math.sin(a) * 6.4), COLONNE); }
         b.disque(0, 13, 12, 5, 8.4, QUARTZ_TAILLE).disque(0, 14, 12, 5, 7.6, QUARTZ).dome(0, 12, 15, 7, laine(4), OR, MER, OR);
         b.boite(-1, 3, 11, 1, 4, 13, QUARTZ).boite(0, 5, 12, 0, 7, 12, QUARTZ).bloc(0, 8, 12, MER).bloc(-1, 6, 12, OR).bloc(1, 6, 12, OR);
     }
@@ -221,7 +219,7 @@ final class DecorsArenes {
         for (int q = -1; q <= 1; q += 2) b.boite(q * 2, 10, 7, q * 5, 13, 8, AIR).boite(q * 2, 10, 9, q * 5, 13, 9, CHARBON).boite(q * 3, 11, 9, q * 4, 12, 9, MER).boite(q * 8, 6, 12, q * 8, 13, 15, BRIQUE).boite(q * 8, 4, 13, q * 8, 5, 14, OR);
         // La coiffe, trois rangs, et la jungle dessus.
         b.boite(-8, 17, 7, 8, 18, 20, CISELE).boite(-7, 19, 8, 7, 20, 19, BRIQUE).boite(-6, 21, 9, 6, 21, 18, CISELE);
-        for (int u = -8; u <= 8; u += 2) b.bloc(u, 18, 6, u % 4 == 0 ? OR : LAPIS_);
+        for (int u = -8; u <= 8; u += 2) b.bloc(u, 18, 6, u % 4 == 0 ? OR : LAPIS);
         for (int i = 0; i < 40; i++) { int u = b.c.hasard.nextInt(17) - 8, l = 3 + b.c.hasard.nextInt(7); DecorsPont.liane(b, u, 16, 6, FOND, l); }
         for (int q = -1; q <= 1; q += 2) for (int v = 9; v <= 18; v += 2) DecorsPont.liane(b, q * 9, 17, v, q > 0 ? GAUCHE : DROITE, 5 + v % 5);
         b.c.boule(b.wx(3, 15), b.y + 24, b.wz(3, 15), 4, 2.4, 4, FEUILLAGE, .3); b.boite(3, 21, 15, 3, 23, 15, BOIS);

@@ -22,7 +22,7 @@ const lances = (lire("verifier.sh") + lire("essais-mono.sh")).replace(/^\s*#.*$/
 for (const nom of noms) {
   const m = /^(banc|verif|essai)-(.+)\.(mjs|py|cs)$/.exec(nom);
   if (!m || m[2] === "windows") continue;
-  const lance = m[3] === "cs" ? new RegExp("^\\s*(essai|mkdir .*; compiler) " + m[2] + "\\b", "m").test(lances) : lances.includes("/" + nom) || new RegExp("^worker " + m[1] + "-" + m[2] + "\\b", "m").test(lances);
+  const lance = m[3] === "cs" ? lances.includes("/" + nom) || new RegExp("^\\s*(essai|mkdir .*; compiler) " + m[2] + "\\b", "m").test(lances) : lances.includes("/" + nom) || new RegExp("^worker " + m[1] + "-" + m[2] + "\\b", "m").test(lances);
   if (!lance) fautes.push(nom + " : rien ne le lance. Ajoute-le à verifier.sh ou essais-mono.sh, ou supprime-le.");
 }
 for (const f of fautes) console.log(f);

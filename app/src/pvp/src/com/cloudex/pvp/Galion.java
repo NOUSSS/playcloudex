@@ -89,7 +89,6 @@ final class Galion extends Maison {
         for (int z : new int[] { 13, 18 }) lampe(0, PONT - 1, z, 1);
         // Le puits caché, sous la bibliothèque du capitaine.
         for (int h = y; h < HAUT; h++) if (h != PONT) { for (int x = 4; x <= 5; x++) for (int z = 19; z <= 21; z++) b(x, h, z, h > PONT ? LIVRES : h < y + 2 && x == 4 ? TONNEAU : NOYER); }
-        echelle(5, 20, y, PONT + 1, E); boite(5, PONT + 2, 20, 5, PONT + 3, 20, AIR); b(5, PONT + 4, 20, LUEUR); b(6, PONT + 1, 20, NOYER);
         // Les hublots, et les sabords vus de la mer.
         for (int s = -1; s <= 1; s += 2) { for (int z : new int[] { -14, -11, 13, 16 }) b(s * 7, y + 2, z, VITRE); for (int z : new int[] { -7, -2, 2, 7 }) { b(s * 7, y + 1, z, CHARBON); b(s * 8, y + 1, z, CHARBON); b(s * 8, y + 2, z, de(Material.STAINED_CLAY, 14)); } }
         for (int s = -1; s <= 1; s += 2) for (int z : new int[] { -18, -5, 4, 9, 12, 15 }) torche(s * (large(z) - 1), y + 2, z, s > 0 ? O : E);

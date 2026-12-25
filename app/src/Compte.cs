@@ -4,10 +4,8 @@
 
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Net;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -38,8 +36,7 @@ namespace Cloudex
         // cloudex-serveurs s'en sert pour savoir qui héberge).
         public static string Appli(Moi moi)
         {
-            using (var sha = SHA256.Create())
-                return Nuage.Hex(sha.ComputeHash(Encoding.UTF8.GetBytes("mcp:" + moi.Machine))).Substring(0, 32);
+            return Nuage.Sha("mcp:" + moi.Machine).Substring(0, 32);
         }
 
         // Codes des serveurs de cette appli : le compte lit ceux dont le code est toujours le bon.

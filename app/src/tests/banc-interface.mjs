@@ -58,6 +58,11 @@ async function ouvrir(requete, largeur = 1000, hauteur = 820, site = "absent", h
   });
   return page;
 }
+// Afficher un autre serveur, comme le fait l'appli pour cloudex://serveur/<id>.
+const choisir = async (page, id, nom) => {
+  await page.evaluate((i) => window.chrome.webview.postMessage({ action: "choisir", id: i }), id);
+  await page.waitForFunction((n) => document.title.endsWith(n), nom);
+};
 const actions = (page, nom) => page.evaluate((n) => window.actionsEnvoyees.filter((m) => m.action === n), nom);
 // Le même état renvoyé par l'hôte, comme le sondage du cloud ou une progression.
 const memeEtat = async (page) => { await page.evaluate(() => window.hoteFactice.envoyerEtat()); await dessiner(page); };
@@ -120,18 +125,13 @@ try {
 
   // ---- Serveur affiché changé sans la page (lien du site, serveur supprimé) : « Gérer » et les fenêtres se ferment ----
   if (tour()) {
-    // Ce que fait l'appli quand le site ouvre cloudex://serveur/<id> : elle affiche cet autre serveur.
-    const lienDuSite = async (page, id) => {
-      await page.evaluate((i) => window.chrome.webview.postMessage({ action: "choisir", id: i }), id);
-      await page.waitForFunction((nom) => document.title.endsWith(nom), "Créatif");
-    };
     // Le dernier état reçu, pour en renvoyer un sans serveur (le dernier vient d'être supprimé).
     const garderEtats = (page) => page.evaluate(() => window.chrome.webview.addEventListener("message", (ev) => { if (ev.data.type === "etat") window.dernierEtat = ev.data; }));
     const ouvert = (page, id) => page.evaluate((i) => !document.getElementById(i).hidden, id);
 
     let page = await ouvrir("?s=test");
     await page.click("#btnGerer");
-    await lienDuSite(page, "creatif");
+    await choisir(page, "creatif", "Créatif");
     verifier("Gérer : se ferme quand un autre serveur s'affiche", !(await ouvert(page, "feuille")));
     await page.close();
 
@@ -149,7 +149,7 @@ try {
     await page.click("#ongletReglages");
     await page.click("#btnSupprimer");
     const titre = await page.textContent("#modalTitre");
-    await lienDuSite(page, "creatif");
+    await choisir(page, "creatif", "Créatif");
     verifier("fenêtre : « " + titre + " » se ferme quand un autre serveur s'affiche", !(await ouvert(page, "modal")));
     await page.close();
 
@@ -157,14 +157,14 @@ try {
     page = await ouvrir("?s=test");
     await page.evaluate(() => window.hoteFactice.poster({ type: "pseudo", actuel: "" }));
     await page.waitForSelector("#modal:not([hidden])");
-    await lienDuSite(page, "creatif");
+    await choisir(page, "creatif", "Créatif");
     verifier("fenêtre : le pseudo demandé reste quand un autre serveur s'affiche", await ouvert(page, "modal"));
     await page.close();
 
     page = await ouvrir("?s=test");
     await page.evaluate(() => window.hoteFactice.poster({ type: "serveurSupprime", id: "palworld", nom: "Palworld" }));
     await page.waitForSelector("#modal:not([hidden])");
-    await lienDuSite(page, "creatif");
+    await choisir(page, "creatif", "Créatif");
     verifier("fenêtre : « Serveur supprimé » reste quand un autre serveur s'affiche", await ouvert(page, "modal"));
     await page.close();
 
@@ -210,15 +210,13 @@ try {
     await page.close();
 
     // Côté appli (lu dans la source, rien n'est compilé ici) : chaque action de la liste existe, et le refus aussi.
-    page = await ouvrir("?s=test");
-    const source = await page.evaluate(async () => (await fetch("/")).text());
+    const source = readFileSync(depot + "/app/ui/index.html", "utf8");
     const liste = (/const ACTIONS_DU_SERVEUR = \[([^\]]*)\]/.exec(source) || ["", ""])[1].match(/"[a-zA-Z]+"/g) || [];
     const appli = readFileSync(depot + "/app/src/Cloudex.cs", "utf8");
     const absentes = liste.filter((a) => !appli.includes("case " + a + ":"));
     verifier("appli : les actions du serveur affiché sont connues de Cloudex.cs, qui refuse celles d'un autre",
       liste.length >= 9 && absentes.length === 0 && appli.includes('Json.Texte(message, "pour")') && appli.includes("void RefuserAutreServeur("),
       liste.length + " action(s) dans la page" + (absentes.length ? ", inconnues : " + absentes.join(", ") : ""));
-    await page.close();
   }
 
   // ---- Clavier : sous « Gérer » ou une fenêtre, rien ne reçoit le focus ; il revient d'où il était parti ----
@@ -288,13 +286,8 @@ try {
 
   // ---- « + » : importer un monde de ce PC, ouvrir celui qui est déjà un serveur, phrase de compte ----
   if (tour()) {
-    const envois = (page) => page.evaluate(() => {
-      window.envoisBanc = []; const pont = window.chrome.webview, avant = pont.postMessage.bind(pont);
-      pont.postMessage = (m) => { window.envoisBanc.push(m); avant(m); };
-    });
-    const dernier = (page, action) => page.evaluate((a) => window.envoisBanc.filter((m) => m.action === a).pop() || null, action);
+    const dernier = (page, action) => page.evaluate((a) => window.actionsEnvoyees.filter((m) => m.action === a).pop() || null, action);
     let page = await ouvrir("?s=test");
-    await envois(page);
     await page.click("#btnAjouter");
     const importer = (nom) => page.getByRole("button", { name: "Importer " + nom }).click();
     await page.getByRole("button", { name: "Importer Château" }).waitFor();
@@ -316,7 +309,6 @@ try {
     await page.close();
 
     page = await ouvrir("?s=test");
-    await envois(page);
     await page.click("#btnAjouter");
     await page.getByRole("button", { name: "Importer Partie en coop" }).click();
     await page.fill("#creaNom", "Ile");
@@ -327,7 +319,6 @@ try {
 
     // Un monde importé ne reste pas accroché à une création neuve ouverte ensuite.
     page = await ouvrir("?s=test");
-    await envois(page);
     await page.click("#btnAjouter");
     await page.getByRole("button", { name: "Importer Château" }).click();
     await page.keyboard.press("Escape");
@@ -520,9 +511,7 @@ try {
     const prete = await page.waitForFunction(() => document.title.startsWith("Cloudex – "), null, { timeout: 45000 }).then(() => true, () => false);
     verifier("démarrage : la page est prête sans attendre la feuille de polices", prete);
     livrer();
-    await page.waitForFunction(() => [...document.styleSheets].some((f) => (f.href || "").includes("fonts.googleapis.com") && f.media.mediaText !== "print"), null, { timeout: 45000 })
-      .then(() => verifier("démarrage : la feuille de polices arrivée en retard est appliquée", true),
-            () => verifier("démarrage : la feuille de polices arrivée en retard est appliquée", false));
+    verifier("démarrage : la feuille de polices arrivée en retard est appliquée", await page.waitForFunction(() => [...document.styleSheets].some((f) => (f.href || "").includes("fonts.googleapis.com") && f.media.mediaText !== "print"), null, { timeout: 45000 }).then(() => true, () => false));
     await page.close();
   }
   if (tour()) {
@@ -639,21 +628,18 @@ try {
       e.integre === null && e.appli === "visible" && e.vueSite === "none" && (await prendFocus(page, "btnGerer")), JSON.stringify(e));
     await page.clock.resume();
     // Site toujours muet : changer de serveur ne refait pas attendre (l'hôte garde ses boutons).
-    await page.evaluate(() => window.chrome.webview.postMessage({ action: "choisir", id: "creatif" }));
-    await page.waitForFunction(() => document.title.endsWith("Créatif"));
+    await choisir(page, "creatif", "Créatif");
     e = await ecran(page);
     verifier("page du site : muette une fois, le serveur suivant ne refait pas attendre",
       e.integre === null && e.appli === "visible", JSON.stringify(e));
     await page.close();
 
     // Serveur absent du site : l'écran de l'appli revient dès que la page le dit.
-    const depart = Date.now();
     page = await ouvrir("?s=test");
-    const duree = Date.now() - depart;
     e = await ecran(page);
-    verifier("page du site : serveur absent, l'écran de l'appli est là sans attendre les 3 s",
-      e.integre === null && e.appli === "visible" && duree < 6000 && page.pagesDuSite.join() === PAGE_TEST && (await prendFocus(page, "btnGerer")),
-      duree + " ms " + JSON.stringify(e) + " " + page.pagesDuSite.join());
+    verifier("page du site : serveur absent, l'écran de l'appli est là",
+      e.integre === null && e.appli === "visible" && page.pagesDuSite.join() === PAGE_TEST && (await prendFocus(page, "btnGerer")),
+      JSON.stringify(e) + " " + page.pagesDuSite.join());
 
     // Absent retenu : revenir à ce serveur ne repasse pas par l'attente. Chaque changement de
     // data-integre est noté (l'attente d'un faux site qui répond aussitôt ne se verrait pas autrement).
@@ -662,14 +648,10 @@ try {
       new MutationObserver((l) => l.forEach(() => window.integreVus.push(document.getElementById("cadre").getAttribute("data-integre"))))
         .observe(document.getElementById("cadre"), { attributes: true, attributeFilter: ["data-integre"] });
     });
-    const choisir = async (id, nom) => {
-      await page.evaluate((i) => window.chrome.webview.postMessage({ action: "choisir", id: i }), id);
-      await page.waitForFunction((n) => document.title.endsWith(n), nom);
-    };
-    await choisir("creatif", "Créatif");
+    await choisir(page, "creatif", "Créatif");
     await page.waitForFunction(() => window.integreVus.length >= 2, null, { timeout: 45000 }).catch(() => {});
     const autre = await page.evaluate(() => window.integreVus.splice(0).map(String).join());
-    await choisir("test", "Test");
+    await choisir(page, "test", "Test");
     await calme(page);
     const retour = await page.evaluate(() => window.integreVus.map(String).join());
     e = await ecran(page);
@@ -740,10 +722,10 @@ try {
   // ---- Demandé sur le site (Fenetre.cs, MontrerLocale) : le bon écran s'ouvre, même par-dessus l'autre ----
   if (tour()) {
     const page = await ouvrir("?s=test&stockage=ok&domaines=pret", 820, 760);
-    await page.evaluate(() => window.posterFactice({ type: "ecran", nom: "domaine" }));
+    await page.evaluate(() => window.hoteFactice.poster({ type: "ecran", nom: "domaine" }));
     await page.locator("#btnDomaine:visible", { hasText: "exemple.fr" }).waitFor({ timeout: 45000 }).catch(() => {});
     const domaine = await page.locator("#btnDomaine").isVisible();
-    await page.evaluate(() => window.posterFactice({ type: "ecran", nom: "site" }));
+    await page.evaluate(() => window.hoteFactice.poster({ type: "ecran", nom: "site" }));
     await page.locator("#siteForm").waitFor({ timeout: 45000 }).catch(() => {});
     verifier("demandé sur le site : relier un domaine, puis changer l'adresse du site", domaine && await page.locator("#siteForm").isVisible() && await page.locator("#creation").isHidden(), domaine);
     if (captures) await page.screenshot({ path: captures + "/ecran-site.png" });

@@ -21,7 +21,7 @@ final class Manoir extends Maison {
         new Cachette.Passage(-24, CAVE + 1, 16, "laboratoire"),   // le tunnel du mausolée
     };
 
-    static final int[] HALL = { 0, RDC + 1, -11 }, CACHOT = { 13, CAVE + 1, -1 };   // le milieu du hall ; la petite pièce à grille de la cave
+    static final int[] HALL = { 0, RDC + 1, -11 };   // le milieu du hall
 
     // Où l'on apparaît dans la maison : ses quatre sols.
     static final Cachette CACHETTE = new Cachette(HALL, new int[] { CAVE + 1, RDC + 1, ETAGE + 1, COMBLES + 1 }, (x, z) -> Math.abs(x) < MX && Math.abs(z) < MZ, 40, PASSAGES);
@@ -165,7 +165,6 @@ final class Manoir extends Maison {
     void labyrinthe() {
         for (int i = 0; i < HAIES.length; i++) for (int k = 0; k < HAIES[i].length(); k++) {
             int x = -13 + k + 4 - 4, z = 21 + i;
-            if (z >= JZ - 1) continue;
             b(x, RDC, z, c.alea(x, z) < .3 ? de(Material.DIRT, 1) : de(Material.GRAVEL));
             if (HAIES[i].charAt(k) == '#') boite(x, RDC + 1, z, x, RDC + 3, z, IF);
         }
@@ -363,7 +362,6 @@ final class Manoir extends Maison {
         ouvrir(12, 1, 13, 2, ETAGE, 3); ouvrir(20, 1, 21, 2, ETAGE, 3); ouvrir(16, 13, 17, 14, ETAGE, 3); boite(15, y, 13, 15, y + 1, 14, AIR);
         ouvrir(-9, 9, -8, 10, ETAGE, 3); boite(-10, y, 9, -10, y + 1, 9, AIR); ouvrir(8, 8, 9, 9, ETAGE, 3); ouvrir(-1, 5, 1, 6, ETAGE, 4);
         for (int s = -1; s <= 1; s += 2) { torche(s * 7, y + 2, -6, s > 0 ? O : E); torche(s * 7, y + 2, 3, s > 0 ? O : E); b(s * 7, y, 4, s > 0 ? TONNEAU : CITROUILLE); b(s * 7, y, -15, FEUILLE); }
-        lit(-10, y, 13, E);
     }
 
     void combles() {
@@ -371,7 +369,6 @@ final class Manoir extends Maison {
             b(x, COMBLES, z, c.palette(x, z, .4, CHENE, SAPIN, CHENE, BOULEAU));
             for (int y = COMBLES + 1; y < TOIT; y++) b(x, y, z, AIR);
         }
-        lustre(0, COMBLES - 1, -8, 3, 3);
         int y = COMBLES + 1;
         for (int s = -1; s <= 1; s += 2) {
             for (int h = 0; h < 6; h++) for (int z = -MZ + 1 + (h + 1) / 2; z < MZ - (h + 1) / 2; z++) b(s * 8, y + h, z, h == 5 || Math.floorMod(z, 6) == 0 ? TONNEAU : SAPIN);

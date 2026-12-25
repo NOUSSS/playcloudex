@@ -67,6 +67,7 @@ if veut reste; then
   groupe "Commentaires et textes courts" node "$ICI/verif-ecrits.mjs" "$D" $DEPUIS
   groupe "Consignes des agents" node "$ICI/verif-consignes.mjs" "$D"
   groupe "Icônes et composants de l'interface" node "$ICI/verif-interface.mjs" "$D"
+  groupe "Code mort et copies" node "$ICI/verif-code-mort.mjs" "$D"
   groupe "Banc des liens" node "$ICI/banc-liens.mjs" "$D"
   groupe "Banc de la console" node "$ICI/banc-console.mjs" "$D" "$ICI/lignes-console.txt"
   groupe "Banc des liaisons" node "$ICI/banc-liaisons.mjs" "$D"

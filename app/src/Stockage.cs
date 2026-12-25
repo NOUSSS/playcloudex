@@ -112,7 +112,7 @@ namespace Cloudex
         }
 
         // Fichier par fichier : un dossier illisible ou effacé entre-temps ne fait pas tout perdre.
-        static long Taille(string dossier)
+        public static long Taille(string dossier)
         {
             long total = 0;
             try

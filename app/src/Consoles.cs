@@ -10,7 +10,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -79,22 +78,19 @@ namespace Cloudex
         {
             var r = Web.LireJson(Versions);
             string version = Json.Texte(r, "tag_name");
-            object assets;
-            if (r.TryGetValue("assets", out assets) && assets is System.Collections.IEnumerable)
-                foreach (var o in (System.Collections.IEnumerable)assets)
+            foreach (var a in Json.Dicos(r, "assets"))
+            {
+                if (Json.Texte(a, "name") != "MCXboxBroadcastExtension.jar") continue;
+                string empreinte = Json.Texte(a, "digest") ?? "";
+                if (!empreinte.StartsWith("sha256:")) break;
+                return new Plugins.AFaire
                 {
-                    var a = o as Dictionary<string, object>;
-                    if (Json.Texte(a, "name") != "MCXboxBroadcastExtension.jar") continue;
-                    string empreinte = Json.Texte(a, "digest") ?? "";
-                    if (!empreinte.StartsWith("sha256:")) break;
-                    return new Plugins.AFaire
-                    {
-                        Nom = "MCXboxBroadcast " + version,
-                        Url = Json.Texte(a, "browser_download_url"),
-                        Sha256 = empreinte.Substring(7),
-                        Fichier = Fichier
-                    };
-                }
+                    Nom = "MCXboxBroadcast " + version,
+                    Url = Json.Texte(a, "browser_download_url"),
+                    Sha256 = empreinte.Substring(7),
+                    Fichier = Fichier
+                };
+            }
             throw new Exception("pas d'extension MCXboxBroadcast dans la version " + version + " sur GitHub");
         }
     }

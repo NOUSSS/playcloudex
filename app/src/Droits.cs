@@ -2,7 +2,6 @@
 // donne avec l'état et refuse lui-même ce qui passe par lui ; la console et le code d'accès ne se vérifient qu'ici.
 // L'admin les change depuis le site (droitsLire, droitsChanger).
 
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;

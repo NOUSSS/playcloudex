@@ -13,11 +13,9 @@ import net.minecraft.server.v1_8_R3.IBlockData;
 import net.minecraft.server.v1_8_R3.MovingObjectPosition;
 import net.minecraft.server.v1_8_R3.Vec3D;
 import net.minecraft.server.v1_8_R3.WorldServer;
-import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Effect;
 import org.bukkit.FireworkEffect;
-import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Sound;
@@ -155,8 +153,6 @@ final class PropHunt extends Jeu {
         Collections.shuffle(l, c.pvp.hasard);
         l = l.isEmpty() ? List.of(etat(Material.BOOKSHELF.getId())) : l.subList(0, Math.min(CHOIX, l.size()));
         choix.put(m.id, l);
-        Deguisement d = deguisements.remove(m.id);
-        if (d != null) d.retirer(c.presents());
         deguisements.put(m.id, new Deguisement(j, l.get(0)));
         barre(m, j);
         choisir(j, m);
@@ -199,7 +195,6 @@ final class PropHunt extends Jeu {
     }
 
     @Override void commencer() {
-        tics = 0;
         for (Combat.Combattant m : c.combattants.values()) {
             Player j = m.joueur();
             if (j == null || !m.present) continue;

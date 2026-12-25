@@ -6,16 +6,8 @@ using System.IO.Compression;
 using System.Reflection;
 using System.Text;
 
-static class EssaiSav
+class EssaiSav : EssaiCommun
 {
-    static int ok, ko;
-
-    static void Cas(string nom, bool bon)
-    {
-        Console.WriteLine((bon ? "OK    " : "ECHEC ") + nom);
-        if (bon) ok++; else ko++;
-    }
-
     // zlib : 2 octets d'en-tête, le flux deflate, puis l'Adler-32 du contenu (gros-boutiste).
     static byte[] Zlib(byte[] contenu)
     {
@@ -60,11 +52,6 @@ static class EssaiSav
     {
         Console.OutputEncoding = new UTF8Encoding(false);
         var complet = Assembly.LoadFrom(args[0]).GetType("Cloudex.Palworld").GetMethod("SavComplet");
-        if (complet == null)
-        {
-            Console.WriteLine("ECHEC Palworld n'a pas SavComplet");
-            return 1;
-        }
         string dossier = Path.Combine(Path.GetTempPath(), "essai-sav-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dossier);
         try

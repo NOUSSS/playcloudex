@@ -11,7 +11,6 @@ using System.IO;
 using System.IO.Compression;
 using System.Net;
 using System.Reflection;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -120,9 +119,7 @@ namespace Cloudex
                     using (var entree = e.Open())
                     using (var sortie = new FileStream(temporaire, FileMode.Create, FileAccess.Write)) entree.CopyTo(sortie);
                 }
-                using (var sha = SHA256.Create())
-                using (var f = File.OpenRead(temporaire))
-                    if (Nuage.Hex(sha.ComputeHash(f)) != hash) throw new IOException("fichier abîmé pendant le téléchargement");
+                if (Nuage.HacherFichier(temporaire) != hash) throw new IOException("fichier abîmé pendant le téléchargement");
                 Nuage.Remplacer(temporaire, destination);
             }
 

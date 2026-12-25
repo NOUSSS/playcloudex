@@ -39,9 +39,8 @@
     --erreur: #ff7b6b;
     --danger: #c9372c;
     --danger-presse: #b02f25;
-    /* console : texte du serveur ; le bleu des bulles de Minecraft */
+    /* console : texte du serveur */
     --console: #ddd8ce;
-    --info: #9ec3f0;
     /* typographie */
     --ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
     --dymo: "Archivo", "Segoe UI", sans-serif;
@@ -53,7 +52,6 @@
     /* formes et mouvement */
     --r: 4px;
     --r-fenetre: 8px;
-    --largeur: 1000px;   /* largeur utile maximale de la zone du serveur */
     --ombre: 0 12px 32px rgba(0, 0, 0, .45), 0 2px 6px rgba(0, 0, 0, .3);
     --sortie: cubic-bezier(.16, 1, .3, 1);
   }
@@ -107,7 +105,6 @@
   .bouton.danger:hover:not(:disabled), .bouton.danger:active:not(:disabled) { background: var(--danger-presse); border-color: var(--danger-presse); }
   .bouton.danger:disabled { background: var(--choisi); border-color: var(--choisi); color: var(--texte-2); }
   .bouton.petit { height: 28px; padding: 0 12px; font-size: var(--t1); line-height: 26px; }
-  .bouton.copie { border-color: var(--ok); color: var(--ok); }
   .bouton .spin { display: none; width: 14px; height: 14px; animation: tourne .8s linear infinite; }
   .bouton.occupe .spin { display: block; }
   @keyframes tourne { to { transform: rotate(360deg); } }
@@ -122,7 +119,6 @@
     text-underline-offset: 3px; transition: text-decoration-color .12s; }
   .lien:hover:not(:disabled) { text-decoration-color: currentColor; }
   .lien:disabled { color: var(--texte-3); text-decoration-color: transparent; }
-  .lien.danger:not(:disabled) { color: var(--erreur); }
 
   /* ---------- champs ---------- */
   .champ { width: 100%; height: 32px; padding: 0 12px; background: var(--puits); border: 1px solid var(--bord); border-radius: var(--r);
@@ -135,7 +131,6 @@
   select.champ:disabled { cursor: default; }
   select.champ option { background: var(--tableau); color: var(--texte); }
   textarea.champ { height: auto; min-height: 64px; padding: 8px 12px; resize: vertical; font: var(--t1)/18px var(--mono); }
-  input[type="number"].champ { font-variant-numeric: tabular-nums; }
   .aide { min-height: 16px; font-size: var(--t1); line-height: 16px; font-weight: 500; color: var(--texte-2); }
   .aide.err { color: var(--erreur); }
   .aide.attention { color: var(--attente); }
@@ -163,7 +158,6 @@
   .accueil.part .accueil-corps { opacity: 0; }   /* le site prend la suite, sur le même fond */
   .accueil-corps > #btnPret { animation-delay: .16s; }
   #adressePrete { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 12px 16px; border-radius: var(--r); background: var(--tableau); }
-  #adressePrete[hidden] { display: none; }
   #adressePrete svg { flex: none; width: 20px; height: 20px; }
   #adressePrete code { flex: 1; min-width: 0; overflow-wrap: anywhere; font: var(--t2)/20px var(--mono); }
   /* Tant qu'il n'y a pas de serveur : les couleurs du site, qui prend la suite dans cette fenêtre. */
@@ -226,21 +220,17 @@
   .livre:hover, .livre:focus-visible { background: var(--survol); }
   .livre[aria-current] { background: var(--choisi); }
   .livre img { width: 32px; height: 32px; image-rendering: pixelated; }
-  #cadre[data-utilitaire] .srv[aria-current] { background: none; }
-  #cadre[data-utilitaire] .srv[aria-current] .logo-jeu { box-shadow: 0 0 0 2px var(--tableau); }
+  #cadre:is([data-utilitaire], [data-compte]) .srv[aria-current] { background: none; }
+  #cadre:is([data-utilitaire], [data-compte]) .srv[aria-current] .logo-jeu { box-shadow: 0 0 0 2px var(--tableau); }
   .vue-utilitaire { display: none; position: relative; z-index: 1; min-width: 0; min-height: 0; grid-column: 2; grid-row: 1; background: var(--mur); }
   .vue-utilitaire iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--mur); visibility: hidden; }
   .vue-utilitaire.prete iframe { visibility: visible; }
   .vue-utilitaire p { position: absolute; inset: 0; display: grid; place-items: center; color: var(--texte-2); }
-  #cadre[data-utilitaire] > .vue-utilitaire { display: block; animation: fondu .15s both; }
-  #cadre[data-utilitaire] > .app, #cadre[data-utilitaire] > .vue-site { grid-column: 2; grid-row: 1; visibility: hidden; }
+  #cadre[data-utilitaire] > .vue-utilitaire, #cadre[data-compte] > .vue-compte { display: block; animation: fondu .15s both; }
+  #cadre:is([data-utilitaire], [data-compte]) > :is(.app, .vue-site) { grid-column: 2; grid-row: 1; visibility: hidden; }
   /* Mon compte : à la place du serveur, comme l'Utilitaire. */
   .livre .tete { width: 30px; height: 30px; }
-  #cadre[data-compte] .srv[aria-current] { background: none; }
-  #cadre[data-compte] .srv[aria-current] .logo-jeu { box-shadow: 0 0 0 2px var(--tableau); }
   .vue-compte { display: none; position: relative; z-index: 1; min-width: 0; min-height: 0; grid-column: 2; grid-row: 1; overflow-y: auto; background: var(--mur); }
-  #cadre[data-compte] > .vue-compte { display: block; animation: fondu .15s both; }
-  #cadre[data-compte] > .app, #cadre[data-compte] > .vue-site { grid-column: 2; grid-row: 1; visibility: hidden; }
   .compte-tete { display: flex; align-items: center; gap: 12px; padding: 28px 40px; border-bottom: 2px solid var(--filet); }
   .compte-corps { max-width: 680px; padding: 0 40px 28px; }
   .compte-bloc { display: flex; flex-direction: column; gap: 12px; padding: 20px 0; border-top: 2px solid var(--filet); }
@@ -288,11 +278,9 @@
   .stockage h2 svg { width: 20px; height: 20px; align-self: center; margin-right: -4px; }
   #stoAlerte .bouton svg { width: 18px; height: 18px; flex: none; }
   .stockage h2 small { margin-left: auto; font: 400 var(--t1)/16px var(--ui); color: var(--texte-3); }
-  .stockage .boutons { display: flex; flex-wrap: wrap; gap: 8px; }
   .jauges { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
   .jauge { display: flex; flex-direction: column; min-height: 124px; padding: 12px 14px; background: var(--tableau); border: 2px solid var(--filet); border-radius: var(--r); }
   .jauge b { margin-top: 4px; font-size: var(--t3); line-height: 24px; font-weight: 500; }
-  .jauge small { font-size: var(--t1); line-height: 16px; color: var(--texte-2); }
   .jauge .barre { position: relative; height: 8px; margin: 8px 0 4px; overflow: hidden; background: var(--puits); border-radius: 2px; }
   .jauge .barre i { position: absolute; inset: 0 auto 0 0; background: var(--ok); }
   .jauge .barre s { position: absolute; inset: 0 auto 0 0; width: 2px; background: var(--texte); }
@@ -331,7 +319,6 @@
   #cadre[data-jeu="palworld"] .pas-pal, #cadre:not([data-jeu="palworld"]) .pal-seul,
   #feuille[data-jeu="palworld"] .pas-pal, #feuille:not([data-jeu="palworld"]) .pal-seul { display: none !important; }
   .outils { position: absolute; z-index: 2; top: 16px; right: 16px; display: flex; align-items: center; gap: 16px; }
-  .gerer { position: relative; }
   .gerer .ico { width: 16px; height: 16px; }
   /* Tout en un : la page publique du serveur (site, ?appli) prend la place de l'écran du serveur, avec
      l'état et les boutons que
@@ -382,14 +369,12 @@
 
   /* ---------- poste de l'hôte : console au centre, le reste à côté ---------- */
   #cadre[data-vue="poste"] .app { display: grid; grid-template-rows: auto auto minmax(0, 1fr); overflow: hidden; }
-  #cadre[data-vue="poste"] .outils { position: static; grid-row: 1; grid-column: 1; justify-self: end; align-self: start; margin: 26px 0 0; padding-right: 8px; }
   #cadre[data-vue="poste"] .top { grid-row: 1; grid-column: 1; }
   #cadre[data-vue="poste"] .prog { grid-row: 2; }
   #cadre[data-vue="poste"] .corps-vue { grid-row: 3; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; border-top: 2px solid var(--filet); }
   .poste-console { min-height: 0; display: flex; flex-direction: column; padding: 16px 24px; }
   .poste-cote { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; padding: 16px 20px; background: var(--tableau); border-left: 2px solid var(--filet); }
   .poste-cote > section { display: flex; flex-direction: column; gap: 8px; }
-  #cadre[data-vue="poste"] .bandeaux { margin: 0; }
   #cadre[data-vue="poste"] .alerte { flex-direction: column; align-items: stretch; padding: 10px 12px; }
   #cadre[data-vue="poste"] .alerte::before { display: none; }
   #cadre[data-vue="poste"] .alerte p { flex: none; margin: 0 0 8px; }
@@ -431,13 +416,11 @@
   .av.pal { width: 30px; height: 30px; margin: -3px 0; border-radius: 50%; background: var(--puits); image-rendering: auto; }
   .av.pal img { width: 100%; height: 100%; object-fit: contain; }
   .copiable { min-width: 0; flex-direction: column; align-items: stretch; gap: 6px; }
-  .copiable > small { font-weight: 500; }
   .copiable .bouton { align-self: flex-start; }
   .a-copier { width: 100%; height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: var(--puits);
     border: 2px solid var(--filet); border-radius: var(--r); text-align: left; transition: background-color .2s, border-color .2s; }
   .a-copier:hover:not(:disabled) { background: var(--survol); border-color: var(--bord); }
   #rangCode .a-copier { height: 36px; }
-  .a-copier:disabled { cursor: default; }
   .a-copier code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
   .a-copier .indic { flex: none; width: 18px; height: 18px; color: var(--texte-2); }
   .code-copie { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; border: 0; border-radius: var(--r); background: var(--puits); color: inherit; font: inherit; font-weight: 600; vertical-align: bottom; transition: background-color .2s; }
@@ -454,7 +437,6 @@
   .feuille-tete .onglets { flex: 1; }
   .feuille-corps { overflow-y: auto; padding: 24px; }
   .feuille-corps > section { max-width: 760px; margin: 0 auto; }
-  .feuille-corps > .vue-joueurs { max-width: 1000px; }
   /* Onglets sans soulignement : l'onglet actif est imprimé sur un ruban Dymo. */
   .onglet { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border: 0; background: none; color: var(--texte-2); font-weight: 600; transition: color .12s; }
   .onglet:hover { color: var(--texte); }
@@ -462,7 +444,6 @@
 
   /* ---------- réglages du serveur ---------- */
   .rg { display: flex; flex-direction: column; gap: 16px; }
-  .rg .bouton { gap: 8px; }
   .rg .bouton .ico, #svActualiser .ico { width: 16px; height: 16px; }
   .rg.attente .rg-du-monde { opacity: .5; }
   /* La ligne choisie de l'écran Multijoueur, relevée sur le client officiel (26.3) : fond noir, cadre
@@ -475,7 +456,6 @@
   .rg-mc-boutons > span { display: flex; gap: 8px; }
   .rg-mc-boutons #btnLogo { flex: 1; }
   .rg-mc-boutons #btnRetirerLogo { width: 32px; padding: 0; flex: none; }
-  .rg-mc-boutons .bouton { justify-content: center; }
   #modalLigne { margin-bottom: 12px; }
   .dialog:has(#modalLigne:not([hidden])) { width: min(660px, 100%); }   /* 610 px : la description coupe au même mot que dans le jeu */
   .rg-tuiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
@@ -503,7 +483,6 @@
   .rg-cloudex { display: grid; place-items: center; background: var(--mur); color: var(--cle); }
   .rg-cloudex svg { width: 12px; height: 19px; fill: currentColor; }
   .rg-plugin > span:last-child { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
-  .rg-plugin small { font-size: var(--t1); font-weight: 500; line-height: 16px; color: var(--texte-2); }
   .rg-relance { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t1); font-weight: 500; color: var(--texte-2); }
   .rg-relance.oui { color: var(--cle); }
   .rg-relance .ico { width: 14px; height: 14px; }
@@ -542,7 +521,6 @@
     .rg-puce .rg-relance span { display: none; }
     .rg-barre-boutons > * { flex: 1; justify-content: center; }
   }
-  @media (prefers-reduced-motion: reduce) { .rg-barre, .rg-alerte { transition: none; animation: none; } }
 
   /* ---------- progression, bandeaux ---------- */
   .prog { flex: none; display: flex; flex-direction: column; gap: 6px; margin: 0 24px 16px; }
@@ -577,8 +555,6 @@
 
   /* ---------- onglet Serveur ---------- */
   .boutons { display: flex; flex-wrap: wrap; gap: 8px; }
-  .ligne-joueurs { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; margin-top: -8px; }
-  .ligne-joueurs > .lib { color: var(--texte-2); }
   .liste-joueurs { display: flex; flex-wrap: wrap; gap: 8px; }
   .liste-joueurs .joueur { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0; border: 0; background: none; font-weight: 600; text-align: left; }
   .liste-joueurs .joueur > span:not(.av) { text-decoration: underline transparent; text-underline-offset: 3px; transition: text-decoration-color .12s; }
@@ -646,7 +622,6 @@
   #fenBox .note { margin-bottom: 16px; color: var(--texte-2); }
   #fenBox details { margin-bottom: 16px; color: var(--texte-2); }
   #fenBox summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; }
-  #fenBox summary::-webkit-details-marker { display: none; }
   #fenBox summary svg { width: 12px; height: 12px; transition: transform .16s var(--sortie); }
   #fenBox details[open] summary svg { transform: rotate(90deg); }
   #fenBox details dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin-top: 8px; }
@@ -700,7 +675,6 @@
   .groupe h4, .groupe summary { font-size: var(--t2); line-height: 20px; font-weight: 600; }
   details.groupe { display: block; }
   .groupe summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; }
-  .groupe summary::-webkit-details-marker { display: none; }
   .groupe summary::before { content: ""; width: 12px; height: 12px; transition: transform .16s var(--sortie);
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M4.5 2.5 8 6l-3.5 3.5' fill='none' stroke='%23b0a99e' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat center; }
   .groupe[open] summary::before { transform: rotate(90deg); }
@@ -720,7 +694,6 @@
   .suffixe .champ { min-width: 0; }
   .btn-domaine { flex: none; max-width: 65%; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border: 0; border-radius: var(--r); background: none;
     color: var(--texte-2); font: var(--t2) var(--mono); }
-  .btn-domaine[hidden] { display: none; }
   .btn-domaine.vide { font-family: var(--ui); color: var(--texte); }
   .btn-domaine:hover:not(:disabled) { color: var(--texte); }
   .btn-domaine span { min-width: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; font: inherit; color: inherit; }
@@ -787,15 +760,15 @@
   .etapes .info { grid-column: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; font-size: var(--t1); line-height: 16px;
     color: var(--texte-2); user-select: text; overflow-wrap: anywhere; }
   .etapes .info .err { color: var(--erreur); }
+  .service { white-space: nowrap; }
+  .service img { width: 1.25em; height: 1.25em; margin-right: .3em; object-fit: contain; vertical-align: -.25em; }
   /* Connexion sans détour pas possible cette fois : rien de grave, pas de rouge. */
   .etapes li.passe { color: var(--texte-2); }
-  .etapes .info .bof { color: var(--texte-2); }
   .etapes .info .prog { width: 100%; margin: 0; }
   .fin { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; }
   .fin .k { font-size: var(--t1); line-height: 16px; font-weight: 500; color: var(--texte-2); }
   .val { display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 16px; background: var(--puits); border: 1px solid var(--bord); border-radius: var(--r); text-align: left; }
   .val code { font: 14px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .val small { margin-left: auto; }
   .val svg { flex: none; margin-left: auto; color: var(--texte-2); }
   .val:hover svg { color: var(--texte); }
   .val:hover { border-color: var(--texte-2); background: var(--survol); }
@@ -803,7 +776,6 @@
   /* ---------- onglet Sauvegardes ---------- */
   .vide { color: var(--texte-2); }
   .vue-sauv { display: flex; flex-direction: column; gap: 16px; }
-  .vue-sauv > .alerte, .vue-sauv > .vide { margin: 0; }
   .sv-liste { display: flex; flex-direction: column; }
   .sv-jour { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 0 4px; font-size: var(--t2); line-height: 20px; font-weight: 600; color: var(--texte-2); }
   .sv-jour:first-child { padding-top: 0; }
@@ -960,7 +932,7 @@
         <p class="dymo petit" id="cleServeur"></p>
       </div>
       <p class="etat">
-        <span id="etatTexte">Éteint</span><span id="blocDuree" hidden> depuis <span id="statDuree"></span></span><span id="blocJoueurs">, <span id="statJoueurs">0 / 20 joueurs</span></span><span id="blocAdresse" hidden>, adresse <span id="statAdresse">—</span></span>
+        <span id="etatTexte">Éteint</span><span id="blocDuree" hidden> depuis <span id="statDuree"></span></span><span id="blocJoueurs">, <span id="statJoueurs">0 / 20 joueurs</span></span><span id="blocAdresse">, adresse <span id="statAdresse">—</span></span>
       </p>
       <p class="detail" id="detail"></p>
     </div>
@@ -977,7 +949,6 @@
 
   <div class="corps-vue">
     <section class="bas poste-console">
-      <h2 id="titreConsole" hidden>Console</h2>
       <div class="console">
         <div class="log" id="log" role="log" aria-live="off"></div>
         <form class="cmd" id="formCmd" autocomplete="off">
@@ -1395,17 +1366,20 @@
   // « Chez X, 2 joueurs » : ligne d'un serveur en ligne dans la liste.
   const chez = (qui, n) => "Chez " + qui + (n ? ", " + n + " joueur" + (n > 1 ? "s" : "") : "");
 
+  // Où en est le serveur chez un autre.
+  function etatChez(h, joueurs) {
+    if (h.etat === "enligne") return [chez(h.pseudo, joueurs), "vert"];
+    if (h.etat === "arret" || h.etat === "envoi") return [h.pseudo + " arrête le serveur…", "ambre"];
+    if (h.etat === "plugins") return [h.pseudo + " met à jour les plugins…", "ambre"];
+    if (h.etat === "reglages") return [h.pseudo + " change les réglages…", "ambre"];
+    if (h.etat === "retour") return [h.pseudo + " revient à une sauvegarde…", "ambre"];
+    return ["Démarrage chez " + h.pseudo + "…", "ambre"];
+  }
+
   function texteEtat(e) {
     const h = e.hebergeur;
     const n = (e.joueurs || []).length;
-    if (e.mode === "autre" && h) {
-      if (h.etat === "enligne") return [chez(h.pseudo, n), "vert"];
-      if (h.etat === "arret" || h.etat === "envoi") return [h.pseudo + " arrête le serveur…", "ambre"];
-      if (h.etat === "plugins") return [h.pseudo + " met à jour les plugins…", "ambre"];
-      if (h.etat === "reglages") return [h.pseudo + " change les réglages…", "ambre"];
-      if (h.etat === "retour") return [h.pseudo + " revient à une sauvegarde…", "ambre"];
-      return ["Démarrage chez " + h.pseudo + "…", "ambre"];
-    }
+    if (e.mode === "autre" && h) return etatChez(h, n);
     if (e.mode === "moi") {
       if (e.majPlugins) return ["Mise à jour des plugins…", "ambre"];
       if (e.reglages) return ["Changement des réglages…", "ambre"];
@@ -1420,30 +1394,12 @@
 
   // En-tête du serveur affiché : l'état seul, sans « chez X » (l'étiquette de la clé le dit).
   function etatEntete(e) {
-    const h = e.hebergeur;
-    if (e.mode === "autre" && h) {
-      if (h.etat === "enligne") return ["En ligne", "vert"];
-      if (h.etat === "arret" || h.etat === "envoi") return ["Arrêt en cours…", "ambre"];
-      if (h.etat === "plugins") return ["Mise à jour des plugins…", "ambre"];
-      if (h.etat === "reglages") return ["Changement des réglages…", "ambre"];
-      if (h.etat === "retour") return ["Retour à une sauvegarde…", "ambre"];
-      return ["Démarrage…", "ambre"];
-    }
     if (e.mode === "moi" && e.etat === "enligne" && !e.majPlugins && !e.reglages && !e.retour) return ["En ligne", "vert"];
     return texteEtat(e);
   }
 
   // Un autre héberge et veut arrêter : « Prendre la main » devient l'action de la scène.
   const passageOffert = (e) => !!(e.passage && !e.passage.moi && !e.passage.candidat && !e.relais && e.mode === "autre" && e.hebergeur);
-
-  // Qui a la clé (étiquette Dymo sous le nom) : personne quand le serveur est libre.
-  function texteCle(e) {
-    const h = e.hebergeur;
-    if (e.mode === "moi") return "Chez toi";
-    if (e.mode === "autre" && h) return "Chez " + h.pseudo;
-    if (e.reserve && !e.reserve.moi && e.reserve.pseudo) return "Gardé pour " + e.reserve.pseudo;
-    return "";
-  }
 
   // ---------- porte-clés : une couleur par serveur ----------
   // « principal » garde l'orange ; les autres prennent la couleur de leur identifiant, ou la suivante si elle
@@ -1570,9 +1526,8 @@
     $("feuilleNom").textContent = e.serveur.nom;
     document.documentElement.style.setProperty("--cle", couleurCle(e.serveur.id, e.serveurs));
     etiquette($("nomServeur"), e.serveur.nom);
-    etiquette($("cleServeur"), texteCle(e));
+    etiquette($("cleServeur"), "Chez toi");
     // Le porte-clés du serveur affiché, à côté de l'étiquette : plein quand la clé est prise.
-    $("cleEntete").setAttribute("class", "cle" + (e.mode === "libre" ? " libre" : ""));
     $("grandeCle").setAttribute("class", "cle grande" + (e.mode === "libre" ? " libre" : ""));
     logoJeu(jeuConnu(e.serveur.jeu), $("logoJeu"));
     logoJeu(jeuConnu(e.serveur.jeu), $("logoJeuEntete"));
@@ -1629,8 +1584,7 @@
 
     const joueurs = e.joueurs || [];
     const enJeu = e.mode !== "libre";
-    const tourne = (e.mode === "moi" && e.etat === "enligne") || (e.mode === "autre" && h && h.etat === "enligne");
-    $("blocJoueurs").hidden = !tourne;
+    $("blocJoueurs").hidden = e.etat !== "enligne";
     $("secJoueurs").classList.toggle("absent", !enJeu || (!poste && e.mode === "moi"));   // .vue-serveur : « hidden » suit l'onglet
     $("statJoueurs").textContent = joueurs.length + " / " + (estPal(e) ? 32 : e.maxJoueurs || 20) + " joueurs";
     afficherJoueurs(joueurs);
@@ -1638,17 +1592,12 @@
     debut = e.debut || 0;
     majDuree();
 
-    $("blocAdresse").hidden = e.mode !== "moi" || !["demarrage", "enligne"].includes(e.etat);
     $("statAdresse").textContent = { ok: "prête", connexion: "en ouverture…", erreur: "bloquée", desactive: "désactivée" }[e.adresseEtat] || "—";
 
-    const console = e.mode === "moi" && ["demarrage", "enligne"].includes(e.etat);
-    $("cmd").disabled = $("btnEnvoyer").disabled = !console;
-    $("cmd").placeholder = e.mode === "autre" && h
-      ? "La console du serveur est sur le PC de " + h.pseudo + "."
-      : estPal(e) ? "say salut, save, joueurs, kick Pseudo…"
+    $("cmd").disabled = $("btnEnvoyer").disabled = !poste;
+    $("cmd").placeholder = estPal(e) ? "say salut, save, joueurs, kick Pseudo…"
       : "say salut, op " + (e.pseudo || "Pseudo") + ", whitelist add Pseudo…";
 
-    $("titreConsole").textContent = "Console";
     $("titreJoueurs").textContent = "En ligne (" + joueurs.length + ")";
     afficherPseudo(e);
     if (!$("creation").hidden && $("creaSuivi").hidden) verifierCrea();
@@ -1737,8 +1686,7 @@
     $("etapesInstall").replaceChildren(...ETAPES_INSTALL.map(([cle, libelle], n) => {
       const li = document.createElement("li"), detail = cle === "compte" ? m.mail : "";
       li.className = n < i ? "fait" : n > i ? "" : m.erreur ? "rate" : m.attend ? "attend" : "encours";
-      li.innerHTML = '<span class="marque">' + (n < i ? '<svg width="14" height="14"><use href="#i-check"/></svg>'
-        : li.className === "encours" ? '<svg class="spin" width="14" height="14"><use href="#i-spin"/></svg>' : "<i></i>") + "</span><span>" + libelle + "</span>"
+      li.innerHTML = marque(n < i, li.className === "encours") + "<span>" + libelle + "</span>"
         + (n <= i && detail ? '<div class="info">' + esc(detail) + "</div>" : "")
         + (li.className === "encours" ? '<div class="info"><div class="prog indet"><div class="barre"><i></i></div></div></div>' : "");
       return li;
@@ -1821,12 +1769,7 @@
     if (r.demande) return [sansPoint(r.demande) + " demande à entrer", "ambre"];
     if (!h) return ["Éteint", ""];
     if (r.relais) return [h.pseudo + " veut arrêter", "ambre"];
-    if (h.etat === "enligne") return [chez(h.pseudo, r.joueurs), "vert"];
-    if (h.etat === "arret" || h.etat === "envoi") return [h.pseudo + " arrête le serveur…", "ambre"];
-    if (h.etat === "plugins") return [h.pseudo + " met à jour les plugins…", "ambre"];
-    if (h.etat === "reglages") return [h.pseudo + " change les réglages…", "ambre"];
-    if (h.etat === "retour") return [h.pseudo + " revient à une sauvegarde…", "ambre"];
-    return ["Démarrage chez " + h.pseudo + "…", "ambre"];
+    return etatChez(h, r.joueurs);
   }
 
   // Les jeux et leur logo (app/ui/jeux/<jeu>.png : icônes officielles des jeux).
@@ -1997,11 +1940,10 @@
 
   function quand(ms) {
     const d = new Date(ms), maintenant = new Date();
-    const heure = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-    if (d.toDateString() === maintenant.toDateString()) return "aujourd’hui à " + heure;
+    if (d.toDateString() === maintenant.toDateString()) return "aujourd’hui à " + heure(ms);
     const hier = new Date(maintenant); hier.setDate(hier.getDate() - 1);
-    if (d.toDateString() === hier.toDateString()) return "hier à " + heure;
-    return d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + " à " + heure;
+    if (d.toDateString() === hier.toDateString()) return "hier à " + heure(ms);
+    return d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + " à " + heure(ms);
   }
 
   // ---------- bandeaux ----------
@@ -2053,10 +1995,9 @@
       // l'étape en cours tourne, comme à la création d'un serveur.
       const rate = n === i && passe;
       li.className = n < i ? "fait" : n === i ? (rate ? "passe" : "encours") : "";
-      li.innerHTML = '<span class="marque">' + (n < i ? '<svg width="14" height="14"><use href="#i-check"/></svg>'
-        : n === i && !rate ? '<svg class="spin" width="14" height="14"><use href="#i-spin"/></svg>' : "<i></i>") + "</span><span></span>";
-      li.lastChild.textContent = libelle;
-      if (rate && d.texte) { const info = document.createElement("div"); info.className = "info"; info.innerHTML = '<span class="bof"></span>'; info.firstChild.textContent = "Pas cette fois : " + d.texte + "."; li.append(info); }
+      li.innerHTML = marque(n < i, n === i && !rate);
+      li.append(elt("span", "", libelle));
+      if (rate && d.texte) { const info = document.createElement("div"); info.className = "info"; info.textContent = "Pas cette fois : " + d.texte + "."; li.append(info); }
       liste.append(li);
     });
     $("directNote").textContent = d.etape === "fini" ? "C’est fait. Tes potes peuvent entrer." : "";
@@ -2250,9 +2191,7 @@
   // Adresses données par le Worker, affichées même serveur arrêté. Page publique : toujours <site>/<id> ;
   // <id>.<domaine> est l'adresse de jeu.
   function pageServeur(e) {
-    const s = e.serveur;
-    if (!s || !ORIGINE_SITE) return null;
-    return ORIGINE_SITE + "/" + s.id;
+    return ORIGINE_SITE ? ORIGINE_SITE + "/" + e.serveur.id : null;
   }
 
   // Tout en un, protocole (postMessage, origines vérifiées des deux côtés) :
@@ -2585,14 +2524,9 @@
   $("menuSite").addEventListener("beforetoggle", (ev) => {
     if (ev.newState !== "open") return;
     const menu = $("menuSite"), r = $("btnSiteDomaine").parentElement.getBoundingClientRect(), choisi = domaineSite();
-    const ligne = (logo, texte, action, coche) => {
-      const b = nouveauBouton("", "", () => { menu.hidePopover(); action(); }), t = elt("span");
-      t.append(texte); b.innerHTML = icone(logo); b.append(t);
-      if (coche) { b.setAttribute("aria-current", "true"); b.insertAdjacentHTML("beforeend", icone("i-check")); }
-      return b;
-    };
-    menu.replaceChildren(elt("h5", "", "Tes domaines Cloudflare"), ...siteA.infos.domaines.map((d) => ligne("l-cloudflare", elt("code", "", "." + d.nom), () => { siteA.choisi = d.nom; afficherSite(); }, d === choisi)),
-      ligne("i-sortie", "Acheter un domaine", () => { siteA.achat = true; envoyer({ action: "domaine", faire: "acheter" }); }));
+    const ligne = (...x) => ligneDomaine(() => menu.hidePopover(), ...x);
+    menu.replaceChildren(elt("h5", "", "Tes domaines Cloudflare"), ...siteA.infos.domaines.map((d) => ligne("l-cloudflare", elt("code", "", "." + d.nom), null, () => { siteA.choisi = d.nom; afficherSite(); }, d === choisi)),
+      ligne("i-sortie", "Acheter un domaine", null, () => { siteA.achat = true; envoyer({ action: "domaine", faire: "acheter" }); }));
     menu.lastChild.classList.add("a-part");
     const haut = innerHeight - r.bottom < 220 && r.top > innerHeight - r.bottom;
     Object.assign(menu.style, { left: r.left + "px", width: r.width + "px", maxHeight: (haut ? r.top : innerHeight - r.bottom) - 16 + "px",
@@ -2903,32 +2837,25 @@
     const tourne = e.mode === "autre" || (e.mode === "moi" && ["demarrage", "enligne"].includes(e.etat));
     $("secAcces").classList.toggle("absent", !tourne || (!e.serveur.joignable && $("adrJava").textContent === "—" && $("adrBedrock").textContent === "—"));
     $("choixConsoles").hidden = $("accesConsole").hidden;
-    if ($("accesConsole").hidden && choixAdresse === "consoles") choisirAdresse("java");
+    if ($("accesConsole").hidden && $("copiables").dataset.choix === "consoles") choisirAdresse("java");
   }
 
   // Java, Bedrock ou consoles : une adresse à la fois ; ce PC se souvient du dernier choix.
-  let choixAdresse = "java";
-  try { choixAdresse = localStorage.getItem("choixAdresse") || "java"; } catch (_) {}
-  function choisirAdresse(k) {
-    choixAdresse = k;
-    $("copiables").dataset.choix = k;
-    document.querySelectorAll("#choixAdresse button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === k));
-    try { localStorage.setItem("choixAdresse", k); } catch (_) {}
+  function choixRetenu(cle, bloc, defaut) {
+    const boutons = document.querySelectorAll("#" + cle + " button");
+    const choisir = (k) => {
+      $(bloc).dataset.choix = k;
+      boutons.forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === k));
+      try { localStorage.setItem(cle, k); } catch (_) {}
+    };
+    boutons.forEach((b) => b.addEventListener("click", () => choisir(b.dataset.k)));
+    let k = defaut;
+    try { k = localStorage.getItem(cle) || defaut; } catch (_) {}
+    choisir(k);
+    return choisir;
   }
-  document.querySelectorAll("#choixAdresse button").forEach((b) => b.addEventListener("click", () => choisirAdresse(b.dataset.k)));
-  choisirAdresse(choixAdresse);
-
-  // Palworld : PC (l'adresse) ou PS5 (le nom à chercher), retenu comme pour Minecraft.
-  let choixPal = "pc";
-  try { choixPal = localStorage.getItem("choixPal") || "pc"; } catch (_) {}
-  function choisirPal(k) {
-    choixPal = k;
-    $("copiablesPal").dataset.choix = k;
-    document.querySelectorAll("#choixPal button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === k));
-    try { localStorage.setItem("choixPal", k); } catch (_) {}
-  }
-  document.querySelectorAll("#choixPal button").forEach((b) => b.addEventListener("click", () => choisirPal(b.dataset.k)));
-  choisirPal(choixPal);
+  const choisirAdresse = choixRetenu("choixAdresse", "copiables", "java");
+  choixRetenu("choixPal", "copiablesPal", "pc");   // PC (l'adresse) ou PS5 (le nom à chercher)
 
   // Couleur fixe tirée d'un nom (serveurs, joueurs sans tête) : assez sombre pour une lettre blanche.
   const COULEURS = ["#3f7a1a", "#237377", "#7a5bc0", "#a8322a", "#8c6810", "#2f5fa8"];
@@ -2945,22 +2872,16 @@
     const noms = $("chips");
     noms.textContent = "";
     if (!joueurs.length) {
-      const vide = document.createElement("li");
-      vide.className = "vide";
-      vide.textContent = etat.mode === "libre" ? "Le serveur est arrêté." : "Personne pour l’instant.";
-      noms.append(vide);
+      noms.append(elt("li", "vide", etat.mode === "libre" ? "Le serveur est arrêté." : "Personne pour l’instant."));
       return;
     }
     for (const nom of joueurs) {
       const li = document.createElement("li");
-      const ligne = document.createElement("button");
-      ligne.className = "joueur";
+      const ligne = elt("button", "joueur");
       const page = pageServeur(etat);
       if (page) ligne.title = "Sa fiche sur le site";
       ligne.addEventListener("click", () => { if (page) envoyer({ action: "lien", url: page + "#joueur/" + nomDansLien(nom) }); });
-      const b = document.createElement("span");
-      b.textContent = nom.replace(/^\./, "");
-      ligne.append(avatar(nom), b);
+      ligne.append(avatar(nom), elt("span", "", nom.replace(/^\./, "")));
       if (etat.pseudo && nom.toLowerCase() === etat.pseudo.toLowerCase()) ligne.append(Object.assign(document.createElement("small"), { textContent: "toi" }));
       if (nom.startsWith(".")) ligne.append(Object.assign(document.createElement("small"), { textContent: "Bedrock" }));
       li.append(ligne);
@@ -2978,8 +2899,7 @@
   }
 
   function avatar(nom) {
-    const av = document.createElement("span");
-    av.className = "av";
+    const av = elt("span", "av");
     const lettre = () => { av.textContent = initiale(nom); av.style.background = couleur(nom); };
     // Palworld : son meilleur pal, comme sur la page du serveur ; une sphère tant qu'il n'est pas connu.
     if (estPal(etat)) {
@@ -3033,11 +2953,7 @@
       const div = document.createElement("div");
       const m = LIGNE.exec(brute);
       if (m) {
-        const t = document.createElement("span");
-        t.className = "t";
-        t.textContent = m[1] + "  ";
-        const msg = document.createElement("span");
-        msg.textContent = m[3];
+        const t = elt("span", "t", m[1] + "  "), msg = elt("span", "", m[3]);
         if (m[2] === "WARN") msg.className = "warn";
         else if (m[2] === "ERROR" || m[2] === "FATAL") msg.className = "err";
         else if (/Done \(/.test(m[3])) msg.className = "ok";
@@ -3106,13 +3022,7 @@
     }
     const zone = $("modalBoutons");
     zone.textContent = "";
-    for (const b of boutons) {
-      const bouton = document.createElement("button");
-      bouton.className = classeBouton(b.style);
-      bouton.textContent = b.texte;
-      bouton.addEventListener("click", () => { if (b.action() !== false) fermerModal(); });
-      zone.append(bouton);
-    }
+    for (const b of boutons) zone.append(nouveauBouton(classeBouton(b.style), b.texte, () => { if (b.action() !== false) fermerModal(); }));
     modalEchap = echap === undefined ? true : echap;
     couche("modal", true);
     // Aucun bouton (l'appli travaille) : le focus va sur la fenêtre elle-même.
@@ -3432,14 +3342,13 @@
     majVersions();
     afficherDomaine();
     envoyer({ action: "infosCreation" });
-    if (message) { $("creaAide").textContent = message; $("creaAide").className = "aide"; }
+    if (message) { $("creaAide").replaceChildren(...avecLogos(message)); $("creaAide").className = "aide"; }
   }
 
   function fermerCreation() {
     if (crea && !crea.fin && !crea.erreur) return;   // pendant la création : bouton Annuler
     lacherDomaine(false);
     couche("creation", false);
-    if (crea && crea.erreur) crea = null;
   }
 
   function majVersions() {
@@ -3489,7 +3398,7 @@
     else if (!pal && versionEnTest($("creaVersion").value))
       attention = "Paper est encore en test pour Minecraft " + $("creaVersion").value + ". Les joueurs Bedrock ne pourront peut-être pas entrer tout de suite.";
     const aide = $("creaAide");
-    aide.textContent = erreur || attention || "";
+    aide.replaceChildren(...avecLogos(erreur || attention || ""));
     aide.className = "aide" + (manque ? "" : erreur ? " err" : attention && joignable ? " attention" : "");
     $("creaDomaine").hidden = !joignable || choixDomaine();
     $("nomChampId").textContent = joignable ? "Adresse" : "Identifiant";
@@ -3781,17 +3690,18 @@
   });
   window.addEventListener("resize", fermerMenuDomaine);
   window.addEventListener("focus", () => { if (domaine.achat && $("accueil").dataset.ecran === "adresse") { domaine.achat = false; envoyer({ action: "domaine", faire: "infos" }); } });
+  function ligneDomaine(fermer, logo, texte, petit, action, coche) {
+    const b = nouveauBouton("", "", () => { fermer(); action(); }), t = elt("span");
+    t.append(texte);
+    if (petit) t.append(elt("small", "", petit));
+    b.innerHTML = icone(logo);
+    b.append(t);
+    if (coche) { b.setAttribute("aria-current", "true"); b.insertAdjacentHTML("beforeend", icone("i-check")); }
+    return b;
+  }
   function remplirDomaines(menu) {
     const i = domaine.infos || { domaines: [] }, choisi = domainePret();
-    const ligne = (logo, texte, petit, action, coche) => {
-      const b = nouveauBouton("", "", () => { fermerMenuDomaine(); action(); }), t = elt("span");
-      t.append(texte);
-      if (petit) t.append(elt("small", "", petit));
-      b.innerHTML = icone(logo);
-      b.append(t);
-      if (coche) { b.setAttribute("aria-current", "true"); b.insertAdjacentHTML("beforeend", icone("i-check")); }
-      return b;
-    };
+    const ligne = (...x) => ligneDomaine(fermerMenuDomaine, ...x);
     const domaines = (chez, logo) => i.domaines.filter((d) => d.chez === chez).map((d) => ligne(logo, elt("code", "", "." + d.nom), null, () => choisirDomaine(d), d.nom === choisi));
     const cloudflare = domaines("cloudflare", "l-cloudflare"), desec = domaines("desec", "l-desec"), acheter = ligne("i-sortie", "Acheter un domaine", "environ 10 $ par an chez Cloudflare", () => { domaine.achat = true; envoyer({ action: "domaine", faire: "acheter" }); });
     if (i.reconnecter) cloudflare.push(ligne("l-cloudflare", "Se reconnecter à Cloudflare", "pour voir tes domaines", reconnecterCloudflare));
@@ -3853,23 +3763,15 @@
         const fait = crea.fin || n < i, courant = !crea.fin && n === i;
         const li = document.createElement("li");
         li.className = fait ? "fait" : courant ? (crea.erreur ? "rate" : "encours") : "";
-        const marque = document.createElement("span");
-        marque.className = "marque";
-        marque.innerHTML = fait ? '<svg width="14" height="14"><use href="#i-check"/></svg>'
-          : courant && !crea.erreur ? '<svg class="spin" width="14" height="14"><use href="#i-spin"/></svg>' : "<i></i>";
-        const nom = document.createElement("span");
-        nom.textContent = libelle;
-        li.append(marque, nom);
+        li.innerHTML = marque(fait, courant && !crea.erreur);
+        li.append(elt("span", "", libelle));
         if (courant) {
-          const info = document.createElement("div");
-          info.className = "info";
-          const texte = document.createElement("span");
+          const info = elt("div", "info"), texte = elt("span", crea.erreur ? "err" : "");
+          if (crea.erreur) texte.append(...avecLogos("Création ratée : " + crea.erreur.replace(/\.?$/, ".")));
           texte.id = "creaTexte";
-          if (crea.erreur) { texte.className = "err"; texte.textContent = "Création ratée : " + crea.erreur.replace(/\.?$/, "."); }
           info.append(texte);
           if (!crea.erreur) {
-            const prog = document.createElement("div");
-            prog.className = "prog";
+            const prog = elt("div", "prog");
             prog.id = "creaProg";
             prog.innerHTML = '<div class="lib"><span></span><span></span></div><div class="barre"><i></i></div>';
             info.append(prog);
@@ -3893,14 +3795,11 @@
         ? invite + " Le serveur démarre chez toi" + (crea.adresse ? ", à l’adresse " + crea.adresse + "." : ".")
         : "";
       const remarques = (crea.fin && crea.remarques) || [];
-      $("creaRemarques").textContent = remarques.length ? "À noter : " + remarques.join(" ; ") + "." : "";
+      $("creaRemarques").replaceChildren(...avecLogos(remarques.length ? "À noter : " + remarques.join(" ; ") + "." : ""));
       const zone = $("creaBoutons");
       zone.textContent = "";
       const bouton = (texte, style, action) => {
-        const b = document.createElement("button");
-        b.className = classeBouton(style);
-        b.textContent = texte;
-        b.addEventListener("click", action);
+        const b = nouveauBouton(classeBouton(style), texte, action);
         zone.append(b);
         return b;
       };
@@ -3921,10 +3820,8 @@
     $("creaTexte").textContent = crea.texte || "";
     const prog = $("creaProg");
     const indet = !crea.total;
-    prog.classList.toggle("indet", indet);
     prog.hidden = indet;   // l'icône qui tourne suffit quand on ne sait pas combien il reste
-    const [lib, chiffres] = prog.querySelectorAll(".lib span");
-    lib.textContent = "";
+    const chiffres = prog.querySelectorAll(".lib span")[1];
     chiffres.textContent = indet ? "" : mo(crea.fait) + " / " + mo(crea.total) + ", " + Math.floor(100 * crea.fait / crea.total) + " %";
     prog.querySelector(".barre i").style.width = indet ? "" : Math.min(100, 100 * crea.fait / crea.total) + "%";
   }
@@ -4464,6 +4361,20 @@
     if (texte != null) e.textContent = texte;
     return e;
   }
+  // Une phrase qui nomme un service extérieur, avec son logo officiel devant le nom (site : avecLogos, pilote.html).
+  const SERVICES = { GeyserMC: "plugins/geyser.png", PaperMC: "plugins/paper.svg", Modrinth: "services/modrinth.svg", Fabric: "services/fabric.webp", NeoForge: "services/neoforge.webp",
+    Steam: "services/steam.svg", GitHub: "services/github.svg", Mojang: "services/mojang.svg" };
+  function avecLogos(texte) {
+    return String(texte).split(new RegExp("\\b(" + Object.keys(SERVICES).join("|") + ")\\b")).filter(Boolean).map((t) => {
+      if (!Object.hasOwn(SERVICES, t)) return t;
+      const s = elt("span", "service", t);
+      s.prepend(Object.assign(elt("img"), { alt: "", src: SERVICES[t] }));
+      return s;
+    });
+  }
+  // La marque d'une étape : coche, roue ou point.
+  const marque = (fait, roue) => '<span class="marque">' + (fait ? '<svg width="14" height="14"><use href="#i-check"/></svg>'
+    : roue ? '<svg class="spin" width="14" height="14"><use href="#i-spin"/></svg>' : "<i></i>") + "</span>";
   function dessinIcone(id) {
     const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), u = document.createElementNS("http://www.w3.org/2000/svg", "use");
     s.setAttribute("class", "ico");
@@ -4539,8 +4450,7 @@
     if (ecart === 1) return "Hier";
     const options = { weekday: "long", day: "numeric", month: "long" };
     if (d.getFullYear() !== aujourdhui.getFullYear()) options.year = "numeric";
-    const t = d.toLocaleDateString("fr-FR", options);
-    return t.charAt(0).toUpperCase() + t.slice(1);
+    return majuscule(d.toLocaleDateString("fr-FR", options));
   }
   const heure = (ms) => new Date(ms).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
@@ -4568,9 +4478,7 @@
       const j = nomJour(s.date);
       if (j !== jourCourant) {
         jourCourant = j;
-        const t = document.createElement("h3");
-        t.className = "sv-jour";
-        t.textContent = j;
+        const t = elt("h3", "sv-jour", j);
         // Sur le premier jour : pourquoi on ne peut pas revenir en arrière en ce moment.
         if (h && !zone.children.length) {
           const qui = elt("span", "sv-hote");
@@ -4579,8 +4487,7 @@
         }
         zone.append(t);
       }
-      const ligne = document.createElement("div");
-      ligne.className = "sv-ligne" + (s.actuelle ? " actuelle" : "");
+      const ligne = elt("div", "sv-ligne" + (s.actuelle ? " actuelle" : ""));
       const etiquettes = [];
       if (s.actuelle) etiquettes.push("Monde actuel");
       if (!s.cloud) etiquettes.push(s.sorte && s.sorte !== "auto" ? "Mise de côté sur ce PC" : "Sur ce PC");
@@ -4750,10 +4657,10 @@
 
   // L'icône d'une ligne qui se copie devient une coche, un instant.
   function marquerCopie(b) {
-    const trait = b.querySelector(".ico use");
-    b.classList.add("copie"); trait.setAttribute("href", "#i-check");
+    const trait = b.querySelector(".ico use");   // le port n'a pas d'icône : il passe seulement au vert
+    b.classList.add("copie"); if (trait) trait.setAttribute("href", "#i-check");
     clearTimeout(b.minuteur);
-    b.minuteur = setTimeout(() => { b.classList.remove("copie"); trait.setAttribute("href", "#i-copier"); }, 1500);
+    b.minuteur = setTimeout(() => { b.classList.remove("copie"); if (trait) trait.setAttribute("href", "#i-copier"); }, 1500);
   }
   document.addEventListener("click", (ev) => {   // le code d'un bandeau, refait à chaque état
     const b = ev.target.closest(".code-copie");
@@ -4763,10 +4670,7 @@
     const texte = $(b.dataset.copie).textContent;
     if (!texte || texte === "—") return;
     envoyer({ action: "copier", texte });
-    if (b.querySelector(".ico")) return marquerCopie(b);
-    b.classList.add("copie");   // le port passe seulement au vert
-    clearTimeout(b.minuteur);
-    b.minuteur = setTimeout(() => b.classList.remove("copie"), 1500);
+    marquerCopie(b);
   }));
 
   document.querySelectorAll("[data-ouvrir]").forEach((b) =>

@@ -7,11 +7,9 @@
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -127,11 +125,6 @@ namespace Cloudex
                 }
             return r;
         }
-
-        public static string Empreinte(byte[] octets)
-        {
-            using (var sha = SHA256.Create()) return Nuage.Hex(sha.ComputeHash(octets)).ToLowerInvariant();
-        }
     }
 
     static class Modpacks
@@ -226,12 +219,9 @@ namespace Cloudex
             foreach (var e in contenu.Apportes(true).Where(e => e.Key.StartsWith("mods/") && Modrinth.NomSur(e.Key.Substring(5))))
             {
                 byte[] jar = PaquetPvp.Contenu(e.Value);
-                string sha;
-                using (var s = SHA512.Create()) sha = Nuage.Hex(s.ComputeHash(jar)).ToLowerInvariant();
                 string nom = e.Key.Substring(5);
                 r.RemoveAll(m => string.Equals(m.Fichier, nom, StringComparison.OrdinalIgnoreCase));
-                r.Add(new ModServeur { Projet = "pack:" + nom, Titre = Path.GetFileNameWithoutExtension(nom), Fichier = nom, Taille = jar.Length, Sha512 = sha, Joueurs = "requis", DuPack = true });
-                Modrinth.Ranger(sha, jar);
+                r.Add(new ModServeur { Projet = "pack:" + nom, Titre = Path.GetFileNameWithoutExtension(nom), Fichier = nom, Taille = jar.Length, Sha512 = Modrinth.Ranger(jar), Joueurs = "requis", DuPack = true });
             }
             if (pack.Joueurs == "non") foreach (var m in r) m.Joueurs = "non";
             else pack.Joueurs = r.Any(m => m.Serveur && m.Joueurs == "requis") ? "requis" : "envie";
@@ -245,10 +235,7 @@ namespace Cloudex
             if (l.Modpack == null || l.Mods.All(m => m.Url != null || !m.Serveur || Modrinth.EnReserve(m.Sha512))) return;
             using (var contenu = new ContenuPack(l.Modpack.Telecharger((a, b) => { }, annulation)))
                 foreach (var e in contenu.Apportes(true).Where(e => l.Mods.Any(m => m.Url == null && "mods/" + m.Fichier == e.Key)))
-                {
-                    byte[] jar = PaquetPvp.Contenu(e.Value);
-                    using (var s = SHA512.Create()) Modrinth.Ranger(Nuage.Hex(s.ComputeHash(jar)).ToLowerInvariant(), jar);
-                }
+                    Modrinth.Ranger(PaquetPvp.Contenu(e.Value));
         }
 
         // ---------- réglages ----------
@@ -282,7 +269,7 @@ namespace Cloudex
         // changé reste comme le serveur ou le joueur l'a laissé.
         public static Dictionary<string, string> Changements(Dictionary<string, string> avant, Dictionary<string, string> fichiers, out Dictionary<string, string> notes)
         {
-            notes = fichiers.ToDictionary(f => f.Key, f => ContenuPack.Empreinte(File.ReadAllBytes(f.Value)), StringComparer.OrdinalIgnoreCase);
+            notes = fichiers.ToDictionary(f => f.Key, f => Nuage.Sha(File.ReadAllBytes(f.Value)), StringComparer.OrdinalIgnoreCase);
             var r = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             string h;
             foreach (var f in fichiers) if (!avant.TryGetValue(f.Key, out h) || h != notes[f.Key]) r[f.Key] = f.Value;

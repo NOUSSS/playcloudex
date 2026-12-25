@@ -5,7 +5,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -24,7 +23,7 @@ namespace Cloudex
 
         static readonly Regex IdSauvegarde = new Regex(@"^(g:\d{1,12}|p:[A-Za-z0-9_-]{1,80})$");
 
-        partial void OrdresGestion()
+        void OrdresGestion()
         {
             ordres["reglagesLire"] = OrdreReglagesLire;
             ordres["reglagesChanger"] = OrdreReglagesChanger;
@@ -37,7 +36,7 @@ namespace Cloudex
             ordres["arretVide"] = a =>
             {
                 string f = Ici.ResteAllume;
-                if (Json.Vrai(a, "actif")) File.Delete(f);
+                if (Json.Vrai(a, "actif")) { File.Delete(f); garderAllume = false; }
                 else
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(f));
@@ -130,7 +129,7 @@ namespace Cloudex
             return new Dictionary<string, object>
             {
                 { "admin", EstAdmin }, { "droits", MesDroits() }, { "peutCreer", EstAdmin && PeutChanger() && serveur == null },
-                { "arretVide", actuel == null || !File.Exists(Ici.ResteAllume) },
+                { "arretVide", actuel == null || !ResteAllume },
                 { "majMonde", Json.Nombre(distant, "majMonde") }, { "retourEnMarche", true },   // l'hôte revient à une sauvegarde sans arrêter lui-même
                 { "creation", creationSite }, { "mondes", mondesSite },
                 { "cloudExpire", cloudExpire && !CompteCloudflare.Relie && Installation.CloudEnRetard(Instance.Cloud) }
@@ -147,7 +146,7 @@ namespace Cloudex
         async Task<Dictionary<string, object>> OrdreReglagesLire(Dictionary<string, object> a)
         {
             var s = actuel;
-            bool resteAllume = File.Exists(Ici.ResteAllume);
+            bool resteAllume = ResteAllume;
             string mode = Mode();
             if (mode == "autre") PrevenirHote();   // un changement partira vite
             var r = await Reponse("reglages", LireReglages, 60);
@@ -210,18 +209,18 @@ namespace Cloudex
             s.MajDepuis(r.Donnees);
             MesServeurs.Enregistrer();
             Journal("[Appli] " + s.Nom + (actif ? " : les joueurs Bedrock pourront entrer au prochain démarrage." : " : sans joueurs Bedrock au prochain démarrage."));
-            bool pret = true;
+            bool pret = true, panne = false;
             if (actif)
             {
                 var prise = Task.Run(() =>
                 {
-                    try { var derniers = Plugins.DerniersEnCache(); Plugins.Precharger(derniers.Where(Plugins.DeBedrock), derniers); return true; }
+                    try { var derniers = Plugins.DerniersEnCache(); panne = derniers.SansGeyser || Plugins.Precharger(derniers.Where(Plugins.DeBedrock), derniers).Count > 0; return !panne; }
                     catch (Exception ex) { Program.JournalFichier("[Appli] Geyser et Floodgate pas téléchargés d'avance : " + ex.Message); return false; }
                 });
                 pret = await Task.WhenAny(prise, Task.Delay(45000)) == prise && prise.Result;
             }
             EnvoyerEtat();
-            return new Dictionary<string, object> { { "enMarche", Mode() != "libre" }, { "pret", pret } };
+            return new Dictionary<string, object> { { "enMarche", Mode() != "libre" }, { "pret", pret }, { "panne", panne } };
         }
 
         // Ouvrir aux consoles (Consoles.cs) : où en est ce serveur, et ce qui l'empêche.
@@ -286,7 +285,7 @@ namespace Cloudex
             if (domaines != null && domainePrefere != null) domaines = domaines.OrderBy(d => d == domainePrefere ? 0 : 1).ToArray();
             return new Dictionary<string, object>
             {
-                { "versions", Json.Textes(r, "versions").ToArray() }, { "conseillee", Json.Texte(r, "versionConseillee") }, { "ids", Json.Textes(r, "ids").ToArray() },
+                { "versions", Json.Textes(r, "versions").ToArray() }, { "conseillee", Json.Texte(r, "versionConseillee") }, { "erreurVersions", Json.Texte(r, "erreurVersions") }, { "ids", Json.Textes(r, "ids").ToArray() },
                 { "domaines", domaines ?? new string[0] }, { "pseudo", moi.Pseudo }, { "modesFun", true }, { "modpacks", true }, { "mondePlat", true }, { "pvp", ServeurPvp.DeLExe() != null }
             };
         }
@@ -299,7 +298,7 @@ namespace Cloudex
             {
                 string chemin = Json.Texte(m, "chemin"), id;
                 if (chemin == null) continue;
-                using (var sha = SHA256.Create()) id = Nuage.Hex(sha.ComputeHash(Encoding.UTF8.GetBytes(moi.Machine + "|" + chemin))).Substring(0, 24).ToLowerInvariant();
+                id = Nuage.Sha(moi.Machine + "|" + chemin).Substring(0, 24);
                 cheminsMondes[id] = chemin;
                 var d = new Dictionary<string, object> { { "id", id } };
                 object v;

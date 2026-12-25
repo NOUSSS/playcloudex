@@ -5,7 +5,7 @@
 #   python3 site/outils/releve-minecraft.py [--cache DOSSIER]
 import glob, json, os, sys, urllib.request, zipfile
 
-VERSION = "26.2"
+VERSION = "26.3"
 args = sys.argv[1:]
 CACHE = args[args.index("--cache") + 1] if "--cache" in args else "/tmp/mc-releve"
 SORTIE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "utilitaire-minecraft.json")
@@ -162,7 +162,8 @@ STRUCTURES = {
     "shipwreck_treasure": "Épave (trésor)", "simple_dungeon": "Donjon", "spawn_bonus_chest": "Coffre bonus", "stronghold_corridor": "Fort (couloir)",
     "stronghold_crossing": "Fort (croisement)", "stronghold_library": "Fort (bibliothèque)", "underwater_ruin_big": "Ruines sous-marines",
     "underwater_ruin_small": "Ruines sous-marines", "woodland_mansion": "Manoir des bois", "village": "Village",
-    "trial_chambers": "Chambre des épreuves",
+    "trial_chambers": "Chambre des épreuves", "abandoned_camp_common_chest": "Camp abandonné",
+    "abandoned_camp_secret_chest": "Camp abandonné (coffre caché)", "abandoned_camp_barrel": "Camp abandonné (tonneau)",
 }
 GAMEPLAY = {
     "gameplay/fishing/fish": "Pêche (poisson)", "gameplay/fishing/junk": "Pêche (déchet)", "gameplay/fishing/treasure": "Pêche (trésor, avec Chance de la mer)",
@@ -173,8 +174,25 @@ GAMEPLAY = {
     "archaeology": "Pinceau sur du sable ou du gravier suspect", "brush/armadillo": "Pinceau sur un tatou", "shearing": "Cisailles",
     "charged_creeper": "Tué par un creeper chargé", "harvest/beehive": "Cisailles sur une ruche pleine", "harvest/cave_vine": "Récolte des lianes des cavernes",
     "harvest/sweet_berry_bush": "Récolte d'un buisson à baies", "carve/pumpkin": "Cisailles sur une citrouille", "pots/trial_chambers": "Pot décoré cassé (chambre des épreuves)",
-    "spawners/trial_chamber": "Générateur d'épreuves", "spawners/ominous": "Générateur d'épreuves sinistre", "equipment": None, "dispensers": None, "pots": None,
+    "spawners/trial_chamber": "Générateur d'épreuves", "spawners/ominous": "Générateur d'épreuves sinistre", "till/rooted_dirt": "Houe sur de la terre racineuse", "equipment": None, "dispensers": None, "pots": None,
 }
+def conditions(x):
+    # Conditions d'une entrée ou d'un pool, à plat ; un nom (« tool/can_shear ») renvoie à data/minecraft/predicate.
+    c = x.get("condition")
+    if c is None: return []
+    if isinstance(c, str): c = lire("data/minecraft/predicate/" + court(c) + ".json")
+    if court(c["type"]) == "all_of": return [d for t in c["terms"] for d in conditions({"condition": t})]
+    if court(c["type"]) == "any_of": return [{**c, "terms": [conditions({"condition": t}) for t in c["terms"]]}]
+    return [c]
+def chance_de(conds):
+    p = 1.0
+    for c in conds:
+        if court(c["type"]) == "random_chance" and isinstance(c.get("chance"), (int, float)): p *= c["chance"]
+    return p
+def exige(conds):
+    # Outil demandé, sans ce qu'une condition inversée exclut.
+    t = json.dumps([c for c in conds if court(c["type"]) != "inverted"])
+    return ({"soie"} if "silk_touch" in t else set()) | ({"cisailles"} if '"minecraft:shears"' in t or '"#minecraft:shears"' in t else set())
 def tirages(t):
     if isinstance(t, (int, float)): return float(t)
     if isinstance(t, dict) and "min" in t: return (float(t["min"]) + float(t["max"])) / 2
@@ -183,50 +201,53 @@ def tirages(t):
 def objets_de(entree, notes, chance, pool_poids, r, profondeur=0):
     # Parcourt une entrée de table : ajoute à r[id] la meilleure chance trouvée et ses notes (toucher de soie, cisailles).
     ty = court(entree.get("type", ""))
-    cond = json.dumps([c for c in entree.get("conditions", []) if court(c.get("condition", "")) != "inverted"])
-    n = set(notes)
-    if "silk_touch" in cond: n.add("soie")
-    if "minecraft:shears" in cond or "#minecraft:shears" in cond: n.add("cisailles")
-    p = chance * (entree.get("weight", 1) / pool_poids if pool_poids else 1)
-    for c in entree.get("conditions", []):
-        if court(c.get("condition", "")) == "random_chance" and isinstance(c.get("chance"), (int, float)): p *= c["chance"]
+    conds = conditions(entree)
+    n = set(notes) | exige(conds)
+    p = chance * (entree.get("weight", 1) / pool_poids if pool_poids else 1) * chance_de(conds)
+    effets = json.dumps(entree.get("modifier", []))
     if ty == "item":
         i = court(entree["name"])
         # Un livre enchanté au hasard est écrit « livre » + enchant_randomly / enchant_with_levels.
-        if i == "book" and "enchant_" in json.dumps(entree.get("functions", [])): i = "enchanted_book"
+        if i == "book" and "enchant_" in effets: i = "enchanted_book"
         if i in O:
             a = r.setdefault(i, [0, set()])
             a[0] = max(a[0], p); a[1] |= n
         # Un monstre mort en brûlant lâche la viande cuite (furnace_smelt) : la recette du four la donne.
-        if "furnace_smelt" in json.dumps(entree.get("functions", [])):
+        if "furnace_smelt" in effets:
             cuit = next((c for c, l in R.items() for e in l if e["s"] == "four" and e.get("i") == i), None)
             if cuit:
                 a = r.setdefault(cuit, [0, set()]); a[0] = max(a[0], p); a[1] |= n | {"feu"}
     elif ty == "tag":
-        for i in derouler(court(entree["name"])):
+        for i in derouler(court(entree["items"][1:])):
             a = r.setdefault(i, [0, set()]); a[0] = max(a[0], p); a[1] |= n
     elif ty == "loot_table" and profondeur < 4:
         val = entree.get("value") or entree.get("name")
         t = lire("data/minecraft/loot_table/" + court(val) + ".json") if isinstance(val, str) and ("data/minecraft/loot_table/" + court(val) + ".json") in fichiers else val if isinstance(val, dict) else None
-        if t: table(t, r, n, p, profondeur + 1)
+        if t:
+            dedans = {}
+            table(t, dedans, n, profondeur + 1)
+            for i, (q, m) in dedans.items():
+                a = r.setdefault(i, [0, set()]); a[0] = max(a[0], p * q); a[1] |= m
     for c in entree.get("children", []):
         objets_de(c, n, p, 0, r, profondeur)
 
-def table(t, r, notes=frozenset(), chance=1.0, profondeur=0):
+def table(t, r, notes=frozenset(), profondeur=0):
+    # Chance d'avoir au moins une fois chaque objet. Présent plusieurs fois dans un pool, ses poids s'additionnent.
     for pool in t.get("pools", []):
-        cond = json.dumps(pool.get("conditions", []))
-        # Pool tiré seulement une fois sur N (random_chance) : sa chance baisse d'autant.
-        pc = chance
-        for c in pool.get("conditions", []):
-            if court(c.get("condition", "")) == "random_chance" and isinstance(c.get("chance"), (int, float)): pc *= c["chance"]
-        n = set(notes)
-        if "silk_touch" in cond and '"inverted"' not in cond: n.add("soie")
-        poids = sum(e.get("weight", 1) for e in pool.get("entries", []) if court(e.get("type", "")) != "empty") + sum(e.get("weight", 1) for e in pool.get("entries", []) if court(e.get("type", "")) == "empty")
+        conds = conditions(pool)
+        n = set(notes) | exige(conds)
+        entrees = pool.get("entries", [])
+        poids = sum(e.get("weight", 1) for e in entrees)
+        tirage = {}
+        for e in entrees:
+            une = {}
+            objets_de(e, n, 1.0, poids, une, profondeur)
+            for i, (p, m) in une.items():
+                a = tirage.setdefault(i, [0, set()]); a[0] += p; a[1] |= m
         k = tirages(pool.get("rolls", 1))
-        for e in pool.get("entries", []):
-            # chance d'au moins un tirage de cette entrée dans le pool
-            q = e.get("weight", 1) / poids if poids else 1
-            objets_de(e, n, pc * (1 - (1 - q) ** k) / q if q else pc, poids, r, profondeur)
+        for i, (p, m) in tirage.items():
+            p = chance_de(conds) * (1 - (1 - min(p, 1)) ** k)
+            a = r.setdefault(i, [0, set()]); a[0] = 1 - (1 - a[0]) * (1 - p); a[1] |= m
 
 S = {}  # objet -> liste de sources [sorte, quoi, chance?, notes?]
 def ajouter(i, src):
@@ -257,12 +278,12 @@ for f in dans("data/minecraft/loot_table/"):
             else: src = ["casse", b]
         elif sorte == "entities":
             m = nom.split("/")[1]
-            if m in ("sheep",) and "/" in nom[len("entities/sheep"):]: m = "sheep"
             src = ["monstre", m]
-        elif sorte == "chests":
+        elif sorte in ("chests", "barrels"):
             parties = nom.split("/")[1:]
             cle = parties[0] if parties[0] in STRUCTURES else parties[-1]
-            lieu = STRUCTURES.get(cle, cle)
+            if cle not in STRUCTURES: sys.exit("lieu sans nom français : " + nom + ". L'ajouter à STRUCTURES.")
+            lieu = STRUCTURES[cle]
             # Les récompenses de la chambre des épreuves sortent des coffres-forts (clé), pas des coffres.
             if cle == "trial_chambers" and parties[-1].startswith("reward"):
                 lieu = "Coffre-fort sinistre (chambre des épreuves)" if "ominous" in parties[-1] else "Coffre-fort (chambre des épreuves)"
@@ -283,12 +304,11 @@ MAIN = {
     "water_bucket": "Seau dans de l'eau", "lava_bucket": "Seau dans de la lave", "powder_snow_bucket": "Seau dans de la neige poudreuse",
     "axolotl_bucket": "Seau d'eau sur un axolotl", "tadpole_bucket": "Seau d'eau sur un têtard", "salmon_bucket": "Seau d'eau sur un saumon",
     "cod_bucket": "Seau d'eau sur une morue", "pufferfish_bucket": "Seau d'eau sur un poisson-globe", "tropical_fish_bucket": "Seau d'eau sur un poisson tropical",
-    "honey_bottle": "Fiole sur une ruche pleine", "written_book": "Signer un livre et plume", "experience_bottle": "Jamais à l'établi",
+    "filled_map": "Utiliser une carte vierge", "honey_bottle": "Fiole sur une ruche pleine", "written_book": "Signer un livre et plume", 
     "trident": "Lâché par un noyé qui en tient un", "music_disc_creator_music_box": "Pot décoré cassé (chambre des épreuves)",
     "flow_pottery_sherd": "Coffre-fort de la chambre des épreuves", "guster_pottery_sherd": "Coffre-fort de la chambre des épreuves",
-    "scrape_pottery_sherd": "Coffre-fort de la chambre des épreuves", "firework_star": "Établi : poudre à canon et colorants", "glass_bottle": "Fiole vide après avoir bu",
+    "scrape_pottery_sherd": "Coffre-fort de la chambre des épreuves", "firework_star": "Établi : poudre à canon et colorants",
 }
-MAIN.pop("experience_bottle"); MAIN.pop("glass_bottle")
 for i, t in MAIN.items():
     if i in O:
         S[i] = [s for s in S.get(i, []) if s[0] != "bloc"]
@@ -303,20 +323,33 @@ for i, l in S.items():
     S[i] = autres + [["coffre", k, c] for k, c in sorted(meilleurs.items(), key=lambda x: -x[1])]
 
 # ---------- villageois et marchand ambulant
+# Le jeu calcule lui-même le prix d'un livre enchanté (niveau de l'enchantement, doublé pour un trésor) : 5 à 64 émeraudes.
+PRIX_LIVRE = (5, 64)
+TROC_CONNU = {"gives", "wants", "additional_wants", "given_item_modifier", "merchant_predicate", "double_trade_price_enchantments", "max_uses", "reputation_discount", "xp"}
+def inconnu(f, quoi): sys.exit("troc inconnu dans " + f + " : " + quoi + ". Apprendre à le lire ici avant de refaire le relevé, sinon son prix serait faux.")
+def demande(f, w):
+    if not isinstance(w, dict) or set(w) - {"id", "count", "components"} or not isinstance(w.get("count", 1), (int, float)): inconnu(f, json.dumps(w))
+    return [court(w["id"]), int(w.get("count", 1))]
 NIVEAUX = ["", "Novice", "Apprenti", "Compagnon", "Expert", "Maître"]
 for f in dans("data/minecraft/villager_trade/"):
     parties = f[len("data/minecraft/villager_trade/"):-5].split("/")
     prof = parties[0]
     t = lire(f)
+    if set(t) - TROC_CONNU: inconnu(f, ", ".join(set(t) - TROC_CONNU))
     g = t.get("gives") or {}
     i = court(g.get("id", ""))
     if i not in O or i == "emerald": continue
     qui = "wandering_trader" if prof == "wandering_trader" else prof
     niveau = int(parties[1]) if len(parties) > 2 and parties[1].isdigit() else 0
-    w = t.get("wants") or {}
-    c = w.get("count", 1) if isinstance(w, dict) else 1
-    prix = [court(w.get("id", "")), int(float(c)) if isinstance(c, (int, float)) else 0] if isinstance(w, dict) else None
-    ajouter(i, ["troc", qui, niveau] + ([prix] if prix else []))
+    prix = demande(f, t["wants"])   # [objet, combien] ou [objet, du moins, au plus]
+    effets = t.get("given_item_modifier") or []
+    for m in effets if isinstance(effets, list) else [effets]:
+        if not m.get("include_additional_cost_component"): continue
+        if m["type"] == "minecraft:enchant_with_levels" and isinstance(m.get("levels"), dict) and "max" in m["levels"]:
+            prix = [prix[0], prix[1] + int(m["levels"]["min"]), prix[1] + int(m["levels"]["max"])]
+        elif m["type"] == "minecraft:enchant_randomly" and prix[1] == 0: prix = [prix[0], *PRIX_LIVRE]
+        else: inconnu(f, m["type"])
+    ajouter(i, ["troc", qui, niveau, prix] + ([demande(f, t["additional_wants"])] if "additional_wants" in t else []))
 
 # ---------- noms des monstres, des métiers, des blocs cassés (pour la page)
 NOMS = {}
@@ -340,7 +373,7 @@ for i in garder:
     if d: O[i]["d"] = d
 sortie = {
     "version": VERSION,
-    "objets": {i: O[i] for i in sorted(garder, key=lambda i: O[i]["n"])},
+    "objets": {i: O[i] for i in sorted(garder, key=lambda i: (O[i]["n"], i))},
     "recettes": {i: R[i] for i in R if i in garder},
     "sources": {i: S[i] for i in S if i in garder},
     "etiquettes": {k: v for k, v in ETIQ.items() if v},

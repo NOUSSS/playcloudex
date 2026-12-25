@@ -10,8 +10,8 @@ import org.bukkit.Material;
 // Les pièces du port, posées par Lobby : maisons, étals, fontaine, grue, épave, rochers. Rien que des
 // blocs, aucune entité : le lobby reste léger à afficher.
 final class Port {
-    static final B BARRIERE = de(Material.FENCE), BARRIERE_SAPIN = de(Material.SPRUCE_FENCE), MURET = de(Material.COBBLE_WALL), ANDESITE = de(Material.STONE, 6), DIORITE = de(Material.STONE, 4),
-        TONNEAU = de(Material.LOG, 1), NOIR_BOIS = de(Material.LOG_2, 1), FEUILLES = de(Material.LEAVES, 4), OS = de(Material.QUARTZ_BLOCK), PRISME = de(Material.PRISMARINE, 1), SOMBRE = de(Material.PRISMARINE, 2);
+    static final B BARRIERE = de(Material.FENCE), BARRIERE_SAPIN = de(Material.SPRUCE_FENCE), MURET = de(Material.COBBLE_WALL), ANDESITE = de(Material.STONE, 6),
+        TONNEAU = de(Material.LOG, 1), NOIR_BOIS = de(Material.LOG_2, 1), FEUILLES = de(Material.LEAVES, 4), OS = de(Material.QUARTZ_BLOCK);
 
     // ---------- blocs orientés ----------
 

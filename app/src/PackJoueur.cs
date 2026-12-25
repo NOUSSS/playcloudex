@@ -8,7 +8,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -102,15 +101,19 @@ namespace Cloudex
                 }
                 var version = Installe(jeu, Id) && Json.Texte(avant, "moteur") == moteur ? null : Fabriquer(jeu, dossier, suivre, annulation);
 
-                try { Poser(jeu, dossier, mods, avant, jars, version, reglages, options, Modpack == null ? 0 : jars.Count); }
+                try
+                {
+                    Poser(jeu, dossier, mods, avant, jars, version, reglages, options);
+                    Json.Ecrire(Path.Combine(dossier, FichierEtat), new Dictionary<string, object>
+                    {
+                        { "nom", Nom }, { "cloud", Connexion.Url }, { "moteur", moteur }, { "cle", cle }, { "jars", jars.Keys.ToArray() }, { "sans", sans.ToArray() }, { "vus", facultatifs.ToArray() }, { "modpack", Modpack == null ? null : Modpack.Version },
+                        { "modpackSha512", Modpack == null ? null : Modpack.Sha512 },
+                        { "fichiers", notes.ToDictionary(n => n.Key, n => (object)n.Value) }
+                    });
+                    Inscrire(jeu, Id, Nom);
+                }
                 catch (IOException ex) { throw new Exception("ferme Minecraft, puis réessaie (" + ex.Message.TrimEnd('.') + ")"); }
                 catch (UnauthorizedAccessException ex) { throw new Exception("ferme Minecraft, puis réessaie (" + ex.Message.TrimEnd('.') + ")"); }
-                Json.Ecrire(Path.Combine(dossier, FichierEtat), new Dictionary<string, object>
-                {
-                    { "nom", Nom }, { "cloud", Connexion.Url }, { "moteur", moteur }, { "cle", cle }, { "jars", jars.Keys.ToArray() }, { "sans", sans.ToArray() }, { "vus", facultatifs.ToArray() }, { "modpack", Modpack == null ? null : Modpack.Version },
-                    { "modpackSha512", Modpack == null ? null : Modpack.Sha512 },
-                    { "fichiers", notes.ToDictionary(n => n.Key, n => (object)n.Value) }
-                });
             }
             finally { try { if (Directory.Exists(temp)) Directory.Delete(temp, true); } catch { } }
             return laisses.Select(m => m.Titre + " (" + m.Fichier + ")").ToList();
@@ -165,7 +168,7 @@ namespace Cloudex
         }
 
         void Poser(string jeu, string dossier, string mods, Dictionary<string, object> avant, Dictionary<string, string> jars, Dictionary<string, object> version,
-            Dictionary<string, string> reglages, string options, int nombre)
+            Dictionary<string, string> reglages, string options)
         {
             Directory.CreateDirectory(mods);
             if (options != null && !File.Exists(Path.Combine(dossier, "options.txt"))) OptionsDuJoueur(Path.Combine(jeu, "options.txt"), options, Path.Combine(dossier, "options.txt"));
@@ -203,7 +206,6 @@ namespace Cloudex
                 File.Delete(Path.ChangeExtension(f, ".jar"));
                 File.WriteAllText(f, Json.Serialiseur.Serialize(version), new UTF8Encoding(false));
             }
-            Inscrire(jeu, Id, Nom, nombre);
         }
 
         // Les options du modpack (packs de textures, réglages de ses mods), avec la langue, les touches de base, la souris et le son du joueur.
@@ -314,9 +316,11 @@ namespace Cloudex
             catch { return true; }   // illisible : le lanceur est en train d'écrire
         }
 
-        // mods : ceux d'un modpack, à qui les 2 Go du lanceur ne suffisent pas. Un choix du joueur reste.
-        public static void Inscrire(string jeu, string id, string nom, int mods = 0)
+        // Les 2 Go du lanceur ne suffisent pas à un modpack. Un choix du joueur reste.
+        public static void Inscrire(string jeu, string id, string nom)
         {
+            var etat = Etat(jeu, id);
+            int mods = Json.Texte(etat, "modpack") == null ? 0 : Json.Textes(etat, "jars").Count;
             foreach (var f in Profils(jeu))
             {
                 var d = Json.Lire(f);

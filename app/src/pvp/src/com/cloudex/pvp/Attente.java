@@ -97,12 +97,8 @@ final class Attente {
     void apparier() {
         for (int taille : new int[] { 1, 2 }) {
             List<Place> l = places.values().stream().distinct().filter(p -> p.taille == taille).toList();
-            for (int i = 0; i < l.size(); i++) for (int k = i + 1; k < l.size(); k++) {
-                Mode m = commun(l.get(i), l.get(k));
-                if (m == null) continue;
-                List<Place> choisis = new ArrayList<>(List.of(l.get(i), l.get(k)));
-                List<List<UUID>> camps = repartir(choisis, taille);
-                for (int n = k + 1; camps == null && n < l.size(); n++) if (l.get(n).veut(m)) { choisis.add(l.get(n)); camps = repartir(choisis, taille); }
+            for (int i = 0; i < l.size(); i++) for (int k = i + 1; k < l.size(); k++) for (Mode m : communs(l.get(i), l.get(k))) {
+                List<List<UUID>> camps = camps(l, i, k, m, taille);
                 if (camps == null) continue;
                 List<List<Player>> joueurs = new ArrayList<>();
                 for (List<UUID> c : camps) { List<Player> x = new ArrayList<>(); for (UUID u : c) x.add(Bukkit.getPlayer(u)); joueurs.add(x); }
@@ -114,10 +110,19 @@ final class Attente {
         }
     }
 
-    Mode commun(Place a, Place b) {
+    List<Mode> communs(Place a, Place b) {
         List<Mode> l = new ArrayList<>();
         for (Mode m : Mode.TOUS) if (!m.partie() && a.veut(m) && b.veut(m)) l.add(m);
-        return l.isEmpty() ? null : l.get(pvp.hasard.nextInt(l.size()));
+        java.util.Collections.shuffle(l, pvp.hasard);
+        return l;
+    }
+
+    // Les places i et k, complétées par toutes celles qui veulent ce mode, même arrivées avant k. null : pas assez de monde.
+    static List<List<UUID>> camps(List<Place> l, int i, int k, Mode m, int taille) {
+        List<Place> choisis = new ArrayList<>(List.of(l.get(i), l.get(k)));
+        List<List<UUID>> camps = repartir(choisis, taille);
+        for (int n = 0; camps == null && n < l.size(); n++) if (n != i && n != k && l.get(n).veut(m)) { choisis.add(l.get(n)); camps = repartir(choisis, taille); }
+        return camps;
     }
 
     // ---------- parties à plusieurs ----------

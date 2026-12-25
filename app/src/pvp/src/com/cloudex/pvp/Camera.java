@@ -6,7 +6,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import net.minecraft.server.v1_8_R3.EntityPlayer;
 import net.minecraft.server.v1_8_R3.EntityTrackerEntry;
 import net.minecraft.server.v1_8_R3.PacketPlayOutCamera;
 import org.bukkit.Bukkit;
@@ -119,7 +118,7 @@ final class Camera implements Listener {
         Location ici = x.getLocation();
         boolean saut = v.ou != null && v.ou.distanceSquared(ici) > SAUT * SAUT;
         v.ou = ici;
-        if (saut) { suivi(x).clear(Fantomes.nms(j)); rejoindre(j, v, x); return; }
+        if (saut) { Fantomes.suivi(Fantomes.nms(x)).clear(Fantomes.nms(j)); rejoindre(j, v, x); return; }
         // Le jeu quitte sa vue sans le dire quand on lui retire puis lui remet ce joueur (téléporté, Combat.montrer).
         if (pvp.tic % 10 == 0) Fantomes.nms(j).playerConnection.sendPacket(new PacketPlayOutCamera(Fantomes.nms(x)));
         if (pvp.tic % 40 == 0) dire(j, c, x, l);
@@ -154,10 +153,9 @@ final class Camera implements Listener {
         j.teleport(x.getLocation());
     }
 
-    private static EntityTrackerEntry suivi(Player x) { EntityPlayer e = Fantomes.nms(x); return e.u().getTracker().trackedEntities.get(e.getId()); }
 
     // Le jeu de j a reçu ce joueur.
-    private static boolean affiche(Player j, Player x) { EntityTrackerEntry t = suivi(x); return t != null && t.trackedPlayers.contains(Fantomes.nms(j)); }
+    private static boolean affiche(Player j, Player x) { EntityTrackerEntry t = Fantomes.suivi(Fantomes.nms(x)); return t != null && t.trackedPlayers.contains(Fantomes.nms(j)); }
 
     // Rôles cachés : pas de nom, comme au-dessus des têtes.
     private void dire(Player j, Combat c, Player x, List<Player> l) {

@@ -69,9 +69,10 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   `BANC_INTERFACE=1` ajoute l'interface dans Chromium. GitHub Actions le lance sur chaque PR
   (`.github/workflows/verifier.yml`), interface et essais sous mono compris ; sur une PR, les
   groupes lents que rien n'a touchés sont sautés (`touche`, dans `verifier.sh`). Pour en reprendre un seul cas
-  dans le navigateur : `CAS=<mot> node app/src/tests/banc-page-site.mjs .`.
+  dans le navigateur : `CAS=<mot> node app/src/tests/banc-page-site.mjs .`. « Santé de la CI » en échec sur une PR :
+  c'est main qui est cassé ou redevenu lent, à réparer dans une PR à part.
 - Interface hors Windows : `node app/src/navigateur/servir.mjs 8137` (faux hôte
-  `hote-factice.js`, `?vide` = accueil, prototypes à `/refonte/`).
+  `hote-factice.js`, `?vide` = accueil).
 - Compiler : `app\src\compiler.ps1` (`-Sortie` pour une copie de test). Publier chez tous les
   joueurs : fait tout seul à chaque fusion sur main qui touche l'appli (GitHub Actions,
   `.github/workflows/publier-appli.yml`, aussi lançable à la main : Actions > Publier l'appli) ;
@@ -134,11 +135,9 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 - Attendre la CI, une publication ou une mise en ligne : jamais dans une commande (`sleep`, boucle sur `gh api`).
   S'abonner à la PR ou se programmer un rappel, et rendre la main. Relecture et `verifier.sh` se lancent ensemble. Une
   fusion de main sans conflit ne se revérifie pas ici : la CI de la PR le fait.
-- Prouver un correctif n'oblige pas à garder un test. Un test ne reste que s'il attrape une
-  régression plausible que les bancs existants ne verraient pas ; « Tests gardés : aucun » est une
-  réponse normale. Un contrôle neuf a échoué une fois, le défaut remis exprès ; jamais
-  l'absence d'une fonction retirée. Étendre un banc existant plutôt que créer un fichier. Pas de test qui recopie
-  une constante.
+- Un test ne reste que s'il attrape une régression plausible que les bancs existants ne verraient pas ; « Tests
+  gardés : aucun » est une réponse normale. Un contrôle neuf a échoué une fois, le défaut remis exprès. Étendre un
+  banc existant plutôt que créer un fichier. Pas de test qui recopie une constante ou guette une fonction retirée.
 - Une fonction s'essaie avec une vraie réponse du service ou un vrai client du jeu, jamais seulement
   avec des données écrites à la main ou des bots en local ; si elle échoue ou ne fait rien, elle le dit
   dans le journal. Ce qui n'a pas pu être essayé en vrai se dit dans la PR.
@@ -152,7 +151,7 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   seulement la branche de base, l'objectif en une phrase et la profondeur, jamais son propre
   raisonnement. « Aucun bug » est une réponse normale ; vérifier chaque bug rapporté avant de le
   corriger. Pas de relecture pour une PR sans code (notice, consigne, image) : relire soi-même suffit.
-- Un problème vu chez les joueurs, ou une même correction demandée deux fois, ne se corrige pas
+- Un problème vu chez les joueurs, un gros défaut d'audit ou une correction refaite ne se corrige pas
   seulement : d'abord une conception qui rend l'erreur impossible, sinon une vérification rapide qui échoue
   sur l'ancien code et dit quoi faire (banc, script de `app/src/tests/`), sinon une règle générale en une ligne.
   Chercher aussi le même défaut ailleurs. Une règle que l'ancien code viole garde une liste

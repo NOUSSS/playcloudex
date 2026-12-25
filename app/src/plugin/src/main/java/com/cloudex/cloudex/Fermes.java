@@ -44,17 +44,11 @@ final class Fermes implements Listener {
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::relire, 40L, RELECTURE);
     }
 
-    void arreter() {
-        for (World w : plugin.getServer().getWorlds()) w.removePluginChunkTickets(plugin);
-        tenus.clear();
-    }
-
     // ---------- quelles fermes ----------
 
     void relire() {
-        if (!plugin.pret()) return;
         int version = versionListe;
-        plugin.demander("GET", null).whenComplete((r, erreur) -> {
+        plugin.demander(null).whenComplete((r, erreur) -> {
             if (erreur != null || r == null || !r.has("reperes")) return;   // on garde les fermes déjà connues
             plugin.getServer().getScheduler().runTask(plugin, () -> { if (version == versionListe) lire(r); });
         });

@@ -1,5 +1,4 @@
 // Hooks Node : `import x from "./y.wasm"` donne un WebAssembly.Module, comme dans un Worker.
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 // `import { connect } from "cloudflare:sockets"` : une fausse prise, que le banc règle par
 // globalThis.connecterFactice (sinon la connexion échoue, comme un port fermé).

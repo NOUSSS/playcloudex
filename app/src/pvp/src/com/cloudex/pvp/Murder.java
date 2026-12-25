@@ -239,10 +239,10 @@ final class Murder extends Jeu {
 
     // ---------- l'or et l'arc par terre ----------
 
-    @Override boolean ramasser(PlayerPickupItemEvent e, Combat.Combattant m) {
+    @Override void ramasser(PlayerPickupItemEvent e, Combat.Combattant m) {
         e.setCancelled(true);
         Role r = role(m);
-        if (r == null || r.detective || e.getItem().getItemStack().getType() != Material.GOLD_INGOT || e.getItem().isDead()) return true;
+        if (r == null || r.detective || e.getItem().getItemStack().getType() != Material.GOLD_INGOT || e.getItem().isDead()) return;
         Player j = e.getPlayer();
         r.or += e.getItem().getItemStack().getAmount();
         e.getItem().remove();
@@ -256,7 +256,6 @@ final class Murder extends Jeu {
             Texte.son(j, Sound.LEVEL_UP, 1, 1.4f);
         }
         j.getInventory().setItem(OR, r.or == 0 ? null : Texte.nomme(new ItemStack(Material.GOLD_INGOT, r.or), "§6Or §f" + r.or + "§7/" + LINGOTS));
-        return true;
     }
 
     void tomberArc(Location l) {

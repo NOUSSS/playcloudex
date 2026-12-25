@@ -36,7 +36,7 @@ import mondeGrandsBiomes from "./creation-monde-large_biomes.jpg";
 
 const CSP = [
   "default-src 'self'",
-  "script-src 'unsafe-inline'",
+  "script-src {{SCRIPTS}}",
   "style-src 'unsafe-inline' https://fonts.googleapis.com",
   "font-src https://fonts.gstatic.com",
   "img-src 'self' data:",
@@ -65,16 +65,31 @@ const CSP_UTILITAIRE = CSP.replace("img-src 'self' data:", "img-src 'self' data:
 const CSP_LISTE = CSP.replace("img-src 'self' data:", "img-src 'self' data: https://mc-heads.net " + MCASSET + " https://cdn.modrinth.com")
   .replace("connect-src 'self'", "connect-src 'self' https://api.modrinth.com https://fill.papermc.io");
 
+// Têtes des joueurs du menu « Mes serveurs » chez mc-heads.net, comme sur la page d'un serveur.
+const CSP_PAGE = CSP.replace("img-src 'self' data:", "img-src 'self' data: https://mc-heads.net");
+
 const ENTETES_PAGE = {
   "Content-Type": "text/html; charset=utf-8",
   "Cache-Control": "public, max-age=300",
-  // Têtes des joueurs du menu « Mes serveurs » chez mc-heads.net, comme sur la page d'un serveur.
-  "Content-Security-Policy": CSP.replace("img-src 'self' data:", "img-src 'self' data: https://mc-heads.net"),
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   // Toujours en HTTPS (le code d'invitation et celui d'un serveur se tapent sur ces pages).
   "Strict-Transport-Security": "max-age=31536000",
 };
+
+// Seule porte des pages. Le navigateur n'y lance que les scripts écrits ici, reconnus à leur empreinte : du code glissé dans un nom
+// ou un message reste du texte. « modele » : la page d'avant tout contenu reçu, jamais celle qu'on envoie.
+const empreintes = new Map();
+async function servirPage(req, modele, csp, { html = modele, ...entetes } = {}) {
+  let permis = empreintes.get(modele);
+  if (!permis) {
+    const textes = [/<script(?![^>]*application\/json)[^>]*>([\s\S]*?)<\/script>/g, /<link [^>]*\sonload="([^"]*)"/g].flatMap((re) => [...modele.matchAll(re)].map((m) => m[1].replace(/\r\n?/g, "\n")));
+    const sha = await Promise.all([...new Set(textes)].map((t) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))));
+    permis = "'unsafe-hashes' " + sha.map((h) => "'sha256-" + btoa(String.fromCharCode(...new Uint8Array(h))) + "'").join(" ");
+    empreintes.set(modele, permis);
+  }
+  return new Response(req.method === "HEAD" ? null : html, { headers: { ...ENTETES_PAGE, ...entetes, "Content-Security-Policy": csp.replace("{{SCRIPTS}}", () => permis) } });
+}
 
 function json(objet, statut) {
   return new Response(JSON.stringify(objet), {
@@ -121,10 +136,7 @@ async function telecharger(req, env, url) {
   if (req.method !== "POST") return json({ erreur: "methode" }, 405);
   if (!env.SEAU) return json({ erreur: "absent" }, 404);   // installation guidée : Cloudex se prend dans ses versions publiques
   if (!ecritureDeLaPage(req, url)) return json({ erreur: "origine" }, 400);
-  if (env.LIMITE) {
-    const { success } = await env.LIMITE.limit({ key: connexion(req) });
-    if (!success) return json({ erreur: "trop" }, 429);
-  }
+  if (await depasse(env.LIMITE, connexion(req))) return json({ erreur: "trop" }, 429);
   let code = "", id = "", heberger = false;
   try { ({ code, id, heberger } = await corpsJson(req)); } catch {}
   const attendu = normaliser(env.CODE_INVITATION);
@@ -159,14 +171,10 @@ function connexion(req) {
   const [debut, fin] = ip.toLowerCase().split("::").map((x) => (x ? x.split(":") : []));
   return [...debut, ...Array(fin ? Math.max(0, 8 - debut.length - fin.length) : 0).fill("0"), ...(fin || [])].slice(0, 4).join(":") + "::/64";
 }
-const trop = async (req, env) => !!env.LIMITE_TABLEAU && !(await env.LIMITE_TABLEAU.limit({ key: connexion(req) })).success;
+const depasse = async (limite, cle) => !!limite && !(await limite.limit({ key: cle })).success;
+const trop = (req, env) => depasse(env.LIMITE_TABLEAU, connexion(req));
 // Une image relayée de plus pour ce visiteur (seulement quand elle n'est pas en cache).
-async function imagePermise(req, env) {
-  const limite = env.LIMITE_IMAGES || env.LIMITE_TABLEAU;
-  if (!limite) return true;
-  const { success } = await limite.limit({ key: ipVisiteur(req) });
-  return success;
-}
+const tropImages = (req, env) => depasse(env.LIMITE_IMAGES || env.LIMITE_TABLEAU, ipVisiteur(req));
 // La page d'un serveur et l'aperçu de son lien (Discord ne lance pas le script de la page). Seulement ce qui
 // ne change pas : un aperçu n'est jamais remis à jour, donc ni image, ni couleur, ni qui héberge.
 // Toujours noindex.
@@ -183,10 +191,10 @@ async function vueServeur(env, id) {
 function description(s) {
   return "Serveur Minecraft sur Cloudex : joueurs, classements et stuff.";   // jamais l'adresse : elle demande le code
 }
-function pageDe(id, s, env, url, chemin) {
+function pageDe(modele, id, s, url, chemin) {
   const origine = url.origin;
   // Sans theme-color : Discord en ferait la couleur du liseré de l'aperçu.
-  let html = reglee("serveur", pageServeur, env, url).replace('<meta name="cloudex-serveur" content="">', '<meta name="cloudex-serveur" content="' + id + '">')
+  let html = modele.replace('<meta name="cloudex-serveur" content="">', '<meta name="cloudex-serveur" content="' + id + '">')
     .replace(/<meta name="theme-color"[^>]*>\n?/, "");
   if (!s) return html;
   const nom = s.nom || id, desc = description(s);
@@ -208,8 +216,8 @@ function pageDe(id, s, env, url, chemin) {
 }
 async function reponsePage(req, env, id, url, chemin) {
   // Trop de demandes : la page sans son état, qu'elle ira lire elle-même.
-  const html = pageDe(id, req.method === "HEAD" || await trop(req, env) ? null : await vueServeur(env, id), env, url, chemin);
-  return new Response(req.method === "HEAD" ? null : html, { headers: { ...ENTETES_PAGE, "Content-Security-Policy": CSP_SERVEUR, "X-Robots-Tag": "noindex" } });
+  const modele = reglee("serveur", pageServeur, env, url), s = req.method === "HEAD" || await trop(req, env) ? null : await vueServeur(env, id);
+  return servirPage(req, modele, CSP_SERVEUR, { html: pageDe(modele, id, s, url, chemin), "X-Robots-Tag": "noindex" });
 }
 const PAGES_RESERVEES = new Set(["presentation", "telecharger", "api", "apercu.jpg", "creation-pvp.jpg", "index.html", "utilitaire", "entrer"]);
 
@@ -221,54 +229,41 @@ function sansImage(statut) {
     : new Response(null, { status: 502, headers: { "Cache-Control": "no-store" } });
 }
 
-// Icône d'un bloc dessiné en 3D : le rendu du wiki Minecraft (« Invicon_<nom anglais>.png »), relayé parce
-// que le wiki refuse d'être affiché ailleurs. Gardé 30 jours ; seul un défaut de cache compte dans la limite
-// des images.
-const NOM_ICONE = /^[A-Za-z0-9_'().,!-]{1,80}$/;
-async function icone(req, env, url) {
-  const nom = url.searchParams.get("nom") || "";
-  if (!NOM_ICONE.test(nom)) return new Response(null, { status: 400 });
-  const cle = new Request(url.origin + "/api/icone?nom=" + encodeURIComponent(nom));
+async function imageRelayee(req, env, cle, source, sorte, pour) {
   const cache = caches.default;
   const garde = await cache.match(cle);
   if (garde) return garde;
-  if (!(await imagePermise(req, env))) return new Response(null, { status: 429, headers: { "Retry-After": "5" } });
+  if (await tropImages(req, env)) return new Response(null, { status: 429, headers: { "Retry-After": "5" } });
   let r;
   try {
-    r = await fetch("https://minecraft.wiki/images/Invicon_" + encodeURIComponent(nom) + ".png", { headers: { "User-Agent": "cloudex-site (tableau de bord Minecraft)" } });
+    r = await fetch(source, { headers: { "User-Agent": "cloudex-site (" + pour + ")" } });
   } catch (e) {
     return new Response(null, { status: 502 });
   }
   const type = r.headers.get("Content-Type") || "";
-  const reponse = r.ok && type.startsWith("image/png")
-    ? new Response(r.body, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=2592000", "X-Content-Type-Options": "nosniff" } })
+  const reponse = r.ok && type.startsWith(sorte)
+    ? new Response(r.body, { headers: { "Content-Type": sorte, "Cache-Control": "public, max-age=2592000", "X-Content-Type-Options": "nosniff" } })
     : sansImage(r.status);
   if (reponse.status !== 502) await cache.put(cle, reponse.clone());
   return reponse;
+}
+
+// Icône d'un bloc dessiné en 3D : le rendu du wiki Minecraft (« Invicon_<nom anglais>.png »), relayé parce
+// que le wiki refuse d'être affiché ailleurs. Gardé 30 jours ; seul un défaut de cache compte dans la limite
+// des images.
+const NOM_ICONE = /^[A-Za-z0-9_'().,!-]{1,80}$/;
+function icone(req, env, url) {
+  const nom = url.searchParams.get("nom") || "";
+  if (!NOM_ICONE.test(nom)) return new Response(null, { status: 400 });
+  const cle = new Request(url.origin + "/api/icone?nom=" + encodeURIComponent(nom));
+  return imageRelayee(req, env, cle, "https://minecraft.wiki/images/Invicon_" + encodeURIComponent(nom) + ".png", "image/png", "tableau de bord Minecraft");
 }
 
 // Icône d'un pal et tuiles de la carte de Palpagos (8192 px, 512 px par tuile, z 0 à 4), chez paldb.cc,
 // gardées 30 jours. Seul un défaut de cache compte dans la limite des images.
 const PALDB = "https://cdn.paldb.cc/image/";
 const ID_PAL = /^[A-Za-z][A-Za-z0-9_]{0,60}$/;
-async function imagePaldb(req, env, cle, chemin) {
-  const cache = caches.default;
-  const garde = await cache.match(cle);
-  if (garde) return garde;
-  if (!(await imagePermise(req, env))) return new Response(null, { status: 429, headers: { "Retry-After": "5" } });
-  let r;
-  try {
-    r = await fetch(PALDB + chemin, { headers: { "User-Agent": "cloudex-site (page d'un serveur Palworld)" } });
-  } catch (e) {
-    return new Response(null, { status: 502 });
-  }
-  const type = r.headers.get("Content-Type") || "";
-  const reponse = r.ok && type.startsWith("image/webp")
-    ? new Response(r.body, { headers: { "Content-Type": "image/webp", "Cache-Control": "public, max-age=2592000", "X-Content-Type-Options": "nosniff" } })
-    : sansImage(r.status);
-  if (reponse.status !== 502) await cache.put(cle, reponse.clone());
-  return reponse;
-}
+const imagePaldb = (req, env, cle, chemin) => imageRelayee(req, env, cle, PALDB + chemin, "image/webp", "page d'un serveur Palworld");
 function iconePal(req, env, url) {
   const id = url.searchParams.get("id") || "";
   if (!ID_PAL.test(id)) return new Response(null, { status: 400 });
@@ -317,10 +312,7 @@ function ecritureDeLaPage(req, url) {
 async function reperes(req, env, url) {
   if (!ecritureDeLaPage(req, url)) return json({ ok: false, erreur: "origine" }, 400);
   if (!env.JEU) return json({ erreur: "indisponible" }, 503);
-  if (env.LIMITE) {
-    const { success } = await env.LIMITE.limit({ key: "reperes:" + connexion(req) });
-    if (!success) return json({ ok: false, erreur: "trop" }, 429);
-  }
+  if (await depasse(env.LIMITE, "reperes:" + connexion(req))) return json({ ok: false, erreur: "trop" }, 429);
   const corps = await corpsJson(req);
   if (!corps || !ID.test(corps.id || "")) return json({ ok: false, erreur: "code" }, 400);
   const { code, ...reste } = corps;
@@ -350,7 +342,7 @@ async function tuile(req, env, url) {
   const cache = caches.default, cle = new Request("https://cloudex-tuiles/" + id + "/" + dim + "/" + (n && "n" + n + "/") + rx + "/" + rz + "/" + h);
   const deja = await cache.match(cle);
   if (deja) return deja;
-  if (!(await imagePermise(req, env))) return new Response(null, { status: 429, headers: { "Retry-After": "5" } });
+  if (await tropImages(req, env)) return new Response(null, { status: 429, headers: { "Retry-After": "5" } });
   try {
     const r = await env.JEU.fetch(new Request("https://cloudex-serveurs/public/tuile?id=" + id + "&dim=" + dim + "&rx=" + rx + "&rz=" + rz + "&h=" + h + (n && "&n=" + n)));
     if (r.status !== 200 || r.headers.get("Content-Type") !== "image/png") return json({ erreur: "absent" }, r.status === 200 ? 502 : r.status);
@@ -448,10 +440,7 @@ async function compte(req, env, url) {
   const corps = await corpsJson(req);
   if (!corps || typeof corps !== "object") return json({ ok: false, erreur: "corps" }, 400);
   // Une phrase ou un code tapés : 10 essais par minute et par IP, comme le code d'invitation.
-  if (env.LIMITE && (url.pathname === "/api/compte/entrer" || corps.code !== undefined)) {
-    const { success } = await env.LIMITE.limit({ key: "compte:" + connexion(req) });
-    if (!success) return json({ ok: false, erreur: "trop" }, 429);
-  }
+  if ((url.pathname === "/api/compte/entrer" || corps.code !== undefined) && await depasse(env.LIMITE, "compte:" + connexion(req))) return json({ ok: false, erreur: "trop" }, 429);
   try {
     if (url.pathname === "/api/adresses") {
       if (!ID.test(corps.id || "")) return json({ erreur: "absent" }, 404);
@@ -509,10 +498,11 @@ async function accueilListe(req, env, url) {
   // Installation guidée : tous ses serveurs. Sinon, seulement ceux de ce visiteur.
   const chez = installation(env);
   const liste = req.method === "HEAD" || await trop(req, env) ? null : await (chez ? tousLesServeurs(env) : siensDe(req, env));
-  let html = reglee("liste", pageListe, env, url);
+  const modele = reglee("liste", pageListe, env, url);
+  let html = modele;
   if (!chez) html = html.replace("<body>", "<body data-prive>").replace(/href="[^"]*Cloudex\.zip"/, 'href="#acces"');
   if (liste) html = html.replace('<script type="application/json" id="etatServeurs"></script>', () => '<script type="application/json" id="etatServeurs">' + JSON.stringify(liste).replace(/</g, "\\u003c") + "</script>");
-  return new Response(req.method === "HEAD" ? null : html, { headers: { ...ENTETES_PAGE, "Cache-Control": chez ? "no-cache" : "private, no-store", "Content-Security-Policy": CSP_LISTE, "X-Robots-Tag": "noindex" } });
+  return servirPage(req, modele, CSP_LISTE, { html, "Cache-Control": chez ? "no-cache" : "private, no-store", "X-Robots-Tag": "noindex" });
 }
 
 // Où est le cloud de ces serveurs : un Cloudex qui en suit un autre l'apprend du site, avec le code d'un serveur
@@ -520,7 +510,7 @@ async function accueilListe(req, env, url) {
 async function cloud(req, env) {
   const chez = installation(env), adresse = env.CLOUD || (chez && "https://cloudex." + chez + ".workers.dev"), code = req.headers.get("X-Code") || "";
   if (!adresse || !env.JEU) return json({ erreur: "absent" }, 404);
-  if (env.LIMITE && !(await env.LIMITE.limit({ key: "cloud " + connexion(req) })).success) return json({ erreur: "trop" }, 429);
+  if (await depasse(env.LIMITE, "cloud " + connexion(req))) return json({ erreur: "trop" }, 429);
   const r = code && code.length <= 60 ? await env.JEU.fetch(new Request("https://cloudex-serveurs/serveur", { headers: { "X-Code": code } })).catch(() => null) : { status: 401 };
   if (!r) return json({ erreur: "serveurs" }, 502);
   return r.ok ? json({ url: adresse }, 200) : r.status === 401 ? json({ erreur: "code" }, 403) : json({ erreur: "serveurs" }, 502);
@@ -551,21 +541,18 @@ async function api(req, env, url) {
     return liste ? json(liste) : json({ erreur: "serveurs" }, 502);
   }
   const route = { "/api/serveur": "/public/serveur", "/api/joueurs": "/public/joueurs", "/api/joueur": "/public/joueur", "/api/icone-serveur": "/public/icone",
-    "/api/progres": "/public/progres", "/api/carte": "/public/carte", "/api/pals": "/public/pals", "/api/morts": "/public/morts",
-    "/api/inventaire": "/public/inventaire" }[url.pathname];
+    "/api/progres": "/public/progres", "/api/carte": "/public/carte", "/api/pals": "/public/pals", "/api/morts": "/public/morts" }[url.pathname];
   const id = url.searchParams.get("id") || "";
   const uuid = (url.searchParams.get("uuid") || "").toLowerCase();
   if (!route) return json({ erreur: "route" }, 404);
   if (!ID.test(id)) return json({ erreur: "absent" }, 404);
   // UUID de Minecraft, ou UID d'un joueur de Palworld (32 chiffres hexadécimaux).
   if (route === "/public/joueur" && !/^([0-9a-f-]{36}|[0-9a-f]{32})$/.test(uuid)) return json({ erreur: "uuid" }, 400);
-  // Inventaire en direct d'un joueur de Minecraft (envoyé par le plugin) : l'enclume de l'Utilitaire.
-  if (route === "/public/inventaire" && !/^[0-9a-f-]{36}$/.test(uuid)) return json({ erreur: "uuid" }, 400);
   // Les pals d'un joueur de Palworld d'une espèce (fenêtre d'un pal du Paldex de sa fiche).
   const espece = url.searchParams.get("espece") || "";
   if (route === "/public/pals" && (!/^[0-9a-f]{32}$/.test(uuid) || !/^[A-Za-z][A-Za-z0-9_]{0,60}$/.test(espece))) return json({ erreur: "parametres" }, 400);
   let suite = "";
-  if (route === "/public/joueur" || route === "/public/inventaire") suite = "&uuid=" + uuid;
+  if (route === "/public/joueur") suite = "&uuid=" + uuid;
   if (route === "/public/pals") suite = "&uuid=" + uuid + "&espece=" + espece;
   try {
     const r = await env.JEU.fetch(new Request("https://cloudex-serveurs" + route + "?id=" + id + suite));
@@ -610,11 +597,11 @@ export default {
     if (url.pathname === "/telecharger") return telecharger(req, env, url);
     if (url.pathname.startsWith("/api/")) return api(req, env, url);
     if (req.method !== "GET" && req.method !== "HEAD") return new Response(null, { status: 405 });
-    if (url.pathname === "/entrer") return new Response(req.method === "HEAD" ? null : reglee("entrer", PAGE_ENTRER, env, url), { headers: { ...ENTETES_PAGE, "Cache-Control": "no-cache", "X-Robots-Tag": "noindex" } });
+    if (url.pathname === "/entrer") return servirPage(req, reglee("entrer", PAGE_ENTRER, env, url), CSP_PAGE, { "Cache-Control": "no-cache", "X-Robots-Tag": "noindex" });
     if (url.pathname === "/") return accueilListe(req, env, url);
     // La landing demande le code d'invitation de l'installation faite avec les scripts.
     if (url.pathname === "/presentation" && installation(env)) return Response.redirect(url.origin + "/", 302);
-    if (url.pathname === "/presentation") return new Response(req.method === "HEAD" ? null : reglee("page", page, env, url), { headers: ENTETES_PAGE });
+    if (url.pathname === "/presentation") return servirPage(req, reglee("page", page, env, url), CSP_PAGE);
     const photo = { "/apercu.jpg": apercu, "/creation-pvp.jpg": photoPvp,
       "/creation-monde-normal.jpg": mondeNormal, "/creation-monde-flat.jpg": mondePlat, "/creation-monde-amplified.jpg": mondeAmplifie, "/creation-monde-large_biomes.jpg": mondeGrandsBiomes }[url.pathname];
     if (photo) {
@@ -631,7 +618,7 @@ export default {
       return new Response(req.method === "HEAD" ? null : texte, { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff" } });
     }
     if (url.pathname === "/utilitaire" || url.pathname === "/utilitaire/") {
-      return new Response(req.method === "HEAD" ? null : reglee("utilitaire", pageUtilitaire, env, url), { headers: { ...ENTETES_PAGE, "Content-Security-Policy": CSP_UTILITAIRE } });
+      return servirPage(req, reglee("utilitaire", pageUtilitaire, env, url), CSP_UTILITAIRE);
     }
     const id = url.pathname.slice(1).replace(/\/$/, "");
     if (ID.test(id) && !PAGES_RESERVEES.has(id)) return reponsePage(req, env, id, url, "/" + id);

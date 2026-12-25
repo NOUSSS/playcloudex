@@ -6,22 +6,14 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Threading;
 
-static class EssaiRemplacer
+class EssaiRemplacer : EssaiCommun
 {
-    static int ok, ko;
     static string racine;
     static int numero;
-
-    static void Cas(string nom, bool bon)
-    {
-        Console.WriteLine((bon ? "OK    " : "ECHEC ") + nom);
-        if (bon) ok++; else ko++;
-    }
 
     // Un dossier neuf par cas.
     static string Neuf()
@@ -50,14 +42,9 @@ static class EssaiRemplacer
         var appli = Assembly.LoadFrom(args[0]);
         var nuage = appli.GetType("Cloudex.Nuage");
         var creation = appli.GetType("Cloudex.Creation");
-        var remplacer4 = nuage == null ? null : nuage.GetMethod("Remplacer", new[] { typeof(string), typeof(string), typeof(Action<string>), typeof(Action<string, string>) });
-        var remplacer2 = nuage == null ? null : nuage.GetMethod("Remplacer", new[] { typeof(string), typeof(string) });
-        var placer = creation == null ? null : creation.GetMethod("PlacerPuisEnregistrer", new[] { typeof(string), typeof(string), typeof(Action) });
-        if (remplacer4 == null || remplacer2 == null || placer == null)
-        {
-            Console.WriteLine("ECHEC Nuage.Remplacer(source, destination, supprimer, deplacer) ou Creation.PlacerPuisEnregistrer n'existe pas");
-            return 1;
-        }
+        var remplacer4 = nuage.GetMethod("Remplacer", new[] { typeof(string), typeof(string), typeof(Action<string>), typeof(Action<string, string>) });
+        var remplacer2 = nuage.GetMethod("Remplacer", new[] { typeof(string), typeof(string) });
+        var placer = creation.GetMethod("PlacerPuisEnregistrer", new[] { typeof(string), typeof(string), typeof(Action) });
         racine = Path.Combine(Path.GetTempPath(), "essai-remplacer-" + Process.GetCurrentProcess().Id);
         if (Directory.Exists(racine)) Directory.Delete(racine, true);
         Directory.CreateDirectory(racine);
@@ -65,6 +52,7 @@ static class EssaiRemplacer
         {
             Remplacer(remplacer4, remplacer2);
             Placer(placer);
+            Precieux(appli);
             if (Environment.OSVersion.Platform == PlatformID.Win32NT) ExeQuiTourne(remplacer2);
             else Console.WriteLine("      (cas « un vrai exe qui tourne » : sous Windows seulement)");
         }
@@ -80,7 +68,6 @@ static class EssaiRemplacer
 
     static void Remplacer(MethodInfo remplacer4, MethodInfo remplacer2)
     {
-        Action<string> supprimer = File.Delete;
         Action<string, string> deplacer = File.Move;
         // Windows refuse de supprimer un exe ou une DLL qui tourne, mais accepte de les renommer.
         Action<string> utilise = f => { throw new IOException("fichier utilisé (joué par l'essai)"); };
@@ -105,10 +92,9 @@ static class EssaiRemplacer
         // Le cas du plan : l'ancien est parti en « .ancien », puis le nouveau ne prend pas sa place.
         d = Neuf(); source = Path.Combine(d, "x.telechargement"); destination = Path.Combine(d, "x.exe");
         File.WriteAllText(source, "nouveau"); File.WriteAllText(destination, "ancien");
-        string s = source;
         Action<string, string> nouveauRefuse = (de, vers) =>
         {
-            if (de == s) throw new IOException("nouveau fichier tenu (joué par l'essai)");
+            if (de == source) throw new IOException("nouveau fichier tenu (joué par l'essai)");
             File.Move(de, vers);
         };
         var erreur = Erreur(() => remplacer4.Invoke(null, new object[] { source, destination, utilise, nouveauRefuse }));
@@ -133,7 +119,7 @@ static class EssaiRemplacer
 
         d = Neuf(); source = Path.Combine(d, "absent.telechargement"); destination = Path.Combine(d, "x.exe");
         File.WriteAllText(destination, "ancien");
-        erreur = Erreur(() => remplacer4.Invoke(null, new object[] { source, destination, supprimer, deplacer }));
+        erreur = Erreur(() => remplacer2.Invoke(null, new object[] { source, destination }));
         Cas("ancien fichier libre, nouveau introuvable : l'erreur remonte (comme avant)", erreur != null);
     }
 
@@ -142,8 +128,7 @@ static class EssaiRemplacer
         string d = Neuf(), temp = Path.Combine(d, "monde.creation"), dossier = Path.Combine(d, "monde");
         Directory.CreateDirectory(temp); File.WriteAllText(Path.Combine(temp, "paper.jar"), "jar");
         bool enPlaceAvant = false; int enregistrements = 0;
-        string t1 = temp, d1 = dossier;
-        Action enregistrer = () => { enregistrements++; enPlaceAvant = File.Exists(Path.Combine(d1, "paper.jar")) && !Directory.Exists(t1); };
+        Action enregistrer = () => { enregistrements++; enPlaceAvant = File.Exists(Path.Combine(dossier, "paper.jar")) && !Directory.Exists(temp); };
         placer.Invoke(null, new object[] { temp, dossier, enregistrer });
         Cas("création : le dossier est à sa place avant l'enregistrement", enPlaceAvant && enregistrements == 1);
         Cas("création : à la fin, le dossier est en place et le dossier de préparation n'existe plus",
@@ -173,6 +158,53 @@ static class EssaiRemplacer
         Cas("dossier impossible à mettre en place : aucun enregistrement n'a été tenté", enregistrements == 0);
         Cas("dossier impossible à mettre en place : rien n'a bougé sur le disque",
             Lu(Path.Combine(temp, "paper.jar")) == "jar" && Lu(Path.Combine(dossier, "autre.txt")) == "autre");
+    }
+
+    // moi.json et serveurs.json tenus ou abîmés au lancement : ce qu'ils contiennent n'est jamais perdu.
+    static void Precieux(Assembly appli)
+    {
+        const BindingFlags tout = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        Type chemins = appli.GetType("Cloudex.Chemins"), type = appli.GetType("Cloudex.Moi"), serveurs = appli.GetType("Cloudex.MesServeurs");
+        string f = (string)chemins.GetField("Moi", tout).GetValue(null), liste = (string)chemins.GetField("ListeServeurs", tout).GetValue(null);
+        Directory.CreateDirectory(Path.GetDirectoryName(f));
+        Func<object> charger = () => type.GetMethod("Charger", tout).Invoke(null, null);
+        Func<object, bool> enregistrer = m => (bool)type.GetMethod("Enregistrer", tout).Invoke(m, null);
+        Func<bool> perdue = () => { serveurs.GetMethod("Charger", tout).Invoke(null, null); return (bool)serveurs.GetField("Perdue", tout).GetValue(null); };
+        Action ecrireListe = () => serveurs.GetMethod("Enregistrer", tout).Invoke(null, null);
+
+        var moi = charger();
+        type.GetProperty("Phrase", tout).SetValue(moi, "un deux trois quatre", null);
+        enregistrer(moi);
+        string bon = Lu(f);
+        object lu;
+        using (new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.None)) lu = charger();
+        Cas("moi.json tenu au lancement : rien ne l'écrase, même ensuite", !enregistrer(lu) && Lu(f) == bon);
+        using (var tenu = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            new Thread(() => { Thread.Sleep(300); tenu.Dispose(); }).Start();   // délai : le fichier reste tenu un instant
+            lu = charger();
+        }
+        Cas("moi.json tenu un instant : relu, et de nouveau écrit", (string)type.GetProperty("Phrase", tout).GetValue(lu, null) == "un deux trois quatre" && enregistrer(lu));
+        File.WriteAllText(f, "\0\0\0\0");
+        charger();
+        Cas("moi.json abîmé : gardé à côté", Lu(f + ".abime") == "\0\0\0\0" && Lu(f).Contains("machine"));
+
+        bool sans = perdue();
+        ecrireListe();
+        Cas("serveurs.json absent : perdu, et une liste vide ne s'écrit pas", sans && !File.Exists(liste));
+        File.WriteAllText(liste, "{\"dernier\":null,\"serveurs\":[]}");
+        Cas("serveurs.json vide : serveurs quittés, pas perdus", !perdue());
+        const string deux = "{\"dernier\":null,\"serveurs\":[{\"id\":\"un\",\"code\":\"A\"},{\"id\":\"deux\",\"code\":\"B\"}]}";
+        File.WriteAllText(liste, deux);
+        using (new FileStream(liste, FileMode.Open, FileAccess.Read, FileShare.None)) perdue();
+        // Relue par la liste des groupes : ce que MesServeurs a en mémoire reste vide.
+        appli.GetType("Cloudex.Groupes").GetMethod("Tous", tout).Invoke(null, new[] { chemins.GetField("Racine", tout).GetValue(null) });
+        var liste1 = (System.Collections.IList)serveurs.GetField("Liste", tout).GetValue(null);
+        liste1.Add(Activator.CreateInstance(appli.GetType("Cloudex.InfosServeur"), true));
+        ecrireListe();
+        Cas("serveurs.json tenu au lancement puis relu par les groupes : toujours pas écrasé", Lu(liste) == deux);
+        File.Delete(liste);
+        liste1.Clear();
     }
 
     // Windows seulement, avec le vrai Remplacer : la destination est un exe qui tourne (suppression

@@ -1,7 +1,7 @@
-if (!crypto.subtle.timingSafeEqual) crypto.subtle.timingSafeEqual = (a, b) => { const x = new Uint8Array(a.buffer ? a.buffer.slice(a.byteOffset, a.byteOffset + a.byteLength) : a), y = new Uint8Array(b.buffer ? b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) : b); if (x.length !== y.length) throw new TypeError("longueurs"); let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i]; return d === 0; };
 // Banc « qui peut entrer » et connexion directe : Worker cloudex-serveurs en mémoire, faux DNS de Cloudflare,
 // fausse prise du Worker vers le PC de l'hôte.
 import http from "node:http";
+import { readFileSync } from "node:fs";
 const [, , cheminWorker] = process.argv;
 const mod = await import(cheminWorker);
 const W = mod.default, Coordinateur = mod.Coordinateur;
@@ -279,10 +279,10 @@ verifie("essai en IPv6 : au port de Paper sur le PC, aucune box ne le traduit", 
 r = await depuis("82.66.1.7", "/direct/essai", { port: 25005, mot });
 verifie("essai en IPv4 au port du PC : refusé", r.statut === 400, r.j);
 // Héberger.
-ouverts.add("82.66.1.2:25602"); ouverts.add("82.66.1.2:25565"); ouverts.add("82.66.1.2:19202");
+ouverts.add("82.66.1.2:25602"); ouverts.add("82.66.1.2:19202");
 let p = await appel("/prendre", { machine: "pc-hote", pseudo: "Ami" });
-r = await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.2", port25565: true, portBedrock: 19202 });
-verifie("joignable : A vers la box, SRV inchangé", r.j.direct && r.j.joignable && r.j.p25565 && r.j.bedrock && de(NOM)[0].content === "82.66.1.2" && de(NOM)[0].ttl === 60 && srvDe().data.target === NOM, [r.j, entrees]);
+r = await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.2", portBedrock: 19202 });
+verifie("joignable : A vers la box, SRV inchangé", r.j.direct && r.j.joignable && r.j.bedrock && de(NOM)[0].content === "82.66.1.2" && de(NOM)[0].ttl === 60 && srvDe().data.target === NOM, [r.j, entrees]);
 ouverts.delete("82.66.1.2:25602");
 await coord.alarm(); await coord.alarm();
 r = await appel("/etat");
@@ -531,6 +531,29 @@ Date.now = () => vrai() + 5 * 60000;
 await depuis("5.6.8.1", "/acces/jeton", { pseudo: "Copain" }, neuf);
 verifie("l'appli qui a le nouveau code l'est de nouveau", await connue("5.6.8.1"));
 Date.now = vrai;
+
+// Les routes du Worker, lues dans son source : une nouvelle est donc essayée d'office, sans clé, puis par un membre sans aucune
+// permission pendant qu'un autre héberge et passe la main. Il est refusé, sauf ici : lire, dire qui il est, ou ce que l'appli et
+// le plugin envoient sans tenir la place.
+const POUR_TOUS = new Set(("/serveur /etat /droits /pack /personnages /mondes /monde/manques /tuiles/preparer /reperes /inventaire /renoncer "
+  + "/dns /direct/entree /direct/essai /acces/reconnu /acces/mien /acces/jeton /acces/demande").split(" "));
+await admin("/admin/droits", { id: "petit-bois", qui: "tous", droits: { ...rien, mods: false } });
+p = await demander("/prendre", { machine: "pc-hote", pseudo: "Hote" }, { ...neuf, "x-admin": env.ADMIN });
+await demander("/signal", { jeton: p.j.jeton, etat: "enligne", joueurs: [] }, neuf);
+const passe = await demander("/passer", { jeton: p.j.jeton, actif: true }, neuf);
+env.CLE_SITE = "cle-du-site";
+const exemple = { machine: "pc-malo", pseudo: "Copain", id: "petit-bois", qui: "tous", ip: "5.6.7.8", nom: "x", valeurs: { difficulte: "easy" }, fichiers: {}, base: 3 };
+const routes = [...new Set([...readFileSync(cheminWorker, "utf8").matchAll(/(?:url\.pathname === |case )"(\/[a-z][a-z/-]*)"/g)].map((m) => m[1]))].filter((c) => !c.startsWith("/public/"));
+const essayer = async (cle, corps) => { const l = []; for (const c of routes) l.push([c, await demander(c, corps, cle)]); return l; };
+const libres = [...await essayer({}), ...await essayer({}, exemple)].filter(([, x]) => x.statut < 400).map(([c]) => c);
+verifie("aucune route ne répond sans clé (" + routes.length + " essayées)", passe.j.ok && routes.length > 40 && !libres.length, libres);
+// Refusé pour de bon : la clé, la permission ou le jeton de la place. Un autre refus (rien à faire maintenant…) ne prouve rien.
+const refuse = ({ statut, j }) => [401, 403, 426].includes(statut) || (statut === 404 && j.erreur === "route") || (statut === 409 && !!(j.refusDroit || j.raison === "droit" || j.perdu));
+const sansDroit = { ...neuf, "x-compte": "e".repeat(64) }, reserves = (await essayer(sansDroit)).filter(([c, x]) => x.statut < 400 && /^\/(admin|site|compte)\//.test(c)).map(([c]) => c);
+const ouvertes = (await essayer(sansDroit, exemple)).filter(([c, x]) => !POUR_TOUS.has(c) && !refuse(x)).map(([c, x]) => [c, x.statut, x.j.raison || x.j.erreur]);
+verifie("... ni à un membre sans permission : exige-en une (droits), la clé d'admin ou le jeton de la place avant toute autre réponse, sinon range-la dans POUR_TOUS", !reserves.length && !ouvertes.length, [reserves, ouvertes]);
+r = await demander("/dns", { bedrock: "voleur.wdn.gg", console: "Voleur" }, sansDroit);
+verifie("... et l'adresse Bedrock ne se note que de qui peut héberger", r.statut === 200 && r.j.bedrockNote === false && r.j.consoleNote === false, r.j);
 
 api.close();
 console.log("\n" + ok + " réussis, " + ko + " en échec");

@@ -12,7 +12,6 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -317,7 +316,7 @@ namespace Cloudex
         {
             try
             {
-                var d = Json.Lire(Chemins.CleAdminInstallee);
+                var d = Json.LirePrecieux(Chemins.CleAdminInstallee);
                 if (installation == null || Json.Texte(d, "cloud") != installation) return null;
                 return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(Json.Texte(d, "cle")), null, DataProtectionScope.CurrentUser));
             }
@@ -561,8 +560,7 @@ namespace Cloudex
 
         public static string IdAdmin(string machine)
         {
-            using (var sha = SHA256.Create())
-                return Nuage.Hex(sha.ComputeHash(Encoding.UTF8.GetBytes("admin:" + machine))).Substring(0, 12).ToUpperInvariant();
+            return Nuage.Sha("admin:" + machine).Substring(0, 12).ToUpperInvariant();
         }
 
         // La clé d'un autre PC, retirée du Worker : il n'est plus admin.

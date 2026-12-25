@@ -1,4 +1,3 @@
-if (!crypto.subtle.timingSafeEqual) crypto.subtle.timingSafeEqual = (a, b) => { const x = new Uint8Array(a.buffer ? a.buffer.slice(a.byteOffset, a.byteOffset + a.byteLength) : a), y = new Uint8Array(b.buffer ? b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) : b); if (x.length !== y.length) throw new TypeError("longueurs"); let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i]; return d === 0; };
 // Banc de la page publique d'un serveur : site/worker.js relié au Worker cloudex-serveurs, en mémoire.
 // node banc-site.mjs <dépôt>   (copie worker.js en remplaçant les imports de fichiers par des textes)
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
@@ -13,16 +12,12 @@ const src = readFileSync(join(depot, "site/worker.js"), "utf8")
   .replace(/import (\w+) from "\.\/[^"]+";/g, (_, n) => `const ${n} = "<page ${n}>";`);
 writeFileSync(join(dossier, "site.mjs"), src);
 writeFileSync(join(dossier, "pack.js"), readFileSync(join(depot, "site/pack.js"), "utf8"));
-try { writeFileSync(join(dossier, "vignette.js"), readFileSync(join(depot, "site/vignette.js"), "utf8")); } catch (e) {}
-writeFileSync(join(dossier, "jeu.mjs"), readFileSync(join(depot, "app/src/worker/cloudex-serveurs.js"), "utf8"));
-// Le Worker importe ces modules (lancer avec le chargeur .wasm).
-for (const f of ["canal.js", "palworld.js", "palworld-donnees.js", "ooz.wasm", "carte.wasm"]) { try { writeFileSync(join(dossier, f), readFileSync(join(depot, "app/src/worker", f))); } catch (e) {} }
 const Site = (await import(join(dossier, "site.mjs"))).default;
 // Le même Worker avec ses vraies pages : l'accueil et le lien vers l'appli d'une installation guidée.
 writeFileSync(join(dossier, "site-pages.mjs"), readFileSync(join(depot, "site/worker.js"), "utf8")
   .replace(/import (\w+) from "\.\/([^"]+)";/g, (_, n, fichier) => `const ${n} = ${/\.html$/.test(fichier) ? JSON.stringify(readFileSync(join(depot, "site", fichier), "utf8")) : '""'};`));
 const SitePages = (await import(join(dossier, "site-pages.mjs"))).default;
-const jeu = await import(join(dossier, "jeu.mjs"));
+const jeu = await import(join(depot, "app/src/worker/cloudex-serveurs.js"));
 
 const objets = new Map();
 const flux = (v) => new Response(v).body;
@@ -55,7 +50,6 @@ async function site(chemin, { methode = "GET", entetes = {} } = {}) {
   let j = null; try { j = JSON.parse(t); } catch (e) {}
   return { statut: r.status, j, t, r };
 }
-const admin = { "x-admin": "admin-test" };
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 async function deposer(salon, contenu) {
   const b = Buffer.isBuffer(contenu) ? contenu : Buffer.from(contenu); const h = sha(b);
@@ -70,21 +64,6 @@ await SEAU.put("registre/serveurs.json", JSON.stringify({ serveurs: {
   pal: { nom: "Palpagos", code: "PALW-ORLD-PALW", jeu: "palworld", palworld: { motDePasse: "MOTD-EPAL" } },
 }, supprimes: { vieux: { nom: "Ancien", code: "VIEU-XVIE-UXVI" } } }));
 const mc = { "x-code": "ABCD-EFGH-JKMN" };
-
-// level.dat : NBT gzippé, Data.DayTime = 3283 jours et demi, Data.Version.Name = 26.2
-function nbt() {
-  const parts = [];
-  const u8 = (n) => parts.push(Buffer.from([n]));
-  const str = (t) => { const b = Buffer.from(t); const l = Buffer.alloc(2); l.writeUInt16BE(b.length); parts.push(l, b); };
-  const tag = (type, nom) => { u8(type); str(nom); };
-  tag(10, ""); tag(10, "Data");
-  tag(4, "DayTime"); const l = Buffer.alloc(8); l.writeBigInt64BE(BigInt(3283 * 24000 + 12000)); parts.push(l);
-  tag(10, "Version"); tag(8, "Name"); str("26.2"); tag(3, "Id"); const i = Buffer.alloc(4); i.writeInt32BE(4000); parts.push(i); u8(0);
-  tag(9, "ServerBrands"); u8(8); const n = Buffer.alloc(4); n.writeInt32BE(1); parts.push(n); str("Paper");
-  u8(0); u8(0);
-  return gzipSync(Buffer.concat(parts));
-}
-
 
 // Petit encodeur NBT pour le banc : [type, valeur] ; compound = objet, liste = [9, typeElem, [...]].
 function nbtEnc(racine) {
@@ -105,8 +84,19 @@ function nbtEnc(racine) {
   return gzipSync(Buffer.concat(parts));
 }
 
+// Le Cache API de Cloudflare ; à retirer (delete globalThis.caches) en fin de bloc.
+function fauxCache() {
+  const garde = new Map(), cleDe = (c) => (typeof c === "string" ? c : c.url);
+  globalThis.caches = { default: {
+    async match(c) { const x = garde.get(cleDe(c)); return x ? x.clone() : undefined; },
+    async put(c, x) { garde.set(cleDe(c), x); } } };
+  return garde;
+}
+
 let r = await site("/petit-bois");
-verifie("page /<id> servie, CSP avec mc-heads.net", r.statut === 200 && r.t === "<page pageServeur>" && /img-src 'self' data: https:\/\/mc-heads\.net/.test(r.r.headers.get("content-security-policy")), r.statut);
+verifie("page /<id> servie, CSP avec mc-heads.net et assets.mcasset.cloud", r.statut === 200 && r.t === "<page pageServeur>" &&
+  [/img-src 'self' data: https:\/\/mc-heads\.net/, /img-src[^;]*assets\.mcasset\.cloud/, /connect-src 'self' https:\/\/assets\.mcasset\.cloud/]
+    .every((x) => x.test(r.r.headers.get("content-security-policy"))), [r.statut, r.r.headers.get("content-security-policy")]);
 r = await site("/presentation");
 // La landing n'admet que mc-heads.net en plus (têtes du menu « Mes serveurs »), ni mcasset ni iframe.
 verifie("landing inchangée", r.t === "<page page>" && /img-src 'self' data: https:\/\/mc-heads\.net;/.test(r.r.headers.get("content-security-policy")) && /frame-ancestors 'none'/.test(r.r.headers.get("content-security-policy")), r.t);
@@ -200,7 +190,7 @@ const jeton = p.j.jeton;
 await jeuAppel("/signal", { methode: "POST", entetes: mc, corps: { jeton, etat: "enligne", joueurs: ["Tom"] } });
 const u1 = "11111111-2222-3333-4444-555555555555", u2 = "00000000-0000-0000-0009-01f2b3c4d5e6", u3 = "33333333-3333-3333-3333-333333333333";
 const f = {
-  "world/level.dat": await deposer("survie", nbt()),
+  "world/level.dat": await deposer("survie", nbtEnc({ Data: [10, { DayTime: [4, 3283 * 24000 + 12000], Version: [10, { Name: [8, "26.2"], Id: [3, 4000] }], ServerBrands: [9, [8, ["Paper"]]] }] })),
   "usercache.json": await deposer("survie", JSON.stringify([
     { name: "Tom", uuid: u1, expiresOn: "2027-01-10 21:15:00 +0100" },
     { name: ".Lea", uuid: u2, expiresOn: "2027-01-01 10:00:00 +0100" },
@@ -213,7 +203,7 @@ const f = {
     Dimension: [8, "minecraft:the_nether"], Pos: [9, [6, [10.7, 64, -20.2]]],
     Inventory: [9, [10, [
       { Slot: [1, 2], id: [8, "minecraft:diamond_sword"], count: [3, 1], components: [10, { "minecraft:enchantments": [10, { "minecraft:sharpness": [3, 5], "minecraft:mending": [3, 1] }], "minecraft:damage": [3, 300], "minecraft:custom_name": [10, { text: [8, "Excalibur"] }] }] },
-      { Slot: [1, 12], id: [8, "minecraft:oak_log"], count: [3, 64] }]]],
+      { Slot: [1, 12], id: [8, "minecraft:oak_log"], count: [3, 64] }, { Slot: [1, 13], id: [8, "x\" onerror=\"y"], count: [3, 1] }]]],
     equipment: [10, { head: [10, { id: [8, "minecraft:netherite_helmet"], count: [3, 1] }], offhand: [10, { id: [8, "minecraft:shield"], count: [3, 1] }] }],
     EnderItems: [9, [10, [{ Slot: [1, 0], id: [8, "minecraft:elytra"], count: [3, 1] }]]],
   })),
@@ -239,6 +229,7 @@ r = await site("/api/joueur?id=survie&uuid=" + u1);
 const fi = r.j || {};
 verifie("fiche : vie 17,5, faim 18, niveau 30, Nether", r.statut === 200 && fi.vie === 17.5 && fi.faim === 18 && fi.niveau === 30 && fi.dimension === "the_nether" && fi.pos.join() === "10,64,-21", fi);
 const epee = (fi.inventaire || []).find((o) => o.slot === 2);
+verifie("fiche : un objet dont le nom n'est pas un identifiant est laissé de côté", (fi.inventaire || []).length > 1 && !/onerror/.test(JSON.stringify(fi)), fi.inventaire);
 verifie("fiche : épée nommée, enchantée, usée", epee && epee.id === "diamond_sword" && epee.nom === "Excalibur" && epee.degats === 300 && epee.ench.some((e) => e[0] === "sharpness" && e[1] === 5), epee);
 verifie("fiche : casque et bouclier", fi.equipement && fi.equipement.head.id === "netherite_helmet" && fi.equipement.offhand.id === "shield", fi.equipement);
 verifie("fiche : coffre de l'Ender jamais renvoyé", !/elytra|EnderItems/i.test(r.t), r.t);
@@ -246,8 +237,6 @@ r = await site("/api/joueur?id=survie&uuid=pas-un-uuid");
 verifie("fiche : uuid mal formé : 400", r.statut === 400, r.j);
 r = await site("/api/joueur?id=survie&uuid=" + u2);
 verifie("fiche : joueur sans fichier : 404", r.statut === 404, r.j);
-r = await site("/petit-bois");
-verifie("CSP : icônes et noms chez assets.mcasset.cloud", /img-src[^;]*assets\.mcasset\.cloud/.test(r.r.headers.get("content-security-policy")) && /connect-src 'self' https:\/\/assets\.mcasset\.cloud/.test(r.r.headers.get("content-security-policy")), r.r.headers.get("content-security-policy"));
 
 r = await site("/api/serveur?id=foret");
 verifie("serveur d'un jeu retiré : pas de page publique", r.statut === 404, r.j);
@@ -275,11 +264,7 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
 // Échecs passagers (source d'images en panne, fichier du monde illisible un instant) : ils ne
 // doivent pas rester en cache un jour ou une semaine. Faux cache et fausse source, le temps du bloc.
 {
-  const garde = new Map();
-  const cleDe = (c) => (typeof c === "string" ? c : c.url);
-  globalThis.caches = { default: {
-    async match(c) { const x = garde.get(cleDe(c)); return x ? x.clone() : undefined; },
-    async put(c, x) { garde.set(cleDe(c), x); } } };
+  const garde = fauxCache();
   const vraiFetch = globalThis.fetch, vraiGet = SEAU.get;
   let amont = () => new Response("panne", { status: 503 }), appelsAmont = 0;
   globalThis.fetch = async () => { appelsAmont++; return amont(); };
@@ -366,11 +351,7 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
   const c = await site("/api/carte?id=survie");
   const h = c.j && c.j.regions && c.j.regions.overworld && c.j.regions.overworld[0] && c.j.regions.overworld[0][2];
   verifie("(banc) la carte donne la région et son empreinte", h === region.h.slice(0, 16), c.j && c.j.regions);
-  const garde = new Map();
-  const cleDe = (x) => (typeof x === "string" ? x : x.url);
-  globalThis.caches = { default: {
-    async match(x) { const r = garde.get(cleDe(x)); return r ? r.clone() : undefined; },
-    async put(x, r) { garde.set(cleDe(x), r); } } };
+  const garde = fauxCache();
   const vraiGet = SEAU.get, vraiList = SEAU.list;
   const lus = [], listes = [];
   SEAU.get = async function (k) { lus.push(k); return vraiGet.call(this, k); };

@@ -6,15 +6,13 @@
 // --serveur=<id> : serveur affiché au lancement. S'il est inconnu de ce PC, --auto, --synchro-seule et
 //     --maj-plugins ne font rien.
 // cloudex://serveur/<id>[@<installation>][?code=<code>] : lien du site (voir LienCloudex)
-// --ajouter-code=<code> : comme si le joueur le tapait
 // --creer=<id>:<version>[:adresse][:cle=valeur…] : crée « Essai <id> », ex. :mode=creative:operateurs=Kenzo92
-// --donner-adresse : « Lui donner une adresse », pour le serveur affiché
 // --synchro-seule : met ce PC et le cloud d'accord sur le monde, puis ferme
 // --maj-plugins : met à jour les plugins du serveur nommé par --serveur, dans le monde du cloud
 // --publier-appli : envoie cette version à tous ; --moins-de-fichiers : accepte qu'elle en ait nettement moins
-// --sans-adresse (injoignable d'Internet), --auto, --auto-arret=N, --auto-passer=N, --auto-relais, --fermer-apres
+// --sans-adresse (injoignable d'Internet), --auto, --auto-arret=N, --fermer-apres
 // --test-auto : --sans-adresse --auto --auto-arret=8 --fermer-apres
-// --test-perte=N : rend le verrou en douce N s après la mise en ligne ; --test-envoi=N : envoi toutes les N s
+// --test-envoi=N : envoi toutes les N s
 // --apercu : interface remplie d'exemples, sans rien lancer (--apercu-sans-adresse, ou --serveur=creatif)
 // --interface=locale ou =site : force l'une ou l'autre (les options de test montrent sinon la locale)
 // --site-essai=<port> : le site servi par ce PC ; --port-vue=<port> : fenêtre pilotable (essai-windows.mjs)
@@ -25,18 +23,15 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -58,7 +53,7 @@ namespace Cloudex
         static void Main()
         {
             // Lancé par un lien cloudex:// : seul le lien est lu, aucune option (voir LienCloudex.SeulLeLien).
-            var args = LienCloudex.SeulLeLien(Environment.GetCommandLineArgs());
+            var args = LienCloudex.Recus;
             // Lancé sous l'ancien nom de l'exe alors que le nouveau est là (vieux raccourci) : on passe dessus.
             if (MajAppli.SousAncienNom() && File.Exists(Chemins.Exe))
             {
@@ -102,7 +97,6 @@ namespace Cloudex
                 try
                 {
                     MajAppli.Publier(Program.JournalFichier, args.Contains("--moins-de-fichiers"));
-                    Environment.ExitCode = 0;
                 }
                 catch (Exception ex)
                 {
@@ -133,7 +127,7 @@ namespace Cloudex
 
             // Un mutex par dossier : deux copies de l'appli dans deux dossiers sont deux « PC » différents.
             // Son nom ne change pas : une mise à jour ouvrirait la nouvelle à côté de l'ancienne.
-            string nomMutex = "SurvieGIFI-" + Nuage.Hex(SHA256.Create().ComputeHash(Encoding.UTF8.GetBytes(Chemins.Racine.ToLowerInvariant()))).Substring(0, 16)
+            string nomMutex = "SurvieGIFI-" + Nuage.Sha(Chemins.Racine.ToLowerInvariant()).Substring(0, 16)
                 + (options.Apercu ? "-apercu" : "");
             bool cree;
             using (var mutex = new Mutex(true, nomMutex, out cree))
@@ -221,13 +215,11 @@ namespace Cloudex
 
     class Options
     {
-        public bool Apercu, SansAdresse, Auto, AutoRelais, FermerApres, SynchroSeule, MajPlugins;
-        public int AutoArret, AutoPasser, TestPerte;   // secondes après la mise en ligne (0 : jamais)
+        public bool Apercu, SansAdresse, Auto, FermerApres, SynchroSeule, MajPlugins;
+        public int AutoArret;   // secondes après la mise en ligne (0 : jamais)
         public int TestEnvoi;                           // envoi périodique toutes les N s, même sans joueur (test)
         public string Serveur;                          // serveur à afficher au lancement
-        public string CodeTest;                         // code d'accès tapé tout seul au lancement (test)
         public string CreationTest;                     // « id:version[:adresse] » : création lancée toute seule (test, admin)
-        public bool AdresseTest;                        // le serveur affiché reçoit une adresse (test, admin)
         public bool Rangee;                             // --rangee : sans fenêtre, après une mise à jour pendant le sommeil (Fenetre.cs)
         public string Lien, CodeLien;                   // lien cloudex:// reçu (site), et le code d'accès qu'il donne
         public bool InterfaceLocale, InterfaceSite;     // --interface=locale ou site : force ce que montre la fenêtre (Fenetre.cs)
@@ -243,21 +235,15 @@ namespace Cloudex
             bool test = args.Contains("--test-auto");
             SansAdresse = test || args.Contains("--sans-adresse");
             Auto = test || args.Contains("--auto");
-            AutoRelais = args.Contains("--auto-relais");
             FermerApres = test || args.Contains("--fermer-apres");
             AutoArret = test ? 8 : Nombre(args, "--auto-arret=");
-            AutoPasser = Nombre(args, "--auto-passer=");
-            TestPerte = Nombre(args, "--test-perte=");
             TestEnvoi = Nombre(args, "--test-envoi=");
             SynchroSeule = args.Contains("--synchro-seule");
             MajPlugins = args.Contains("--maj-plugins");
             var s = args.FirstOrDefault(x => x.StartsWith("--serveur="));
             if (s != null) Serveur = s.Substring("--serveur=".Length);
-            var c = args.FirstOrDefault(x => x.StartsWith("--ajouter-code="));
-            if (c != null) CodeTest = c.Substring("--ajouter-code=".Length);
             var cr = args.FirstOrDefault(x => x.StartsWith("--creer="));
             if (cr != null) CreationTest = cr.Substring("--creer=".Length);
-            AdresseTest = args.Contains("--donner-adresse");
             Rangee = args.Contains("--rangee");
             InterfaceLocale = args.Contains("--interface=locale");
             InterfaceSite = args.Contains("--interface=site");
@@ -266,7 +252,7 @@ namespace Cloudex
             PortVue = Nombre(args, "--port-vue=");
             Ecran = new[] { "connexion", "creation" }.FirstOrDefault(e => args.Contains("--ecran=" + e));
             CreerSite = args.Contains("--creer-site");
-            Test = Auto || SynchroSeule || MajPlugins || CodeTest != null || CreationTest != null || AdresseTest;
+            Test = Auto || SynchroSeule || MajPlugins || CreationTest != null;
             Lien = args.Skip(1).FirstOrDefault(a => LienCloudex.Lire(a) != null);
             if (Lien != null)
             {
@@ -328,6 +314,9 @@ namespace Cloudex
         // cloudex://fond/… et relier/… : tout se suit dans l'onglet d'où vient le lien, Cloudex reste sans
         // fenêtre.
         public static bool SansFenetre(string lien) { return Relie(lien) || (Forme.IsMatch((lien ?? "").Trim()) && Regex.IsMatch(lien.Trim(), "^cloudex:/*fond/", RegexOptions.IgnoreCase)); }
+
+        // Les arguments de ce lancement, lus ici et nulle part ailleurs.
+        public static string[] Recus { get { return SeulLeLien(Environment.GetCommandLineArgs()); } }
 
         // Si un argument est un lien cloudex://, rien d'autre n'est lu, sauf « --redemarrage ». Windows met
         // le lien tel quel à la place de « %1 » : un guillemet dedans pouvait ajouter des options
@@ -410,7 +399,7 @@ namespace Cloudex
         public static readonly string App = Path.Combine(Racine, "app");
         // Le groupe suivi par ce lancement (Groupes.cs) : tout ce qui dépend de lui est dans son dossier. null : celui de
         // l'installation, rangé à la racine comme avant les groupes. Déclaré avant les chemins qui s'en servent.
-        public static readonly string Groupe = Groupes.Depart(Racine, Environment.GetCommandLineArgs());
+        public static readonly string Groupe = Groupes.Depart(Racine, LienCloudex.Recus);
         public static readonly string RacineGroupe = Groupes.Dossier(Racine, Groupe);
         public static readonly string AppGroupe = Path.Combine(RacineGroupe, "app");
         public static readonly string Serveurs = Path.Combine(RacineGroupe, "serveurs");   // un dossier Paper par serveur
@@ -897,7 +886,6 @@ namespace Cloudex
 
         public static void Fermer(Box.Ouverture o)
         {
-            if (o == null) return;
             if (o.Methode == "windows") FermerWindows(o.Proto, o.Externe, o.IpLocale);
             else Box.Fermer(o);
         }
@@ -1488,7 +1476,6 @@ namespace Cloudex
                     else if (etat == Etat.Demarrage || etat == Etat.EnLigne) { var t = Arreter(null, true); }
                     break;
                 case "laisserTourner":
-                    if (Json.Vrai(message, "toujours")) GarderAllume(true);
                     LaisserTourner();
                     break;
                 case "passer":
@@ -1620,6 +1607,8 @@ namespace Cloudex
         void Initialiser()
         {
             initialise = true;
+            string tenu = new[] { Chemins.Moi, Chemins.ListeServeurs }.FirstOrDefault(Json.Illisible);
+            if (tenu != null) PlusTard(3, () => Bulle("Un autre programme bloque " + Path.GetFileName(tenu) + ". Rien n'est perdu : quitte Cloudex, puis relance-le."));
             if (!Connexion.Prete)
             {
                 // Cloudex tout neuf : l'accueil propose de créer ses serveurs ou d'en rejoindre un.
@@ -1636,8 +1625,6 @@ namespace Cloudex
             if (options.CodeLien != null && options.Serveur != null && MesServeurs.Trouver(options.Serveur) == null) { lienAjoute = options.Lien; AjouterCode(options.CodeLien, true); }
             DemarrerNuage();
             LireInvitation();
-            if (options.CodeTest != null) AjouterCode(options.CodeTest);
-            if (options.AdresseTest) PlusTard(5, DonnerAdresse);
             if (options.CreationTest != null)
             {
                 // Un peu plus tard : le premier tour du cloud (sondage, mise à jour) est passé.
@@ -1969,13 +1956,11 @@ namespace Cloudex
             Instance.Retenir(d);
             RetenirDroits(id, d);
             derniersEtats[id] = Tuple.Create(DateTime.Now, d);
-            try { etatsAutres[id] = Resume(d); }
-            catch { }
+            etatsAutres[id] = Resume(d);
         }
 
         InfosServeur lienEnAttente;   // serveur proposé par un lien cloudex://, tant que le joueur n'a pas répondu
 
-        // Code d'accès tapé par le joueur : le Worker dit à quel serveur il correspond.
         // Le cloud commence à être sondé : au lancement, ou dès qu'une installation est trouvée.
         void DemarrerNuage()
         {
@@ -2175,7 +2160,6 @@ namespace Cloudex
                     entreeEnCours = false;
                 }
                 if (!ouvert) return;
-                if (avant != null) Instance.Oublier();
                 compteTache = null;
                 moi.AQuitter.Clear();
                 moi.Graine = null;
@@ -2277,7 +2261,7 @@ namespace Cloudex
         // l'erreur s'il en manque.
         async Task<Tuple<int, string>> RamenerServeurs(Dictionary<string, object> donnees)
         {
-            var codes = Val.Liste(donnees, "codes").Select(c => c as string).Where(c => !string.IsNullOrEmpty(c)).ToList();
+            var codes = Json.Textes(donnees, "codes").Where(c => !string.IsNullOrEmpty(c)).ToList();
             if (codes.Count == 0) return Tuple.Create(0, "Ce compte n'a encore aucun serveur.");
             int revenus = 0, manques = 0;
             foreach (var code in codes)
@@ -2399,12 +2383,15 @@ namespace Cloudex
             var corps = CorpsCompte(phrase);
             // Phrase connue mais plus aucun serveur au lancement (serveurs.json perdu) : « retrouver » garde ce
             // que le compte avait, « synchro » l'effacerait avant que la phrase soit retapée.
-            string action = phrase == null ? "creer" : codes == "" && codesCompte == null ? "retrouver" : "synchro";
+            bool perdue = phrase != null && MesServeurs.Perdue;
+            string action = phrase == null ? "creer" : perdue || codes == "" && codesCompte == null ? "retrouver" : "synchro";
             string admin = action == "creer" && codes == "" && EstAdmin ? Admin.Cle : null;
             string cloud = Connexion.Url;
             var r = await Task.Run(() => Compte.Appeler(action, corps, admin));
+            var rendus = r.Ok && perdue && cloud == Connexion.Url ? new Dictionary<string, object>(r.Donnees) : null;
             if (r.Donnees != null) r.Donnees.Remove("codes");   // la page n'en a pas besoin
             if (cloud != Connexion.Url) return r;   // réponse du cloud d'avant
+            if (rendus != null) RamenerPerdus(rendus);
             if (r.Ok && phrase == null && moi.Phrase == null)
             {
                 moi.Phrase = Json.Texte(r.Donnees, "phrase");
@@ -2414,6 +2401,17 @@ namespace Cloudex
             codesCompte = codes;
             prochainCompte = DateTime.Now + (r.Ok ? TimeSpan.FromDays(1) : TimeSpan.FromMinutes(10));
             return r;
+        }
+
+        // Tant que tout n'est pas revenu, le compte garde ce qu'il avait (« retrouver ») et la demande repart.
+        async void RamenerPerdus(Dictionary<string, object> compte)
+        {
+            try
+            {
+                if (Json.Textes(compte, "codes").Any() && (await RamenerServeurs(compte)).Item2 != null) prochainCompte = DateTime.Now.AddMinutes(10);
+                else { MesServeurs.Perdue = false; MesServeurs.Enregistrer(); }
+            }
+            catch (Exception ex) { Journal("[Appli] Serveurs de ce compte pas tous revenus : " + ex.Message); }
         }
 
         async void SynchroCompte()
@@ -2582,8 +2580,7 @@ namespace Cloudex
                 reponse["ids"] = serveurs.Keys.Concat(supprimes.Keys).ToArray();
                 serveursRegistre = serveurs;
             }
-            catch (AccesRefuseException) { reponse["erreur"] = "la clé d'admin de ce PC est refusée par le cloud"; }
-            catch (Exception ex) { reponse["erreur"] = ex.Message; }
+            catch (Exception ex) { reponse["erreur"] = RaisonAdmin(ex); }
             try
             {
                 var v = await versions;
@@ -2619,8 +2616,7 @@ namespace Cloudex
                 PosterDomaine("infos", infos);
                 if (infos["attenteDesec"] != null && arretDomaine == null) RelierDomaine(AttendreDesec);
             }
-            catch (AccesRefuseException) { PosterDomaine("erreur", "la clé d'admin de ce PC est refusée par le cloud"); }
-            catch (Exception ex) { PosterDomaine("erreur", ex.Message); }
+            catch (Exception ex) { PosterDomaine("erreur", RaisonAdmin(ex)); }
         }
 
         // travail : rend le domaine prêt. Un seul à la fois, le dernier demandé gagne.
@@ -2632,8 +2628,7 @@ namespace Cloudex
             string pret = null, erreur = null;
             try { pret = await Task.Run(() => travail(arret.Token)); }
             catch (OperationCanceledException) { }
-            catch (AccesRefuseException) { erreur = "la clé d'admin de ce PC est refusée par le cloud"; }
-            catch (Exception ex) { erreur = ex.Message; }
+            catch (Exception ex) { erreur = RaisonAdmin(ex); }
             if (arret != arretDomaine) return;
             arretDomaine = null;
             if (arret.IsCancellationRequested) return;
@@ -2675,11 +2670,15 @@ namespace Cloudex
             Poster(new Dictionary<string, object> { { "type", "site" }, { cle, valeur } });
         }
 
+        static string RaisonAdmin(Exception ex)
+        {
+            return ex is AccesRefuseException ? "la clé d'admin de ce PC est refusée par le cloud" : ex.Message;
+        }
+
         async void InfosSite()
         {
             try { PosterSite("infos", await Task.Run(() => AdresseSite.Infos())); }
-            catch (AccesRefuseException) { PosterSite("erreur", "la clé d'admin de ce PC est refusée par le cloud"); }
-            catch (Exception ex) { PosterSite("erreur", ex.Message); }
+            catch (Exception ex) { PosterSite("erreur", RaisonAdmin(ex)); }
         }
 
         // travail : rend la nouvelle adresse du site, ou null si elle n'a pas changé. Un seul à la fois.
@@ -2690,8 +2689,7 @@ namespace Cloudex
             string cloud = Connexion.Url, site = null, erreur = null;
             try { site = await Task.Run(() => travail(arret.Token)); }
             catch (OperationCanceledException) { }
-            catch (AccesRefuseException) { erreur = "la clé d'admin de ce PC est refusée par le cloud"; }
-            catch (Exception ex) { erreur = ex.Message; }
+            catch (Exception ex) { erreur = RaisonAdmin(ex); }
             arretSite = null;
             if (Connexion.Url != cloud) return;
             if (erreur != null) Journal("[Appli] Adresse du site : " + erreur);
@@ -2853,8 +2851,7 @@ namespace Cloudex
             bool annule = false;
             try { d = apercu ? await SimulerCreation(c) : await Task.Run(() => c.Lancer()); }
             catch (OperationCanceledException) { annule = true; }
-            catch (AccesRefuseException) { erreur = "la clé d'admin de ce PC est refusée par le cloud"; }
-            catch (Exception ex) { erreur = ex.Message; }
+            catch (Exception ex) { erreur = RaisonAdmin(ex); }
             creationEnCours = false;
             annulCreation = null;
             FermerVueCoop();
@@ -2868,7 +2865,6 @@ namespace Cloudex
             }
 
             Journal("[Appli] Serveur « " + c.Nom + " » créé.");
-            if (apercu && c.Joignable && MesServeurs.Trouver(c.Id) != null) MesServeurs.Trouver(c.Id).Joignable = true;
             foreach (var remarque in c.Remarques) Journal("[Appli] À noter : " + remarque + ".");
             PosterCreation(new Dictionary<string, object>
             {
@@ -2903,34 +2899,21 @@ namespace Cloudex
         // Aperçu : les étapes défilent, sans rien télécharger ni enregistrer.
         async Task<Dictionary<string, object>> SimulerCreation(Creation c)
         {
-            if (c.Palworld)
+            long taille = c.Palworld ? 5400000000L : 64000000L;
+            foreach (var e in new[]
             {
-                c.Etape("verif", "Vérification du nom et de l'adresse…", 0, 0);
-                await Task.Delay(1200, c.Annulation);
-                for (int i = 1; i <= 20; i++)
-                {
-                    await Task.Delay(120, c.Annulation);
-                    c.Etape("telechargement", "Installation du serveur dédié Palworld…", i * 270000000L, 5400000000L);
-                }
-                c.Etape("lancement", c.SourcePalworld != null ? "Copie du monde (l'original n'est pas touché)…" : "Premier lancement du serveur dédié (création du monde)…", 0, 0);
-                await Task.Delay(1500, c.Annulation);
-                c.Etape("enregistrement", "Enregistrement du serveur…", 0, 0);
-                await Task.Delay(1500, c.Annulation);
-                c.Code = "ABCD-EFGH-JKMN";
-                return new Dictionary<string, object>();
-            }
-            var etapes = new List<string[]> { new[] { "verif", "Vérification du nom et de l'adresse…" } };
-            etapes.Add(new[] { "telechargement", "1/5 : Paper " + c.Version + " build 12…" });
-            etapes.Add(new[] { "lancement", "Premier lancement de Paper (création du monde)…" });
-            etapes.Add(new[] { "enregistrement", "Enregistrement du serveur…" });
-            foreach (var e in etapes)
+                new[] { "verif", "Vérification du nom et de l'adresse…" },
+                new[] { "telechargement", c.Palworld ? "Installation du serveur dédié Palworld…" : "1/5 : Paper " + c.Version + " build 12…" },
+                new[] { "lancement", c.SourcePalworld != null ? "Copie du monde (l'original n'est pas touché)…" : "Premier lancement " + (c.Palworld ? "du serveur dédié" : "de Paper") + " (création du monde)…" },
+                new[] { "enregistrement", "Enregistrement du serveur…" }
+            })
             {
                 c.Etape(e[0], e[1], 0, 0);
                 if (e[0] == "telechargement")
                     for (int i = 1; i <= 20; i++)
                     {
                         await Task.Delay(100, c.Annulation);
-                        c.Etape(e[0], e[1], i * 3200000L, 64000000L);
+                        c.Etape(e[0], e[1], i * taille / 20, taille);
                     }
                 await Task.Delay(1500, c.Annulation);
             }
@@ -2956,8 +2939,7 @@ namespace Cloudex
                 if (apercu) await Task.Delay(1500);
                 else await Task.Run(() => DonnerAdresseCloud(s));
             }
-            catch (AccesRefuseException) { erreur = "la clé d'admin de ce PC est refusée par le cloud"; }
-            catch (Exception ex) { erreur = ex.Message; }
+            catch (Exception ex) { erreur = RaisonAdmin(ex); }
             adresseEnCours = false;
             if (erreur != null)
             {
@@ -2968,7 +2950,7 @@ namespace Cloudex
             Journal("[Appli] « " + s.Nom + " » a maintenant une adresse. Elle marchera dès son prochain démarrage.");
             PosterAdresse(new Dictionary<string, object> { { "fini", true } });
             if (apercu) { s.Joignable = true; EnvoyerEtat(); return; }
-            RafraichirServeur(s);
+            await RafraichirInfos(s);
         }
 
         void DonnerAdresseCloud(InfosServeur s)
@@ -2989,21 +2971,6 @@ namespace Cloudex
         {
             m["type"] = "adresse";
             Poster(m);
-        }
-
-        // Infos à jour d'un serveur de la liste (son adresse a changé).
-        async void RafraichirServeur(InfosServeur s)
-        {
-            if (s == actuel) { await RafraichirInfos(); return; }
-            try
-            {
-                var r = await Task.Run(() => Nuage.Appeler("GET", "/serveur", null, null, null, 15000, s.Code));
-                if (!r.Ok) return;
-                s.MajDepuis(r.Donnees);
-                MesServeurs.Enregistrer();
-                EnvoyerEtat();
-            }
-            catch { }
         }
 
         // Installation d'avant les codes : l'ancienne clé partagée donne le code de son serveur.
@@ -3039,23 +3006,20 @@ namespace Cloudex
             }
         }
 
-        // Nom et adresses à jour du serveur affiché.
-        async Task<bool> RafraichirInfos()
+        // Nom et adresses à jour du serveur affiché, ou d'un autre de la liste.
+        async Task<bool> RafraichirInfos(InfosServeur s = null)
         {
-            var s = actuel;
+            s = s ?? actuel;
             if (s == null) return false;
-            prochainesInfos = DateTime.Now.AddMinutes(10);
+            if (s == actuel) prochainesInfos = DateTime.Now.AddMinutes(10);
             try
             {
                 var r = await Task.Run(() => Nuage.Appeler("GET", "/serveur", null, null, null, 15000, s.Code));
                 if (!r.Ok) return false;
                 s.MajDepuis(r.Donnees);
                 MesServeurs.Enregistrer();
-                if (s == actuel)
-                {
-                    Text = Chemins.NomAppli + " – " + s.Nom;
-                    EnvoyerEtat();
-                }
+                if (s == actuel) Text = Chemins.NomAppli + " – " + s.Nom;
+                EnvoyerEtat();
                 return true;
             }
             catch (AccesRefuseException ex)
@@ -3164,8 +3128,7 @@ namespace Cloudex
                     if (!r.Ok) erreur = RefusSuppression(r.Donnees);
                 }
             }
-            catch (AccesRefuseException) { erreur = "la clé d'admin de ce PC est refusée par le cloud"; }
-            catch (Exception ex) { erreur = ex.Message; }
+            catch (Exception ex) { erreur = RaisonAdmin(ex); }
             suppressionEnCours = false;
             if (erreur != null)
             {
@@ -3577,10 +3540,10 @@ namespace Cloudex
         }
 
         // Données d'exemple pour vérifier l'interface sans lancer le serveur.
-        // --apercu-vide : écran du premier lancement (aucun code) ; --apercu-arrete : serveur arrêté.
+        // --apercu-vide : écran du premier lancement (aucun code).
         void RemplirApercu()
         {
-            var args = Environment.GetCommandLineArgs();
+            var args = LienCloudex.Recus;
             if (args.Contains("--apercu-vide")) { EnvoyerEtat(); return; }
             var lagon = new InfosServeur
             {
@@ -3619,13 +3582,6 @@ namespace Cloudex
             actuel = lagon;
             Text = Chemins.NomAppli + " – " + lagon.Nom;
             pluginsEnRetard = new List<string> { "Geyser 2.12.0 (build 1265)", "ViaVersion 5.12.1", "ViaBackwards 5.12.1" };
-            if (args.Contains("--apercu-arrete"))
-            {
-                distant = new Dictionary<string, object> { { "generation", 1L }, { "maintenant", Epoque() } };
-                Journal("[Appli] Prêt. Clique sur « Héberger chez moi » pour lancer le serveur.");
-                EnvoyerEtat();
-                return;
-            }
             // Qui peut entrer : une demande, un pote d'un nouvel endroit, la liste.
             {
                 long t = Epoque();
@@ -3785,7 +3741,7 @@ namespace Cloudex
                             + " : rien n'est fait sur " + s.Nom + ".");
                         // --fermer-apres : un serveur que ce PC ne connaît pas, et qu'aucun code ne va
                         // ajouter, ne sera jamais affiché. On ferme, pour qu'un essai ne reste pas bloqué.
-                        if (options.FermerApres && inconnu && options.CodeTest == null && options.CodeLien == null
+                        if (options.FermerApres && inconnu && options.CodeLien == null
                             && etat == Etat.Arrete && jeton == null)
                         {
                             fermetureForcee = true;
@@ -3868,11 +3824,6 @@ namespace Cloudex
                     OublierBox();
                 }
                 else Precharger();
-            }
-            else if (options.AutoRelais && jeton == null && etat == Etat.Arrete && h != null && !EstMoi(h))
-            {
-                var p = Json.Dico(h, "passage");
-                if (p != null && Json.Dico(p, "candidat") == null) PrendreRelais();
             }
             if (!rattrapageFait && jeton == null && etat == Etat.Arrete && !majEnCours && !reparationEnCours && synchro.EnvoiEnAttente && DateTime.Now >= prochainRattrapage) Rattraper();
             EnvoyerEtat();
@@ -4236,8 +4187,7 @@ namespace Cloudex
                 ChangerEtat(Etat.Arrete, "Ton invitation pour ce serveur ne marche plus. Demande un nouveau lien à l'admin.");
                 return -1;
             }
-            long generation = await Prendre("Réservation du serveur…", pour, malgre);
-            return generation;
+            return await Prendre("Réservation du serveur…", pour, malgre);
         }
 
         // Le verrou a été perdu pendant une étape (repris par un autre PC) : ce PC s'arrête là.
@@ -4279,9 +4229,16 @@ namespace Cloudex
             catch (Exception ex) { Journal("[Appli] Joueurs Bedrock : choix pas appliqué cette fois : " + ex.Message); }
             try
             {
-                var faits = await Task.Run(() => Plugins.MettreAJour(dossier, plusTard));
+                var muets = new List<string>();
+                var faits = await Task.Run(() =>
+                {
+                    var f = Plugins.MettreAJour(dossier, plusTard);
+                    if (Plugins.AMettreAJour(dossier)) muets = Plugins.DerniersEnCache(true).Muets.Where(m => File.Exists(Path.Combine(dossier, m))).Select(Path.GetFileNameWithoutExtension).ToList();
+                    return f;
+                });
                 if (faits.Count > 0) Journal("[Appli] Plugins mis à jour : " + string.Join(", ", faits) + ".");
-                if (plusTard.Count == 0) PluginsAJour();
+                if (muets.Count > 0) Journal("[Appli] Panne temporaire : la dernière version de " + string.Join(", ", muets) + " n'a pas pu être vérifiée. Le serveur part avec celle qu'il a.");
+                else if (plusTard.Count == 0) PluginsAJour();
             }
             catch (Exception ex) { Journal("[Appli] Plugins pas mis à jour pour l'instant (lancement avec ceux du monde) : " + ex.Message); }
             if (plusTard.Count > 0) PrechargerPlugins(plusTard);
@@ -4367,7 +4324,7 @@ namespace Cloudex
             string dossier = Ici.Envoi + "-plugins";
             Manifeste base_ = null, publie = null;
             var nouveaux = new Dictionary<string, string>();
-            List<string> faits = null;
+            List<string> faits = null, muets = null;
             string erreur = null;
             ChangerEtat(Etat.Synchro, consoles ? "Ajout de MCXboxBroadcast au serveur…" : "Recherche de mises à jour des plugins (Geyser, ViaVersion)…");
             try
@@ -4383,16 +4340,13 @@ namespace Cloudex
                     base_ = sync.Telecharger(generation);
                     if (Directory.Exists(dossier)) Directory.Delete(dossier, true);
                     var derniers = Plugins.Derniers();
-                    var retard = Plugins.EnRetard(rel =>
-                    {
-                        Fichier f;
-                        return base_.Fichiers.TryGetValue(rel.Replace('\\', '/'), out f) ? f.H : null;
-                    }, derniers);
+                    muets = derniers.Muets.Where(f => base_.Empreinte(f) != null).Select(Path.GetFileNameWithoutExtension).ToList();
+                    var retard = Plugins.EnRetard(base_.Empreinte, derniers.Frais);
                     // L'extension des consoles n'est pas encore dans le monde : EnRetard l'ignore.
                     if (consoles && !base_.Fichiers.ContainsKey(Consoles.Fichier.Replace('\\', '/')))
                     {
-                        var ext = derniers.FirstOrDefault(p => p.Fichier == Consoles.Fichier);
-                        if (ext == null) throw new Exception("MCXboxBroadcast introuvable sur GitHub pour l'instant");
+                        var ext = derniers.Frais.FirstOrDefault(p => p.Fichier == Consoles.Fichier);
+                        if (ext == null) throw new Exception("panne temporaire chez GitHub");
                         retard.Add(ext);
                     }
                     foreach (var p in retard)
@@ -4430,13 +4384,20 @@ namespace Cloudex
                     + erreur + "). Réessaie dans un moment.");
                 return;
             }
-            PluginsAJour();
+            if (muets == null || muets.Count == 0) PluginsAJour();
             if (consoles && publie != null)
             {
                 consolesInstallees = true;
                 pluginsManifeste = publie;
                 Journal("[Appli] MCXboxBroadcast ajouté au serveur (génération " + publie.Generation + "). Héberge-le pour connecter son compte console.");
                 ChangerEtat(Etat.Arrete, "Serveur ouvert aux consoles. Héberge-le maintenant pour connecter son compte Microsoft.");
+                return;
+            }
+            if (faits.Count == 0 && muets != null && muets.Count > 0)
+            {
+                string panne = "Panne temporaire : la dernière version de " + string.Join(", ", muets) + " n'a pas pu être vérifiée. Les plugins restent comme ils sont.";
+                Journal("[Appli] " + panne);
+                ChangerEtat(Etat.Arrete, panne);
                 return;
             }
             if (faits.Count == 0)
@@ -4479,10 +4440,9 @@ namespace Cloudex
 
         // Ce qu'un retour à une sauvegarde remet : le monde, rien d'autre (plugins et réglages restent).
         // Palworld : tout le dossier du monde sauf ses réglages (PalWorldSettings.ini) et ses bannis.
-        static bool DuMonde(string relatif, bool palworld)
+        static bool DuMondePalworld(string relatif)
         {
-            if (palworld) return !relatif.Equals("PalWorldSettings.ini", StringComparison.OrdinalIgnoreCase) && relatif != BannisPalworld.Fichier;
-            return MondeMinecraft.Dossier(relatif) != null;
+            return !relatif.Equals("PalWorldSettings.ini", StringComparison.OrdinalIgnoreCase) && relatif != BannisPalworld.Fichier;
         }
 
         static string Quand(long ms)
@@ -4506,7 +4466,7 @@ namespace Cloudex
             await Task.Run(() =>
             {
                 var points = new List<PointSauvegarde>();
-                try { points = SauvegardesLocales.Lister(dossier); taille = SauvegardesLocales.Taille(dossier); }
+                try { points = SauvegardesLocales.Lister(dossier); taille = Stockage.Taille(dossier); }
                 catch { }
                 var dansLeCloud = new HashSet<long>();
                 try
@@ -4715,7 +4675,7 @@ namespace Cloudex
                     // Minecraft : seuls les dossiers du monde que la sauvegarde contient sont remplacés.
                     var gardes = monde.Keys.ToList();
                     bool logiciel = !pal && MondeMinecraft.LogicielRevient(base_.Fichiers, lireCloud(base_), monde, lire);
-                    Func<string, bool> remis = k => pal ? DuMonde(k, true) : MondeMinecraft.Remis(k, gardes) || (logiciel && MondeMinecraft.DuLogiciel(k));
+                    Func<string, bool> remis = k => pal ? DuMondePalworld(k) : MondeMinecraft.Remis(k, gardes) || (logiciel && MondeMinecraft.DuLogiciel(k));
                     var fichiers = base_.Fichiers.Where(e => !remis(e.Key)).ToDictionary(e => e.Key, e => e.Value, StringComparer.OrdinalIgnoreCase);
                     foreach (var e in monde.Where(e => remis(e.Key))) fichiers[e.Key] = e.Value;
                     if (!SynchroServeur.AUnMonde(fichiers)) throw new Exception("cette sauvegarde n'a pas de monde");
@@ -4741,7 +4701,6 @@ namespace Cloudex
             finally { Progression(null, 0, 0); }
             if (VerrouLache()) return "quelqu'un a repris le serveur entre-temps";
             await Liberer(false);
-            if (erreur == null && publie == null) erreur = "le serveur a été repris entre-temps";
             if (erreur != null)
             {
                 Journal("[Appli] Monde pas remis à la sauvegarde : " + erreur);
@@ -4769,7 +4728,7 @@ namespace Cloudex
             pluginsEnCours = true;
             pluginsGeneration = generation;
             prochainsPlugins = DateTime.Now.AddHours(1);
-            bool consoles = false;
+            bool consoles = false, muet = false;
             try
             {
                 var retard = await Task.Run(() =>
@@ -4781,14 +4740,8 @@ namespace Cloudex
                     else
                     {
                         if (generation <= 0) return new List<Plugins.AFaire>();   // cloud vide
-                        var local = sync.Local;
-                        lu = local != null && local.Generation == generation ? local
-                            : connu != null && connu.Generation == generation ? connu : sync.Telecharger(generation);
-                        empreinte = rel =>
-                        {
-                            Fichier f;
-                            return lu.Fichiers.TryGetValue(rel.Replace('\\', '/'), out f) ? f.H : null;
-                        };
+                        lu = ManifesteDe(generation, sync, connu);
+                        empreinte = lu.Empreinte;
                     }
                     consoles = empreinte(Consoles.Fichier) != null;
                     var enRetard = Plugins.EnRetard(empreinte, derniers);
@@ -4801,6 +4754,9 @@ namespace Cloudex
                         aPrendre.Add(chunky);
                     // Bedrock choisi depuis un autre PC : prêt avant que celui-ci héberge.
                     if (s.Bedrock == true) aPrendre.AddRange(derniers.Where(p => Plugins.DeBedrock(p) && empreinte(p.Fichier) == null));
+                    // Pas pris à la création, leur site étant en panne.
+                    if (empreinte(@"plugins\" + Plugins.AAjouter) != null) aPrendre.AddRange(derniers.Where(p => Plugins.DeVia(p.Fichier) && empreinte(p.Fichier) == null));
+                    muet = derniers.Muets.Count > 0;
                     if (aPrendre.Count > 0)
                         Task.Run(() =>
                         {
@@ -4811,6 +4767,7 @@ namespace Cloudex
                 });
                 // Plugins mis à jour pendant la vérification : son résultat est périmé.
                 if (s != actuel || numero != pluginsVerification) return;
+                if (muet) prochainsPlugins = DateTime.Now.AddMinutes(10);
                 consolesInstallees = consoles || (dossierLocal && Consoles.Installee(Ici.Dossier));
                 if (lu != null && lu != sync.Local) pluginsManifeste = lu;
                 var avant = pluginsEnRetard;
@@ -4821,7 +4778,7 @@ namespace Cloudex
             }
             catch
             {
-                // GeyserMC, Hangar ou le cloud ne répondent pas : nouvel essai dans 10 min.
+                // Le cloud ne répond pas : nouvel essai dans 10 min.
                 if (s == actuel) prochainsPlugins = DateTime.Now.AddMinutes(10);
             }
             finally { pluginsEnCours = false; }
@@ -4879,8 +4836,7 @@ namespace Cloudex
                 SauvegarderMonde("conflit", fichiers);
                 JournalUi("[Appli] Le monde Palworld de ce PC a un fichier incomplet (arrêt en pleine écriture) : gardé dans ses sauvegardes, le monde du cloud passe devant.");
                 synchro.IgnorerChangements = true;
-                var m0 = synchro.Telecharger(generation);
-                synchro.Recuperer(fichiers, m0, annulation);
+                synchro.Recuperer(fichiers, synchro.Telecharger(generation), annulation);
                 return;
             }
 
@@ -4909,8 +4865,7 @@ namespace Cloudex
                 if (!SynchroServeur.AUnMonde(fichiers) && SynchroServeur.AUnMonde(local.Fichiers))
                 {
                     JournalUi("[Appli] Le dossier du serveur sur ce PC n'a plus de monde : il est repris dans le cloud.");
-                    var m1 = synchro.Telecharger(generation);
-                    synchro.Recuperer(fichiers, m1, annulation);
+                    synchro.Recuperer(fichiers, synchro.Telecharger(generation), annulation);
                     return;
                 }
                 // Ce PC a plus récent que le cloud (partie interrompue avant l'envoi) : on l'envoie.
@@ -4999,6 +4954,7 @@ namespace Cloudex
 
         void LancerServeur()
         {
+            if (LancementRefuse()) return;
             ReglagesAuLancement();
             port = LirePropriete("server-port", 25005);
             maxJoueurs = LirePropriete("max-players", 20);
@@ -5009,7 +4965,7 @@ namespace Cloudex
             bedrockReseau = false;
             // Fabric ou NeoForge (Mods.cs) : ni plugins, ni réglages de Paper, ni Bedrock.
             bool modde = modsLances != null && modsLances.Modde;
-            if (Creation.NetherNet && AvecAdresse && !modde && actuel.Bedrock != false)
+            if (AvecAdresse && !modde && actuel.Bedrock != false)
             {
                 portBedrock = PortEmplacement("bedrock");
                 if (portBedrock < 1024 || portBedrock > 65535) portBedrock = 0;
@@ -5020,7 +4976,7 @@ namespace Cloudex
                     && ConnexionDirecte.ParefeuOuvert(Chemins.Java, 6) && ConnexionDirecte.ParefeuOuvert(Chemins.Java, 17);
             }
             lancement++;
-            nxsOccupe = Creation.NetherNet;
+            nxsOccupe = true;
             nxsDepuis = DateTime.Now;
             annonceEnAttente = nxsRessaye = nxsEchec = annonceDonnee = false;
             adresseEtat = "";
@@ -5170,8 +5126,8 @@ namespace Cloudex
             if (Consoles.Dit(tete.Value)) TraiterLigneConsoles(corps);
             // Fin d'une inscription chez Warden, réussie ou non (au lancement ou après un rechargement).
             var w = AdresseWarden.Match(corps);
-            bool nxsFini = Creation.NetherNet && (w.Success
-                || corps.StartsWith("Could not start the external signaling service") || corps.StartsWith("Could not register with the external signaling service"));
+            bool nxsFini = w.Success
+                || corps.StartsWith("Could not start the external signaling service") || corps.StartsWith("Could not register with the external signaling service");
             if (nxsFini)
             {
                 nxsOccupe = false;
@@ -5202,13 +5158,6 @@ namespace Cloudex
                 // Sans la garde du plugin (ancien plugin gardé, pas de code), le serveur ne s'ouvre pas à Internet.
                 if (AvecAdresse) OuvrirAuxJoueurs(directPrevu && gardeDirect);
                 if (options.AutoArret > 0) PlusTard(options.AutoArret, () => { if (etat == Etat.EnLigne) { var t = Arreter(null); } });
-                if (options.AutoPasser > 0) PlusTard(options.AutoPasser, LancerPassage);
-                if (options.TestPerte > 0) PlusTard(options.TestPerte, () =>
-                {
-                    string j = jeton;
-                    Journal("[Appli] Test : verrou rendu en douce (l'appli croit encore le tenir).");
-                    Task.Run(() => Nuage.Appeler("POST", "/liberer", new Dictionary<string, object> { { "jeton", j } }));
-                });
             }
             if (attenteSauvegarde != null && Sauvegardee.IsMatch(corps)) attenteSauvegarde.TrySetResult(true);
             var m = Rejoint.Match(corps);
@@ -5268,7 +5217,7 @@ namespace Cloudex
         // fois le serveur prêt, puis on recharge Geyser.
         void AppliquerAnnonce()
         {
-            if (!Creation.NetherNet || annonceBedrock == null || etat != Etat.EnLigne || serveur == null || serveur.HasExited) return;
+            if (annonceBedrock == null || etat != Etat.EnLigne || serveur == null || serveur.HasExited) return;
             // Rechargé pendant qu'il s'inscrit, Geyser n'arrive plus à s'inscrire (« State directory
             // is already active ») : on attend la fin de son inscription, une minute au plus.
             int attente = 61 - (int)(DateTime.Now - nxsDepuis).TotalSeconds;
@@ -5416,15 +5365,7 @@ namespace Cloudex
                 await Task.Run(() => Palworld.Installer(JournalUi, (t, f, n) => Ui(() => Progression(t, f, n))));
                 return true;
             }
-            catch (Exception ex)
-            {
-                if (Palworld.Installe())
-                {
-                    Journal("[Appli] Serveur dédié pas mis à jour (" + ex.Message + ") : il se lance dans sa version actuelle.");
-                    return true;
-                }
-                erreur = ex.Message;
-            }
+            catch (Exception ex) { erreur = ex.Message; }
             finally { Progression(null, 0, 0); }
             // Hors du catch : C# 5 (csc du .NET Framework) n'y permet pas d'await.
             Journal("[Appli] Le serveur dédié Palworld n'a pas pu s'installer : " + erreur);
@@ -5435,6 +5376,7 @@ namespace Cloudex
 
         void LancerPalworld()
         {
+            if (LancementRefuse()) return;
             port = Palworld.PortJeu;
             maxJoueurs = 32;
             joueurs.Clear();
@@ -5541,7 +5483,6 @@ namespace Cloudex
                     ChangerEtat(Etat.EnLigne, options.SansAdresse ? "Serveur prêt (sans adresse : test)." : AvecAdresse ? "Serveur prêt. Ouverture de l'adresse…" : detail);
                     if (AvecAdresse) OuvrirAuxJoueurs(directPrevu);
                     if (options.AutoArret > 0) PlusTard(options.AutoArret, () => { if (etat == Etat.EnLigne) { var t = Arreter(null); } });
-                    if (options.AutoPasser > 0) PlusTard(options.AutoPasser, LancerPassage);
                     return;
                 }
                 prochainPalworld = DateTime.Now.AddSeconds(10);
@@ -5715,7 +5656,7 @@ namespace Cloudex
             synchroEnCours = true;
             // Chunky en pause pendant l'écriture coupée : il reprend au tour suivant si personne n'est là.
             if (pregen == "en-cours") PauserPreGeneration("envoi du monde au cloud");
-            bool ecritureCoupee = false;
+            bool ecritureCoupee = false, aEnvoyer = activite, parti = false;
             try
             {
                 await verrouEnvoi.WaitAsync();
@@ -5760,6 +5701,7 @@ namespace Cloudex
                     envoi.EnJeu = true;
                     await Task.Run(() => synchro.Publier(envoi, j, generationBase, PseudoIci));
                     Journal("[Appli] Monde envoyé au cloud (" + envoi.Objets.Count + " fichier(s) modifié(s)).");
+                    parti = true;
                     return true;
                 }
                 finally { verrouEnvoi.Release(); }
@@ -5773,6 +5715,7 @@ namespace Cloudex
             finally
             {
                 if (ecritureCoupee && serveur != null && !serveur.HasExited) EnvoyerCommande("save-on");
+                if (!parti && aEnvoyer) activite = true;   // la fin de la partie reste à envoyer, même serveur vide
                 synchroEnCours = false;
                 Progression(null, 0, 0);
             }
@@ -6469,7 +6412,7 @@ namespace Cloudex
         {
             if (cacheJavaEnCours || actuel == null || EstPalworld || synchro == null || etat != Etat.Arrete || jeton != null || relais || apercu
                 || majEnCours || synchroEnCours || creationEnCours || fermetureDemandee || finServeurEnCours || (avance != null && !avance.IsCompleted)
-                || (allegement != null && !allegement.IsCompleted)) return;
+                || (allegement != null && !allegement.IsCompleted) || ConfianceAFaire()) return;
             string dossier = Ici.Dossier, aot = DossierAot, jvm = ReglagesJvm(), cle;
             try { cle = dossier + "|" + jvm + "|" + File.GetLastWriteTimeUtc(Path.Combine(dossier, "server.jar")).Ticks; }
             catch { return; }
@@ -6578,8 +6521,7 @@ namespace Cloudex
                     // Extinction annulée : l'arrêt en cours finit normalement, l'appli reste ouverte.
                     extinction = fermetureDemandee = false;
                     ExtinctionAnnulee();
-                    try { ShutdownBlockReasonDestroy(Handle); }
-                    catch { }
+                    ShutdownBlockReasonDestroy(Handle);
                     EnvoyerEtat();
                 }
             }
@@ -6602,8 +6544,7 @@ namespace Cloudex
             fermetureDemandee = true;
             if (raisonArret == null) raisonArret = session ? "session" : "extinction";
             MontrerExtinction();
-            try { ShutdownBlockReasonCreate(Handle, "Cloudex enregistre le monde et l'envoie au cloud. L'ordinateur s'éteint tout seul juste après."); }
-            catch { }
+            ShutdownBlockReasonCreate(Handle, "Cloudex enregistre le monde et l'envoie au cloud. L'ordinateur s'éteint tout seul juste après.");
             Journal("[Appli] Windows s'éteint : arrêt du serveur et envoi du monde au cloud d'abord.");
             if (etat == Etat.Demarrage || etat == Etat.EnLigne) { var t = Arreter(null, true); }
             else EnvoyerEtat();
@@ -6747,7 +6688,7 @@ namespace Cloudex
                 if (redemarrer)
                 {
                     Journal("[Appli] Mise à jour installée : redémarrage de l'appli.");
-                    var args = LienCloudex.SeulLeLien(Environment.GetCommandLineArgs()).Skip(1).Where(a => a != "--redemarrage" && a != "--rangee" && !Groupes.Passage(a) && !(endormie && LienCloudex.Lire(a) != null))
+                    var args = LienCloudex.Recus.Skip(1).Where(a => a != "--redemarrage" && a != "--rangee" && !Groupes.Passage(a) && !(endormie && LienCloudex.Lire(a) != null))
                         .Where(a => !LienCloudex.SansFenetre(a) || (!rangee && relierVers != null))   // fenêtre rouverte depuis : elle revient
                         .Where(a => !aReprendre || LienCloudex.Lire(a) == null).Concat(aReprendre ? new[] { lienAjoute } : new string[0])   // lien cliqué pendant la mise à jour
                         .Concat(rangee && lienOnglet != null && !aReprendre ? new[] { relierVers == null ? Regex.Replace(lienOnglet, "relier/", "fond/", RegexOptions.IgnoreCase) : lienOnglet } : new string[0])   // sans rouvrir un onglet déjà connecté
@@ -6897,8 +6838,7 @@ namespace Cloudex
                 if (jours != null) Journal("[Appli] Versions des mondes gardées " + jours + " jours.");
                 PosterStockage("serveurs", place);
             }
-            catch (AccesRefuseException) { rate = "la clé d'admin de ce PC est refusée par le cloud"; }
-            catch (Exception ex) { rate = ex.Message; }
+            catch (Exception ex) { rate = RaisonAdmin(ex); }
             if (jours != null)
             {
                 // Le cloud a pu enregistrer le réglage avant que la réponse se perde : montrer celui qui vaut.

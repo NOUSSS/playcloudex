@@ -69,7 +69,7 @@ final class Corps {
     void tic(List<Player> presents) {
         depuis.keySet().removeIf(u -> {
             if (presents.stream().anyMatch(t -> t.getUniqueId().equals(u))) return false;
-            for (Mort m : morts) if (m.vus.remove(u) && Bukkit.getPlayer(u) != null) envoyer(Bukkit.getPlayer(u), new PacketPlayOutEntityDestroy(m.id));
+            for (Mort m : morts) if (m.vus.remove(u) && Bukkit.getPlayer(u) != null) Deguisement.envoyer(Bukkit.getPlayer(u), new PacketPlayOutEntityDestroy(m.id));
             return true;
         });
         for (Player t : presents) depuis.merge(t.getUniqueId(), 1, Integer::sum);
@@ -79,7 +79,7 @@ final class Corps {
     private void montrer(List<Player> presents) {
         for (Mort m : morts) for (Player t : presents) {
             if (depuis.getOrDefault(t.getUniqueId(), 0) < ATTENTE || ((CraftPlayer) t).getHandle().chunkCoordIntPairQueue.contains(new ChunkCoordIntPair(m.lit.getX() >> 4, m.lit.getZ() >> 4)) || !m.vus.add(t.getUniqueId())) continue;
-            for (Packet<?> p : m.paquets) envoyer(t, p);
+            for (Packet<?> p : m.paquets) Deguisement.envoyer(t, p);
         }
     }
 
@@ -88,18 +88,16 @@ final class Corps {
         EntityPlayer e = ((CraftPlayer) j).getHandle();
         var p = new PacketPlayOutPlayerInfo(PacketPlayOutPlayerInfo.EnumPlayerInfoAction.UPDATE_GAME_MODE, List.of());
         try { Cadavre.champ(p, "b").set(p, List.of(p.new PlayerInfoData(e.getProfile(), e.ping, WorldSettings.EnumGamemode.ADVENTURE, null))); } catch (ReflectiveOperationException x) { return; }
-        for (Player t : vivants) envoyer(t, p);
+        for (Player t : vivants) Deguisement.envoyer(t, p);
     }
 
     void retirer() {
         for (Mort m : morts) for (UUID u : m.vus) {
             Player t = Bukkit.getPlayer(u);
             if (t == null) continue;
-            envoyer(t, new PacketPlayOutEntityDestroy(m.id));
+            Deguisement.envoyer(t, new PacketPlayOutEntityDestroy(m.id));
         }
         for (Mort m : morts) if (m.pose) m.ou.getBlock().setTypeIdAndData(0, (byte) 0, false);
         morts.clear();
     }
-
-    private static void envoyer(Player j, Packet<?> p) { ((CraftPlayer) j).getHandle().playerConnection.sendPacket(p); }
 }

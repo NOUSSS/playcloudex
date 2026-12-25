@@ -12,7 +12,7 @@ import org.bukkit.Sound;
 // l'idole, on grimpe le puits et on sort au pied du grand escalier. Dix étapes, dix pièges.
 final class Idole {
     static final int BAS = 55;             // l'eau de la douve
-    static final int H = 72, TERRASSE = 90;
+    static final int TERRASSE = 90;
 
     // Où commence chaque étape, tourné vers la suite.
     static final Bati[] R = {
@@ -114,7 +114,6 @@ final class Idole {
         p.etape(R[8], 6, 3, 8, c).arche(Bati.route(-7, TERRASSE, -15, 3), 1, 3);
         for (int[] q : POUSSOIRS) p.piege("Poussé dans la lave", R[8], 60, 2, (i, t) -> {
             int k = tour(t, q[2], 60), d = k < 28 ? 0 : k < 32 ? 1 : k < 46 ? q[1] : k < 52 ? 2 : 1;
-            d = Math.min(d, q[1]);
             for (int s = q[0]; s <= q[0] + 1; s++) for (int e = 0; e < d; e++) {
                 int[] a = puits(s); int[] w = vers(s);
                 int x = a[0] + w[0] * (1 - e), z = a[1] + w[1] * (1 - e), h = Math.max(puits(q[0])[2], puits(q[0] + 1)[2]);
@@ -262,7 +261,7 @@ final class Idole {
     static void pont(Chantier c) {
         Bati b = R[0].sur(c);
         chaussee(b, v -> 0, 2, 6, 42, 0);
-        for (int[] k : new int[][] { { 12, 21 }, { 24, 25 }, { 27, 36 } }) b.boite(-2, -1, k[0], 2, 0, k[1], AIR0);
+        for (int[] k : new int[][] { { 12, 21 }, { 24, 25 }, { 27, 36 } }) b.boite(-2, -1, k[0], 2, 0, k[1], VIDE);
         for (int v : new int[] { 9, 23, 39 }) {
             for (int u = -2; u <= 2; u++) for (int y = -2; b.y + y > BAS - 4; y--) for (int w = v - 1; w <= v + 1; w++) if (Math.abs(u) == 2 || w != v || y > -4) b.bloc(u, y, w, pierre(c, b.wx(u, w), y, b.wz(u, w)));
             for (int s : new int[] { -1, 1 }) b.marches(s * 2, v - 2, s * 2, v - 2, -1, Material.SMOOTH_STAIRS, Bati.FOND, true).marches(s * 2, v + 2, s * 2, v + 2, -1, Material.SMOOTH_STAIRS, Bati.DEVANT, true);
@@ -274,8 +273,6 @@ final class Idole {
             if (v == 9 || v == 23 || v == 39) { b.boite(s, -1, v, s, 5, v, BRIQUE); b.bloc(s, 6, v, SCULPTE); b.marche(s > 0 ? 2 : -2, 6, v, Material.SMOOTH_STAIRS, s > 0 ? Bati.DROITE : Bati.GAUCHE, true); if (v != 23) b.boite(-2, 7, v, 2, 7, v, MOUSSE).bloc(0, 6, v, LUEUR); }
         }
     }
-
-    static final B AIR0 = Chantier.AIR;
 
     static void galerie(Chantier c) {
         Bati b = R[1].sur(c);
@@ -333,7 +330,7 @@ final class Idole {
         for (int n = 0; n < 5; n++) {
             int v = 10 + n * 6;
             // La potence : deux mâts dans l'eau, une poutre.
-            for (int s : new int[] { -10, 10 }) { for (int y = BAS - 3 - b.y; y <= 13; y++) b.bloc(s, y, v, y % 4 == 0 ? PAVE_MOUSSU : LIANE_BOIS); b.bloc(s, 14, v, OR); for (int k = 1; k < 4; k++) b.bloc(s - (s > 0 ? k : -k), 13 - k + 0, v, k == 2 ? de(Material.FENCE) : AIR0); b.corniche(s, v, s, v, -8, Material.SMOOTH_STAIRS, true); }
+            for (int s : new int[] { -10, 10 }) { for (int y = BAS - 3 - b.y; y <= 13; y++) b.bloc(s, y, v, y % 4 == 0 ? PAVE_MOUSSU : LIANE_BOIS); b.bloc(s, 14, v, OR); for (int k = 1; k < 4; k++) b.bloc(s - (s > 0 ? k : -k), 13 - k + 0, v, k == 2 ? de(Material.FENCE) : VIDE); b.corniche(s, v, s, v, -8, Material.SMOOTH_STAIRS, true); }
             b.boite(-10, 13, v, 10, 13, v, b.ux != 0 ? de(Material.LOG, 3 | 4) : de(Material.LOG, 3 | 8)).bloc(0, 12, v, ACIER);
             for (int u = -1; u <= 1; u++) b.bloc(u, 0, v, argile(14));
             if (n < 4) for (int u = 0; u <= 1; u++) for (int y = -1; b.y + y > BAS - 4; y--) b.bloc(u, y, v + 3, pierre(c, u, y, v));
@@ -362,7 +359,7 @@ final class Idole {
         chaussee(b, v -> 0, 2, 6, 42, 9);
         for (int v = 7; v <= 41; v++) {
             boolean sous = v >= 9 && v <= 36 && (v - 9) % 6 < 4;
-            for (int s : new int[] { -1, 1 }) for (int h = -2; h <= 8; h++) b.bloc(s * 3, h, v, sous || h < 2 || h > 6 ? pierre(c, v, h, s) : v % 6 == 1 && h == 4 ? LUEUR : h > 5 ? SCULPTE : AIR0);
+            for (int s : new int[] { -1, 1 }) for (int h = -2; h <= 8; h++) b.bloc(s * 3, h, v, sous || h < 2 || h > 6 ? pierre(c, v, h, s) : v % 6 == 1 && h == 4 ? LUEUR : h > 5 ? SCULPTE : VIDE);
             for (int u = -2; u <= 2; u++) { b.bloc(u, 9, v, pierre(c, u, 9, v)); if (!sous) b.bloc(u, 8, v, SCULPTE); else b.bloc(u, 0, v, (u + v) % 2 == 0 ? argile(7) : FELE); }
             b.marche(-3, 9, v, Material.SMOOTH_STAIRS, Bati.DROITE, false).marche(3, 9, v, Material.SMOOTH_STAIRS, Bati.GAUCHE, false);
             b.bloc(0, 10, v, v % 6 == 1 ? OR : de(Material.STEP, 5));
@@ -392,23 +389,23 @@ final class Idole {
         // La coiffe de plumes.
         for (int k = -6; k <= 6; k++) { int l = 11 - Math.abs(k) / 2; for (int i = 0; i < l; i++) { double a = k * .19; int u = (int) Math.round(Math.sin(a) * (15 + i)), h = 5 + (int) Math.round(Math.cos(a) * (14 + i)); b.boite(u, h, 16, u, h, 17, i > l - 3 ? OR : argile(k % 3 == 0 ? 14 : k % 2 == 0 ? 5 : 9)); } }
         // La gorge et la salle aux mines.
-        b.boite(-3, 1, 14, 3, 6, 21, AIR0).boite(-3, 0, 14, 3, 0, 21, argile(14)).boite(-6, 1, 22, 6, 6, 35, AIR0).boite(-7, 7, 21, 7, 7, 36, BRIQUE).boite(-7, 0, 21, 7, 6, 21, SCULPTE).boite(-3, 1, 21, 3, 5, 21, AIR0);
+        b.boite(-3, 1, 14, 3, 6, 21, VIDE).boite(-3, 0, 14, 3, 0, 21, argile(14)).boite(-6, 1, 22, 6, 6, 35, VIDE).boite(-7, 7, 21, 7, 7, 36, BRIQUE).boite(-7, 0, 21, 7, 6, 21, SCULPTE).boite(-3, 1, 21, 3, 5, 21, VIDE);
         for (int v = 22; v <= 35; v++) for (int u = -7; u <= 7; u++) {
             if (Math.abs(u) == 7) b.boite(u, 0, v, u, 6, v, v % 4 == 0 ? SCULPTE : pierre(c, u, 0, v)).bloc(u, 3, v, v % 4 == 2 ? LUEUR : BRIQUE);
             else b.bloc(u, 0, v, sentier(u, v) ? CLAIR : c.alea(u, v) < .5 ? GRES : GRES_LISSE);
         }
         for (int v = 24; v <= 34; v += 5) for (int u = -4; u <= 4; u += 8) b.bloc(u, 7, v, LUEUR);
-        b.boite(-7, 0, 36, 7, 6, 36, BRIQUE).boite(-1, 1, 36, 1, 3, 38, AIR0).boite(-1, 0, 36, 1, 0, 38, CLAIR).boite(-2, 0, 37, -2, 4, 37, OBSIDIENNE).boite(2, 0, 37, 2, 4, 37, OBSIDIENNE).boite(-1, 4, 37, 1, 4, 37, OBSIDIENNE);
+        b.boite(-7, 0, 36, 7, 6, 36, BRIQUE).boite(-1, 1, 36, 1, 3, 38, VIDE).boite(-1, 0, 36, 1, 0, 38, CLAIR).boite(-2, 0, 37, -2, 4, 37, OBSIDIENNE).boite(2, 0, 37, 2, 4, 37, OBSIDIENNE).boite(-1, 4, 37, 1, 4, 37, OBSIDIENNE);
     }
 
     static void puits(Chantier c) {
         for (int x = -9; x <= 9; x++) for (int z = -9; z <= 9; z++) for (int y = 66; y <= TERRASSE - 1; y++) {
             int m = Math.max(Math.abs(x), Math.abs(z));
-            c.bloc(x, y, z, m == 9 ? Math.floorMod(x + z, 6) == 3 && y % 5 == 0 ? LUEUR : pierre(c, x, y, z) : y <= 69 ? Piege.LAVE : AIR0);
+            c.bloc(x, y, z, m == 9 ? Math.floorMod(x + z, 6) == 3 && y % 5 == 0 ? LUEUR : pierre(c, x, y, z) : y <= 69 ? Piege.LAVE : VIDE);
         }
         // La lumière du jour tombe par une verrière.
         for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) c.bloc(x, TERRASSE, z, verre(4));
-        c.boite(-10, 73, -1, -9, 75, 1, AIR0); c.boite(-10, 72, -1, -9, 72, 1, CLAIR); c.boite(-8, 72, -2, -6, 72, 0, CLAIR);
+        c.boite(-10, 73, -1, -9, 75, 1, VIDE); c.boite(-10, 72, -1, -9, 72, 1, CLAIR); c.boite(-8, 72, -2, -6, 72, 0, CLAIR);
         for (int s = 0; s <= TOUR; s++) {
             int[] q = puits(s), w = vers(s);
             boolean coin = s == 7 || s == 21 || s == 35 || s == 49;
@@ -422,7 +419,7 @@ final class Idole {
         }
         for (int[] q : POUSSOIRS) for (int s = q[0]; s <= q[0] + 1; s++) { int[] a = puits(s), w = vers(s); int h = Math.max(puits(q[0])[2], puits(q[0] + 1)[2]); for (int k = 1; k <= 2; k++) c.bloc(a[0] + w[0] * 2, 72 + h + k, a[1] + w[1] * 2, BRIQUE_NETHER); }
         // La sortie vers la terrasse.
-        for (int z = -9; z >= -15; z--) { int y = 87 + Math.min(3, (-z - 8) / 2); c.boite(-8, y + 1, z, -6, y + 4, z, AIR0); c.boite(-8, y, z, -6, y, z, CLAIR); if (z % 2 == 0 && z > -15) c.boite(-8, y, z, -6, y, z, de(Material.SMOOTH_STAIRS, 3)); }
+        for (int z = -9; z >= -15; z--) { int y = 87 + Math.min(3, (-z - 8) / 2); c.boite(-8, y + 1, z, -6, y + 4, z, VIDE); c.boite(-8, y, z, -6, y, z, CLAIR); if (z % 2 == 0 && z > -15) c.boite(-8, y, z, -6, y, z, de(Material.SMOOTH_STAIRS, 3)); }
         c.boite(-9, 88, -14, -9, 93, -9, BRIQUE); c.boite(-5, 88, -14, -5, 93, -9, BRIQUE);
         Bati b = Bati.route(-7, TERRASSE, -15, 3).sur(c);
         for (int s : new int[] { -2, 2 }) b.boite(s, 0, 0, s, 4, 0, OBSIDIENNE);
@@ -469,7 +466,7 @@ final class Idole {
             int haut = 64 + Math.abs(k) % 2;
             c.boite(x - dx, BAS - 2, z - dz, x - dx, haut, z - dz, PIERRE); c.bloc(x - dx, haut + 1, z - dz, EAU);
             for (int y = haut + 1; y > BAS; y--) c.bloc(x, y, z, de(Material.STATIONARY_WATER, 8));
-            for (int e = 1; e < 3; e++) c.boite(x + dx * e, BAS + 1, z + dz * e, x + dx * e, 72, z + dz * e, AIR0);
+            for (int e = 1; e < 3; e++) c.boite(x + dx * e, BAS + 1, z + dz * e, x + dx * e, 72, z + dz * e, VIDE);
         }
     }
 

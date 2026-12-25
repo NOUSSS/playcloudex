@@ -54,16 +54,28 @@ namespace Cloudex
             }
         }
 
-        // Plusieurs Go la première fois. Déjà installé, il ne se met à jour que si Steam répond : Steam muet
-        // ne doit pas empêcher de jouer. Lève une exception si ça n'a pas marché.
+        // Plusieurs Go la première fois : lève une exception si ça n'a pas marché. Déjà installé, une panne de Steam ou une
+        // mise à jour ratée ne doit pas empêcher de jouer ni de créer un monde.
         public static void Installer(Action<string> journal, Action<string, long, long> progression)
+        {
+            bool deja = Installe();
+            try { InstallerOuMettreAJour(journal, progression); }
+            catch (Exception ex)
+            {
+                if (!deja || !Installe()) throw;
+                journal("[Palworld] Serveur dédié pas mis à jour (" + ex.Message + ") : il se lance dans sa version actuelle.");
+            }
+        }
+
+        static void InstallerOuMettreAJour(Action<string> journal, Action<string, long, long> progression)
         {
             if (!File.Exists(SteamCmd))
             {
                 journal("[Palworld] Téléchargement de SteamCMD (l'outil de Valve qui installe le serveur dédié)…");
                 Directory.CreateDirectory(DossierSteamCmd);
                 string zip = Path.Combine(DossierSteamCmd, "steamcmd.zip.telechargement");
-                using (var wc = new WebClientPresse()) wc.DownloadFile(UrlSteamCmd, zip);
+                try { using (var wc = new WebClientPresse()) wc.DownloadFile(UrlSteamCmd, zip); }
+                catch (WebException ex) { throw new Exception("panne temporaire chez Steam, réessaie plus tard (" + ex.Message + ")", ex); }
                 using (var z = ZipFile.OpenRead(zip))
                     foreach (var e in z.Entries)
                     {
@@ -267,9 +279,7 @@ namespace Cloudex
         // change de nom ensuite). Un vrai dossier n'est jamais touché.
         public static void Debrancher(string monde)
         {
-            if (!MondeValide.IsMatch(monde ?? "")) return;
-            string lien = Path.Combine(SaveGames, monde);
-            if (Directory.Exists(lien) && (File.GetAttributes(lien) & FileAttributes.ReparsePoint) != 0) RetirerJonction(lien);
+            if (DejaBranche(monde)) RetirerJonction(Path.Combine(SaveGames, monde));
         }
 
         // rmdir sur une jonction n'enlève que le lien, jamais ce qu'il y a dans le dossier visé.
@@ -456,18 +466,12 @@ namespace Cloudex
             File.WriteAllLines(chemin, lignes, new UTF8Encoding(false));
         }
 
-        // L'inscription aux serveurs communautaires est le seul moyen d'entrer pour la PS5. Ne pas remettre
-        // « -useperfthreads
-        // -NoAsyncLoadingThread -UseMultithreadForDS » : depuis la 1.0, la doc officielle dit que le serveur va plus vite sans.
-        public static string Arguments(bool publique = true)
-        {
-            return "-port=" + PortJeu + (publique ? " -publiclobby" : "");
-        }
-
         // Lance le serveur dédié sur un monde déjà branché et réglé. Sa sortie part au journal.
         public static Process Lancer(bool publique, Action<string> ligne)
         {
-            var infos = new ProcessStartInfo(Exe, Arguments(publique))
+            // -publiclobby (serveurs communautaires) : seul moyen d'entrer pour la PS5. Ne pas remettre « -useperfthreads
+            // -NoAsyncLoadingThread -UseMultithreadForDS » : depuis la 1.0, la doc officielle dit que le serveur va plus vite sans.
+            var infos = new ProcessStartInfo(Exe, "-port=" + PortJeu + (publique ? " -publiclobby" : ""))
             {
                 WorkingDirectory = Path.GetDirectoryName(Exe),
                 UseShellExecute = false,
@@ -479,11 +483,8 @@ namespace Cloudex
                 StandardErrorEncoding = Encoding.UTF8
             };
             var p = new Process { StartInfo = infos, EnableRaisingEvents = true };
-            if (ligne != null)
-            {
-                p.OutputDataReceived += (o, a) => { if (!string.IsNullOrWhiteSpace(a.Data)) ligne(a.Data); };
-                p.ErrorDataReceived += (o, a) => { if (!string.IsNullOrWhiteSpace(a.Data)) ligne(a.Data); };
-            }
+            p.OutputDataReceived += (o, a) => { if (!string.IsNullOrWhiteSpace(a.Data)) ligne(a.Data); };
+            p.ErrorDataReceived += (o, a) => { if (!string.IsNullOrWhiteSpace(a.Data)) ligne(a.Data); };
             return p;
         }
 
@@ -690,19 +691,12 @@ namespace Cloudex
             return EtatSav(dossierMonde).Keys.All(SavComplet);
         }
 
-        public static bool AUnMonde(string dossierMonde)
-        {
-            return File.Exists(Path.Combine(dossierMonde, "Level.sav"));
-        }
-
         // Importe un monde existant (dossier avec Level.sav) dans le dossier du serveur : copie, jamais
         // de déplacement, et sans backup\ (les sauvegardes du serveur dédié d'où il vient).
-        public static void Importer(string source, string dossierMonde, Action<string> journal)
+        public static void Importer(string source, string dossierMonde)
         {
             if (!File.Exists(Path.Combine(source, "Level.sav"))) throw new Exception("pas de Level.sav dans " + source);
             Directory.CreateDirectory(dossierMonde);
-            if (Directory.EnumerateFileSystemEntries(dossierMonde).Any()) throw new Exception("le dossier du serveur n'est pas vide");
-            int n = 0;
             source = source.TrimEnd('\\', '/');
             var liens = new List<string>();
             var fichiers = DossierApporte.Fichiers(source, liens);
@@ -716,20 +710,7 @@ namespace Cloudex
                 File.Copy(f, cible, false);
                 // Un original en lecture seule donnerait une copie que le serveur ne pourrait pas réécrire.
                 File.SetAttributes(cible, FileAttributes.Normal);
-                if (!MemesOctets(f, cible)) throw new Exception("copie différente de l'original : " + relatif);
-                n++;
-            }
-            journal("[Palworld] Monde importé : " + n + " fichier(s) copié(s) depuis " + source + " (l'original n'est pas touché).");
-        }
-
-        static bool MemesOctets(string a, string b)
-        {
-            using (var sha = SHA256.Create())
-            {
-                byte[] ha, hb;
-                using (var f = File.OpenRead(a)) ha = sha.ComputeHash(f);
-                using (var f = File.OpenRead(b)) hb = sha.ComputeHash(f);
-                return ha.SequenceEqual(hb);
+                if (Nuage.HacherFichier(f) != Nuage.HacherFichier(cible)) throw new Exception("copie différente de l'original : " + relatif);
             }
         }
     }
@@ -895,11 +876,9 @@ namespace Cloudex
             if (!double.IsNaN(j)) { joueursPeriode = Math.Max(joueursPeriode, (int)j); joueursMax = Math.Max(joueursMax, (int)j); }
             if (!double.IsNaN(b)) bases = (long)b;
             if (DateTime.Now < finPeriode) return null;
-            var f5 = fpsPeriode.ToList();
-            var t5 = imagesPeriode.ToList();
             string ligne = "Serveur Palworld, " + MinutesEntreLignes + " dernières minutes : "
-                + (f5.Count > 0 ? Entier(f5.Average()) + " images/s (au plus bas " + Entier(f5.Min()) + ")" : "images/s inconnues")
-                + (t5.Count > 0 ? ", image de " + Ms(t5.Average()) + " (au pire " + Ms(t5.Max()) + ")" : "")
+                + (fpsPeriode.Count > 0 ? Entier(fpsPeriode.Average()) + " images/s (au plus bas " + Entier(fpsPeriode.Min()) + ")" : "images/s inconnues")
+                + (imagesPeriode.Count > 0 ? ", image de " + Ms(imagesPeriode.Average()) + " (au pire " + Ms(imagesPeriode.Max()) + ")" : "")
                 + ", " + joueursPeriode + (joueursPeriode > 1 ? " joueurs" : " joueur")
                 + (bases >= 0 ? ", " + bases + (bases > 1 ? " bases" : " base") : "") + ".";
             fpsPeriode.Clear();

@@ -31,12 +31,52 @@ namespace Cloudex
 
         public static Dictionary<string, object> Lire(string chemin)
         {
-            return Serialiseur.DeserializeObject(File.ReadAllText(chemin, Encoding.UTF8)) as Dictionary<string, object>;
+            return Serialiseur.DeserializeObject(Contenu(chemin)) as Dictionary<string, object>;
         }
+
+        // Un antivirus ou une synchro de dossier tient parfois un fichier une fraction de seconde.
+        static string Contenu(string chemin)
+        {
+            for (int essai = 1; ; essai++)
+                try { return File.ReadAllText(chemin, Encoding.UTF8); }
+                catch (Exception ex)
+                {
+                    if (!(ex is IOException || ex is UnauthorizedAccessException) || Manque(ex) || essai == 10) throw;
+                    Thread.Sleep(100);
+                }
+        }
+
+        static bool Manque(Exception ex) { return ex is FileNotFoundException || ex is DirectoryNotFoundException; }
+
+        // Fichiers que rien ne peut refaire (compte, serveurs, clés). null : il n'y en a pas, ou il n'a pas pu être lu.
+        // Pas lu, Ecrire le refuse ensuite : ce que l'appli a en mémoire est vide et l'effacerait. Abîmé : gardé à côté.
+        static readonly HashSet<string> illisibles = new HashSet<string>(), abimes = new HashSet<string>();
+        public static Dictionary<string, object> LirePrecieux(string chemin)
+        {
+            Dictionary<string, object> d = null;
+            Exception refus = null;
+            try { d = Lire(chemin); }
+            catch (Exception ex) { if (Manque(ex)) return null; refus = ex; }
+            bool tenu = refus is IOException || refus is UnauthorizedAccessException;
+            lock (illisibles)
+            {
+                if (tenu) illisibles.Add(chemin); else illisibles.Remove(chemin);
+                if (!tenu && d == null) abimes.Add(chemin); else abimes.Remove(chemin);
+            }
+            if (d == null) Program.JournalFichier("[Appli] " + Path.GetFileName(chemin) + (tenu ? " est tenu par un autre programme : rien n'y sera écrit avant une lecture réussie (" + refus.Message + ")." : " est abîmé : gardé en « .abime »."));
+            return d;
+        }
+
+        public static bool Illisible(string chemin) { lock (illisibles) return illisibles.Contains(chemin); }
 
         // Écrit dans un fichier temporaire puis remplace : un plantage ne laisse jamais un fichier à moitié écrit.
         public static void Ecrire(string chemin, object valeur)
         {
+            lock (illisibles)
+            {
+                if (illisibles.Contains(chemin)) throw new IOException("un autre programme tient " + Path.GetFileName(chemin) + ". Relance Cloudex");
+                if (abimes.Remove(chemin) && File.Exists(chemin)) File.Copy(chemin, chemin + ".abime", true);
+            }
             string temporaire = chemin + ".tmp";
             File.WriteAllText(temporaire, Serialiseur.Serialize(valeur), new UTF8Encoding(false));
             if (File.Exists(chemin)) File.Replace(temporaire, chemin, null);
@@ -130,6 +170,9 @@ namespace Cloudex
         {
             get { return Compte.Workers.Any(w => (Url ?? "").StartsWith("https://" + w, StringComparison.OrdinalIgnoreCase) && CompteWorkers.IsMatch(Url.Substring(8 + w.Length))); }
         }
+
+        // Le cloud d'où vient l'appli : lui seul lance ses serveurs ici sans question (ConfianceAFaire).
+        public static bool DOrigine { get { return ParScripts && Chemins.Groupe == null; } }
 
         public static string AdresseDe(string installation) { return "https://cloudex." + installation + ".workers.dev"; }
 
@@ -329,9 +372,9 @@ namespace Cloudex
         public static Moi Charger()
         {
             var moi = new Moi();
-            try
+            var d = Json.LirePrecieux(Chemins.Moi);
+            if (d != null)
             {
-                var d = Json.Lire(Chemins.Moi);
                 moi.Machine = Json.Texte(d, "machine");
                 moi.Pseudo = Json.Texte(d, "pseudo");
                 moi.Pc = Json.Texte(d, "pc");
@@ -345,7 +388,6 @@ namespace Cloudex
                 moi.Distance = Json.Vrai(d, "distance");
                 moi.AQuitter = Json.Textes(d, "aQuitter");
             }
-            catch { }
             // Ne vaut que pour ce PC et ce dossier : une copie donnée à un pote en tire un nouveau, sinon
             // elle passerait pour ce PC-ci. La phrase du compte ne la suit pas non plus.
             string ici = Empreinte();
@@ -388,7 +430,7 @@ namespace Cloudex
             try { pc = Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Cryptography", "MachineGuid", null) as string; }
             catch { }
             byte[] octets = Encoding.UTF8.GetBytes((pc ?? Environment.MachineName) + "|" + Chemins.Racine.ToLowerInvariant());
-            using (var sha = SHA256.Create()) return Nuage.Hex(sha.ComputeHash(octets)).Substring(0, 16);
+            return Nuage.Sha(octets).Substring(0, 16);
         }
 
         // Faux : rien n'a été écrit.
@@ -679,16 +721,14 @@ namespace Cloudex
             return (int)Math.Min(3600000L, 180000L + taille / 8);
         }
 
-        // « code » : celui d'un autre serveur que celui affiché (Connexion.Code par défaut).
-        public static void EnvoyerObjet(string hash, string fichierGz, string salon, string admin, string code = null)
+        public static void EnvoyerObjet(string hash, string fichierGz, string salon, string admin)
         {
             byte[] gz = File.ReadAllBytes(fichierGz);
             if (gz.Length == 0) gz = GzipVide;
-            string sha;
-            using (var h = SHA256.Create()) sha = Hex(h.ComputeHash(gz));
+            string sha = Sha(gz);
             Reessayer(() =>
             {
-                var req = Requete("PUT", "/objet/" + hash, salon, DelaiEnvoi(gz.Length), code);
+                var req = Requete("PUT", "/objet/" + hash, salon, DelaiEnvoi(gz.Length));
                 req.ReadWriteTimeout = DelaiBloc;
                 if (admin != null) req.Headers["X-Admin"] = admin;
                 req.Headers["X-Sha256-Gz"] = sha;
@@ -792,19 +832,14 @@ namespace Cloudex
         // Un fichier du serveur affiché vient de manquer dans R2 : la fenêtre va compter ce qui manque.
         public static Action Absent = () => { };
 
-        // Télécharge un fichier, le décompresse et vérifie son sha256 avant de le mettre en place.
-        public static void RecupererObjet(string hash, string destination, string salon, string code = null, long taille = -1)
-        {
-            RecupererObjet(hash, destination, salon, code, CancellationToken.None, taille);
-        }
-
         // « taille » : celle du manifeste (-1 : pas vérifiée). Une région d'avant y est notée sans les zéros qui la
         // complètent : la marge en tient compte.
         const long MargeTaille = 64 << 10;
 
+        // Télécharge un fichier, le décompresse et vérifie son sha256 avant de le mettre en place.
         // « annulation » : coupe le téléchargement en cours de route ; le fichier à moitié reçu
         // (« .telechargement ») est effacé et « destination » n'est pas touchée.
-        public static void RecupererObjet(string hash, string destination, string salon, string code, CancellationToken annulation, long taille = -1)
+        public static void RecupererObjet(string hash, string destination, string salon, long taille = -1, CancellationToken annulation = default(CancellationToken))
         {
             Directory.CreateDirectory(Path.GetDirectoryName(destination));
             string temporaire = destination + ".telechargement";
@@ -813,7 +848,7 @@ namespace Cloudex
                 Reessayer(() =>
                 {
                     annulation.ThrowIfCancellationRequested();
-                    try { RecevoirObjet(hash, temporaire, salon, code, annulation, taille < 0 ? long.MaxValue : taille + MargeTaille); }
+                    try { RecevoirObjet(hash, temporaire, salon, annulation, taille < 0 ? long.MaxValue : taille + MargeTaille); }
                     catch (Exception)
                     {
                         // Requête coupée par l'annulation : pas de nouvel essai (Reessayer attendrait).
@@ -822,25 +857,21 @@ namespace Cloudex
                     }
                 });
             }
-            catch (Exception)
+            catch (OperationCanceledException)
             {
-                if (annulation.IsCancellationRequested)
-                {
-                    try { File.Delete(temporaire); }
-                    catch { }
-                    throw new OperationCanceledException(annulation);
-                }
+                try { File.Delete(temporaire); }
+                catch { }
                 throw;
             }
             Remplacer(temporaire, destination);
         }
 
-        static void RecevoirObjet(string hash, string temporaire, string salon, string code, CancellationToken annulation, long maxi)
+        static void RecevoirObjet(string hash, string temporaire, string salon, CancellationToken annulation, long maxi)
         {
-            var req = Requete("GET", "/objet/" + hash, salon, 180000, code);
+            var req = Requete("GET", "/objet/" + hash, salon, 180000);
             string obtenu;
             using (annulation.Register(() => { try { req.Abort(); } catch { } }))
-            using (var rep = Repondre(req, salon == null && code == null))
+            using (var rep = Repondre(req, salon == null))
             using (var gz = new GZipStream(rep.GetResponseStream(), CompressionMode.Decompress))
             using (var sortie = new FileStream(temporaire, FileMode.Create, FileAccess.Write))
             using (var sha = SHA256.Create())
@@ -919,6 +950,31 @@ namespace Cloudex
             return sb.ToString();
         }
 
+        public static string Sha(byte[] contenu)
+        {
+            using (var sha = SHA256.Create()) return Hex(sha.ComputeHash(contenu));
+        }
+
+        public static string Sha(string texte) { return Sha(Encoding.UTF8.GetBytes(texte)); }
+
+        public static void Compresser(string gz, byte[] contenu)
+        {
+            using (var sortie = new FileStream(gz, FileMode.Create, FileAccess.Write))
+            using (var compression = new GZipStream(sortie, CompressionLevel.Fastest))
+                compression.Write(contenu, 0, contenu.Length);
+        }
+
+        // Même quand le serveur tient le fichier ouvert.
+        public static byte[] LireFichier(string chemin)
+        {
+            using (var flux = new FileStream(chemin, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var memoire = new MemoryStream())
+            {
+                flux.CopyTo(memoire);
+                return memoire.ToArray();
+            }
+        }
+
         public static string HacherFichier(string chemin)
         {
             using (var flux = new FileStream(chemin, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16))
@@ -993,6 +1049,12 @@ namespace Cloudex
         public long Date;
         public string Par;
         public Dictionary<string, Fichier> Fichiers = new Dictionary<string, Fichier>(StringComparer.OrdinalIgnoreCase);
+
+        public string Empreinte(string relatif)
+        {
+            Fichier f;
+            return Fichiers.TryGetValue(relatif.Replace('\\', '/'), out f) ? f.H : null;
+        }
 
         // Une empreinte nomme un fichier de ce PC et un objet du cloud.
         static bool EstEmpreinte(string h) { return h.Length == 64 && h.All(c => c >= '0' && c <= '9' || c >= 'a' && c <= 'f'); }
@@ -1380,20 +1442,11 @@ namespace Cloudex
             Nuage.EnParallele(aLire, Nuage.Preparations, relatif =>
             {
                 byte[] contenu;
-                try
-                {
-                    using (var flux = new FileStream(Arbre.Chemin(relatif), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                    using (var memoire = new MemoryStream())
-                    {
-                        flux.CopyTo(memoire);
-                        contenu = memoire.ToArray();
-                    }
-                }
+                try { contenu = Nuage.LireFichier(Arbre.Chemin(relatif)); }
                 catch (FileNotFoundException) { lock (verrou) envoi.Fichiers.Remove(relatif); return; }
                 catch (DirectoryNotFoundException) { lock (verrou) envoi.Fichiers.Remove(relatif); return; }
                 contenu = Nuage.Completer(relatif, contenu);
-                string h;
-                using (var sha = SHA256.Create()) h = Nuage.Hex(sha.ComputeHash(contenu));
+                string h = Nuage.Sha(contenu);
                 bool aCompresser;
                 lock (verrou)
                 {
@@ -1406,7 +1459,7 @@ namespace Cloudex
                 {
                     string base_ = BaseDifference(relatif, contenu.Length, h, connus);
                     if (base_ != null) File.WriteAllBytes(Path.Combine(Ici.Envoi, h + ".brut"), contenu);
-                    else Compresser(h, contenu);
+                    else Nuage.Compresser(Path.Combine(Ici.Envoi, h + ".gz"), contenu);
                     lock (verrou)
                     {
                         envoi.Objets.Add(h);
@@ -1429,13 +1482,6 @@ namespace Cloudex
             return avant.H;
         }
 
-        void Compresser(string h, byte[] contenu)
-        {
-            using (var sortie = new FileStream(Path.Combine(Ici.Envoi, h + ".gz"), FileMode.Create, FileAccess.Write))
-            using (var compression = new GZipStream(sortie, CompressionLevel.Fastest))
-                compression.Write(contenu, 0, contenu.Length);
-        }
-
         // Remplace des fichiers dans une génération du cloud sans toucher au dossier de ce PC, qui peut être
         // en retard. « nouveaux » : chemin → fichier préparé à part (null : retiré du monde).
         public Manifeste PublierRemplacements(Manifeste base_, Dictionary<string, string> nouveaux, string jeton, string pseudo)
@@ -1448,11 +1494,10 @@ namespace Cloudex
             {
                 if (n.Value == null) { envoi.Fichiers.Remove(n.Key); continue; }
                 byte[] contenu = File.ReadAllBytes(n.Value);
-                string h;
-                using (var sha = SHA256.Create()) h = Nuage.Hex(sha.ComputeHash(contenu));
+                string h = Nuage.Sha(contenu);
                 envoi.Fichiers[n.Key] = new Fichier { H = h, T = contenu.Length };
                 if (connus.Contains(h) || envoi.Objets.Contains(h)) continue;
-                Compresser(h, contenu);
+                Nuage.Compresser(Path.Combine(Ici.Envoi, h + ".gz"), contenu);
                 envoi.Objets.Add(h);
             }
             return Publier(envoi, jeton, base_.Generation, pseudo, false);
@@ -1486,10 +1531,7 @@ namespace Cloudex
                 {
                     Interlocked.Increment(ref refusees);
                     string gz = Path.Combine(dossier, h + ".gz");
-                    using (var sortie = new FileStream(gz, FileMode.Create, FileAccess.Write))
-                    using (var compression = new GZipStream(sortie, CompressionLevel.Fastest))
-                    using (var entree = File.OpenRead(chemin))
-                        entree.CopyTo(compression);
+                    Nuage.Compresser(gz, File.ReadAllBytes(chemin));
                     File.Delete(chemin);
                     Nuage.EnvoyerObjet(h, gz, null, null);
                 }
@@ -1641,7 +1683,7 @@ namespace Cloudex
                 annulation.ThrowIfCancellationRequested();
                 string recu = Path.Combine(Reception, f.H);
                 if (File.Exists(recu)) return;
-                Nuage.RecupererObjet(f.H, recu, null, null, annulation, Math.Max(0, f.T));
+                Nuage.RecupererObjet(f.H, recu, null, Math.Max(0, f.T), annulation);
                 Interlocked.Add(ref recus, f.T);
             });
             return recus;
@@ -1650,12 +1692,7 @@ namespace Cloudex
         // Met ce PC à jour avec une génération du cloud, en deux temps : tout est téléchargé à part
         // (envoi-reception), ce qu'on peut annuler et reprendre, puis mis en place d'un coup par des
         // renommages, sans annulation possible.
-        public void Recuperer(Dictionary<string, Fichier> fichiers, Manifeste m)
-        {
-            Recuperer(fichiers, m, CancellationToken.None);
-        }
-
-        public void Recuperer(Dictionary<string, Fichier> fichiers, Manifeste m, CancellationToken annulation)
+        public void Recuperer(Dictionary<string, Fichier> fichiers, Manifeste m, CancellationToken annulation = default(CancellationToken))
         {
             Recuperer(fichiers, m, annulation, Progression);
         }
@@ -1678,7 +1715,7 @@ namespace Cloudex
                 annulation.ThrowIfCancellationRequested();
                 string recu = Path.Combine(reception, f.H);
                 // Déjà reçu lors d'un essai annulé : un fichier n'y arrive qu'entier et vérifié.
-                if (!File.Exists(recu)) Nuage.RecupererObjet(f.H, recu, null, null, annulation, Math.Max(0, f.T));
+                if (!File.Exists(recu)) Nuage.RecupererObjet(f.H, recu, null, Math.Max(0, f.T), annulation);
                 dire("Récupération du monde…", Interlocked.Add(ref fait, f.T), total);
             });
             annulation.ThrowIfCancellationRequested();
@@ -1959,14 +1996,14 @@ namespace Cloudex
         // « --publier-appli » : demande la clé d'admin (app\src\cle-admin.txt). malgreTout
         // (« --moins-de-fichiers ») accepte nettement moins de fichiers que la version en ligne ; les
         // indispensables restent exigés.
-        public static long Publier(Action<string> journal, bool malgreTout = false)
+        public static void Publier(Action<string> journal, bool malgreTout = false)
         {
             var arbre = Arbre();
             var fichiers = arbre.Analyser(null);
             // Avant même de lire la clé d'admin : un dossier incomplet ne publie rien.
             var manquants = Manquants(fichiers.Keys);
             if (manquants.Count > 0)
-                throw new Exception("il manque " + string.Join(", ", manquants) + " dans ce dossier (antivirus ? dossier incomplet ?) : rien n'est publié");
+                throw new Exception("il manque " + string.Join(", ", manquants) + " dans ce dossier (antivirus ? étape 7 de docs/installation-manuelle.md ?) : rien n'est publié");
             // Cette clé est celle du cloud d'où vient l'appli, jamais celle d'une installation guidée.
             if (!Versions.ParLeCloud) throw new Exception("ce dossier ne suit pas le cloud qui publie l'appli : rien n'est publié");
             string admin = File.ReadAllText(Chemins.CleAdmin).Trim();
@@ -2002,7 +2039,6 @@ namespace Cloudex
             long version = Json.Nombre(r.Donnees, "version");
             NoterVersion(version);
             journal("Appli publiée : version " + version + ".");
-            return version;
         }
     }
 }

@@ -1,7 +1,6 @@
 <!-- Mods et plugins d'un serveur : logiciel (Paper, Fabric, NeoForge), catalogue Modrinth, pack des potes. Morceau ajouté après
      pilote.html (Cloudex.page). Le site ne donne au PC que des identifiants Modrinth : l'appli relit tout elle-même (Mods.cs). -->
 <style>
-  .pl-page { margin: 0; }   /* « section + section » de serveur.html */
   .md { display: grid; gap: 20px; max-width: 920px; margin: 0 auto; }
   .md.barree { padding-bottom: 140px; }
   .md section { margin: 0; padding: 16px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; }
@@ -43,8 +42,6 @@
   .md-puce img { width: 20px; height: 20px; border-radius: 3px; object-fit: contain; } .md-puce img.jeu { image-rendering: pixelated; } .md-puce s { color: var(--texte-2); text-decoration: none; }
   .md-barre > div:last-child { display: flex; gap: 8px; }
   html:has(.md-barre:not([hidden])) .pl-mot { bottom: 160px; }
-  .md-roue { width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: md-tourne .8s linear infinite; }
-  @keyframes md-tourne { to { transform: rotate(360deg); } }
   .md-joueur { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 20px; padding: 12px 16px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; } .md-joueur[hidden] { display: none; }
   .md-joueur > img { width: 32px; height: 32px; object-fit: contain; } .md-joueur > span { display: grid; flex: 1 1 200px; min-width: 0; } .md-joueur b { font-weight: 600; } .md-joueur small { color: var(--texte-2); font-size: 13px; line-height: 18px; }
   .md-pack { max-height: min(420px, 50vh); overflow-y: auto; } .md-pack h3 { margin: 8px 0 0; color: var(--texte-2); font: 400 14px/20px var(--police); } .md-pack label.md-mod { gap: 12px; font: inherit; color: inherit; cursor: pointer; }
@@ -65,12 +62,12 @@
   "use strict";
   if (!window.Cloudex) return;
   const { el, dire, fenetre } = Cloudex;
-  const LOGOS = {"paper": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5OTUuMyA5OTUuMzEiPjxkZWZzPjxjbGlwUGF0aCBpZD0iYSI+PHBhdGggZmlsbD0ibm9uZSIgZD0iTS0uMDA1IDQ5OC43MjggNDk2LjYwNy4wMzJsNDk4LjY5NSA0OTYuNjEyLTQ5Ni42MSA0OTguNjk2eiIvPjwvY2xpcFBhdGg+PGNsaXBQYXRoIGlkPSJiIj48cGF0aCBmaWxsPSJub25lIiBkPSJNNy43MDIgNDEwLjQ0NiA1ODQuODQ2IDcuNjc0IDk4Ny42MTggNTg0LjgyIDQxMC40NzMgOTg3LjU5eiIvPjwvY2xpcFBhdGg+PGNsaXBQYXRoIGlkPSJjIj48cGF0aCBmaWxsPSJub25lIiBkPSJtMjguMzUzIDMzMi4wNDcgNjM0Ljg2LTMwMy43NjUgMzAzLjc2NSA2MzQuODYtNjM0Ljg2IDMwMy43NjV6Ii8+PC9jbGlwUGF0aD48Y2xpcFBhdGggaWQ9ImQiPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Im03MS41NTkgMjQwLjU0IDY4My4yMS0xNjguOTUyIDE2OC45NSA2ODMuMjFMMjQwLjUxIDkyMy43NXoiLz48L2NsaXBQYXRoPjwvZGVmcz48cGF0aCBmaWxsPSIjZjdlMzQ2IiBkPSJNLjAwNSA0OTguNzI4IDQ5Ni42MTcuMDMybDQ5OC42OTUgNDk2LjYxMi00OTYuNjEgNDk4LjY5NnoiLz48ZyBjbGlwLXBhdGg9InVybCgjYSkiPjxwYXRoIGZpbGw9IiNhNDk3MzEiIGQ9Ik0zLjUyNSA0MzguNDIgNTU2LjgzMSAzLjQ4bDQzNC45NCA1NTMuMzA3LTU1My4zMDYgNDM0Ljk0eiIvPjwvZz48cGF0aCBmaWxsPSIjNDI4ZWRiIiBkPSJNNy42OTggNDEwLjQ1NCA1ODQuODQyIDcuNjgzbDQwMi43NzEgNTc3LjE0NEw0MTAuNDcgOTg3LjU5OHoiLz48ZyBjbGlwLXBhdGg9InVybCgjYikiPjxwYXRoIGZpbGw9IiMyYjVmOTIiIGQ9Ik0xOC45OTkgMzYxLjQ2NCA2MzMuODMyIDE4Ljk3bDM0Mi40OTIgNjE0LjgzMy02MTQuODMyIDM0Mi40OTJ6Ii8+PC9nPjxwYXRoIGZpbGw9IiM5NmM5M2QiIGQ9Im0yOC4zNjYgMzMyLjA1MiA2MzQuODYtMzAzLjc2NSAzMDMuNzY1IDYzNC44Ni02MzQuODYgMzAzLjc2NXoiLz48ZyBjbGlwLXBhdGg9InVybCgjYykiPjxwYXRoIGZpbGw9IiM2Yzk4M2YiIGQ9Ik01OC43NTcgMjYzLjA2OCA3MzIuMjYgNTguODI3IDkzNi41IDczMi4zMyAyNjIuOTk5IDkzNi41N3oiLz48L2c+PHBhdGggZmlsbD0iI2ZkNGY1NyIgZD0ibTcxLjU2NiAyNDAuNTM3IDY4My4yMS0xNjguOTUgMTY4Ljk1MSA2ODMuMjEtNjgzLjIxIDE2OC45NXoiLz48ZyBjbGlwLXBhdGg9InVybCgjZCkiPjxwYXRoIGZpbGw9IiNiMDM2M2MiIGQ9Im0xMjkuNzgxIDE2Mi40OTIgNzAzLjAyNi0zMi43ODUgMzIuNzg1IDcwMy4wMjYtNzAzLjAyNiAzMi43ODV6Ii8+PC9nPjxwYXRoIGZpbGw9IiMzZDNkM2QiIGQ9Ik0xNDUuNzYgMTQ1Ljc2aDcwMy43OXY3MDMuNzlIMTQ1Ljc2eiIvPjxwYXRoIGZpbGw9IiM0NzQ3NDciIGQ9Ik0xNjQuNjEgMTY0LjZIODMwLjd2NjY2LjA5SDE2NC42MXoiLz48ZyBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxwYXRoIGZpbGw9IiMzMzMiIGQ9Ik01NTQuNDUgNDYyLjMyYy01NC4zOSA0Mi4xMy02OS4yMyA1Ny4yMi0xNjQuMzUgMTI3LjZsLTkuNjItNC44NGM1MS42LTQxLjcgMTI3LjU4LTEwMi42MiAxNzkuMTQtMTQ0LjI2IDE5LjI1LTE1LjI4IDM4LjY5LTM5LjExIDU3LjctNTQuOTF6bS0yMS43OCAxODguNzZjMy40NiAxLjcyIDYuMjUgMi42IDkuNjIgNC4zLTI2LjAzIDIzLjEyLTUzLjc2IDQ5LjI1LTc4Ljk2IDczLjYxLTQuODkgMi4zLTkuMzMgMS43OS0xMy4zMi0xLjU0bDE4LjQ1LTE5LjQ3YTQzMzAgNDMzMCAwIDAgMCA1Ny4zOS01NC44MmMzLjItMi40IDMuMTItMy43MiA2LjgzLTIuMDhabTExMy42NSA0Mi41NWMzLjcyLTIuMzEgNS42Ni00LjEyIDcuMDctNy42NSAxOS44Ny0xMjYuNjIgNDAuOTktMjUyLjk2IDYzLjM1LTM3OS4wNiA1LjA5LTI1LjMyIDYuMDgtMjEuNzYgNi4zNC0zMy43OSAxMS40MyAxLjc3IDE2LjE4IDguNDYgMTQuMjUgMjAuMDYtNS4zIDMyLjUzLTExLjI5IDY0LjkxLTE3Ljk1IDk3LjE0LTE1LjQxIDk0Ljc1LTMwLjk5IDE4OS40Ni00Ny4yNiAyODQuMDYtMS4zNyAxMC40NC0yLjE1IDE3LjIxLTQuNDcgMjEuMDktMy42OCA0LjUyLTguNDMgNi4xLTE0LjI1IDQuNzUtNC44My0xLjMzLTMuNzgtMS4xLTkuNjgtMy4zNGwtMy4yMS0xLjMzczMuOTktLjk1IDUuODItMS45M1oiLz48cGF0aCBmaWxsPSIjOTk5IiBkPSJNNTMyLjY3IDY1MS4wOWMtMS4yMy0uMTQtMi40OC0uMzUtMy41OS40NWEyMDA5IDIwMDkgMCAwIDAtNjIuOSA2MC42NWMtLjEzLS45NS4wMi0xLjg0LjQ1LTIuNyAzLjI5LTQuNzkgNS44OS04LjU3IDkuMTgtMTMuMzYuNjUtMS42My41NC0zLjA3LjQ0LTQuMDktMi4zOC0yNS41NS0xMC4wNS00OS40Ni0yMS43NS03Mi40MS0uMjUtLjQ4LjI1LTEuMjEgMS4zNS0uOSAyNS44NyAxMC4zNiA1MS40OCAyMS4xNSA3Ni44MiAzMi4zNVoiLz48cGF0aCBmaWxsPSIjY2NjIiBkPSJNNTU5LjYzIDQ0MC44M2E4NTM3IDg1MzcgMCAwIDEtMTgxLjk1IDE0Ni40NmMtMzYuNS0xNC44NC03Mi45Ni0yOS44LTEwOS4zNy00NC44Ny0xNC4wOC01LjgzLTE0LjAzLTE4LjU0LTEuNi0yNy4wMS02Ljc0IDguNTQtNS41NCAxNS44OCAzLjU5IDIyLjAxIDEyLjQ5IDUuMyAxMDYuNDEgNDQuMjUgMTA2LjQxIDQ0LjI1cy0uNzYtMy4wMyAxODIuOTEtMTQwLjg0WiIvPjxwYXRoIGZpbGw9IiNiMmIyYjIiIGQ9Ik02MzYuOSA2ODcuOTNjMTMuOTQgNC45OCAxMy40MyAxLjUgMTkuMzktNC4wOC0uNTEgMy45Ni0uOTUgOC4zLTUuOTkgMTEuMTItMy40NiAyLTYuNTkgMS45My05LjgxLjZhMTgyMCAxODIwIDAgMCAxLTEwNy44Mi00NC40OGMtMjUuMzQtMTEuMi01MC45NS0yMS45OC03Ni44Mi0zMi4zNWwtMS4zNS45YzEyLjY0IDIzLjYyIDE5Ljk4IDQ4Ljc3IDIyLjAxIDc1LjQ4LTMuMjkgNC43OS02LjU5IDkuNTgtOS44OCAxNC4zOHEtLjY0NSAxLjI3NS0uNDUgMi43bC0xNi4xNyAxNS4yN2MtNC4wNi0uMDEtNi4zMS0yLjExLTYuNzQtNi4yOS0uNTktMzMuNzMtLjYtNjcuNDYtLjAyLTEwMS4xOSAwLS40MS4wMS0uODEuMDItMS4yNC4xNS01LjA3IDUuMjYtNi41MiAxMC4zMy00Ljk0cTkxLjg0NSAzNi42NzUgMTgzLjMgNzQuMTNaIi8+PHBhdGggZmlsbD0iI2NjYyIgZD0iTTcxOS42NCAyNjcuOTNjNSAzLjk4IDQuMjMgMTAuNTcgMy4yOCAxNi4xNy0yMi42MyAxMzIuODItNDQuNTYgMjY2LjMyLTY2LjUzIDM5OS4yLS4yMSAxLjI0LS43NiA0LjE1LTIuNDIgNS42NS0zLjc3IDMtNy4xNyAyLjQ4LTE3LjA2LTEuMDEgMS40My0zLjM3IDIuNDgtNi45NiAzLjE0LTEwLjc4IDI1LjM0LTEyOS40MSA1MS4yNS0yNTguNjUgNzcuNzItMzg3LjcxIDIuMzMtMTMuNjUgMi4xMy05LjcxIDEuODctMjEuNVoiLz48cGF0aCBmaWxsPSIjZjJmMmYyIiBkPSJNNzE5LjY0IDI2Ny45M2MuOTIgMTAuNiAxLjA1IDUuODktMS44NyAyMS41LTI2LjQ3IDEyOS4wNi01Mi4zOCAyNTguMy03Ny43MiAzODcuNzEtLjY2IDMuODItMS43MSA3LjQxLTMuMTQgMTAuNzhxLTkxLjQ1NS0zNy40NTUtMTgzLjMtNzQuMTNjLTUuMDgtMS41OC04LjUyLjA3LTEwLjMzIDQuOTQtLjYgMzQuMTQtLjYgNjguMjkgMCAxMDIuNDMuNDMgNC4xOCAyLjY4IDYuMjggNi43NCA2LjI5LTEuMTIgMS4xNS0zLjc4IDEuMDctMy43OCAxLjA3cy0xMS45Mi0uNjktMTMuMzYtMy41NGMtLjM3LS43MS0uMzgtMS40Ni0uMzktMi4wOC0uMTgtMzYuMy0uNjEtNzIuMzktMS4yOS0xMDguMjktLjAyLS44NyAwLTEuNzIuMzUtMy4yNHMxLjM2LTMuNDYgMi43NS01LjIyYTExNjExIDExNjExIDAgMCAwIDE1OS4wNC0xOTEuMzkgMTM0MyAxMzQzIDAgMCAxLTMzLjY5IDI2LjA2QzQwMi40NCA1NTguNzggMzc2Ljc0IDU4MS42NiAzNzYuNzQgNTgxLjY2cy03MS45LTI5LjYzLTEwNi40MS00NC4yNWMtOS4xMy02LjEzLTEwLjMzLTEzLjQ3LTMuNTktMjIuMDFhNTA2MjggNTA2MjggMCAwIDAgNDI5LjQ5LTI0Ni42NGM1LjI4LTMuMjYgMTAuOTctNC40NiAxNy4wNy0zLjU5IDEuMzEuMTMgNC4xMS41OCA2LjM2IDIuNzZaIi8+PC9nPjwvc3ZnPg==", "fabric": "data:image/webp;base64,UklGRq4AAABXRUJQVlA4TKEAAAAvM8ANED+gqG0bONt31eexARmGqYkkhU1+TaoySpCAmraN4GjHdrr/QByNm/8A4O7+v91gXzIiicNATSRJERbWAhawgIWzcBbwf3+w5BH9Z+C2kaLsgY/hGasZwCoGc8B7wB+pOtiani3iYGtyhwqsAc9GBdhgq1KEqmtvvso7hCGSz2YLuLe6gxf/OmPnZIhEsTVBFFsTRLE1A8DYBFHELQA=", "neoforge": "data:image/webp;base64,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", "modrinth": "data:image/svg+xml;base64,PHN2ZyBmaWxsPSIjMWJkOTZhIiB2aWV3Qm94PSIwIDAgMjQgMjQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHBhdGggZD0iTTEyLjI1Mi4wMDRhMTEuNzggMTEuNzY4IDAgMCAwLTguOTIgMy43MyAxMSAxMC45OTkgMCAwIDAtMi4xNyAzLjExIDExLjM3IDExLjM1OSAwIDAgMC0xLjE2IDUuMTY5YzAgMS40Mi4xNyAyLjUuNiAzLjc3LjI0Ljc1OS43NyAxLjg5OSAxLjE3IDIuNTI5YTEyLjMgMTIuMjk4IDAgMCAwIDguODUgNS42MzljLjQ0LjA1IDIuNTQuMDcgMi43Ni4wMi4yLS4wNC4yMi4xLS4yNi0xLjdsLS4zNi0xLjM3LTEuMDEtLjA2YTguNSA4LjQ4OSAwIDAgMS01LjE4LTEuOCA1LjM0IDUuMzQgMCAwIDEtMS4zLTEuMjZjMC0uMDUuMzQtLjI4Ljc0LS41YTM3LjU3MiAzNy41NDUgMCAwIDEgMi44OC0xLjYyOWMuMDMgMCAuNS40NSAxLjA2Ljk4bDEgLjk3IDIuMDctLjQzIDIuMDYtLjQzIDEuNDctMS40N2MuOC0uOCAxLjQ4LTEuNSAxLjQ4LTEuNTIgMC0uMDktLjQyLTEuNjMtLjQ2LTEuNy0uMDQtLjA2LS4yLS4wMy0xLjAyLjE4LS41My4xMy0xLjIuMy0xLjQ1LjRsLS40OC4xNS0uNTMuNTMtLjUzLjUzLS45My4xLS45My4wNy0uNTItLjVhMi43IDIuNyAwIDAgMS0uOTYtMS43bC0uMTMtLjYuNDMtLjU3Yy42OC0uOS42OC0uOSAxLjQ2LTEuMS40LS4xLjY1LS4yLjgzLS4zMy4xMy0uMDk5LjY1LS41NzkgMS4xNC0xLjA2OWwuOS0uOS0uNy0uNy0uNy0uNy0xLjk1LjU0Yy0xLjA3LjMtMS45Ni41My0xLjk3LjUzLS4wMyAwLTIuMjMgMi40OC0yLjYzIDIuOTdsLS4yOS4zNS4yOCAxLjAzYy4xNi41Ni4zIDEuMTYuMzEgMS4zNGwuMDMuMy0uMzQuMjNjLS4zNy4yMy0yLjIyIDEuMy0yLjg0IDEuNjMtLjM2LjItLjM3LjItLjQ0LjEtLjA4LS4xLS4yMy0uNi0uMzItMS4wMy0uMTgtLjg2LS4xNy0yLjc1LjAyLTMuNzNhOC44NCA4LjgzOSAwIDAgMSA3LjktNi45M2MuNDMtLjAzLjc3LS4wOC43OC0uMS4wNi0uMTcuNS0yLjk5OS40Ny0zLjAzOS0uMDEtLjAyLS4xLS4wMi0uMi0uMDNabTMuNjguNjdjLS4yIDAtLjMuMS0uMzcuMzgtLjA2LjIzLS40NiAyLjQyLS40NiAyLjUyIDAgLjA0LjEuMTEuMjIuMTZhOC41MSA4LjQ5OSAwIDAgMSAyLjk5IDIgOC4zOCA4LjM3OSAwIDAgMSAyLjE2IDMuNDQ5IDYuOSA2LjkgMCAwIDEgLjQgMi44YzAgMS4wNyAwIDEuMjctLjEgMS43M2E5LjM3IDkuMzY5IDAgMCAxLTEuNzYgMy43NjljLS4zMi40LS45OCAxLjA2LTEuMzcgMS4zOC0uMzguMzItMS41NCAxLjEtMS43IDEuMTQtLjEuMDMtLjEuMDYtLjA3LjI2LjAzLjE4LjY0IDIuNTYuNyAyLjc4bC4wNi4wNmExMi4wNyAxMi4wNTggMCAwIDAgNy4yNy05LjRjLjEzLS43Ny4xMy0yLjU4IDAtMy40YTExLjk2IDExLjk0OCAwIDAgMC01LjczLTguNTc4Yy0uNy0uNDItMi4wNS0xLjA2LTIuMjUtMS4wNloiLz48L3N2Zz4="};
+  const LOGOS = Cloudex.LOGOS;
   const TYPES = { paper: ["Paper", "Plugins, que sur le serveur"], fabric: ["Fabric", "Mods, chez tes potes aussi"], neoforge: ["NeoForge", "Gros mods, comme Create"] };
   // Modrinth ne décrit ses mods qu'en anglais : les plus demandés sont traduits ici, les autres gardent leur phrase.
   const FR = {"coreprotect": "Voir qui a cassé quoi, et annuler", "journeymap": "Mini-carte", "farmers-delight": "Cuisine et cultures", "skinsrestorer": "Skins sans compte Minecraft", "ferrite-core": "Moins de mémoire utilisée", "jade": "Nom du bloc regardé", "discordsrv": "Le chat du jeu dans Discord", "xaeros-world-map": "Carte du monde entière", "sophisticated-backpacks": "Sacs à dos améliorables", "supplementaries": "Décoration et petits mécanismes", "worldedit": "Construire en grand", "bluemap": "Carte 3D du monde dans le navigateur", "waystones": "Se téléporter entre des bornes", "veinminer": "Miner tout un filon d’un coup", "biomes-o-plenty": "Plein de nouveaux biomes", "jei": "Toutes les recettes", "viaversion": "Entrer avec une version plus récente", "create": "Machines, engrenages et trains", "appleskin": "Ce que rend chaque nourriture", "fabric-api": "Demandé par d’autres mods", "xaeros-minimap": "Mini-carte", "luckperms": "Rôles et permissions", "lithium": "Serveur plus rapide, rien ne change en jeu", "simple-voice-chat": "Discuter à la voix, selon la distance", "cobblemon": "Pokémon dans Minecraft", "essentialsx": "/home, /tpa et autres commandes", "sound-physics-remastered": "Échos et sons étouffés", "chunky": "Prépare la carte d’avance", "tab": "Liste des joueurs personnalisée", "plasmo-voice": "Discuter à la voix, selon la distance", "sodium": "Beaucoup plus d’images par seconde", "iris": "Les shaders", "entityculling": "Plus d’images par seconde", "immediatelyfast": "Plus d’images par seconde", "zoomify": "Zoomer avec une touche", "no-chat-reports": "Messages du chat non signalables", "krypton": "Réseau plus léger", "clumps": "Orbes d’expérience regroupés", "c2me-fabric": "Terrain chargé plus vite", "emotecraft": "Des gestes et des danses", "lmd": "Moins de monstres qui s’accumulent", "fancymenu": "Menus du jeu personnalisés", "calcmod": "Une calculatrice dans le chat", "patpat": "Caresser les animaux et les autres", "custom-player-models": "Personnages personnalisés", "veinminer-enchantment": "VeinMiner en enchantement", "geyser": "Les joueurs Bedrock entrent", "floodgate": "Bedrock sans compte Java", "viabackwards": "Entrer avec une version plus ancienne"};
   const PARLER = ["simple-voice-chat", "plasmo-voice"];
-  const API = "https://api.modrinth.com/", ICONE = /^https:\/\/cdn\.modrinth\.com\//;
+  const ICONE = /^https:\/\/cdn\.modrinth\.com\//;
   const jeu = (nom) => "/api/icone?nom=" + nom;
   const svg = (d) => { const x = document.createElement("span"); x.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>"; return x.firstChild; };
   const CORBEILLE = '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>', LOUPE = '<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>', VERS = '<path d="M5 12h14M13 6l6 6-6 6"/>';
@@ -85,11 +82,6 @@
   const chargeurs = (l) => (l === "paper" ? ["paper", "spigot", "bukkit", "purpur"] : [l]);
 
   // ---------- Modrinth ----------
-  async function modrinth(chemin, signal) {
-    const r = await fetch(API + chemin, { signal: signal || AbortSignal.timeout(8000) });
-    if (!r.ok) throw new Error("Modrinth " + r.status);
-    return r.json();
-  }
   const retenir = (p) => infos.set(p.id, p);
   const propre = (t) => sansEmoji(t).replace(/\s*[[(](mod|plugin|fabric|neoforge|paper|zoom)[^\])]*[\])]/gi, "").trim();
   const sansEmoji = (t) => String(t || "").replace(/\p{Extended_Pictographic}\ufe0f?/gu, "").trim();
@@ -98,7 +90,7 @@
     const l = ids.filter((i) => !infos.has(i));
     if (!l.length) return;
     try {
-      for (const p of await modrinth("v2/projects?ids=" + encodeURIComponent(JSON.stringify(l))))
+      for (const p of await Cloudex.modrinth("v2/projects?ids=" + encodeURIComponent(JSON.stringify(l))))
         retenir({ id: p.id, titre: (Cloudex.packConnu(p.id) || {}).titre || propre(p.title), resume: sansEmoji(p.description), slug: p.slug, icone: p.icon_url, logiciels: p.loaders, versions: p.game_versions });
     } catch (e) { /* les noms donnés par le PC suffisent */ }
   }
@@ -109,14 +101,14 @@
     // Sans recherche : ni bibliothèques (elles viennent toutes seules), ni mods qui ne servent pas au serveur.
     if (!q) filtres.push(["categories!=library"], ["environment!=client_only"]);
     try {
-      const r = await modrinth("v3/search?limit=30&index=" + (q ? "relevance" : "downloads") + "&query=" + encodeURIComponent(q) + "&facets=" + encodeURIComponent(JSON.stringify(filtres)), moi.signal);
+      const r = await Cloudex.modrinth("v3/search?limit=30&index=" + (q ? "relevance" : "downloads") + "&query=" + encodeURIComponent(q) + "&facets=" + encodeURIComponent(JSON.stringify(filtres)), moi.signal);
       resultats = r.hits.map((h) => { const f = h.project_loader_fields || {}; retenir({ id: h.project_id, titre: propre(h.name), resume: sansEmoji(h.summary), slug: h.slug, icone: h.icon_url, logiciels: h.loaders || h.categories, versions: f.game_versions || [], cotes: f.environment || [] }); return h.project_id; });
       souciRecherche = "";
     } catch (e) {
       if (e.name === "AbortError") return;
       resultats = []; souciRecherche = "Modrinth ne répond pas. Réessaie dans un instant.";
     }
-    if (racine) dessinerResultats();
+    dessinerResultats();
   }
 
   // ---------- le serveur ----------
@@ -125,7 +117,7 @@
     for (let essai = 0; ; essai++) {
       const debut = Date.now();
       try { return await ctx.ordre("modsLire", { versions: true }, 60000); }
-      catch (e) { if (e.cle || essai >= 12 || Date.now() - debut > 100 || !racine) throw e; }
+      catch (e) { if (e.cle || essai >= 12 || Date.now() - debut > 100) throw e; }
       await new Promise((oui) => setTimeout(oui, 500));
     }
   }
@@ -136,7 +128,6 @@
       erreur = "";
       await lireInfos([...S.mods.map((m) => m.projet), ...S.geres, ...(S.modpack ? [S.modpack.projet] : [])]);
     } catch (e) { erreur = e.message; }
-    if (!racine) return;
     if (S && (!N || !enCours)) N = N && N.garde ? { ...neuf(), ajouter: N.ajouter, retirer: N.retirer } : neuf();
     dessiner();
     if (S && !resultats) chercher();
@@ -148,11 +139,11 @@
     const m = S.modpack;
     if (!suite || suite.pour !== m.version) {
       try {
-        const [l, ici] = await Promise.all([Cloudex.versionsPack(m.projet, S.minecraft, S.logiciel), modrinth("v2/version/" + m.version)]), v = l.find((x) => x.stable);
+        const [l, ici] = await Promise.all([Cloudex.versionsPack(m.projet, S.minecraft, S.logiciel), Cloudex.modrinth("v2/version/" + m.version)]), v = l.find((x) => x.stable);
         suite = { pour: m.version, version: v && v.date > ici.date_published ? v : null };
       } catch (e) { return; }
     }
-    if (racine && S && S.modpack === m && zones) dessinerLogiciel();
+    if (S && S.modpack === m && zones) dessinerLogiciel();
   }
 
   // ---------- dessin ----------
@@ -161,7 +152,6 @@
     ctx = x; S = N = null; erreur = ""; terme = ""; resultats = null; zones = null; enCours = false; cleEtat = cle(x);
     racine = zone;
     x.suivre((y) => {
-      if (racine !== zone) return;
       ctx = y;
       surveiller();
       const c = cle(y);
@@ -201,7 +191,7 @@
     const m = S.modpack, n = suite && suite.pour === m.version && suite.version, p = Cloudex.packConnu(m.projet) || infos.get(m.projet) || {};
     zones.logiciel.replaceChildren(el("h2", { texte: "Modpack" }), el("div", { class: "md-rang" }, el("div", {}, Cloudex.iconePack(p), el("span", {}, el("b", { texte: titrePack(m) }), el("small", { texte: m.numero + ", Minecraft " + S.minecraft }))),
       el("div", { class: "md-deuxb" }, el("button", { type: "button", class: "pl-bouton", texte: m.mods.length + " mods", "aria-label": "Voir les " + m.mods.length + " mods", clic: voirModpack }),
-        n && S.admin && mode() !== "autre" && el("button", { type: "button", class: "pl-bouton principal", disabled: !peut() || mode() === "moi", "aria-busy": enCours ? "true" : null, title: mode() === "moi" ? "Éteins d’abord le serveur" : null, clic: () => changerModpack({ ...p, projet: m.projet, titre: titrePack(m) }, n) }, enCours && el("i", { class: "md-roue" }), "Passer à la " + n.numero))),
+        n && S.admin && mode() !== "autre" && el("button", { type: "button", class: "pl-bouton principal" + (enCours ? " occupe" : ""), disabled: !peut() || mode() === "moi", "aria-busy": enCours ? "true" : null, title: mode() === "moi" ? "Éteins d’abord le serveur" : null, clic: () => changerModpack({ ...p, projet: m.projet, titre: titrePack(m) }, n) }, "Passer à la " + n.numero))),
       enCours && !zones.barre.childElementCount ? (zones.etape = el("p", { class: "md-mot", role: "status", texte: etape() })) : "");
   }
   async function voirModpack() {
@@ -226,7 +216,7 @@
       try { const r = await donner("modpackChanger", { projet: p.projet, version: v.id }); if (!r.perdue) dire(p.titre + " " + v.numero + " est installé." + (r.perdus && r.perdus.length ? " Retiré, car il n’existe pas là : " + r.perdus.join(", ") + "." : "")); }
       catch (e) { dire(e.message, true); }
       enCours = false; cleEtat = cle(ctx); N = null; resultats = null;
-      if (racine) await lire();
+      await lire();
     } });
   }
 
@@ -246,7 +236,7 @@
           if (t !== S.logiciel) N.minecraft = v.includes(S.minecraft) ? S.minecraft : v[v.length - 1];
           toutRedessiner();
         } }, el("img", { src: LOGOS[t], alt: "" }), el("span", {}, el("b", { texte: nom }), el("small", { texte: t !== S.logiciel && !v.length ? "Pas encore pour " + S.minecraft : quoi })));
-      })), !(ctx.pc && ctx.pc.sait.includes("modpackChanger") && S.logiciel === "paper" && !change()) ? "" : el("button", { type: "button", class: "pl-bouton md-modpack", disabled: S.admin && (!peut() || tourne), clic: () => (S.admin ? choisirModpack() : Cloudex.refuser("mods")) }, enCours && !zones.barre.childElementCount && el("i", { class: "md-roue" }), "Installer un modpack"));
+      })), !(ctx.pc && ctx.pc.sait.includes("modpackChanger") && S.logiciel === "paper" && !change()) ? "" : el("button", { type: "button", class: "pl-bouton md-modpack" + (enCours && !zones.barre.childElementCount ? " occupe" : ""), disabled: S.admin && (!peut() || tourne), clic: () => (S.admin ? choisirModpack() : Cloudex.refuser("mods")) }, "Installer un modpack"));
   }
   function toutRedessiner() { resultats = null; dessiner(); chercher(); }
 
@@ -294,7 +284,7 @@
     if (!resultats) return zones.liste.replaceChildren(...vides(8));
     const deja = new Set([...S.mods.filter((m) => m.demande).map((m) => m.projet), ...(S.modpack ? S.modpack.mods.map((m) => m.projet) : []), ...(N.logiciel === "paper" ? S.geres : []), ...N.ajouter]);
     const l = resultats.filter((id) => !deja.has(id));
-    if (!l.length) return zones.liste.replaceChildren(el("p", { class: "md-mot", texte: souciRecherche || (resultats.length ? "Déjà installé." : "Rien pour " + TYPES[N.logiciel][0] + " " + N.minecraft + ".") }));
+    if (!l.length) return zones.liste.replaceChildren(el("p", { class: "md-mot" }, souciRecherche ? Cloudex.avecLogos(souciRecherche) : resultats.length ? "Déjà installé." : "Rien pour " + TYPES[N.logiciel][0] + " " + N.minecraft + "."));
     zones.liste.replaceChildren(...l.map((id) => ligne(id, { titre: id }, noteAvant(id), el("button", { type: "button", class: "pl-bouton", texte: "Ajouter", "aria-label": "Ajouter " + infos.get(id).titre, disabled: !peut(), clic: () => { N.ajouter.add(id); apresChoix(); } }))));
   }
   function dessinerBarre() {
@@ -312,7 +302,7 @@
     if (!enCours) annoncer();
     zones.barre.replaceChildren(el("div", { class: "md-puces" }, p), zones.etape, el("div", {},
       el("button", { type: "button", class: "pl-bouton", texte: "Annuler", disabled: enCours, clic: () => { const c = change(); N = neuf(); if (c) toutRedessiner(); else dessiner(); } }),
-      el("button", { type: "button", class: "pl-bouton principal", disabled: enCours, "aria-busy": enCours ? "true" : null, clic: enregistrer }, enCours && el("i", { class: "md-roue" }), "Enregistrer")));
+      el("button", { type: "button", class: "pl-bouton principal" + (enCours ? " occupe" : ""), disabled: enCours, "aria-busy": enCours ? "true" : null, clic: enregistrer }, "Enregistrer")));
   }
   function etape() {
     if (enCours) { const e = ctx.etat || {}; return (e.progression && e.progression.texte) || e.detail || "Vérification chez Modrinth…"; }
@@ -335,7 +325,7 @@
   async function verifier(ids, minecraft, logiciel) {
     const l = ids.filter((id) => !(Date.now() - (fichiers.get(cleFichier(id, logiciel, minecraft)) || {}).quand < 300000));
     await Promise.all(l.map(async (id) => {
-      try { fichiers.set(cleFichier(id, logiciel, minecraft), { quand: Date.now(), la: (await modrinth("v2/project/" + id + "/version?include_changelog=false&loaders=" + encodeURIComponent(JSON.stringify(chargeurs(logiciel))) + "&game_versions=" + encodeURIComponent(JSON.stringify([minecraft])))).length > 0 }); } catch (e) { /* pas vérifié */ }
+      try { fichiers.set(cleFichier(id, logiciel, minecraft), { quand: Date.now(), la: (await Cloudex.modrinth("v2/project/" + id + "/version?include_changelog=false&loaders=" + encodeURIComponent(JSON.stringify(chargeurs(logiciel))) + "&game_versions=" + encodeURIComponent(JSON.stringify([minecraft])))).length > 0 }); } catch (e) { /* pas vérifié */ }
     }));
   }
   const enListe = (l) => (l.length > 1 ? l.slice(0, -1).join(", ") + " et " + l[l.length - 1] : l[0]);
@@ -353,6 +343,8 @@
     if (!canal) l.push({ image: LOGOS.paper, risque: true, court: "Paper pas vérifié", texte: "Paper " + minecraft + " n’est peut-être pas encore stable", detail: "PaperMC ne répond pas, impossible de le vérifier." });
     return l.concat((bedrock && alerteBedrock(minecraft)) || []);
   }
+  // Ce qui part vraiment, annoncé et envoyé pareil : un autre logiciel laisse déjà de côté les fichiers mis à la main.
+  const retraits = () => [...N.retirer].filter((r) => N.logiciel === S.logiciel || !r.startsWith("fichier:"));
   async function consequences() {
     const l = [], v = N.minecraft, autre = N.logiciel !== S.logiciel, monte = v !== S.minecraft, paper = N.logiciel === "paper", etaitPaper = S.logiciel === "paper", titre = (m) => (infos.get(m) || {}).titre || m;
     const gardes = S.mods.filter((m) => m.demande && !N.retirer.has(m.projet));
@@ -374,15 +366,14 @@
       if (retard.length) l.push({ image: icone(retard[0]), risque: true, court: enListe(retard.map(titre)) + " en retard", texte: enListe(retard.map(titre)) + plusieurs(retard, " risque", " risquent") + " de ne plus marcher", detail: "Minecraft " + v + " n’est pas encore annoncé." });
       const inconnus = [...gardes.map((m) => m.projet), ...(autre || !paper ? [] : S.geres.filter((g) => g !== GEYSER && g !== FLOODGATE))].filter((id) => suit(id, v, N.logiciel) === null);
       if (inconnus.length) l.push({ image: LOGOS.modrinth, risque: true, court: mot(N.logiciel) + "s pas vérifiés", texte: "Certains " + mot(N.logiciel) + "s risquent de ne plus marcher", detail: "Modrinth ne répond pas, impossible de savoir s’ils suivent " + TYPES[N.logiciel][0] + " " + v + "." });
-      const main = S.fichiers.map((f) => f.replace(/\.jar$/i, ""));
+      const main = S.fichiers.filter((f) => !retraits().includes("fichier:" + f)).map((f) => f.replace(/\.jar$/i, ""));
       if (main.length) l.push({ image: jeu("Chest"), risque: true, court: enListe(main) + (autre ? " en moins" : " pas vérifié"), texte: enListe(main) + (autre ? plusieurs(main, " ne marchera plus", " ne marcheront plus") : plusieurs(main, " risque", " risquent") + " de ne plus marcher"),
         detail: !autre ? plusieurs(main, "Mis à la main, Cloudex ne le met pas à jour et ne peut pas le vérifier.", "Mis à la main, Cloudex ne les met pas à jour et ne peut pas les vérifier.") : "Mis à la main pour " + TYPES[S.logiciel][0] + "." + (etaitPaper ? "" : " S’il y a des blocs en plus, ils disparaissent du monde.") });
       l.push(monte ? { image: jeu("Grass_Block"), court: "sans retour en " + S.minecraft, texte: "Le monde ne pourra plus revenir en " + S.minecraft, detail: "Il restera la sauvegarde d’avant, sans ce qui aura été joué depuis." }
         : { image: jeu("Grass_Block"), court: "monde converti", texte: "Le monde est converti pour " + TYPES[N.logiciel][0], detail: "La sauvegarde d’avant reste gardée." });
-    } else {
-      const main = [...N.retirer].filter((x) => x.startsWith("fichier:")).map((x) => x.slice(8).replace(/\.jar$/i, ""));
-      if (main.length) l.push({ image: jeu("Chest"), risque: true, court: enListe(main) + " effacé" + (main.length > 1 ? "s" : ""), texte: "Cloudex ne pourra pas remettre " + enListe(main), detail: "Mis à la main. Garde une copie du fichier si tu veux le remettre un jour." + (etaitPaper ? "" : " S’il ajoute des blocs, ils disparaissent du monde.") });
     }
+    const effaces = retraits().filter((x) => x.startsWith("fichier:")).map((x) => x.slice(8).replace(/\.jar$/i, ""));
+    if (effaces.length) l.push({ image: jeu("Chest"), risque: true, court: enListe(effaces) + " effacé" + (effaces.length > 1 ? "s" : ""), texte: "Cloudex ne pourra pas remettre " + enListe(effaces), detail: "Mis à la main. Garde une copie du fichier si tu veux le remettre un jour." + (etaitPaper ? "" : " S’il ajoute des blocs, ils disparaissent du monde.") });
     const perdus = etaitPaper ? [] : S.mods.filter((m) => N.retirer.has(m.projet) && m.joueurs === "requis");
     if (perdus.length) l.push({ image: icone(perdus[0].projet), risque: true, court: "blocs de " + enListe(perdus.map((m) => m.titre)) + " perdus", texte: "Ce que " + enListe(perdus.map((m) => m.titre)) + plusieurs(perdus, " ajoute", " ajoutent") + " disparaît du monde", detail: "Blocs, objets et créatures, pour de bon. Il restera la sauvegarde d’avant." });
     const requis = [...N.ajouter].filter((id) => noteAvant(id) === QUI.requis);
@@ -399,7 +390,7 @@
   const choixFait = () => JSON.stringify([N.logiciel, N.minecraft, [...N.ajouter], [...N.retirer]]);
   async function annoncer() {
     const c = choixFait(), l = await consequences();
-    if (racine && N && !enCours && zones && choixFait() === c) { dessinerInstalles(); zones.etape.textContent = [etape(), l.map((a) => a.court).join(", ")].filter(Boolean).join(". "); }
+    if (N && !enCours && zones && choixFait() === c) { dessinerInstalles(); zones.etape.textContent = [etape(), l.map((a) => a.court).join(", ")].filter(Boolean).join(". "); }
   }
 
   // ---------- enregistrer ----------
@@ -413,15 +404,15 @@
   const donner = (nom, args) => { reposDepuis = 0; return Promise.race([ctx.ordre(nom, args, 900000), new Promise((oui) => { abandon = () => oui({ perdue: true }); })]).finally(() => { abandon = null; }); };
   async function enregistrer() {
     const c = choixFait(), autre = N.logiciel !== S.logiciel, version = change(), b = zones.barre.querySelector(".principal");
-    b.disabled = true; b.setAttribute("aria-busy", "true"); b.prepend(el("i", { class: "md-roue" }));
+    b.disabled = true; b.setAttribute("aria-busy", "true"); b.classList.add("occupe");
     const alertes = await consequences();
-    if (b.isConnected && !enCours) { b.disabled = false; b.removeAttribute("aria-busy"); b.firstChild.remove(); }
-    if (!racine || enCours || !N || choixFait() !== c || document.querySelector("dialog.pl-fen[open]")) return;
+    if (b.isConnected && !enCours) { b.disabled = false; b.removeAttribute("aria-busy"); b.classList.remove("occupe"); }
+    if (!racine.isConnected || enCours || !N || choixFait() !== c || document.querySelector("dialog.pl-fen[open]")) return;
     if (!alertes.length) return appliquer();
     confirmer({ titre: !version ? "Enregistrer ces changements ?" : "Passer à " + (autre ? TYPES[N.logiciel][0] : "Minecraft") + " " + N.minecraft + " ?", alertes, oui: !version ? "Enregistrer" : autre ? "Convertir" : "Mettre à jour", action: appliquer });
   }
   async function appliquer() {
-    const passe = change(), nom = TYPES[N.logiciel][0] + " " + N.minecraft, ajouter = [...N.ajouter].map((projet) => ({ projet })), retirer = [...N.retirer].filter((r) => !passe || !r.startsWith("fichier:"));
+    const passe = change(), nom = TYPES[N.logiciel][0] + " " + N.minecraft, ajouter = [...N.ajouter].map((projet) => ({ projet })), retirer = retraits();
     let fait = false, dit = "", r = null;
     enCours = true; dessiner();
     try {
@@ -441,13 +432,12 @@
       N.garde = !passe || fait;
     }
     enCours = false; cleEtat = cle(ctx);
-    if (racine) await lire();
+    await lire();
   }
 
   // ---------- le pote qui rejoint : sous la bannière de la page du serveur ----------
   // Avec Cloudex sur son PC (compte relié), c'est lui qui installe (PackJoueur.cs) ; sinon le pack s'ouvre avec l'appli Modrinth.
   const joueur = el("section", { class: "md-joueur", hidden: true, "aria-live": "polite" });
-  const TELEPHONE = matchMedia("(pointer: coarse)").matches && !/Windows/.test(navigator.userAgent);
   let joueurDit = "", demande = false, listePack = null;
   const pluriel = (n, un, des) => n + " " + (n > 1 ? des : un);
   function dessinerJoueur() {
@@ -456,12 +446,12 @@
     if (cle === joueurDit) return;
     joueurDit = cle; joueur.hidden = !la;
     if (!la) return;
-    const occupe = demande || !!(e && e.enCours), pret = e && e.installe, tl = e && e.lanceur === "tlauncher", voir = (pret && e.aJour) || (!pc && TELEPHONE);
+    const occupe = demande || !!(e && e.enCours), pret = e && e.installe, tl = e && e.lanceur === "tlauncher", voir = (pret && e.aJour) || (!pc && Cloudex.telephone);
     const titre = pret ? (e.aJour ? "Tes mods sont prêts" : "Tes mods sont à mettre à jour") : m.modpack && m.requis ? "Il faut le modpack " + titrePack(m.modpack) + " pour jouer ici" : m.requis ? "Il faut " + pluriel(m.requis, "mod", "mods") + " pour jouer ici" : pluriel(m.pack, "mod", "mods") + " en plus, si tu veux";
     const sous = occupe ? (e && e.etape) || "Installation…" : pret ? (e.aJour ? "Dans " + (tl ? "TLauncher, choisis la version « cloudex-" + CloudexServeur.id + " »." : "le lanceur Minecraft, choisis « " + d.nom + " ».") : "Les mods du serveur ont changé.")
-      : pc ? "Cloudex " + (m.modpack ? "l’installe" : "les installe") + " pour toi, sans toucher à ton Minecraft habituel." : TELEPHONE ? "Ouvre cette page sur ton PC pour " + (m.modpack ? "l’installer." : "les installer.") : m.requis ? (m.modpack ? "Il s’installe" : "Ils s’installent") + " avec l’appli Modrinth, gratuite." : "Tu peux jouer sans.";
+      : pc ? "Cloudex " + (m.modpack ? "l’installe" : "les installe") + " pour toi, sans toucher à ton Minecraft habituel." : Cloudex.telephone ? "Ouvre cette page sur ton PC pour " + (m.modpack ? "l’installer." : "les installer.") : m.requis ? (m.modpack ? "Il s’installe" : "Ils s’installent") + " avec l’appli Modrinth, gratuite." : "Tu peux jouer sans.";
     joueur.replaceChildren(m.modpack ? Cloudex.iconePack(Cloudex.packConnu(m.modpack.projet) || infos.get(m.modpack.projet) || (lireInfos([m.modpack.projet]).then(() => { joueurDit = ""; }), {})) : el("img", { src: LOGOS[m.logiciel] || jeu("Knowledge_Book"), alt: TYPES[m.logiciel] ? TYPES[m.logiciel][0] : "" }), el("span", {}, el("b", { texte: titre }), el("small", { texte: sous })),
-      el("button", { type: "button", class: "pl-bouton" + (voir ? "" : " principal"), disabled: occupe, "aria-busy": occupe ? "true" : null, clic: () => choisirMods(pc, e) }, occupe && el("i", { class: "md-roue" }), voir ? "Voir les mods" : pret ? "Mettre à jour" : "Installer"));
+      el("button", { type: "button", class: "pl-bouton" + (voir ? "" : " principal") + (occupe ? " occupe" : ""), disabled: occupe, "aria-busy": occupe ? "true" : null, clic: () => choisirMods(pc, e) }, voir ? "Voir les mods" : pret ? "Mettre à jour" : "Installer"));
   }
   async function choisirMods(pc, e) {
     const d = CloudexServeur.donnees(), id = CloudexServeur.id;
@@ -480,8 +470,8 @@
     const mp = listePack.modpack;
     const contenu = el("div", { class: "md-pack" }, mp && [el("h3", { texte: "Modpack" }), ligne(mp.projet, { titre: titrePack(mp) }, { texte: mp.numero + ", " + pluriel(mp.mods, "mod", "mods"), seule: true })], obli.length > 0 && [el("h3", { texte: mp ? "En plus" : requis ? "Obligatoires" : "Avec eux" }), ...obli.map(rang)], envie.length > 0 && [el("h3", { texte: "Si tu veux" }), ...envie.map(rang)]);
     const boutons = pc ? [{ texte: e && e.aJour ? "Fermer" : "Annuler" }, (!(e && e.aJour) || choix.size > 0) && { texte: e && e.aJour ? "Enregistrer" : e && e.installe ? "Mettre à jour" : "Installer", style: "principal", action: () => { installer(pc, [...choix].filter(([, c]) => !c.checked).map(([k]) => k)); } }]
-      : [{ texte: "Fermer" }, !TELEPHONE && { texte: "Ouvrir avec Modrinth", style: "principal", action: () => ouvrirModrinth(id) }];
-    fenetre({ titre: "Mods de " + d.nom, texte: pc || TELEPHONE ? null : "Il te faut l’appli Modrinth, gratuite. Si tu as Cloudex, connecte-toi sur cette page et il les installe pour toi." + (listePack.modpack && l.length ? " Les mods en plus s’ajoutent à la main dans l’appli Modrinth." : ""), contenu, boutons: boutons.filter(Boolean) });
+      : [{ texte: "Fermer" }, !Cloudex.telephone && { texte: "Ouvrir avec Modrinth", style: "principal", action: () => ouvrirModrinth(id) }];
+    fenetre({ titre: "Mods de " + d.nom, texte: pc || Cloudex.telephone ? null : "Il te faut l’appli Modrinth, gratuite. Si tu as Cloudex, connecte-toi sur cette page et il les installe pour toi." + (listePack.modpack && l.length ? " Les mods en plus s’ajoutent à la main dans l’appli Modrinth." : ""), contenu, boutons: boutons.filter(Boolean) });
   }
   // Un projet que Modrinth ne montre pas (pas publié, ou Modrinth muet) : rien ne s'ouvre.
   async function ouvrirModrinth(id) {

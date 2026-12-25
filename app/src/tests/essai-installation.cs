@@ -15,15 +15,13 @@ using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
 
-static class EssaiInstallation
+class EssaiInstallation : EssaiCommun
 {
     const BindingFlags Tout = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
     static readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-    static int ok, ko;
     static string faux, app;
     static Type installation, compte, cleInstallee;
 
-    static void Cas(string nom, bool bon) { Console.WriteLine((bon ? "OK    " : "ECHEC ") + nom); if (bon) ok++; else ko++; }
 
     static string Demander(string methode, string url, string corps = null, string admin = null, string code = null)
     {
@@ -196,7 +194,6 @@ static class EssaiInstallation
         // ---- deSEC : compte créé d'ici, activé par le mail
         string attente = Path.Combine(app, "desec.json");
         Func<string> captcha = () => (string)((Dictionary<string, object>)appeler(desec, "Captcha", new object[0]))["id"];
-        captcha();
         rendu = appeler(desec, "Inscrire", new object[] { "kenzo", "kenzo@exemple.fr", captcha(), "FAUX" });
         Cas("deSEC : mauvaises lettres dites, rien de gardé", ("" + rendu).Contains("lettres") && !File.Exists(attente));
         rendu = appeler(desec, "Inscrire", new object[] { "pris", "kenzo@exemple.fr", captcha(), "K7F2Q" });
@@ -290,8 +287,7 @@ static class EssaiInstallation
 
         // ---- l'appli se met à jour : ses Workers suivent, sans perdre un secret ni refaire une classe
         var instance = exe.GetType("Cloudex.Instance"); var versions = exe.GetType("Cloudex.Versions");
-        string code = (string)De(Lire(Demander("GET", cloud + "/admin/serveurs", null, cle2)), "serveurs", "survie", "code");
-        Func<bool> retard = () => { Statique(instance, "Cloud", (string)Lire(Demander("GET", cloud + "/etat", null, null, code))["version"]); return (bool)appeler(installation, "CloudEnRetard", new[] { instance.GetField("Cloud", Tout).GetValue(null) }); };
+        Func<bool> retard = () => { Statique(instance, "Cloud", (string)Lire(Demander("GET", cloud + "/etat", null, null, codeSite))["version"]); return (bool)appeler(installation, "CloudEnRetard", new[] { instance.GetField("Cloud", Tout).GetValue(null) }); };
         bool pareil = retard();
         Statique(versions, "DeLExe", 202701010000L);
         Cas("appli plus récente mais mêmes Workers : rien à faire", !pareil && !retard());
@@ -301,9 +297,9 @@ static class EssaiInstallation
         Cas("Workers changés : vu par la réponse du cloud", retard());
         Func<object> heberge = () => appeler(installation, "QuelquunHeberge", new object[0]);
         object libre = heberge();
-        string prise = Demander("POST", cloud + "/prendre", "{\"pseudo\":\"Kenzo\",\"machine\":\"pc-3\"}", null, code);
+        string prise = Demander("POST", cloud + "/prendre", "{\"pseudo\":\"Kenzo\",\"machine\":\"pc-3\"}", null, codeSite);
         Cas("un pote héberge : vu, la mise à jour attend (" + libre + ")", false.Equals(libre) && true.Equals(heberge()));
-        Demander("POST", cloud + "/liberer", "{\"jeton\":\"" + Lire(prise)["jeton"] + "\"}", null, code);
+        Demander("POST", cloud + "/liberer", "{\"jeton\":\"" + Lire(prise)["jeton"] + "\"}", null, codeSite);
         rendu = appeler(installation, "MettreAJour", new object[] { sous });
         e = Etat();
         neuves = ((object[])e["ecritures"]).Cast<string>().Skip(ecritures).Where(x => x.StartsWith("PUT /workers/scripts/") && x.Count(c => c == '/') == 3).Distinct().ToList();

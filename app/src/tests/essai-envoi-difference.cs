@@ -15,24 +15,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Web.Script.Serialization;
 
-static class EssaiEnvoiDifference
+class EssaiEnvoiDifference : EssaiCommun
 {
-    static int ok, ko;
-    static void Cas(string nom, bool bon)
-    {
-        Console.WriteLine((bon ? "OK    " : "ECHEC ") + nom);
-        if (bon) ok++; else ko++;
-    }
-
-    static string Sha(byte[] o) { using (var s = SHA256.Create()) return string.Concat(s.ComputeHash(o).Select(b => b.ToString("x2"))); }
-
-    static byte[] Hasard(int taille, int graine)
-    {
-        var o = new byte[taille];
-        new Random(graine).NextBytes(o);
-        return o;
-    }
-
     // Comme Nuage.Completer : une région part complétée de zéros à un multiple de 4 Kio.
     static byte[] Complete(string rel, byte[] o)
     {
@@ -40,17 +24,6 @@ static class EssaiEnvoiDifference
         var c = new byte[(o.Length + 4095) / 4096 * 4096];
         Buffer.BlockCopy(o, 0, c, 0, o.Length);
         return c;
-    }
-
-    static string url;
-    static Dictionary<string, object> Local(string methode, string chemin)
-    {
-        var req = (HttpWebRequest)WebRequest.Create(url + chemin);
-        req.Method = methode;
-        if (methode == "POST") req.ContentLength = 0;
-        using (var rep = req.GetResponse())
-        using (var l = new StreamReader(rep.GetResponseStream()))
-            return (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(l.ReadToEnd());
     }
 
     static int Main(string[] args)
@@ -77,12 +50,8 @@ static class EssaiEnvoiDifference
 
         var fichier = T("Fichier");
         var typeDico = typeof(Dictionary<,>).MakeGenericType(typeof(string), fichier);
-        var ici = Activator.CreateInstance(T("ServeurLocal"));
-        Action<string, string> champ = (n, v) => ici.GetType().GetField(n).SetValue(ici, v);
-        champ("Id", "essai"); champ("Dossier", racine); champ("Sauvegardes", Path.Combine(travail, "sauvegardes"));
-        champ("Index", Path.Combine(etat, "index.json")); champ("Manifeste", Path.Combine(etat, "manifeste.json"));
-        champ("EtatLocal", Path.Combine(etat, "etat.json")); champ("Envoi", Path.Combine(etat, "envoi"));
         var synchroType = T("SynchroServeur");
+        var ici = ServeurLocal(asm, "essai", racine, Path.Combine(travail, "sauvegardes"), etat);
         var synchro = Activator.CreateInstance(synchroType, ici);
         var journal = new List<string>();
         synchroType.GetField("Journal").SetValue(synchro, (Action<string>)(t => { lock (journal) journal.Add(t); }));
@@ -205,24 +174,11 @@ static class EssaiEnvoiDifference
         var tout = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
         var locales = T("SauvegardesLocales"); var regions = T("Regions");
         string dossier = Path.Combine(travail, "retour"), objets = Path.Combine(dossier, "objets");
-        Func<int, byte[]> region = graine =>
-        {
-            var bruts = Enumerable.Range(0, 20).Select(i => Hasard(3000, i).Concat(Encoding.ASCII.GetBytes("tours:" + graine)).Concat(new byte[5000]).ToArray()).ToList();
-            var r = new List<byte>(new byte[8192]);
-            for (int i = 0; i < bruts.Count; i++)
-            {
-                var c = (byte[])regions.GetMethod("Compresser", tout).Invoke(null, new object[] { bruts[i] });
-                int n = (c.Length + 4095) / 4096, ou = r.Count / 4096;
-                r[4 * i + 1] = (byte)(ou >> 8); r[4 * i + 2] = (byte)ou; r[4 * i + 3] = (byte)n;
-                r.AddRange(c); r.AddRange(new byte[n * 4096 - c.Length]);
-            }
-            return r.ToArray();
-        };
         var niveau = regions.GetField("niveau", tout);
         foreach (bool autrement in new[] { false, true })
         {
             if (autrement && !windows) break;   // Mono compresse toujours au même niveau
-            var versions = new[] { region(autrement ? 11 : 1), region(autrement ? 12 : 2) };
+            var versions = new[] { Region(regions, autrement ? 11 : 1), Region(regions, autrement ? 12 : 2) };
             foreach (var v in versions)
             {
                 File.WriteAllBytes(chemin(grande), v);
@@ -278,7 +234,7 @@ static class EssaiEnvoiDifference
             object j;
             return demander("POST", "/prendre", new object[] { "machine", pc, "pseudo", pc }).TryGetValue("jeton", out j) ? (string)j : null;
         };
-        var recuperer = synchroType.GetMethod("Recuperer", new[] { typeDico, T("Manifeste") });
+        var recuperer = synchroType.GetMethod("Recuperer", new[] { typeDico, T("Manifeste"), typeof(System.Threading.CancellationToken) });
         // Reçoit la dernière génération sur un PC qui a ces fichiers-là, puis dit si son dossier est ce monde.
         Func<object, string, Dictionary<string, byte[]>, Dictionary<string, byte[]>, bool> recevoir = (s, dossierPc, avantLui, attendu) =>
         {
@@ -290,7 +246,7 @@ static class EssaiEnvoiDifference
                 fs[e.Key] = x;
             }
             long derniere = Convert.ToInt64(demander("GET", "/etat", new object[0])["generation"]);
-            recuperer.Invoke(s, new object[] { fs, synchroType.GetMethod("Telecharger").Invoke(s, new object[] { derniere }) });
+            recuperer.Invoke(s, new object[] { fs, synchroType.GetMethod("Telecharger").Invoke(s, new object[] { derniere }), System.Threading.CancellationToken.None });
             Func<string, string> ou = rel => windows ? Path.Combine(dossierPc, rel.Replace('/', '\\')) : dossierPc.TrimEnd('\\') + "\\/" + rel.Replace('/', '\\');
             return attendu.All(e => File.Exists(ou(e.Key)) && Complete(e.Key, File.ReadAllBytes(ou(e.Key))).SequenceEqual(Complete(e.Key, e.Value)))
                 && avantLui.Keys.All(k => attendu.ContainsKey(k) || !File.Exists(ou(k)));
@@ -305,10 +261,7 @@ static class EssaiEnvoiDifference
         var mondeIci = monde.ToDictionary(e => e.Key, e => Complete(e.Key, e.Value));
         string racinePote = Path.Combine(travail, "monde-pote") + (windows ? "" : "\\"), etatPote = Path.Combine(travail, "etat-pote");
         Directory.CreateDirectory(racinePote); Directory.CreateDirectory(etatPote);
-        ici = Activator.CreateInstance(T("ServeurLocal"));
-        champ("Id", "essai"); champ("Dossier", racinePote); champ("Sauvegardes", Path.Combine(travail, "sauvegardes-pote"));
-        champ("Index", Path.Combine(etatPote, "index.json")); champ("Manifeste", Path.Combine(etatPote, "manifeste.json"));
-        champ("EtatLocal", Path.Combine(etatPote, "etat.json")); champ("Envoi", Path.Combine(etatPote, "envoi"));
+        ici = ServeurLocal(asm, "essai", racinePote, Path.Combine(travail, "sauvegardes-pote"), etatPote);
         synchro = Activator.CreateInstance(synchroType, ici);
         Cas("tour d'hôte : l'autre PC reçoit le monde exact", recevoir(synchro, racinePote, new Dictionary<string, byte[]>(), monde));
 

@@ -10,17 +10,10 @@ using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 
-static class EssaiReglages
+class EssaiReglages : EssaiCommun
 {
     const BindingFlags Tout = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
-    static int ok, ko;
     static Type changements, jeu, lanceurs;
-
-    static void Cas(string nom, bool bon)
-    {
-        Console.WriteLine((bon ? "OK    " : "ECHEC ") + nom);
-        if (bon) ok++; else ko++;
-    }
 
     static Dictionary<string, object> D(params object[] paires)
     {

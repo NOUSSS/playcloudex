@@ -89,7 +89,9 @@ namespace Cloudex
                 || nom == null && g.Installation == null && File.Exists(Path.Combine(app, "src", "cle-admin.txt"));
             try
             {
-                var d = Json.Lire(Path.Combine(app, "serveurs.json"));
+                // Le groupe affiché écrit le sien depuis MesServeurs : une lecture d'ici ne dit rien de ce qu'il a en mémoire.
+                string liste = Path.Combine(app, "serveurs.json");
+                var d = liste == Chemins.ListeServeurs ? Json.Lire(liste) : Json.LirePrecieux(liste);
                 g.Dernier = Json.Texte(d, "dernier");
                 g.Serveurs = Json.Dicos(d, "serveurs").Where(s => Creation.IdRecu(s) != null && Json.Texte(s, "code") != null).Select(InfosServeur.Depuis).Where(s => s.JeuConnu).ToList();
             }
@@ -173,6 +175,7 @@ namespace Cloudex
             s.Code = code;
             s.Nom = s.Nom ?? s.Id;
             s.Joignable = Json.Dico(donnees, "relais") != null;
+            g.Serveurs = Lire(racine, g.Nom).Serveurs;   // g date peut-être d'une lecture ratée
             g.Serveurs.RemoveAll(x => x.Id == s.Id);
             g.Serveurs.Add(s);
             g.Dernier = s.Id;
@@ -203,7 +206,7 @@ namespace Cloudex
 
         // Options qui ne servent qu'à l'arrivée dans un groupe : une mise à jour qui relance Cloudex ne les reprend pas.
         public static bool Passage(string option) { return option == "--creer-site" || option.StartsWith("--ecran=")
-            || option.StartsWith("--serveur=") && Environment.GetCommandLineArgs().Any(a => a.StartsWith("--groupe=")); }
+            || option.StartsWith("--serveur=") && LienCloudex.Recus.Any(a => a.StartsWith("--groupe=")); }
     }
 
     partial class FenetrePrincipale
@@ -244,7 +247,7 @@ namespace Cloudex
         {
             string refus = RefusGroupe();
             if (refus != null) return refus;
-            var essai = LienCloudex.SeulLeLien(Environment.GetCommandLineArgs()).Skip(1).Where(a => a.StartsWith("--interface=") || a.StartsWith("--site-essai=") || a.StartsWith("--port-vue="));
+            var essai = LienCloudex.Recus.Skip(1).Where(a => a.StartsWith("--interface=") || a.StartsWith("--site-essai=") || a.StartsWith("--port-vue="));
             Journal("[Appli] Passage à un autre groupe de serveurs : Cloudex se relance.");
             Process.Start(File.Exists(Chemins.Exe) ? Chemins.Exe : System.Windows.Forms.Application.ExecutablePath,
                 Program.Arguments(essai.Concat(new[] { "--groupe=" + nom }).Concat(args).Concat(new[] { "--redemarrage" })));
@@ -409,14 +412,13 @@ namespace Cloudex
         // Ordres du site (CanalPoste.cs). La réponse part avant que Cloudex se relance.
         void OrdresGroupes()
         {
-            Func<Func<string>, Task<Dictionary<string, object>>> apres = partir =>
+            ordres["creerChezMoi"] = a =>
             {
                 string refus = RefusGroupe();
                 if (refus != null) throw new OrdreRefuse(refus);
-                PlusTard(1, () => { string r = partir(); if (r != null) MontrerRefus(r); });
+                PlusTard(1, () => { string r = CreerChezMoi(); if (r != null) MontrerRefus(r); });
                 return Fait();
             };
-            ordres["creerChezMoi"] = a => apres(CreerChezMoi);
             ordresSansServeur.Add("creerChezMoi");
             ordresSi["creerChezMoi"] = () => CreeChezMoi;
         }

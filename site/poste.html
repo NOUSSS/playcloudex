@@ -2,7 +2,6 @@
      après pilote.html (Cloudex.surCompte, Cloudex.surRefus, Cloudex.actions). Les ordres sont dans app/src/CanalPoste.cs. -->
 <style>
   .pl-fen.po-large { width: min(720px, calc(100vw - 32px)); }
-  .pl-fen .po-texte { color: var(--texte); }
   .po-dehors #hebergerHaut { display: none; }
   @media (max-width: 760px) { .po-dehors .haut-dedans { gap: 8px; } }
   .po-pas { display: grid; gap: 14px; margin: 4px 0 18px; padding: 0; list-style: none; counter-reset: etape; }
@@ -102,9 +101,8 @@
   "use strict";
   const C = window.Cloudex;
   if (!C) return;   // dans l'appli, ou page sans pilotage
-  const { el, fenetre, dire } = C, S = window.CloudexServeur || null, html = document.documentElement;
+  const { el, fenetre, dire, poster, telephone } = C, S = window.CloudexServeur || null, html = document.documentElement;
   const dansCloudex = !!(window.chrome && window.chrome.webview);   // la fenêtre Cloudex, sur le PC lui-même
-  const telephone = matchMedia("(pointer: coarse)").matches && !/Windows/.test(navigator.userAgent);
   const svg = (contenu, taille) => { const x = document.createElement("template"); x.innerHTML = '<svg aria-hidden="true" viewBox="0 0 ' + taille + " " + taille + '">' + contenu + "</svg>"; return x.content.firstChild; };
   const TRAIT = 'fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width=';
   const icone = { check: () => svg("<path " + TRAIT + '"3" d="m5 12.5 4.5 4.5L19 7.5"/>', 24), croix: () => svg("<path " + TRAIT + '"2.2" d="m2.5 2.5 7 7m0-7-7 7"/>', 12), chevron: () => svg("<path " + TRAIT + '"1.5" d="M4.5 2.5 8 6l-3.5 3.5"/>', 12),
@@ -148,7 +146,6 @@
   // Le PC à qui parler pour le compte : celui du serveur affiché, sinon le premier ouvert qui connaît cet ordre.
   const pcPour = (nom) => { const x = C.ctx(); return [x.pc, ...x.pcs].find((p) => p && p.ouvert && p.sait.includes(nom) && (!["inviter", "lienChanger"].includes(nom) || p.serveurs.includes(S.id))) || null; };
   const auPc = (nom, args, delai) => { const p = pcPour(nom); return p ? C.ordre(p.pc, nom, args, delai) : Promise.reject(new Error("Cloudex est fermé sur ton PC. Ouvre-le, puis réessaie.")); };
-  const poster = async (chemin, corps) => (await fetch(chemin, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corps) })).json();
 
   // ---------- premier hébergement : l'accord de Windows, puis le départ ----------
   const ETAPES = [["windows", "Accord de Windows (une seule fois)"], ["port", "Essai de ta box depuis Internet"], ["demarrage", "Démarrage du serveur"], ["verif", "Adresse de jeu dirigée vers ton PC"]];

@@ -14,10 +14,6 @@ import http from "node:http";
 import { gzipSync, gunzipSync } from "node:zlib";
 
 const [port, chemin] = process.argv.slice(2);
-if (!crypto.DigestStream) crypto.DigestStream = class extends WritableStream {
-  constructor(algo) { const morceaux = []; let fini; const digest = new Promise((r) => { fini = r; });
-    super({ write(m) { morceaux.push(m); }, async close() { fini(await crypto.subtle.digest(algo, Buffer.concat(morceaux))); } }); this.digest = digest; }
-};
 const heure = Date.now;
 let avance = 0;
 Date.now = () => heure() + avance;

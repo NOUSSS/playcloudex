@@ -110,10 +110,8 @@ final class Horizon {
             for (double r = 14; r > 3; r -= .5) { int i = (int) Math.round(x + dx + Math.cos(a) * r), j = (int) Math.round(z + dz + Math.sin(a) * r); if (c.vide(i, y0 + h, j)) continue; c.bloc(i, y0 + h, j, k % 4 < 2 ? LUEUR : FEUILLE); break; }
         }
         // Un palier autour du tronc.
-        for (int[] q : new int[][] { { 43, 11 } }) {
-            c.anneau(x + 1, y0 + q[0], z - 3, 5.5, q[1], SAPIN); c.anneau(x + 1, y0 + q[0] + 1, z - 3, q[1] - 1, q[1], Port.BARRIERE_SAPIN); c.anneau(x + 1, y0 + q[0] - 1, z - 3, q[1] - 1.6, q[1] - .4, CHENE_NOIR);
-            for (int k = 0; k < 8; k++) c.bloc(x + 1 + (int) Math.round(Math.cos(k * Math.PI / 4) * (q[1] - .6)), y0 + q[0] + 2, z - 3 + (int) Math.round(Math.sin(k * Math.PI / 4) * (q[1] - .6)), LUEUR);
-        }
+        c.anneau(x + 1, y0 + 43, z - 3, 5.5, 11, SAPIN); c.anneau(x + 1, y0 + 44, z - 3, 10, 11, Port.BARRIERE_SAPIN); c.anneau(x + 1, y0 + 42, z - 3, 9.4, 10.6, CHENE_NOIR);
+        for (int k = 0; k < 8; k++) c.bloc(x + 1 + (int) Math.round(Math.cos(k * Math.PI / 4) * 10.4), y0 + 45, z - 3 + (int) Math.round(Math.sin(k * Math.PI / 4) * 10.4), LUEUR);
     }
 
     // La tour des combats : sept étages de plus en plus étroits, toits relevés aux coins, flèche d'or.
@@ -155,7 +153,6 @@ final class Horizon {
         int[] pente = dernier ? new int[] { 0, 0, 1, 1, 2, 3, 4, 5 } : new int[] { 0, 0, 1, 1, 2, 3 };
         for (int e = 0; e < pente.length; e++) {
             int d = r + 4 - e;
-            if (d < 0) break;
             for (int i = -d; i <= d; i++) for (int q = 0; q < 4; q++) {
                 int a = q < 2 ? i : q == 2 ? -d : d, o = q < 2 ? (q == 0 ? -d : d) : i, coin = Math.max(0, Math.abs(i) - (d - 3)), h = pente[e] + (e < 3 ? coin * coin / 4 : 0);
                 B b = e == 0 ? (coin == 3 ? OR : i % 3 == 0 ? OR : TUILE_SOMBRE) : Math.floorMod(i, 3) == 0 ? TUILE_CLAIRE : TUILE;

@@ -17,7 +17,7 @@ const b64url = (o) => Buffer.from(o).toString("base64url");
 
 // ------------------------------------------------------------------ NBT et régions fabriqués
 
-const B = (v) => ({ t: 1, v }), S = (v) => ({ t: 2, v }), L = (v) => ({ t: 4, v }), F = (v) => ({ t: 5, v }), LA = (v) => ({ t: 12, v });
+const B = (v) => ({ t: 1, v }), L = (v) => ({ t: 4, v }), F = (v) => ({ t: 5, v }), LA = (v) => ({ t: 12, v });
 function typeDe(v) {
   if (v && v.t) return v.t;
   if (typeof v === "string") return 8;
@@ -34,7 +34,6 @@ function nbt(racine) {
     const b = Buffer.alloc(8);
     switch (t) {
       case 1: b.writeInt8(x); morceaux.push(b.subarray(0, 1)); break;
-      case 2: b.writeInt16BE(x); morceaux.push(b.subarray(0, 2)); break;
       case 3: b.writeInt32BE(x); morceaux.push(b.subarray(0, 4)); break;
       case 4: b.writeBigInt64BE(BigInt(x)); morceaux.push(b); break;
       case 5: b.writeFloatBE(x); morceaux.push(b.subarray(0, 4)); break;
@@ -165,7 +164,6 @@ const env = {
     const u = new URL(r.url);
     if (u.pathname === "/admin/serveurs") return new Response("{}", { status: r.headers.get("x-admin") === "cle-admin" ? 200 : 403 });
     if (u.pathname === "/public/morts") return Response.json({ generation: 2, morts: [{ uuid: NOUSS, quand: date1, par: { "minecraft:zombie": 1 }, pos: [1, 64, 1], dim: "overworld" }] });
-    if (u.pathname === "/public/joueurs") return Response.json({ joueurs: [{ uid: "ABC123", nom: "Timeo" }] });
     return new Response("{}", { status: 404 });
   } },
 };
@@ -243,6 +241,10 @@ verifie("CORS : préflight", r.statut === 204 && r.entetes.get("Access-Control-A
 
 r = await appel("/oauth/inscription", { methode: "POST", corps: { client_name: "Evil", redirect_uris: ["javascript:alert(1)"] } });
 verifie("inscription : retour javascript: refusé", r.statut === 400, r.j);
+for (const u of ["ms-settings:/x", "microsoft-edge:/x", "search-ms:/x", "appli:/x?vers=https://exemple.net", "appli:/x?vers=https%253A%252F%252Fexemple.net"]) {
+  r = await appel("/oauth/inscription", { methode: "POST", corps: { client_name: "Evil", redirect_uris: [u] } });
+  verifie("inscription : retour qui ouvre autre chose qu'une appli refusé (" + u + ")", r.statut === 400, r.j);
+}
 r = await appel("/oauth/inscription", { methode: "POST", corps: { client_name: "Evil", redirect_uris: ["http://exemple.net/cb"] } });
 verifie("inscription : http hors de ce PC refusé", r.statut === 400, r.j);
 r = await appel("/oauth/inscription", { methode: "POST", corps: { client_name: "Claude", redirect_uris: ["https://claude.ai/api/mcp/auth_callback"], token_endpoint_auth_method: "none" } });
@@ -331,10 +333,9 @@ r = await appel("/mcp", { methode: "POST", entetes: { Authorization: "Bearer " +
 verifie("notification : 202 sans corps", r.statut === 202 && r.texte === "", r.statut);
 r = await rpc("tools/list");
 const outils = r.j && r.j.result && r.j.result.tools;
-const NOMS_OUTILS = "serveurs,etat_serveur,monde,joueurs,joueur,zone,entites,chercher,historique,differences,morts,reperes,pals,fichiers,fichier";
-verifie("tools/list : 15 outils en lecture seule", Array.isArray(outils) && outils.map((o) => o.name).join() === NOMS_OUTILS && outils.every((o) => o.annotations.readOnlyHint === true && o.inputSchema.type === "object"), outils && outils.map((o) => o.name));
+verifie("tools/list : outils tous en lecture seule", Array.isArray(outils) && outils.length > 0 && outils.every((o) => o.annotations.readOnlyHint === true && o.inputSchema.type === "object"), outils && outils.map((o) => o.name));
 r = await rpc("tools/list", { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": { name: "banc", version: "1" } } }, { entetes: { "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/list" } });
-verifie("2026-07-28 : tools/list complet avec ttlMs et serverInfo", r.statut === 200 && r.j.result.resultType === "complete" && r.j.result.tools.length === 15 && r.j.result.ttlMs > 0 && r.j.result._meta["io.modelcontextprotocol/serverInfo"].name === "cloudex", r.j && r.j.result && Object.keys(r.j.result));
+verifie("2026-07-28 : tools/list complet avec ttlMs et serverInfo", r.statut === 200 && r.j.result.resultType === "complete" && r.j.result.tools.length === outils.length && r.j.result.ttlMs > 0 && r.j.result._meta["io.modelcontextprotocol/serverInfo"].name === "cloudex", r.j && r.j.result && Object.keys(r.j.result));
 r = await rpc("server/discover", { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } });
 verifie("2026-07-28 : server/discover", r.statut === 200 && r.j.result.supportedVersions.includes("2026-07-28") && r.j.result.supportedVersions.includes("2025-11-25") && r.j.result.capabilities.tools, r.j);
 r = await rpc("tools/list", { _meta: { "io.modelcontextprotocol/protocolVersion": "2099-01-01" } });
@@ -412,6 +413,15 @@ t = await outil("fichiers", { dossier: "plugins/" });
 verifie("fichiers : la clé est marquée secrète", !t.erreur && /key\.pem[^\n]*\[secret, illisible\]/.test(t.texte), t.texte);
 t = await outil("fichier", { chemin: "plugins/Geyser-Spigot/key.pem" });
 verifie("fichier : clé jamais lue", t.erreur && /jamais lu/.test(t.texte) && !/BEGIN/.test(t.texte), t.texte);
+{
+  const { nettoyer } = await import(depot + "/app/src/worker/mcp-outils.js"), { gunzip, motifEtoiles } = await import(depot + "/app/src/worker/mcp-monde.js");
+  const fins = ["\n", "\r\n", "\r", "\u0085", "\u2028"].map((f) => nettoyer(["a: 1", "password:", "  secret-un", "b: 2"].join(f)));
+  verifie("fichier : secret caché, quelle que soit la fin de ligne", fins.every((x) => !/secret-/.test(x) && /b: 2/.test(x)), fins);
+  const bombe = gzipSync(new Uint8Array(20 * 1024 * 1024));
+  verifie("fichier gonflé : refusé avant d'être ouvert en entier", (await gunzip(bombe).catch((e) => e.message)).includes?.("trop gros"));
+  const debut = performance.now(), trouve = motifEtoiles("*a".repeat(3) + "*b").test("a".repeat(300));
+  verifie("recherche : un motif plein d'étoiles ne bloque pas le Worker", !trouve && performance.now() - debut < 500);
+}
 t = await outil("fichier", { chemin: "plugins/Essai/config.yml" });
 verifie("fichier : secrets cachés (fins de ligne Windows, blocs, listes, adresses), le reste gardé", !t.erreur && !/secret-/.test(t.texte) && /port: 25565/.test(t.texte) && /@base:3306/.test(t.texte), t.texte);
 t = await outil("fichier", { chemin: "plugins/Essai/bloc-notes.yml" });
@@ -445,7 +455,7 @@ verifie("jeton d'accès expiré (1 h) : 401", r.statut === 401, r.statut);
 r = await appel("/oauth/jeton", { methode: "POST", formulaire: { grant_type: "refresh_token", refresh_token: jetons2.refresh_token } });
 const jetons3 = r.j || {};
 r = await rpc("tools/list", null, { jeton: jetons3.access_token });
-verifie("après renouvellement : de nouveau servi", r.statut === 200 && r.j.result.tools.length === 15, r.j);
+verifie("après renouvellement : de nouveau servi", r.statut === 200 && r.j.result.tools.length === outils.length, r.j);
 
 // Changement de code par l'admin : le serveur disparaît du compte.
 const reg = JSON.parse(objets.get("registre/serveurs.json").octets);

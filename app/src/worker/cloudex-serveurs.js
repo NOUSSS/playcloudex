@@ -21,7 +21,7 @@
 
 import { lireMondePalworld, especeDe } from "./palworld.js";
 import carteWasm from "./carte.wasm";
-import { canalPc, routesCompte, lireCompte, noterAdmin, lireAdmins, CompteSite } from "./canal.js";
+import { canalPc, routesCompte, lireCompte, noterAdmin, lireAdmins, CompteSite, json, hex as hexDe } from "./canal.js";
 import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 // Connexion directe : le Worker vérifie lui-même que le Minecraft de l'hôte répond avant d'y envoyer les joueurs.
@@ -43,7 +43,7 @@ const DEMANDE_REGLAGES = 60 * 1000;  // un changement de réglages sans réponse
 const CONNUS_MAX = 200;            // pseudos vus en jeu gardés par serveur
 // Qui peut entrer (voir en tête).
 const ACCES_APPLI = 7 * 24 * 3600 * 1000;    // une appli vue sur une connexion lui ouvre la porte 7 jours
-const ACCES_DEMANDE = 24 * 3600 * 1000;      // une demande reste 24 h dans les applis
+const ACCES_DEMANDE = 24 * 3600 * 1000;      // un essai refusé reste 24 h dans les applis
 const ACCES_REFUS_IP = 30 * 24 * 3600 * 1000; // la connexion d'un banni reste fermée 30 jours après son dernier essai
 const AVIS_LU = 10 * 60 * 1000;              // avertissement lu : le temps de se reconnecter quand même
 const ACCES_OUBLI = 60 * 1000;               // après un changement de code : le temps que l'ancien soit refusé partout (cache du registre)
@@ -105,13 +105,6 @@ const SHA_VIDE = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b8
 const OBJET_MAX = 48 * 1024 * 1024, NBT_MAX = 16 * 1024 * 1024, JSON_MAX = 8 * 1024 * 1024;
 const NBT_VALEURS = 1e6;           // valeurs lues dans un fichier NBT
 const GZIP_VIDE = new Uint8Array([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0x0b, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-
-function json(donnees, statut = 200) {
-  return new Response(JSON.stringify(donnees), {
-    status: statut,
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
-  });
-}
 
 // Comparaison à temps constant d'une clé reçue avec un secret (sur les empreintes : même longueur).
 async function cleEgale(recue, secret) {
@@ -214,15 +207,7 @@ const nonPubliable = (chemin) => /^world[^/]*\/|^[^/]*\.json$|^server\.propertie
 // Vérifie qu'un objet envoyé, une fois décompressé, a bien le sha256 qui lui sert de nom.
 async function contenuConforme(seau, cle, attendu) {
   const o = await seau.get(cle);
-  if (!o) return false;
-  try {
-    const empreinte = new crypto.DigestStream("SHA-256");
-    await o.body.pipeThrough(new DecompressionStream("gzip")).pipeTo(empreinte);
-    const hex = [...new Uint8Array(await empreinte.digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-    return hex === attendu;
-  } catch (e) {
-    return false;
-  }
+  return !!o && gzipConforme(o.body, attendu);
 }
 
 // ------------------------------------------------------------------ envoi par différence
@@ -296,7 +281,6 @@ async function lireBorne(flux, max) {
   return tout;
 }
 
-const hexDe = (tampon) => [...new Uint8Array(tampon)].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 async function routeDifference(req, env, salon, cible) {
   const base = (req.headers.get("x-base") || "").toLowerCase();
@@ -958,8 +942,7 @@ async function refaireRegistre(env, corps) {
 
 // Celui qui héberge le serveur ou s'apprête à le reprendre ({ pseudo… }), ou null.
 async function quiHeberge(env, id) {
-  const stub = env.COORD.get(env.COORD.idFromName(id));
-  const v = await (await stub.fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": id } }))).json();
+  const v = await etatDe(env, id);
   return v.hebergeur || v.reserve || null;
 }
 
@@ -1234,11 +1217,7 @@ async function routesSite(req, env, url) {
   else if (url.pathname === "/site/reperes" && req.method === "POST") { corps = await req.json().catch(() => ({})); id = corps.id; }
   else return json({ erreur: "route" }, 404);
   if (!serveurPublic(registre, id) || !ipValide(ip)) return json({ reconnu: false, erreur: "code" }, url.pathname === "/site/reconnu" ? 200 : 403);
-  const stub = env.COORD.get(env.COORD.idFromName(id));
-  const r = await stub.fetch(new Request("https://coordinateur/acces/reconnu", {
-    method: "POST", headers: { "x-salon": id, "content-type": "application/json" }, body: JSON.stringify({ ip }),
-  }));
-  const reconnu = !!(await r.json().catch(() => ({}))).reconnu;
+  const reconnu = !!(await accesDe(env, id, "reconnu", ip)).reconnu;
   if (url.pathname === "/site/reconnu") return json({ reconnu });
   if (!reconnu) return json({ ok: false, erreur: "code" }, 403);
   return routeReperes(new Request(req.url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corps) }), env, id, registre);
@@ -1254,15 +1233,20 @@ async function mesServeurs(env, registre, ip, temoin) {
   const liste = await Promise.all(ids.map(async (id) => {
     try {
       const s = registre.serveurs[id];
-      const r = await env.COORD.get(env.COORD.idFromName(id)).fetch(new Request("https://coordinateur/acces/mien", {
-        method: "POST", headers: { "x-salon": id, "content-type": "application/json" }, body: JSON.stringify({ ip }),
-      }));
-      const v = await r.json().catch(() => ({}));
+      const v = await accesDe(env, id, "mien", ip);
       if (v.reconnu && v.vue) return await resumeServeur(env, id, s, v.vue);
       return siens.has(id) ? await resumeServeur(env, id, s, await etatDe(env, id)) : null;
     } catch (e) { return null; }
   }));
   return json({ maintenant: Date.now(), serveurs: liste.filter(Boolean) });
+}
+
+// Cette connexion est-elle reconnue ? « reconnu » : { reconnu } ; « mien » : la vue du serveur avec.
+async function accesDe(env, id, route, ip) {
+  const r = await env.COORD.get(env.COORD.idFromName(id)).fetch(new Request("https://coordinateur/acces/" + route, {
+    method: "POST", headers: { "x-salon": id, "content-type": "application/json" }, body: JSON.stringify({ ip }),
+  }));
+  return r.json().catch(() => ({}));
 }
 
 const etatDe = async (env, id) => (await env.COORD.get(env.COORD.idFromName(id)).fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": id } }))).json();
@@ -1291,12 +1275,7 @@ async function adressesPour(req, env, registre, ip) {
   }
   const compte = await lireCompte(env, req.headers.get("x-session")).catch(() => ({}));
   if ((compte.serveurs || []).includes(corps.id)) return donner();
-  if (ipValide(ip)) {
-    const r = await env.COORD.get(env.COORD.idFromName(corps.id)).fetch(new Request("https://coordinateur/acces/reconnu", {
-      method: "POST", headers: { "x-salon": corps.id, "content-type": "application/json" }, body: JSON.stringify({ ip }),
-    }));
-    if ((await r.json().catch(() => ({}))).reconnu) return donner(false);
-  }
+  if (ipValide(ip) && (await accesDe(env, corps.id, "reconnu", ip)).reconnu) return donner(false);
   return json({ ok: false, erreur: "code" });
 }
 
@@ -1416,7 +1395,6 @@ function bannirAcces(a, cle, pseudo, t, plus) {
   const connu = propre(a.joueurs, cle), ips = { ...((connu && connu.ips) || {}) };
   a.refuses[cle] = { pseudo: connu ? connu.pseudo : pseudo, par: null, quand: t, ip: null, ips, ...avantRefus(connu), ...plus };
   delete a.joueurs[cle];
-  delete a.demandes[cle];
   return fermerConnexions(a, cle, Object.keys(ips), t);
 }
 
@@ -1824,7 +1802,6 @@ async function fichesDuMonde(env, id, hashes) {
 }
 
 // Lecteur NBT minimal (level.dat) : listes et petits tableaux d'entiers en tableaux, longs en Number.
-// octetsGardes : les tableaux d'octets (couleurs d'une carte) sont rendus au lieu d'être sautés.
 const DECODEUR_NBT = new TextDecoder();
 function lireNbt(octets, octetsGardes) {
   const d = new DataView(octets.buffer, octets.byteOffset, octets.byteLength);
@@ -2211,8 +2188,7 @@ const GARDE_LECTURE = 604800, GARDE_DOUTE = 60;
 const lecturesEnCours = new Map();
 const ATTENTE_LECTURE = 20000;
 async function joueursPublics(env, id, s) {
-  const stub = env.COORD.get(env.COORD.idFromName(id));
-  const v = await stub.fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": id } })).then((r) => r.json());
+  const v = await etatDe(env, id);
   const jeu = s.jeu || "minecraft";
   const cle = "https://cache.cloudex-serveurs/public/joueurs/v7/" + id + "/" + v.generation;
   const cache = typeof caches !== "undefined" ? caches.default : null;
@@ -2321,7 +2297,6 @@ async function routeInventaire(req, env, salon, registre) {
   for (const k of ["head", "chest", "legs", "feet", "offhand"]) { const r = objetDirect(c.equipement && c.equipement[k]); if (r) equipement[k] = r; }
   const envoi = Number.isFinite(c.envoi) ? c.envoi : Date.now();
   const cle = salon + "/inventaires/" + uuid + ".json";
-  // Deux envois qui se croisent : le plus récent reste.
   const avant = await lireJson(env.SEAU, cle).catch(() => null);
   // Deux envois croisés du même hôte : le plus ancien est ignoré. L'heure vient du PC qui héberge,
   // donc seulement face à un envoi reçu il y a moins d'une minute (un autre PC peut avancer).
@@ -2336,8 +2311,7 @@ const inventaireDirect = (env, id, uuid) => lireJson(env.SEAU, id + "/inventaire
 async function iconePublique(env, id, s) {
   const absent = () => new Response("absent", { status: 404, headers: { "Cache-Control": "public, max-age=300" } });
   if ((s.jeu || "minecraft") !== "minecraft") return absent();
-  const stub = env.COORD.get(env.COORD.idFromName(id));
-  const v = await stub.fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": id } })).then((r) => r.json());
+  const v = await etatDe(env, id);
   if (!v.generation) return absent();
   const m = await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json");
   const f = m && m.fichiers && m.fichiers["server-icon.png"];
@@ -2356,11 +2330,6 @@ function dossierMonde(fichiers) {
   return c ? c.split("/")[0] : null;
 }
 
-async function etatCoord(env, id) {
-  const stub = env.COORD.get(env.COORD.idFromName(id));
-  return stub.fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": id } })).then((r) => r.json());
-}
-
 // Gardé dans le cache par génération : le monde d'une génération ne change plus.
 async function parGeneration(nom, id, generation, calcul) {
   const cle = "https://cache.cloudex-serveurs/public/" + nom + "/v1/" + id + "/" + generation;
@@ -2374,7 +2343,7 @@ async function parGeneration(nom, id, generation, calcul) {
 // Progrès (advancements/<uuid>.json) : pour chaque joueur, les progrès faits et quand (dernier
 // critère rempli). Les recettes débloquées n'en sont pas.
 async function progresPublics(env, id, s, masques) {
-  const v = await etatCoord(env, id);
+  const v = await etatDe(env, id);
   if ((s.jeu || "minecraft") !== "minecraft" || !v.generation) return { joueurs: [] };
   const r = await parGeneration("progres", id, v.generation, async () => {
     const m = await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json");
@@ -2522,7 +2491,7 @@ function mortsBornees(morts) {
 // reste à la lecture suivante ; le ménage quotidien le complète aussi).
 async function mortsPubliques(env, id, s, masques) {
   if ((s.jeu || "minecraft") !== "minecraft") return { morts: [] };
-  const v = await etatCoord(env, id);
+  const v = await etatDe(env, id);
   let h = null;
   try { h = await lireJson(env.SEAU, id + "/morts.json"); } catch (e) {}
   if (!h || h.v !== 1 || (v.generation && v.generation > h.derniere)) ({ h } = await majMorts(env, id, 8000));
@@ -2602,7 +2571,7 @@ async function imageCarte(action, morceaux, ...options) {
 // ceux des joueurs.
 const REGEX_REGION = /^[^/]+\/(?:dimensions\/minecraft\/([a-z_]+)\/|(DIM-1\/|DIM1\/)?)region\/r\.(-?\d+)\.(-?\d+)\.mca$/;
 async function cartePublique(env, id, s, masques) {
-  const v = await etatCoord(env, id);
+  const v = await etatDe(env, id);
   if ((s.jeu || "minecraft") !== "minecraft" || !v.generation) return null;
   const r = await parGeneration("carte3", id, v.generation, async () => {
     const m = await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json");
@@ -2741,7 +2710,7 @@ async function tuilePublique(env, id, s, url) {
   const demande = url.searchParams.get("h"), n = url.searchParams.get("n") || "";
   if ((s.jeu || "minecraft") !== "minecraft" || !dim || !Number.isInteger(rx) || !Number.isInteger(rz) || !/^[12]?$/.test(n)
     || (demande !== null && !/^[0-9a-f]{16}$/.test(demande))) return json({ erreur: "tuile" }, 400);
-  const v = await etatCoord(env, id);
+  const v = await etatDe(env, id);
   if (!v.generation) return json({ erreur: "absent" }, 404);
   const vue = n ? (await vuesDe(env, id, v.generation)).get(dim + "/" + n + "/" + rx + "/" + rz) : null;
   const h = n ? vue && vue.h : (await regionsDe(env, id, v.generation)).get(dim + "/" + rx + "/" + rz);
@@ -2821,7 +2790,7 @@ async function routePreparer(req, env, salon) {
   return json(await preparerTuiles(env, salon, chemins));
 }
 async function preparerTuiles(env, id, chemins) {
-  const v = await etatCoord(env, id);
+  const v = await etatDe(env, id);
   if (!v.generation) return { ok: true, faites: 0, restants: [] };
   const regions = await regionsDe(env, id, v.generation), dessinees = [];
   const limite = Date.now() + PREPARATION_MS, restants = [];
@@ -2889,14 +2858,7 @@ const REPERES_HISTORIQUE = 200, REPERES_JOURS = 30;
 async function garderReperes(env, id, texte) {
   const prefixe = id + "/reperes-historique/";
   await env.SEAU.put(prefixe + Date.now() + ".json", texte, { httpMetadata: { contentType: "application/json" } });
-  const cles = [];
-  let curseur;
-  do {
-    const l = await env.SEAU.list({ prefix: prefixe, cursor: curseur });
-    for (const o of l.objects) cles.push(o.key);
-    curseur = l.truncated ? l.cursor : undefined;
-  } while (curseur);
-  cles.sort();
+  const cles = (await listerTout(env.SEAU, prefixe)).map((o) => o.key).sort();
   const jourDe = (k) => Math.floor(parseInt(k.slice(prefixe.length)) / 86400000), depuis = Math.floor(Date.now() / 86400000) - REPERES_JOURS;
   const vieilles = cles.filter((k, i) => i < cles.length - REPERES_HISTORIQUE && (jourDe(k) < depuis || jourDe(cles[i + 1]) === jourDe(k)));
   for (const k of vieilles) await env.SEAU.delete(k);
@@ -2959,55 +2921,49 @@ function changerReperes(reperes, { action, repere, par }) {
 // La fiche d'un joueur Minecraft (playerdata/<uuid>.dat). Le coffre de l'Ender reste privé : « EnderItems »
 // n'est jamais renvoyé.
 async function fichePublique(env, id, s, uuid) {
-  const stub = env.COORD.get(env.COORD.idFromName(id));
-  const v = await stub.fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": id } })).then((r) => r.json());
+  const v = await etatDe(env, id);
   if ((s.jeu || "minecraft") !== "minecraft" || !v.generation) return null;
-  const cle = "https://cache.cloudex-serveurs/public/joueur/" + id + "/" + v.generation + "/" + uuid;
-  const cache = typeof caches !== "undefined" ? caches.default : null;
-  if (cache) {
-    const deja = await cache.match(cle);
-    if (deja) return deja.json();
-  }
-  const m = await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json");
-  const fichiers = (m && m.fichiers) || {};
-  const chemin = Object.keys(fichiers).find((c) => new RegExp("^[^/]+/(?:players/data|playerdata)/" + uuid + "\\.dat$", "i").test(c));
-  if (!chemin) return null;
-  const brut = await octetsDuMonde(env, id, fichiers[chemin].h);
-  if (!brut) return null;
-  const n = lireNbt(await gunzip(brut)) || {};
-  const inventaire = [], equipement = {};
-  for (const p of Array.isArray(n.Inventory) ? n.Inventory : []) {
-    const o = objetPublic(p), slot = p && Number.isFinite(p.Slot) ? p.Slot : -1;
-    if (!o) continue;
-    const ancien = { 100: "feet", 101: "legs", 102: "chest", 103: "head", [-106]: "offhand" }[slot];
-    if (ancien) equipement[ancien] = o;
-    else if (slot >= 0 && slot < 36) inventaire.push({ slot, ...o });
-  }
-  for (const [k, p] of Object.entries(n.equipment && typeof n.equipment === "object" ? n.equipment : {})) {
-    const o = objetPublic(p);
-    if (o && ["head", "chest", "legs", "feet", "offhand"].includes(k)) equipement[k] = o;
-  }
-  let vieMax = 20;
-  for (const a of Array.isArray(n.attributes) ? n.attributes : []) if (/max_health$/.test(a.id || a.Name || "")) vieMax = Number.isFinite(a.base) ? a.base : Number.isFinite(a.Base) ? a.Base : 20;
-  const pos = Array.isArray(n.Pos) ? n.Pos.map((x) => Math.floor(x)) : null;
-  const fiche = {
-    uuid, generation: v.generation,
-    vie: Number.isFinite(n.Health) ? Math.round(n.Health * 10) / 10 : 20, vieMax,
-    faim: Number.isFinite(n.foodLevel) ? n.foodLevel : 20,
-    niveau: Number.isFinite(n.XpLevel) ? n.XpLevel : 0, xp: Number.isFinite(n.XpP) ? n.XpP : 0,
-    mode: Number.isFinite(n.playerGameType) ? n.playerGameType : 0,
-    selection: Number.isFinite(n.SelectedItemSlot) ? n.SelectedItemSlot : 0,
-    dimension: court(n.Dimension) || "overworld", pos,
-    inventaire, equipement,
-  };
-  if (cache) await cache.put(cle, new Response(JSON.stringify(fiche), { headers: { "cache-control": "max-age=604800" } }));
-  return fiche;
+  return parGeneration("joueur", id, v.generation + "/" + uuid, async () => {
+    const absente = { douteux: true, valeur: null };   // pas gardée : le joueur peut arriver
+    const m = await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json");
+    const fichiers = (m && m.fichiers) || {};
+    const chemin = Object.keys(fichiers).find((c) => new RegExp("^[^/]+/(?:players/data|playerdata)/" + uuid + "\\.dat$", "i").test(c));
+    if (!chemin) return absente;
+    const brut = await octetsDuMonde(env, id, fichiers[chemin].h);
+    if (!brut) return absente;
+    const n = lireNbt(await gunzip(brut)) || {};
+    const inventaire = [], equipement = {};
+    for (const p of Array.isArray(n.Inventory) ? n.Inventory : []) {
+      const o = objetPublic(p), slot = p && Number.isFinite(p.Slot) ? p.Slot : -1;
+      if (!o) continue;
+      const ancien = { 100: "feet", 101: "legs", 102: "chest", 103: "head", [-106]: "offhand" }[slot];
+      if (ancien) equipement[ancien] = o;
+      else if (slot >= 0 && slot < 36) inventaire.push({ slot, ...o });
+    }
+    for (const [k, p] of Object.entries(n.equipment && typeof n.equipment === "object" ? n.equipment : {})) {
+      const o = objetPublic(p);
+      if (o && ["head", "chest", "legs", "feet", "offhand"].includes(k)) equipement[k] = o;
+    }
+    let vieMax = 20;
+    for (const a of Array.isArray(n.attributes) ? n.attributes : []) if (/max_health$/.test(a.id || a.Name || "")) vieMax = Number.isFinite(a.base) ? a.base : Number.isFinite(a.Base) ? a.Base : 20;
+    const pos = Array.isArray(n.Pos) ? n.Pos.map((x) => Math.floor(x)) : null;
+    return {
+      uuid, generation: v.generation,
+      vie: Number.isFinite(n.Health) ? Math.round(n.Health * 10) / 10 : 20, vieMax,
+      faim: Number.isFinite(n.foodLevel) ? n.foodLevel : 20,
+      niveau: Number.isFinite(n.XpLevel) ? n.XpLevel : 0, xp: Number.isFinite(n.XpP) ? n.XpP : 0,
+      mode: Number.isFinite(n.playerGameType) ? n.playerGameType : 0,
+      selection: Number.isFinite(n.SelectedItemSlot) ? n.SelectedItemSlot : 0,
+      dimension: court(n.Dimension) || "overworld", pos,
+      inventaire, equipement,
+    };
+  });
 }
 
 // Les UUID bannis du serveur (banned-players.json de la génération courante), en cache par génération.
 async function bannisPublics(env, id, s) {
   if ((s.jeu || "minecraft") !== "minecraft") return [];
-  const v = await etatCoord(env, id);
+  const v = await etatDe(env, id);
   if (!v.generation) return [];
   return parGeneration("bannis", id, v.generation, async () => {
     const m = await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json");
@@ -3085,14 +3041,13 @@ async function routesPubliques(req, env, url) {
     const cible = especeDe(espece).toLowerCase();
     return json({ espece, generation: r.generation, pals: tous.filter((p) => especeDe(p.espece).toLowerCase() === cible).slice(0, 300) });
   }
-  if (url.pathname === "/public/joueur" || url.pathname === "/public/inventaire") {
+  if (url.pathname === "/public/joueur") {
     const uuid = (url.searchParams.get("uuid") || "").toLowerCase();
     if (!UUID_MC.test(uuid)) return json({ erreur: "uuid" }, 400);
     if (masques.has(uuid)) return json({ erreur: "absent" }, 404);
     // L'inventaire envoyé par le plugin (la page le prend s'il est plus récent que la sauvegarde du monde).
     const d = await inventaireDirect(env, id, uuid);
     const direct = d ? { quand: d.quand, inventaire: d.inventaire, equipement: d.equipement } : undefined;
-    if (url.pathname === "/public/inventaire") return direct ? json({ uuid, nom: d.nom, ...direct }) : json({ erreur: "absent" }, 404);
     const fiche = await fichePublique(env, id, s, uuid);
     return fiche ? json({ ...fiche, direct }) : json({ erreur: "absent" }, 404);
   }
@@ -3561,7 +3516,6 @@ export class Coordinateur {
     if (pm && pm.candidat && pm.candidat.bat && t - pm.candidat.vu > CANDIDAT_MUET) pm.candidat = null;
     const a = this.s.acces;
     if (a) {
-      for (const [k, d] of Object.entries(a.demandes)) if (t - d.quand > ACCES_DEMANDE) delete a.demandes[k];
       for (const [k, v] of Object.entries(a.applis)) if (t - v.quand > ACCES_APPLI) delete a.applis[k];
       for (const [k, r] of Object.entries(a.refuses)) if (r.fin && r.fin < t) debannirAcces(a, k, null, t);
       for (const [k, q] of Object.entries(a.prevenus || {})) if (t - q > ACCES_DEMANDE) delete a.prevenus[k];
@@ -3687,8 +3641,7 @@ export class Coordinateur {
     return {
       actif: a.actif,
       essais: (a.essais || []).filter((e) => Date.now() - e.quand < ACCES_DEMANDE),
-      demandes: Object.values(a.demandes).sort((x, y) => y.quand - x.quand)
-        .map((d) => ({ pseudo: d.pseudo, sorte: d.sorte, quand: d.quand })),
+      demandes: [],   // toujours vide : les applis en service la lisent
       joueurs: Object.values(a.joueurs).filter((j) => !j.renomme).sort((x, y) => x.pseudo.localeCompare(y.pseudo, "fr", { sensitivity: "base" }))
         .map((j) => ({
           pseudo: j.pseudo, bedrock: j.pseudo.startsWith("."), endroits: Object.keys(j.ips || {}).length,
@@ -3793,7 +3746,6 @@ export class Coordinateur {
       if (verifie === false && !lui.exact) { lui.pseudo = pseudo; lui.exact = true; }
       lui.ips[vue === undefined ? ip : vue] = t;
       for (const vieille of Object.keys(lui.ips).sort((x, y) => lui.ips[y] - lui.ips[x]).slice(ACCES_IPS)) delete lui.ips[vieille];
-      delete a.demandes[cle];
       if (a.essais) a.essais = a.essais.filter((e) => e.pseudo.toLowerCase() !== cle);
       // Entré sous le bon pseudo : une erreur suivante est de nouveau signalée.
       for (const k of Object.keys(a.prevenus || {})) if (k.toLowerCase() === "=" + cle || ((propre(a.joueurs, k) || {}).renomme || "").toLowerCase() === cle) delete a.prevenus[k];
@@ -3848,8 +3800,7 @@ export class Coordinateur {
       const avant = Object.entries(a.joueurs).filter(([k, x]) => !x.renomme && !k.startsWith(".") && !enJeu.has(k))
         .map(([, x]) => ({ x, quand: x.ips[cleConnexion(x.ips, ip)] || 0 })).filter((x) => t - x.quand < ACCES_MEME).sort((x, y) => y.quand - x.quand)[0];
       if (avant && prevenir(cle)) return non("nouveau", { autre: avant.x.pseudo });
-      if (avant) a.joueurs[cle] = { pseudo, ips: {}, par: appli ? "appli" : null, quand: t, exact: true, peutEtre: avant.x.pseudo, peutEtreLe: t };
-      if (avant) { a.joueurs[cle].ips[ip] = t; a.essais = (a.essais || []).filter((e) => e.pseudo.toLowerCase() !== cle); }
+      if (avant) { entrer(appli ? "appli" : null); Object.assign(a.joueurs[cle], { peutEtre: avant.x.pseudo, peutEtreLe: t }); }
     }
     if (!appli) { n.nb++; a.nouveaux[ip] = n; }
     return propre(a.joueurs, cle) ? { entre: true } : entrer(appli ? "appli" : null);
@@ -3917,8 +3868,7 @@ export class Coordinateur {
       return json({ ok: true, direct: false, raison: "ip" });
     }
     const v4 = !ip.includes(":"), portVise = v4 ? port : PORT_PC;   // aucune box ne traduit le port en IPv6
-    // En plus du port du serveur : 25565 (jeux qui ignorent le SRV) et le port Bedrock (Geyser), pour l'appli.
-    const p25565 = v4 && !udp && port !== 25565 && corps.port25565 === true && await joignable(ip, 25565);
+    // En plus du port du serveur : le port Bedrock (Geyser), pour l'appli.
     const pb = corps.portBedrock;
     const bedrock = v4 && !udp && !desaccord && portValide(pb) && pb >= 1024 && pb !== port && await signalisationJoignable(ip, pb) ? pb : 0;
     // Le verrou peut être parti pendant les essais : rien n'est écrit pour un hôte d'avant.
@@ -3939,7 +3889,7 @@ export class Coordinateur {
     if (lui && !lui.renomme) { lui.ips[prefixeIp(ip)] = t; delete s.acces.ipsRefusees[prefixeIp(ip)]; }
     await this.sauver();
     await this.ctx.storage.setAlarm(Date.now() + 60 * 1000);
-    return json({ ok: true, direct: true, joignable: repond, ipv6: !v4, p25565, bedrock: bedrock > 0 });
+    return json({ ok: true, direct: true, joignable: repond, ipv6: !v4, bedrock: bedrock > 0 });
   }
 
   // ---------------------------------------------------------------- jetons DNS (SALON_DNS seulement)
@@ -4232,7 +4182,6 @@ export class Coordinateur {
         if (!propre(a.joueurs, cle) && (s.verrou || s.silence || droits.joueurs)) {
           if (listePleine(s, t)) return json({ ok: false, erreur: "plein" }, 409);
           a.joueurs[cle] = { pseudo, ips: {}, par: null, quand: t };
-          delete a.demandes[cle];
           await this.sauver();
         }
         return json({ ok: true, accepte: true, ...this.vue(s) });

@@ -13,6 +13,9 @@ on:
       - "LISEZ-MOI.txt"
       - ".github/workflows/version.yml"
       - "!app/src/tests/**"
+      - "app/src/tests/essai-windows.*"   # ces essais décident de la sortie : les changer les relance
+      - "app/src/tests/essais-windows.ps1"
+      - ".github/workflows/essai-windows.yml"
       - "!app/src/navigateur/**"
       - "!app/src/mesures/**"
       - "!**/*.md"
@@ -39,6 +42,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - shell: pwsh
         run: ./app/src/publier-github.ps1 -Sortie "$env:RUNNER_TEMP/version"
+      - shell: pwsh
+        run: ./app/src/tests/essais-windows.ps1 -Zip "$env:RUNNER_TEMP/version/Cloudex.zip" -Travail "$env:RUNNER_TEMP/essais"
       # Publier ne met en ligne que ces fichiers-là, au caractère près.
       - id: empreintes
         shell: pwsh

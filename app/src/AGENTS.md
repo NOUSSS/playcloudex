@@ -42,6 +42,7 @@ Commentaires, partout : ce que le code ne dit pas, sans récit (`verif-ecrits.mj
   l'objet de Windows, qui ne trouve pas la box en réseau « Public »), et la garde à l'entrée est alors
   faite par le plugin Cloudex (`/direct/entree`). Seulement si Windows a une règle entrante pour Java
   (un seul accord de Windows, au premier « Héberger », pose les règles de tous les jeux).
+- Un site en panne ne bloque que ce qui ne peut pas s'en passer, et l'erreur le nomme (`Web`, `Plugins.Demander`).
 - Plugins mis à jour avant chaque hébergement, sauf si `plugins/NE-PAS-METTRE-A-JOUR.txt` existe.
 - Bedrock (NetherNet) : Geyser écoute le port Bedrock de l'emplacement, en TCP (signalisation) et en
   UDP (jeu) ; Warden (`<nom>.wdn.gg`) reste pour l'ancienne adresse, son inscription voyage avec le monde.

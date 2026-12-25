@@ -15,7 +15,7 @@ final class Rio extends Maison {
     static final Cachette CACHETTE = new Cachette(new int[] { -6, RUE + 1, 0 }, new int[] { RUE + 1, ETAGE + 1 }, (x, z) -> true, 16,
         new Cachette.Passage(-12, RUE + 1, 14, "cellule du shérif"), new Cachette.Passage(5, RUE + 1, 12, "coffre de la banque"));
 
-    static final B SABLE = de(Material.SAND, 1), TERRE = de(Material.DIRT, 1), DALLE = de(Material.WOOD_STEP, 1), CLOTURE = de(Material.FENCE), OR = de(Material.GOLD_BLOCK), GRES = de(Material.RED_SANDSTONE, 2);
+    static final B SABLE = de(Material.SAND, 1), TERRE = de(Material.DIRT, 1), DALLE = de(Material.WOOD_STEP, 1), CLOTURE = de(Material.FENCE), OR = de(Material.GOLD_BLOCK);
 
     private Rio(Chantier c) { super(c); }
 
@@ -107,12 +107,11 @@ final class Rio extends Maison {
         ouvrir(-10, -10, -9, -10, ETAGE, 3); ouvrir(-4, -10, -3, -10, ETAGE, 3); ouvrir(-11, -6, -10, -6, ETAGE, 3); ouvrir(-6, -6, -5, -6, ETAGE, 3); ouvrir(-1, -12, -1, -11, ETAGE, 3);
         lit(-13, h, -8, O); b(-13, h, -7, TONNEAU); b(-13, h, -9, LIVRES); lit(-2, h, -8, E); b(-2, h, -7, CITROUILLE); b(-2, h, -9, FOIN); b(-7, h, -9, LIVRES); b(-3, h, -13, TONNEAU); b(-5, h, -13, ETABLI); b(-13, h, -11, laine(14));
         lampe(-11, ETAGE + 4, -8, 0); lampe(-5, ETAGE + 4, -8, 0); lampe(-4, ETAGE + 4, -12, 0); semer(h, TONNEAU, -13, -5, -2, -5); b(-8, h, -5, CITROUILLE);
-        for (int x : new int[] { -12, -4 }) vitrineHaute(x, -6, h);
+        for (int x : new int[] { -12, -4 }) boite(x, h + 1, -6, x + 1, h + 2, -6, VITRE);
         // Le pont jusqu'au toit de l'épicerie.
         boite(0, ETAGE, -12, 2, ETAGE, -11, CHENE); for (int x = 0; x <= 2; x++) { b(x, h, -13, CLOTURE); b(x, ETAGE, -13, CHENE); b(x, h, -10, CLOTURE); b(x, ETAGE, -10, CHENE); }
     }
 
-    private void vitrineHaute(int x, int z, int y) { boite(x, y + 1, z, x + 1, y + 2, z, VITRE); }
 
     void epicerie() {
         int y = RUE + 1, h = ETAGE + 1;
