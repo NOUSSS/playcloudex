@@ -377,16 +377,16 @@ try {
   }
 
   // ---- Installation guidée : Cloudex tout neuf ----
+  const neuf = async (suite, largeur = 1000) => {
+    const page = await navigateur.newPage({ viewport: { width: largeur, height: 720 } });
+    await page.goto("http://localhost:" + port + "/?installer=" + suite);
+    await page.waitForSelector("#btnCreerMes:visible");
+    return page;
+  };
   if (tour()) {
-    const neuf = async (suite, largeur = 1000) => {
-      const page = await navigateur.newPage({ viewport: { width: largeur, height: 720 } });
-      await page.goto("http://localhost:" + port + "/?installer=" + suite);
-      await page.waitForSelector("#btnCreerMes:visible");
-      return page;
-    };
     const attendre = (page, texte) => page.locator("#encartInstall", { hasText: texte }).waitFor({ timeout: 45000 });
     const capture = (page, nom) => captures && page.screenshot({ path: captures + "/installation-" + nom + ".png" });
-    let page = await neuf("comptes,carte,erreur,mail");
+    const page = await neuf("comptes,carte,erreur,mail");
     await capture(page, "accueil");
     await page.click("#btnCreerMes");
     await page.click("#btnConnecter");
@@ -428,16 +428,18 @@ try {
     await capture(page, "creation");
     verifier("création : la roue de l'étape en cours et sa barre se voient", vues);
     await page.close();
-
-    page = await neuf("retrouvee", 520);
+  }
+  if (tour()) {
+    const page = await neuf("retrouvee", 520);
     verifier("installation : rien ne dépasse dans une fenêtre étroite", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.getElementById("accueil").scrollWidth <= innerWidth));
     await page.click("#btnCreerMes");
     await page.click("#btnConnecter");
     await page.waitForFunction(() => document.getElementById("accueil").hidden, null, { timeout: 45000 }).catch(() => {});
     verifier("installation retrouvée : ses serveurs reviennent tout seuls", await page.locator("#accueil").isHidden());
     await page.close();
-
-    page = await neuf("");
+  }
+  if (tour()) {
+    const page = await neuf("");
     await page.click("#btnRejoindreDes");
     await page.click("#btnColler");
     await page.fill("#champCode", "ABCD-EFGH-JKMN");
