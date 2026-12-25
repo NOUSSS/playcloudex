@@ -9,6 +9,7 @@ import net.minecraft.server.v1_8_R3.Chunk;
 import net.minecraft.server.v1_8_R3.ChunkSection;
 import net.minecraft.server.v1_8_R3.IBlockData;
 import net.minecraft.server.v1_8_R3.WorldServer;
+import org.bukkit.Bukkit;
 import org.bukkit.World;
 import org.bukkit.craftbukkit.v1_8_R3.CraftWorld;
 import org.bukkit.generator.ChunkGenerator;
@@ -44,9 +45,10 @@ final class Monde {
         Chunk dernier;
         int dx = Integer.MIN_VALUE, dz;
         final Map<BlockPosition, Integer> pots = new HashMap<>();
-        final Map<Long, Chunk> pris;    // les seuls tronçons permis, hors du fil du jeu ; null : ceux du monde
+        final Map<Long, Chunk> pris;    // les seuls tronçons permis hors du fil du jeu, qui prend les autres au monde
+        volatile boolean arret;         // plus rien ne s'écrit : un autre fil refait ce lieu, ou le serveur s'arrête
 
-        Pinceau(World w) { this(w, null); }
+        Pinceau(World w) { this(w, new HashMap<>()); }
 
         Pinceau(World w, Map<Long, Chunk> pris) { this.w = nms(w); this.pris = pris; }
 
@@ -54,14 +56,16 @@ final class Monde {
             if (dernier != null && cx == dx && cz == dz) return dernier;
             dx = cx; dz = cz;
             return dernier = touches.computeIfAbsent(cle(cx, cz), k -> {
-                Chunk c = pris == null ? w.chunkProviderServer.getChunkAt(cx, cz) : pris.get(k);
-                if (c == null) throw new IllegalStateException("bloc hors du terrain, vers " + (cx << 4) + " " + (cz << 4));
-                return c;
+                Chunk c = pris.get(k);
+                if (c != null) return c;
+                if (!Bukkit.isPrimaryThread()) throw new IllegalStateException("bloc hors du terrain, vers " + (cx << 4) + " " + (cz << 4));
+                return w.chunkProviderServer.getChunkAt(cx, cz);
             });
         }
 
         void poser(int x, int y, int z, int id, int data) {
             if (y < 0 || y > 255) return;
+            if (arret) throw new IllegalStateException("construction arrêtée");
             Chunk c = troncon(x >> 4, z >> 4);
             ChunkSection[] s = c.getSections();
             ChunkSection t = s[y >> 4];

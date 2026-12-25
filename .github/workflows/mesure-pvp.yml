@@ -1,0 +1,34 @@
+name: Mesure du serveur PvP
+on:
+  push:
+    branches: ['claude/project-thread-37kuis-mesure-pvp']
+permissions:
+  contents: read
+jobs:
+  mesure:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        partie: [a, b, c]
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - shell: pwsh
+        run: ./app/src/publier-github.ps1 -Sortie "$env:RUNNER_TEMP/version"
+      - shell: powershell
+        run: |
+          Expand-Archive "$env:RUNNER_TEMP/version/Cloudex.zip" "$env:RUNNER_TEMP/zip"
+          & ./mesure/preparer.ps1 -Appli "$env:RUNNER_TEMP\zip\Cloudex\Cloudex.exe" -Modele "$env:RUNNER_TEMP\pvp\modele" -Reglages "$env:RUNNER_TEMP\pvp\java.txt"
+      - shell: pwsh
+        run: |
+          $java = "$env:RUNNER_TEMP\zip\Cloudex\app\java\bin\java.exe"
+          & $java -version
+          if ('${{ matrix.partie }}' -eq 'c') { New-Item -ItemType Directory "$env:RUNNER_TEMP/bots" | Out-Null; Push-Location "$env:RUNNER_TEMP/bots"; npm init -y | Out-Null; npm install --no-audit --no-fund mineflayer@4 2>&1 | Select-Object -Last 2; Pop-Location }
+          $env:BOTS = "$env:RUNNER_TEMP/bots"
+          # Un premier lancement, pour que PandaSpigot prenne Minecraft et range ses fichiers.
+          Push-Location "$env:RUNNER_TEMP\pvp\modele"; 'stop' | & $java -Xmx1G '-Dterminal.jline=false' -jar server.jar --nogui 2>&1 | Select-String 'Done|ERROR|Exception|construit' ; Pop-Location
+          node ./mesure/mesure.mjs $java "$env:RUNNER_TEMP\pvp\modele" (Resolve-Path ./mesure/publie.jar) (Resolve-Path ./app/src/pvp/PVP.jar) "$env:RUNNER_TEMP\pvp\java.txt" ${{ matrix.partie }}
