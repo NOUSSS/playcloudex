@@ -3034,15 +3034,15 @@ namespace Cloudex
         // La liste des serveurs est à l'écran : celle de l'interface locale, le site lit le cloud lui-même.
         bool ListeVue { get { return pageprete && !rangee && WindowState != FormWindowState.Minimized; } }
 
-        // Chaque appel compte dans le quota gratuit de Cloudflare. Liste cachée : 10 s par serveur, 5 min au plus, donc rien ne
-        // change jusqu'à deux, et quinze coûtent comme deux. Un ordre du site relit le sien (RelirePourOrdre).
+        // Chaque appel compte dans le quota gratuit de Cloudflare. Liste cachée : 10 s par serveur, donc rien ne change jusqu'à
+        // deux. 100 s au plus : cloud muet, un ordre du site se contente d'un état de moins de 2 minutes (ChoisirServeur).
         bool AutresARelire(DateTime t)
         {
             var autres = MesServeurs.Liste.Where(s => actuel == null || s.Id != actuel.Id).ToList();
             if (autres.Count == 0) return false;
             object resume;
             bool manque = autres.Any(s => !etatsAutres.TryGetValue(s.Id, out resume) || Json.Texte(resume as Dictionary<string, object>, "erreur") == "reseau");
-            return t >= autresLus.AddSeconds(ListeVue || manque ? 20 : Math.Max(20, Math.Min(300, 10 * autres.Count)));
+            return t >= autresLus.AddSeconds(ListeVue || manque ? 20 : Math.Max(20, Math.Min(100, 10 * autres.Count)));
         }
 
         // Qui héberge les autres serveurs de la liste (affiché à côté de leur nom).
