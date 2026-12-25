@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { fauxSite } from "./faux-site.mjs";
 import { enMorceaux, partie, tour } from "./morceaux.mjs";
+import { attendre as calme, dessiner, laisserPasser, suivre } from "./attente.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
 const depot = process.argv[2], captures = process.argv[3] || null;   // dossier de captures, facultatif
@@ -25,7 +26,7 @@ const verifier = (nom, bon, detail) => {
 // qui répond. `horloge` : celle de Playwright, installée avant le chargement.
 const ORIGINE_SITE = "https://cloudex.exemple.fr";
 async function ouvrir(requete, largeur = 1000, hauteur = 820, site = "absent", horloge = false) {
-  const page = await navigateur.newPage({ viewport: { width: largeur, height: hauteur } });
+  const page = suivre(await navigateur.newPage({ viewport: { width: largeur, height: hauteur } }));
   page.setDefaultTimeout(60000);   // le runner porte d'autres jobs
   page.pagesDuSite = [];   // les pages que le faux site a servies
   await page.route("**/*", (r) => {
@@ -59,7 +60,7 @@ async function ouvrir(requete, largeur = 1000, hauteur = 820, site = "absent", h
 }
 const actions = (page, nom) => page.evaluate((n) => window.actionsEnvoyees.filter((m) => m.action === n), nom);
 // Le même état renvoyé par l'hôte, comme le sondage du cloud ou une progression.
-const memeEtat = async (page) => { await page.evaluate(() => window.hoteFactice.envoyerEtat()); await page.waitForTimeout(50); };
+const memeEtat = async (page) => { await page.evaluate(() => window.hoteFactice.envoyerEtat()); await dessiner(page); };
 
 try {
   // ---- Bandeaux : un état identique ne doit pas remplacer les boutons ----
@@ -72,7 +73,7 @@ try {
     await page.mouse.down();
     await memeEtat(page);
     await page.mouse.up();
-    await page.waitForTimeout(50);
+    await dessiner(page);
     verifier("bandeau : le clic à cheval sur un état identique part quand même", (await actions(page, "acces")).length === 1);
     await page.close();
   }
@@ -89,7 +90,7 @@ try {
     // Un état qui change vraiment les bandeaux doit, lui, être affiché.
     const page = await ouvrir("");
     await page.locator("#bandeaux button", { hasText: "Accepter" }).first().click();
-    await page.waitForTimeout(100);
+    await dessiner(page);
     verifier("bandeau : une demande traitée disparaît", (await page.locator("#bandeaux button", { hasText: "Accepter" }).count()) === 0);
     await page.close();
   }
@@ -111,7 +112,7 @@ try {
     await page.mouse.down();
     await memeEtat(page);
     await page.mouse.up();
-    await page.waitForTimeout(50);
+    await dessiner(page);
     verifier("sauvegardes : le clic sur « Revenir ici » à cheval sur un état ouvre la confirmation",
       await page.evaluate(() => !document.getElementById("modal").hidden));
     await page.close();
@@ -196,7 +197,7 @@ try {
       (await actions(page, "revenir")).length === 0 && await page.locator("#modalBoutons button", { hasText: "Revenir à cette sauvegarde" }).isDisabled());
     await page.keyboard.type("T ");
     await page.keyboard.press("Enter");
-    await page.waitForTimeout(100);
+    await dessiner(page);
     verifier("sauvegardes : Entrée avec le bon nom ferme la fenêtre (le bouton qui l'a ouverte ne se reclique pas)",
       await page.evaluate(() => document.getElementById("modal").hidden));
     const retours = await actions(page, "revenir");
@@ -392,7 +393,7 @@ try {
     await page.click("#btnConnecter");
     await page.locator("#btnRouvrir").waitFor();
     await page.click("#btnRetourAccueil");
-    await page.waitForTimeout(1800);   // l'hôte allait continuer : après « Retour », rien ne revient
+    await laisserPasser(page, 1800, "l'hôte factice continue au bout de 1,5 s : après « Retour », rien ne revient");
     verifier("installation : « Retour » pendant la connexion ramène au bouton, et y reste", await page.locator("#btnConnecter").isVisible() && await page.locator("#btnConnecter").isEnabled());
     await page.click("#btnConnecter");
     await attendre(page, "Choisis celui");
@@ -528,7 +529,7 @@ try {
     const page = await ouvrir("");
     await page.evaluate(() => { window.open = () => null; });   // le lien ne doit pas partir sur internet
     await page.locator("#chips .joueur").first().click();
-    await page.waitForTimeout(50);
+    await dessiner(page);
     const liens = await actions(page, "lien");
     verifier("Minecraft : le clic sur un joueur en ligne ouvre sa fiche sur le site, pas un onglet de l'appli",
       liens.length === 1 && /#joueur\//.test(liens[0].url) && await page.evaluate(() => document.getElementById("feuille").hidden), JSON.stringify(liens));
@@ -551,7 +552,7 @@ try {
     verifier("réglages : la croix remet la valeur d'avant", await page.isChecked("#partieBascules label:has-text('PvP') input"));
     // Un état qui arrive (toutes les deux secondes) ne remet pas la valeur d'avant.
     await page.evaluate(() => window.chrome.webview.postMessage({ action: "reglages" }));
-    await page.waitForTimeout(100);
+    await dessiner(page);
     await page.click("#btnEnregistrer");
     const partis = await actions(page, "changerReglages");
     verifier("réglages : « Enregistrer » n'envoie que ce qui a changé, pour ce serveur", partis.length === 1 && partis[0].difficulte === "hard" && !("pvp" in partis[0]) && partis[0].pour === "principal", JSON.stringify(partis));
@@ -582,7 +583,7 @@ try {
         { id: "g41", date: Date.now() - 7200000, par: "Kenzo92", cloud: false, sorte: "avant-retour", actuelle: false } ] }));
       await page.waitForSelector("#svListe .sv-ligne");
     }
-    await page.waitForTimeout(100);
+    await calme(page);
     const r = await page.evaluate(() => {
       // Textes visibles de 12 px ou moins, hors police à chasse fixe (console, adresses, codes).
       const maigres = new Set(), fins = new Set();
@@ -669,7 +670,7 @@ try {
     await page.waitForFunction(() => window.integreVus.length >= 2, null, { timeout: 45000 }).catch(() => {});
     const autre = await page.evaluate(() => window.integreVus.splice(0).map(String).join());
     await choisir("test", "Test");
-    await page.waitForTimeout(200);
+    await calme(page);
     const retour = await page.evaluate(() => window.integreVus.map(String).join());
     e = await ecran(page);
     verifier("page du site : serveur absent retenu, y revenir ne repasse pas par l'attente",
@@ -777,7 +778,7 @@ try {
       const page = await ouvrir("?s=test&e=libre&box=" + c + (fai ? "&fai=" + fai : ""), 760, 700);
       await page.click("#btnPrincipal");
       await page.waitForSelector("#fenBox:not([hidden])");
-      await page.waitForTimeout(250);
+      await calme(page);
       if (captures) await page.screenshot({ path: captures + "/box-" + c + "-" + (fai || "inconnu") + ".png" });
       const v = await page.evaluate(() => ({ texte: document.querySelector("#fenBox").innerText, casse: [...document.querySelectorAll("#fenBox img")].filter((i) => !i.naturalWidth).length,
         inerte: document.getElementById("cadre").inert, deborde: document.querySelector("#fenBox .dialog").scrollWidth > document.querySelector("#fenBox .dialog").clientWidth }));

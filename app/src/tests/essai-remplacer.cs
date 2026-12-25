@@ -45,7 +45,7 @@ static class EssaiRemplacer
 
     static int Main(string[] args)
     {
-        if (args.Length == 1 && args[0] == "--dormir") { Thread.Sleep(30000); return 0; }
+        if (args.Length == 1 && args[0] == "--dormir") { Thread.Sleep(30000); return 0; }   // délai : l'exe qui tourne, arrêté par l'essai
         Console.OutputEncoding = new UTF8Encoding(false);
         var appli = Assembly.LoadFrom(args[0]);
         var nuage = appli.GetType("Cloudex.Nuage");
@@ -186,7 +186,7 @@ static class EssaiRemplacer
         var p = Process.Start(new ProcessStartInfo(destination, "--dormir") { UseShellExecute = false, CreateNoWindow = true });
         try
         {
-            Thread.Sleep(1000);
+            Thread.Sleep(1000);   // délai : Windows ne dit pas quand l'exe tient son fichier
             Exception erreur;
             using (new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.None))
                 erreur = Erreur(() => remplacer2.Invoke(null, new object[] { source, destination }));

@@ -37,7 +37,7 @@ syntaxe() {
            app/src/worker/mcp.js app/src/worker/mcp-outils.js app/src/worker/mcp-monde.js app/src/worker/mcp-mots.js \
            app/src/worker/mcp-agents.js app/src/worker/mcp-images.js \
            app/src/coop/coop.js site/worker.js site/pack.js app/src/navigateur/hote-factice.js app/src/navigateur/servir.mjs; do
-    node --check "$D/$f"
+    node --input-type=module --check < "$D/$f" || { echo "syntaxe : $f"; exit 1; }   # « node --check fichier » laisse passer un module cassé
   done
   # Fichier généré, aux lignes trop longues pour être relues : rien que des données.
   node -e 'require("fs").readFileSync(process.argv[1], "utf8").split(/[\r\n\u2028\u2029]+/).forEach((l, i) => {
@@ -54,14 +54,15 @@ if veut reste && [ -n "$DLL_WEBVIEW2" ]; then
     sh "$ICI/essais-mono.sh" "$D" "$DLL_WEBVIEW2"
 fi
 if veut page; then
-  lent "Banc de la page d'un serveur (navigateur)" 'site/|app/src/tests/(banc-page-site|faux-site|morceaux)' node "$ICI/banc-page-site.mjs" "$D"
+  lent "Banc de la page d'un serveur (navigateur)" 'site/|app/src/tests/(banc-page-site|faux-site|morceaux|attente)' node "$ICI/banc-page-site.mjs" "$D"
 fi
 if veut interface && [ -n "$BANC_INTERFACE$PARTIE_VOULUE" ]; then
-  lent "Banc de l'interface (Chromium)" 'app/ui/|site/|app/src/navigateur/|app/src/Cloudex\.cs|app/src/tests/(banc-interface|faux-site|morceaux)' node "$ICI/banc-interface.mjs" "$D"
+  lent "Banc de l'interface (Chromium)" 'app/ui/|site/|app/src/navigateur/|app/src/Cloudex\.cs|app/src/tests/(banc-interface|faux-site|morceaux|attente)' node "$ICI/banc-interface.mjs" "$D"
 fi
 if veut reste; then
   groupe "Syntaxe des scripts" syntaxe
   groupe "Règles du C# 5" csharp5
+  groupe "Attentes et oublis des bancs" node "$ICI/verif-bancs.mjs" "$ICI"
   groupe "Rien de privé" node "$ICI/verif-prive.mjs" "$D"
   groupe "Commentaires et textes courts" node "$ICI/verif-ecrits.mjs" "$D" $DEPUIS
   groupe "Consignes des agents" node "$ICI/verif-consignes.mjs" "$D"
