@@ -9,6 +9,7 @@ const workers = [
   { nom: "cloudex-serveurs", sources: ["app/src/worker/cloudex-serveurs.js", "app/src/worker/palworld.js", "app/src/worker/canal.js"], script: "app/src/worker/deployer.ps1", essais: ["API_CF", "API_DESEC", "API_DOH", "API_OAUTH"], guidee: ["VERSION"] },
   { nom: "cloudex-site", sources: ["site/worker.js"], script: "site/deployer.ps1", essais: [] },
   { nom: "cloudex-mcp", sources: ["app/src/worker/mcp.js", "app/src/worker/mcp-outils.js", "app/src/worker/mcp-monde.js"], script: "app/src/worker/deployer-mcp.ps1", essais: [] },
+  { nom: "cloudex-rapports", sources: ["app/src/worker/rapports.js"], script: "app/src/worker/deployer-rapports.ps1", essais: [] },
 ];
 let ok = 0, ko = 0;
 const verifie = (nom, cond) => { console.log((cond ? "OK    " : "ECHEC ") + nom); cond ? ok++ : ko++; };

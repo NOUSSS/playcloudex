@@ -41,6 +41,7 @@ static class EssaiOptimisation
     {
         Console.OutputEncoding = new UTF8Encoding(false);
         appli = Assembly.LoadFrom(args[0]);
+        ThreadPool.SetMinThreads(24, 24);   // comme l'appli (Program.Main)
         string tmp = Path.Combine(Path.GetTempPath(), "essai-optim-" + Guid.NewGuid().ToString("N").Substring(0, 8));
         Directory.CreateDirectory(tmp);
         try
@@ -431,7 +432,8 @@ static class EssaiOptimisation
         Directory.CreateDirectory(Path.Combine(srv, "plugins"));
         Appel(plugins, "ReglerBedrock", srv, (bool?)true, Activator.CreateInstance(typeof(List<>).MakeGenericType(plugins.GetNestedType("AFaire"))));
         Cas("GeyserMC muet : ce qui était déjà téléchargé se pose quand même", la(srv, "Geyser-Spigot") && la(srv, "floodgate-spigot"));
-        Cas("GeyserMC muet : les autres plugins sont lus, sans l'attendre longtemps", ((ICollection)plugins.GetNestedType("Releve").GetField("Muets").GetValue(releve)).Count == 3 && duree.Elapsed.TotalSeconds < 8, ((ICollection)releve).Count + " en " + duree.Elapsed.TotalSeconds + " s");
+        var muets = (List<string>)plugins.GetNestedType("Releve").GetField("Muets").GetValue(releve);
+        Cas("GeyserMC muet : les autres plugins sont lus, sans l'attendre longtemps", muets.Count == 3 && duree.Elapsed.TotalSeconds < 8, "muets : " + string.Join(", ", muets) + ", en " + duree.Elapsed.TotalSeconds + " s");
 
         sites.EnPanne.Add("fill.papermc.io");
         string erreur = null;
