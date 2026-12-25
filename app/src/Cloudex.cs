@@ -969,6 +969,8 @@ namespace Cloudex
         static readonly Regex LienWarden = new Regex(@"https://panel\.warden\.cloud/claim/\S+");
         const int MaxHistorique = 800;
         const int MinutesEntreEnvois = 2;     // monde envoyé au cloud toutes les… (par différence : quelques Ko)
+        // Entre « save-all » et « save-all flush ». Plus long ne sert à rien : le jeu change vite d'autres tronçons.
+        const int SecondesAvantFlush = 5;
         const int MinutesPourReprendre = 3;
         // Serveur vide : arrêt tout seul, monde envoyé, place rendue. L'appli prévient pendant les dernières
         // secondes.
@@ -5673,18 +5675,18 @@ namespace Cloudex
                     }
                     else
                     {
-                    var attente = new TaskCompletionSource<bool>();
-                    attenteSauvegarde = attente;
                     EnvoyerCommande("save-off");
                     ecritureCoupee = true;
-                    EnvoyerCommande("save-all flush");
-                    var finie = await Task.WhenAny(attente.Task, Task.Delay(120000));
-                    attenteSauvegarde = null;
-                    if (finie != attente.Task)
+                    // « flush » fige le jeu jusqu'à la dernière écriture ; « save-all » seul écrit pendant que le jeu
+                    // continue, mais répond avant d'avoir fini. Il passe donc d'abord, et « flush » a moins à attendre.
+                    bool enregistre = await Enregistrer("save-all");
+                    for (int i = 0; enregistre && i < SecondesAvantFlush * 10 && etat == Etat.EnLigne; i++) await Task.Delay(100);
+                    if (etat != Etat.EnLigne || serveur == null) return false;   // arrêté entre-temps : l'envoi final a tout
+                    if (!enregistre || !await Enregistrer("save-all flush"))
                     {
                         // Le serveur n'a pas dit « Saved the game » : ses fichiers sont peut-être encore en
                         // cours d'écriture, ils ne partent pas (le « finally » du bas lui rend l'écriture).
-                        Journal("[Appli] Le serveur n'a pas fini d'enregistrer le monde en 2 minutes : rien n'est envoyé cette fois.");
+                        if (etat == Etat.EnLigne) Journal("[Appli] Le serveur n'a pas fini d'enregistrer le monde en 2 minutes : rien n'est envoyé cette fois.");
                         return false;
                     }
                     // Sans hacher pendant l'analyse : Preparer lit et hache une seule fois ce qui a changé.
@@ -5719,6 +5721,17 @@ namespace Cloudex
                 synchroEnCours = false;
                 Progression(null, 0, 0);
             }
+        }
+
+        // Envoie la commande et attend « Saved the game ». Faux après 2 min, ou si le serveur s'arrête.
+        async Task<bool> Enregistrer(string commande)
+        {
+            var attente = new TaskCompletionSource<bool>();
+            attenteSauvegarde = attente;
+            EnvoyerCommande(commande);
+            var finie = await Task.WhenAny(attente.Task, Task.Delay(120000));
+            attenteSauvegarde = null;
+            return finie == attente.Task && attente.Task.Result;
         }
 
         TimeSpan IntervalleEnvois()
@@ -6313,6 +6326,7 @@ namespace Cloudex
             garderAllume = false;
             serveur = null;
             entreeServeur = null;
+            if (attenteSauvegarde != null) attenteSauvegarde.TrySetResult(false);   // l'envoi final attendrait cet envoi-là
             NoterBoxOuverte();
             FermerDirect();
             directEtat = "";
