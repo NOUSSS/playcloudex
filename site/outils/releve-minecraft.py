@@ -303,20 +303,32 @@ for i, l in S.items():
     S[i] = autres + [["coffre", k, c] for k, c in sorted(meilleurs.items(), key=lambda x: -x[1])]
 
 # ---------- villageois et marchand ambulant
+# Le jeu calcule lui-même le prix d'un livre enchanté (niveau de l'enchantement, doublé pour un trésor) : 5 à 64 émeraudes.
+PRIX_LIVRE = (5, 64)
+TROC_CONNU = {"gives", "wants", "additional_wants", "given_item_modifiers", "merchant_predicate", "double_trade_price_enchantments", "max_uses", "reputation_discount", "xp"}
+def inconnu(f, quoi): sys.exit("troc inconnu dans " + f + " : " + quoi + ". Apprendre à le lire ici avant de refaire le relevé, sinon son prix serait faux.")
+def demande(f, w):
+    if not isinstance(w, dict) or set(w) - {"id", "count", "components"} or not isinstance(w.get("count", 1), (int, float)): inconnu(f, json.dumps(w))
+    return [court(w["id"]), int(w.get("count", 1))]
 NIVEAUX = ["", "Novice", "Apprenti", "Compagnon", "Expert", "Maître"]
 for f in dans("data/minecraft/villager_trade/"):
     parties = f[len("data/minecraft/villager_trade/"):-5].split("/")
     prof = parties[0]
     t = lire(f)
+    if set(t) - TROC_CONNU: inconnu(f, ", ".join(set(t) - TROC_CONNU))
     g = t.get("gives") or {}
     i = court(g.get("id", ""))
     if i not in O or i == "emerald": continue
     qui = "wandering_trader" if prof == "wandering_trader" else prof
     niveau = int(parties[1]) if len(parties) > 2 and parties[1].isdigit() else 0
-    w = t.get("wants") or {}
-    c = w.get("count", 1) if isinstance(w, dict) else 1
-    prix = [court(w.get("id", "")), int(float(c)) if isinstance(c, (int, float)) else 0] if isinstance(w, dict) else None
-    ajouter(i, ["troc", qui, niveau] + ([prix] if prix else []))
+    prix = demande(f, t["wants"])   # [objet, combien] ou [objet, du moins, au plus]
+    for m in t.get("given_item_modifiers") or []:
+        if not m.get("include_additional_cost_component"): continue
+        if m["function"] == "minecraft:enchant_with_levels" and isinstance(m.get("levels"), dict) and "max" in m["levels"]:
+            prix = [prix[0], prix[1] + int(m["levels"]["min"]), prix[1] + int(m["levels"]["max"])]
+        elif m["function"] == "minecraft:enchant_randomly" and prix[1] == 0: prix = [prix[0], *PRIX_LIVRE]
+        else: inconnu(f, m["function"])
+    ajouter(i, ["troc", qui, niveau, prix] + ([demande(f, t["additional_wants"])] if "additional_wants" in t else []))
 
 # ---------- noms des monstres, des métiers, des blocs cassés (pour la page)
 NOMS = {}

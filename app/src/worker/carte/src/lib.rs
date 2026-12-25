@@ -292,9 +292,11 @@ fn dessiner_chunk(n: &Nbt, k: usize, nether: bool, c: &Couleurs, pix: &mut [u8],
     let (Some(bas), Some(sommet)) = (lues.iter().map(|s| s.0).min(), lues.iter().map(|s| s.0).max()) else { return };
     let mut col = Colonne { sections: (bas..=sommet).map(|_| None).collect(), bas };
     for (y, s) in lues { col.sections[(y - bas) as usize] = Some(s); }
-    let hauteurs = n.cle("Heightmaps").cle("MOTION_BLOCKING").octets();
     let y_min = n.cle("yPos").nombre().map_or(bas, |y| y as i32) * 16;
     let y_haut = (sommet + 1) * 16 - 1;
+    // Bits par colonne : selon la hauteur du monde (9 d'habitude), lus dans la longueur du tableau. 11 et 12 y font la même.
+    let hauteurs = n.cle("Heightmaps").cle("MOTION_BLOCKING").octets().and_then(|h| Some((h, (1..=12usize)
+        .find(|&b| 256usize.div_ceil(64 / b) * 8 == h.len() && (b != 11 || y_haut + 1 - y_min < 2048))?)));
     for z in 0..16 { for x in 0..16 {
         let depart = if nether {
             // Sous le plafond : jusqu'au premier vide, puis jusqu'au premier bloc.
@@ -305,8 +307,8 @@ fn dessiner_chunk(n: &Nbt, k: usize, nether: bool, c: &Couleurs, pix: &mut [u8],
                 y -= 1;
             }
             y
-        } else if let Some(h) = hauteurs {
-            match tassee(h, 9, z << 4 | x) as i32 { 0 => continue, h => y_min + h - 1 }
+        } else if let Some((h, bits)) = hauteurs {
+            match tassee(h, bits, z << 4 | x) as i32 { 0 => continue, h => y_min + h - 1 }
         } else {
             let mut y = y_haut;
             while y >= y_min && col.bloc(x, y, z).rien { y -= 1 }

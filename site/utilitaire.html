@@ -1834,8 +1834,9 @@
     let html = lignes.map(ligne).join("");
     if (trocs.length) {
       const vus = new Map();
-      for (const [, qui, niv, prix] of trocs) if (!vus.has(qui) || niv < vus.get(qui)[0]) vus.set(qui, [niv, prix]);
-      html += `<li><div>${iconeMc("emerald")}<span>Troc avec ${[...vus].map(([qui, [niv, prix]]) => `${h((MC.noms["t:" + qui] || qui).toLowerCase())}${niv ? ` (${h(MC.niveaux[niv].toLowerCase())})` : ""}${prix && prix[1] ? ` contre ${prix[1]} ${h(nomMc(prix[0]).toLowerCase())}${prix[1] > 1 && !/s$/.test(nomMc(prix[0])) ? "s" : ""}` : ""}`).join(", ")}</span></div></li>`;
+      for (const [, qui, niv, prix, avec] of trocs) if (!vus.has(qui) || niv < vus.get(qui)[0]) vus.set(qui, [niv, [prix, avec].filter(Boolean)]);
+      const combien = ([quoi, n, max]) => { const nom = nomMc(quoi).toLowerCase(); return `${max ? `${n} à ${max}` : n} ${h(nom)}${(max || n) > 1 && !/s$/.test(nom) ? "s" : ""}`; };
+      html += `<li><div>${iconeMc("emerald")}<span>Troc avec ${[...vus].map(([qui, [niv, prix]]) => `${h((MC.noms["t:" + qui] || qui).toLowerCase())}${niv ? ` (${h(MC.niveaux[niv].toLowerCase())})` : ""} contre ${prix.map(combien).join(" et ")}`).join(", ")}</span></div></li>`;
     }
     if (coffres.length) html += `<li><div>${iconeMc("chest")}<span>Dans les coffres<small class="mc-coffres">${coffres.map(([, ou, c]) => `<span>${h(ou)}<b>${c >= 1 ? c + " %" : "rare"}</b></span>`).join("")}</small></span></div></li>`;
     return html ? `<ul class="mc-obtenir">${html}</ul>` : "";

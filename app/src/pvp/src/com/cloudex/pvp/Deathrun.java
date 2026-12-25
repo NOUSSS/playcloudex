@@ -88,7 +88,7 @@ final class Deathrun extends Jeu {
             dessous.computeIfAbsent(e.getKey(), this::ici);
             poser(e.getKey(), e.getValue());
         }
-        if (effets) for (Piege.Effet x : i.effets) x.jouer(c.terrain.monde, c.terrain.ox, c.terrain.oz);
+        if (effets) for (Piege.Effet x : i.effets.values()) x.jouer(c.terrain.monde, c.terrain.ox, c.terrain.oz);
     }
 
     // Le bloc d'un piège qui en croisait un autre : il reste visible quand l'autre s'en va.

@@ -143,7 +143,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
 
     void lister(CommandSender qui) {
         if (tropTot(qui)) return;
-        demander("GET", null).whenComplete((r, erreur) -> {
+        demander(null).whenComplete((r, erreur) -> {
             if (erreur != null || r == null || r.has("erreur") || !r.has("reperes")) {
                 if (erreur != null) getLogger().warning("Repères pas lus : " + erreur);
                 else getLogger().warning("Repères pas lus : " + r);
@@ -200,7 +200,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
         repere.addProperty("z", p.getBlockZ());
         JsonObject corps = corps("ajouter", joueur);
         corps.add("repere", repere);
-        demander("POST", corps).whenComplete((r, erreur) -> {
+        demander(corps).whenComplete((r, erreur) -> {
             if (erreur != null) getLogger().warning("Repère pas noté : " + erreur);
             if (erreur != null || r == null || !vrai(r, "ok")) { refus(joueur, r); return; }
             reperesChanges(r);
@@ -225,7 +225,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
 
     void changerType(Player joueur, String id, String type) {
         if (!ICONES.containsKey(type) || tropTot(joueur)) return;
-        demander("GET", null).thenCompose(r -> {
+        demander(null).thenCompose(r -> {
             JsonObject trouve = null;
             for (JsonElement e : tableau(r, "reperes")) if (e.isJsonObject() && texte(e.getAsJsonObject(), "id").equals(id)) trouve = e.getAsJsonObject();
             if (trouve == null) return CompletableFuture.completedFuture((JsonObject) null);
@@ -240,7 +240,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
             JsonObject corps = corps("modifier", joueur);
             if (!texte(repere, "par").isEmpty()) corps.addProperty("par", texte(repere, "par"));   // « Noté par » reste l'auteur
             corps.add("repere", repere);
-            return demander("POST", corps).thenApply(x -> { x.add("_repere", repere); return x; });
+            return demander(corps).thenApply(x -> { x.add("_repere", repere); return x; });
         }).whenComplete((r, erreur) -> {
             if (erreur != null) getLogger().warning("Icône pas changée : " + erreur);
             if (erreur != null || r == null || !vrai(r, "ok")) { refus(joueur, r); return; }
@@ -372,8 +372,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
             c.addProperty("nom", e.getHostname() == null ? "" : e.getHostname());
             c.addProperty("verifie", getServer().getOnlineMode());
             if (bedrock) c.addProperty("bedrock", true);
-            HttpResponse<String> r = demanderEntree(c);
-            if (r.statusCode() == 401 && reprendreCode()) r = demanderEntree(c);
+            HttpResponse<String> r = appeler("/direct/entree", c, 8).get();
             // Un refus, ou un code qui n'a plus cours, n'est pas une panne : l'entrée d'avant ne compte plus.
             if (r.statusCode() == 401) entres.clear();
             JsonElement j = JsonParser.parseString(r.body());
@@ -421,19 +420,14 @@ public final class Cloudex extends JavaPlugin implements Listener {
         }
     }
 
-    HttpResponse<String> demanderEntree(JsonObject c) throws IOException, InterruptedException {
-        return http.send(HttpRequest.newBuilder(URI.create(worker.replaceAll("/+$", "") + "/direct/entree"))
-            .timeout(Duration.ofSeconds(8)).header("User-Agent", "cloudex-plugin/1").header("X-Code", code).header("X-Salon", serveur)
-            .header("content-type", "application/json").POST(HttpRequest.BodyPublishers.ofString(new Gson().toJson(c))).build(), HttpResponse.BodyHandlers.ofString());
-    }
-
-    // Le code change pendant que le serveur tourne : l'appli range le nouveau dans ce fichier, hors du monde. Vrai : code repris.
-    boolean reprendreCode() {
+    // Le code change pendant que le serveur tourne : l'appli range le nouveau dans ce fichier, hors du monde. Vrai : le code
+    // n'est plus celui que le Worker vient de refuser.
+    boolean reprendreCode(String refuse) {
         String f = System.getenv("CLOUDEX_CODE_FICHIER");
         if (f == null || f.isBlank()) return false;
         try {
             String neuf = java.nio.file.Files.readString(java.nio.file.Path.of(f)).trim();
-            if (neuf.isEmpty() || neuf.equals(code)) return false;
+            if (neuf.isEmpty() || neuf.equals(refuse)) return false;
             code = neuf;
             return true;
         } catch (IOException e) { return false; }
@@ -501,11 +495,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
         dernierInventaire.put(j.getUniqueId(), texte);
         // L'heure d'envoi : le Worker garde le plus récent si deux envois se croisent.
         c.addProperty("envoi", System.currentTimeMillis());
-        texte = new Gson().toJson(c);
-        HttpRequest req = HttpRequest.newBuilder(URI.create(worker.replaceAll("/+$", "") + "/inventaire"))
-            .timeout(Duration.ofSeconds(15)).header("User-Agent", "cloudex-plugin/1").header("X-Code", code).header("X-Salon", serveur)
-            .header("content-type", "application/json").POST(HttpRequest.BodyPublishers.ofString(texte)).build();
-        http.sendAsync(req, HttpResponse.BodyHandlers.ofString()).whenComplete((r, erreur) -> {
+        appeler("/inventaire", c, 15).whenComplete((r, erreur) -> {
             // Perdu ou Worker en panne : renvoyé au prochain changement (ou dans la minute). Refusé (4xx) : pas
             // renvoyé tant que l'inventaire ne change pas.
             if (erreur != null || r.statusCode() >= 500) dernierInventaire.remove(j.getUniqueId());
@@ -545,12 +535,23 @@ public final class Cloudex extends JavaPlugin implements Listener {
         return c;
     }
 
-    CompletableFuture<JsonObject> demander(String methode, JsonObject corps) {
-        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(worker.replaceAll("/+$", "") + "/reperes"))
-            .timeout(Duration.ofSeconds(15)).header("User-Agent", "cloudex-plugin/1").header("X-Code", code).header("X-Salon", serveur);
+    // Tout appel au Worker passe par ici : un code qui vient de changer est repris, et la demande refaite une fois. corps null : GET.
+    CompletableFuture<HttpResponse<String>> appeler(String chemin, JsonObject corps, int secondes) {
+        String envoye = code;
+        return envoyer(chemin, corps, secondes, envoye).thenCompose(r ->
+            r.statusCode() == 401 && reprendreCode(envoye) ? envoyer(chemin, corps, secondes, code) : CompletableFuture.completedFuture(r));
+    }
+
+    private CompletableFuture<HttpResponse<String>> envoyer(String chemin, JsonObject corps, int secondes, String code) {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(worker.replaceAll("/+$", "") + chemin))
+            .timeout(Duration.ofSeconds(secondes)).header("User-Agent", "cloudex-plugin/1").header("X-Code", code).header("X-Salon", serveur);
         if (corps == null) b.GET();
         else b.header("content-type", "application/json").POST(HttpRequest.BodyPublishers.ofString(new Gson().toJson(corps)));
-        return http.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString()).thenApply(r -> {
+        return http.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    CompletableFuture<JsonObject> demander(JsonObject corps) {
+        return appeler("/reperes", corps, 15).thenApply(r -> {
             JsonElement e = JsonParser.parseString(r.body());
             if (!e.isJsonObject()) throw new IllegalStateException("réponse " + r.statusCode());
             if (r.statusCode() >= 500) throw new IllegalStateException("réponse " + r.statusCode());

@@ -16,7 +16,8 @@ const pos3 = (p) => (Array.isArray(p) && p.length >= 3 ? p.slice(0, 3).map((v) =
 const echapperRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const pluriel = (n, mot, motPluriel) => n + " " + (n > 1 ? motPluriel || mot + "s" : mot);
 
-function borner(texte, max = MAX_TEXTE) {
+// Une seule coupe par réponse, dans appelerOutil : recoupée, elle dirait un manque faux. Un outil ne borne qu'un extrait, plus court.
+function borner(texte, max) {
   if (texte.length <= max) return texte;
   return texte.slice(0, max) + "\n… (coupé : " + (texte.length - max) + " caractères de plus ; resserre la demande)";
 }
@@ -775,7 +776,7 @@ outil({
     if (packs.length) l.push("Datapacks : " + packs.join(", "));
     const cfg = Object.keys(w.fichiers).filter((c) => /^(spigot|bukkit|paper|purpur|commands|permissions|help)[^/]*\.ya?ml$|^config\/[^/]+\.ya?ml$/i.test(c));
     if (cfg.length) l.push("Configs du serveur (outil fichier) : " + cfg.join(", "));
-    return borner(l.join("\n"));
+    return l.join("\n");
   },
 });
 
@@ -801,7 +802,7 @@ outil({
       return { vu: (enLigne.has(nom.toLowerCase()) ? Infinity : vuLe(p) || 0), t: ligneJoueur(nom, p, enLigne.has(nom.toLowerCase()), st, maintenant) + (bannis.has(u) ? " · BANNI" : "") + (ctx.admin && Array.isArray(srv.s.joueursMasques) && srv.s.joueursMasques.map((x) => String(x).toLowerCase()).includes(u) ? " · caché du site" : "") + " · uuid " + u };
     });
     lignes.sort((x, y) => y.vu - x.vu);
-    return borner([enteteMonde(srv, w), ligneHebergeur(e, maintenant), pluriel(uuids.length, "joueur") + " (les plus récents d'abord) :", ...lignes.map((x) => "- " + x.t)].join("\n"));
+    return [enteteMonde(srv, w), ligneHebergeur(e, maintenant), pluriel(uuids.length, "joueur") + " (les plus récents d'abord) :", ...lignes.map((x) => "- " + x.t)].join("\n");
   },
 });
 
@@ -855,7 +856,7 @@ outil({
     l.push(...resumeProgres(av));
     const morts = Array.isArray(mortsJ && mortsJ.morts) ? mortsJ.morts.filter((x) => x.uuid === j.uuid) : [];
     if (morts.length) l.push("Morts récentes : " + morts.slice(0, 8).map((x) => texteMort(x, j.noms, srv.masques)).join(" ; "));
-    return borner(l.join("\n"));
+    return l.join("\n");
   },
 });
 
@@ -974,7 +975,7 @@ outil({
       l.push(...infos.slice(0, 120));
     }
     if (entitesBloc.length) l.push(pluriel(entitesBloc.length, "entité de bloc", "entités de bloc") + " :", ...entitesBloc.slice(0, 400).map((x) => "- " + entiteBlocTexte(x)));
-    return borner(l.join("\n"));
+    return l.join("\n");
   },
 });
 
@@ -1008,7 +1009,7 @@ outil({
     l.push(...trouvees.slice(0, max).map((e) => "- " + entiteTexte(e, !!a.detail, noms, srv.masques)));
     if (trouvees.length > max) l.push("… " + (trouvees.length - max) + " de plus (max)");
     l.push("Les entités d'un chunk ne sont écrites que quand il est déchargé ou sauvegardé : au plus quelques minutes de retard.");
-    return borner(l.join("\n"));
+    return l.join("\n");
   },
 });
 
@@ -1114,7 +1115,7 @@ outil({
     l.push(pluriel(nbTrouves, "résultat") + " pour « " + a.id + " » (" + a.quoi + ")" + (nbTrouves > max ? ", les " + max + " plus proches" : "") + " :");
     l.push(...trouves.slice(0, max).map((x) => "- " + (typeof x.t === "function" ? x.t() : x.t) + (x.d > 0 ? " · à " + x.d + " blocs" : "")));
     if (!sansZone && !lus.chunksLus && a.quoi !== "objet") l.push("Rien de généré ici.");
-    return borner(l.join("\n"));
+    return l.join("\n");
   },
 });
 
@@ -1171,7 +1172,7 @@ outil({
     const montrer = gens.length > 120 ? gens.filter((g, i) => i % Math.ceil(gens.length / 120) === 0 || i === gens.length - 1) : gens;
     l.push(montrer.map((g) => g.n + " " + heure(g.date).slice(5, 16) + " " + (g.par || "?")).join(" | "));
     if (montrer.length < gens.length) l.push("(une sur " + Math.ceil(gens.length / 120) + " montrée)");
-    return borner(l.join("\n"));
+    return l.join("\n");
   },
 });
 
@@ -1211,7 +1212,7 @@ outil({
         l.push("Chunks réécrits dans " + r.dim + " r." + r.rx + "." + r.rz + " (cx,cz ; blocs = ×16) : " + (touches.join(" ") || "aucun"));
       }
     }
-    return borner(l.join("\n"));
+    return l.join("\n");
   },
 });
 
@@ -1229,8 +1230,8 @@ outil({
     let morts = (h.morts || []).filter((m) => !srv.masques.has(m.uuid));
     if (a.joueur) { const t = String(a.joueur).toLowerCase(); morts = morts.filter((m) => m.uuid === t || (noms.get(m.uuid) || "").toLowerCase() === t); }
     const max = Math.min(500, nombre(a.max, 60));
-    return borner([srv.nom + " · " + pluriel(morts.length, "mort") + " (la plus récente d'abord, à jour jusqu'à la génération " + h.generation + ")",
-      ...morts.slice(0, max).map((m) => "- " + (noms.get(m.uuid) || m.uuid) + " : " + texteMort(m, noms, srv.masques))].join("\n"));
+    return [srv.nom + " · " + pluriel(morts.length, "mort") + " (la plus récente d'abord, à jour jusqu'à la génération " + h.generation + ")",
+      ...morts.slice(0, max).map((m) => "- " + (noms.get(m.uuid) || m.uuid) + " : " + texteMort(m, noms, srv.masques))].join("\n");
   },
 });
 
@@ -1280,7 +1281,7 @@ outil({
       for (const [c, f] of liste) { const d = c.split("/").slice(0, prof).join("/"); const x = parDossier.get(d) || { n: 0, t: 0 }; x.n++; x.t += nombre(f.t); parDossier.set(d, x); }
       l.push("Trop pour tout lister ; par dossier :", ...[...parDossier].map(([d, x]) => "- " + d + "/ : " + pluriel(x.n, "fichier") + ", " + taille(x.t)));
     } else l.push(...liste.map(([c, f]) => "- " + c + (Number.isFinite(f.t) ? " (" + taille(f.t) + ")" : "") + (fichierSecret(c) ? " [secret, illisible]" : "")));
-    return borner(l.join("\n"));
+    return l.join("\n");
   },
 });
 
@@ -1304,8 +1305,8 @@ outil({
         const presents = [];
         for (let k = 0; k < 1024; k++) { const d = dateMorceau(o, k); if (d && morceau(o, k) !== null) presents.push({ k, d }); }
         presents.sort((p, q) => q.d - p.d);
-        return borner([tete, pluriel(presents.length, "chunk") + " (cx,cz : date d'écriture, plus récents d'abord) :",
-          presents.map((p) => (rx * 32 + (p.k & 31)) + "," + (rz * 32 + (p.k >> 5)) + " " + heure(p.d)).join(" | ")].join("\n"));
+        return [tete, pluriel(presents.length, "chunk") + " (cx,cz : date d'écriture, plus récents d'abord) :",
+          presents.map((p) => (rx * 32 + (p.k & 31)) + "," + (rz * 32 + (p.k >> 5)) + " " + heure(p.d)).join(" | ")].join("\n");
       }
       if (Math.floor(a.chunk_x / 32) !== rx || Math.floor(a.chunk_z / 32) !== rz)
         throw new ErreurOutil("Le chunk " + a.chunk_x + "," + a.chunk_z + " n'est pas dans r." + rx + "." + rz + " (chunks " + rx * 32 + ".." + (rx * 32 + 31) + ", " + rz * 32 + ".." + (rz * 32 + 31) + ").");
@@ -1350,7 +1351,7 @@ export async function appelerOutil(ctx, nom, args) {
   try {
     const r = await o.executer(ctx, args && typeof args === "object" ? args : {});
     if (r && typeof r === "object" && r.image) return { content: [{ type: "text", text: r.texte }, { type: "image", data: r.image.data, mimeType: r.image.mimeType }], isError: false };
-    return { content: [{ type: "text", text: borner(String(r)) }], isError: false };
+    return { content: [{ type: "text", text: borner(String(r), MAX_TEXTE) }], isError: false };
   } catch (e) {
     if (e instanceof ErreurOutil) return { content: [{ type: "text", text: e.message }], isError: true };
     console.error("outil " + nom, e && e.stack || e);

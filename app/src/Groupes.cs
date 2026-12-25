@@ -89,11 +89,11 @@ namespace Cloudex
                 || nom == null && g.Installation == null && File.Exists(Path.Combine(app, "src", "cle-admin.txt"));
             try
             {
-                var d = Json.Lire(Path.Combine(app, "serveurs.json"));
+                var d = Json.LirePrecieux(Path.Combine(app, "serveurs.json"));
                 g.Dernier = Json.Texte(d, "dernier");
                 g.Serveurs = Json.Dicos(d, "serveurs").Where(s => Creation.IdRecu(s) != null && Json.Texte(s, "code") != null).Select(InfosServeur.Depuis).Where(s => s.JeuConnu).ToList();
             }
-            catch (Exception) { }   // pas encore de liste, ou illisible : comme MesServeurs.Charger
+            catch (Exception) { }   // une ligne abîmée
             return g;
         }
 

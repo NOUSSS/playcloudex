@@ -65,6 +65,7 @@ static class EssaiRemplacer
         {
             Remplacer(remplacer4, remplacer2);
             Placer(placer);
+            Precieux(appli);
             if (Environment.OSVersion.Platform == PlatformID.Win32NT) ExeQuiTourne(remplacer2);
             else Console.WriteLine("      (cas « un vrai exe qui tourne » : sous Windows seulement)");
         }
@@ -173,6 +174,43 @@ static class EssaiRemplacer
         Cas("dossier impossible à mettre en place : aucun enregistrement n'a été tenté", enregistrements == 0);
         Cas("dossier impossible à mettre en place : rien n'a bougé sur le disque",
             Lu(Path.Combine(temp, "paper.jar")) == "jar" && Lu(Path.Combine(dossier, "autre.txt")) == "autre");
+    }
+
+    // moi.json et serveurs.json tenus ou abîmés au lancement : ce qu'ils contiennent n'est jamais perdu.
+    static void Precieux(Assembly appli)
+    {
+        const BindingFlags tout = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        Type chemins = appli.GetType("Cloudex.Chemins"), type = appli.GetType("Cloudex.Moi"), serveurs = appli.GetType("Cloudex.MesServeurs");
+        string f = (string)chemins.GetField("Moi", tout).GetValue(null), liste = (string)chemins.GetField("ListeServeurs", tout).GetValue(null);
+        Directory.CreateDirectory(Path.GetDirectoryName(f));
+        Func<object> charger = () => type.GetMethod("Charger", tout).Invoke(null, null);
+        Func<object, bool> enregistrer = m => (bool)type.GetMethod("Enregistrer", tout).Invoke(m, null);
+        Func<bool> perdue = () => { serveurs.GetMethod("Charger", tout).Invoke(null, null); return (bool)serveurs.GetField("Perdue", tout).GetValue(null); };
+        Action ecrireListe = () => serveurs.GetMethod("Enregistrer", tout).Invoke(null, null);
+
+        var moi = charger();
+        type.GetProperty("Phrase", tout).SetValue(moi, "un deux trois quatre", null);
+        enregistrer(moi);
+        string bon = Lu(f);
+        object lu;
+        using (new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.None)) lu = charger();
+        Cas("moi.json tenu au lancement : rien ne l'écrase, même ensuite", !enregistrer(lu) && Lu(f) == bon);
+        using (var tenu = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            new Thread(() => { Thread.Sleep(300); tenu.Dispose(); }).Start();
+            lu = charger();
+        }
+        Cas("moi.json tenu un instant : relu, et de nouveau écrit", (string)type.GetProperty("Phrase", tout).GetValue(lu, null) == "un deux trois quatre" && enregistrer(lu));
+        File.WriteAllText(f, "\0\0\0\0");
+        charger();
+        Cas("moi.json abîmé : gardé à côté", Lu(f + ".abime") == "\0\0\0\0" && Lu(f).Contains("machine"));
+
+        bool sans = perdue();
+        ecrireListe();
+        Cas("serveurs.json absent : perdu, et une liste vide ne s'écrit pas", sans && !File.Exists(liste));
+        File.WriteAllText(liste, "{\"dernier\":null,\"serveurs\":[]}");
+        Cas("serveurs.json vide : serveurs quittés, pas perdus", !perdue());
+        File.Delete(liste);
     }
 
     // Windows seulement, avec le vrai Remplacer : la destination est un exe qui tourne (suppression

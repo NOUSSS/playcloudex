@@ -319,7 +319,7 @@ namespace Cloudex
         {
             try
             {
-                var d = Json.Lire(Fichier);
+                var d = Json.LirePrecieux(Fichier);
                 return DateTime.UtcNow - new DateTime(Json.Nombre(d, "depuis"), DateTimeKind.Utc) < Validite ? d : null;
             }
             catch { return null; }

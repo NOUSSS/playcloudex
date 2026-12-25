@@ -98,30 +98,25 @@ namespace Cloudex
         public static readonly List<InfosServeur> Liste = new List<InfosServeur>();
         public static string Dernier;   // serveur affiché à la fermeture : rouvert au lancement suivant
         public static bool Apercu;      // --apercu : liste d'exemples, jamais écrite sur la vraie
+        public static bool Perdue;      // fichier absent, abîmé ou tenu : le compte rend les serveurs (RangerCompte)
 
         public static void Charger()
         {
             Liste.Clear();
-            try
+            var d = Json.LirePrecieux(Chemins.ListeServeurs);
+            Perdue = d == null;
+            Dernier = Json.Texte(d, "dernier");
+            foreach (var s in Json.Dicos(d, "serveurs"))
             {
-                var d = Json.Lire(Chemins.ListeServeurs);
-                Dernier = Json.Texte(d, "dernier");
-                object valeur;
-                if (d.TryGetValue("serveurs", out valeur) && valeur is System.Collections.IEnumerable)
-                    foreach (var e in (System.Collections.IEnumerable)valeur)
-                    {
-                        var s = e as Dictionary<string, object>;
-                        if (s == null || Creation.IdRecu(s) == null || Json.Texte(s, "code") == null) continue;
-                        var infos = InfosServeur.Depuis(s);
-                        if (infos.JeuConnu) Liste.Add(infos);
-                    }
+                if (Creation.IdRecu(s) == null || Json.Texte(s, "code") == null) continue;
+                var infos = InfosServeur.Depuis(s);
+                if (infos.JeuConnu) Liste.Add(infos);
             }
-            catch { }
         }
 
         public static void Enregistrer()
         {
-            if (Apercu) return;
+            if (Apercu || Perdue && Liste.Count == 0) return;   // une liste vide écrite passerait pour des serveurs quittés
             try
             {
                 Json.Ecrire(Chemins.ListeServeurs, new Dictionary<string, object>

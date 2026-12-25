@@ -37,7 +37,7 @@ namespace Cloudex
             ordres["arretVide"] = a =>
             {
                 string f = Ici.ResteAllume;
-                if (Json.Vrai(a, "actif")) File.Delete(f);
+                if (Json.Vrai(a, "actif")) { File.Delete(f); garderAllume = false; }
                 else
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(f));
@@ -130,7 +130,7 @@ namespace Cloudex
             return new Dictionary<string, object>
             {
                 { "admin", EstAdmin }, { "droits", MesDroits() }, { "peutCreer", EstAdmin && PeutChanger() && serveur == null },
-                { "arretVide", actuel == null || !File.Exists(Ici.ResteAllume) },
+                { "arretVide", actuel == null || !ResteAllume },
                 { "majMonde", Json.Nombre(distant, "majMonde") }, { "retourEnMarche", true },   // l'hôte revient à une sauvegarde sans arrêter lui-même
                 { "creation", creationSite }, { "mondes", mondesSite },
                 { "cloudExpire", cloudExpire && !CompteCloudflare.Relie && Installation.CloudEnRetard(Instance.Cloud) }
@@ -147,7 +147,7 @@ namespace Cloudex
         async Task<Dictionary<string, object>> OrdreReglagesLire(Dictionary<string, object> a)
         {
             var s = actuel;
-            bool resteAllume = File.Exists(Ici.ResteAllume);
+            bool resteAllume = ResteAllume;
             string mode = Mode();
             if (mode == "autre") PrevenirHote();   // un changement partira vite
             var r = await Reponse("reglages", LireReglages, 60);
