@@ -83,6 +83,8 @@ http.createServer(async (req, res) => {
   if (difference && req.method === "POST") { compte.empreintes++; compte.octets += corps.length; }
   if (difference && req.method === "PUT") {
     compte.morceaux++; compte.octets += corps.length;
+    // Ce que répond Cloudflare d'un Worker à court de mémoire.
+    if (mode === "memoire") { res.writeHead(503); return res.end("error code: 1102"); }
     if (mode === "corrompre") { const b = gunzipSync(corps); b[b.length - 1] ^= 1; corps = gzipSync(b); }
   }
   const entetes = new Headers();

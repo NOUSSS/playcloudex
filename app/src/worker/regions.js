@@ -85,6 +85,7 @@ export function appliquer(vieux, difference, taille) {
     } else throw new Error("ordre");
   }
   if (source || ici !== taille || octets !== z.length) throw new Error("incomplet");
+  if (z.length > 65536) z.buffer.transfer(0);   // comme liberer (cloudex-serveurs.js)
   return neuf;
 }
 
