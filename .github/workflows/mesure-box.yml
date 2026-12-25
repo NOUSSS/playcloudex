@@ -1,0 +1,31 @@
+# Temporaire : attente d'une box sous le vrai Windows, cette branche seulement. Aucun secret, rien d'envoyé.
+name: Mesure box
+on:
+  push:
+    branches: ['claude/project-thread-37kuis-mesure-box']
+permissions:
+  contents: read
+concurrency:
+  group: mesure-box
+  cancel-in-progress: true
+jobs:
+  mesure:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        quoi: [explorer]
+    name: ${{ matrix.quoi }}
+    env:
+      VERSIONS: avant=a10678e commit1=30ca640
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - shell: powershell
+        run: ./mesure/prep.ps1
+      - shell: pwsh
+        run: ./mesure/${{ matrix.quoi }}.ps1
