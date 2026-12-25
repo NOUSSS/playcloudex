@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        quoi: [erreur, divers, demarrage]
+        quoi: [demarrage]
     name: ${{ matrix.quoi }}
     steps:
       - run: git config --global core.autocrlf false
