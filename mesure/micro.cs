@@ -11,7 +11,7 @@ static class Micro {
     Console.OutputEncoding = new UTF8Encoding(false); appli = Assembly.LoadFrom(a[0]);
     AppDomain.CurrentDomain.AssemblyResolve += (s, e) => null;
     ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; ServicePointManager.DefaultConnectionLimit = 16; int x, y; ThreadPool.GetMinThreads(out x, out y); ThreadPool.SetMinThreads(Math.Max(x, 24), y); ServicePointManager.Expect100Continue = false; ServicePointManager.UseNagleAlgorithm = false;
-    if (a[1] == "calcul") Calcul(); else if (a[1] == "json") JsonM(); else if (a[1] == "parefeu") Parefeu(); else if (a[1] == "proxy") Proxy(a[2]); else if (a[1] == "fichiers") Fichiers(a[2]); else if (a[1] == "connexions") Connexions(a[2]); else if (a[1] == "debit") Debit(a[2], int.Parse(a[3]), a.Length > 4 ? int.Parse(a[4]) : -1);
+    if (a[1] == "calcul") Calcul(); else if (a[1] == "json") JsonM(); else if (a[1] == "parefeu") Parefeu(); else if (a[1] == "proxy") Proxy(a[2]); else if (a[1] == "fichiers") Fichiers(a[2]); else if (a[1] == "connexions") Connexions(a[2]); else if (a[1] == "box") Box(); else if (a[1] == "debit") Debit(a[2], int.Parse(a[3]), a.Length > 4 ? int.Parse(a[4]) : -1);
   }
   static void Calcul() {
     Console.WriteLine("cadre visé : " + (AppDomain.CurrentDomain.SetupInformation.TargetFrameworkName ?? "aucun") + " ; SHA256.Create() = " + SHA256.Create().GetType().FullName + " ; GC serveur " + System.Runtime.GCSettings.IsServerGC + " ; cœurs " + Environment.ProcessorCount);
@@ -45,8 +45,13 @@ static class Micro {
     Dire("DiagnosticAdresse.VpnActif", Fois(5, () => St("DiagnosticAdresse", "VpnActif")));
     var c = Stopwatch.StartNew(); try { var o = St("ConnexionDirecte", "EnSta".Length > 0 ? "Redirections" : ""); Console.WriteLine("Redirections() sans box : " + c.ElapsedMilliseconds + " ms, " + (o == null ? "null" : "liste")); } catch (Exception e) { Console.WriteLine("Redirections : " + e.Message + " " + c.ElapsedMilliseconds + " ms"); }
   }
+  // Box muette (la passerelle de cette machine ne répond pas) : ce qu'attend celui qui héberge, port ouvert à la main ou UPnP coupé.
+  static void Box() { string ip = (string)St("ConnexionDirecte", "IpLocale"); var bm = T("Box").GetMethods(Tout).First(m => m.Name == "Ouvrir"); var cm = T("ConnexionDirecte").GetMethods(Tout).First(m => m.Name == "Ouvrir" && m.GetParameters().Length == 5);
+    Action<string, Func<object>> un = (n, f) => Dire(n, Fois(5, () => { try { f(); } catch (TargetInvocationException e) { if (e.InnerException.Message != "upnp") Console.WriteLine("   " + e.InnerException.Message); } }));
+    var t = new List<string>(); Action<string> j = x => t.Add(x); un("Box.Ouvrir (UPnP, PCP, NAT-PMP)", () => bm.Invoke(null, new object[] { "TCP", 25601, 25005, ip, null, null })); un("ConnexionDirecte.Ouvrir (l'appli : les mêmes, puis Windows)", () => cm.Invoke(null, new object[] { "TCP", 25601, 25005, ip, j })); Console.WriteLine("   " + string.Join(" | ", t.Take(5))); }
   [DllImport("winhttp.dll", SetLastError = true)] static extern bool WinHttpDetectAutoProxyConfigUrl(int f, out IntPtr u);
-  static void Proxy(string url) {   // un processus par essai : la détection n'a lieu qu'une fois
+  [StructLayout(LayoutKind.Sequential)] struct Ie { public int Auto; public IntPtr A, B, C; } [DllImport("winhttp.dll", SetLastError = true)] static extern bool WinHttpGetIEProxyConfigForCurrentUser(out Ie c);
+  static void Proxy(string url) { Ie ie; WinHttpGetIEProxyConfigForCurrentUser(out ie); Console.WriteLine("-- détection automatique lue par Windows : " + (ie.Auto != 0));   // un processus par essai : la détection n'a lieu qu'une fois
     Action<string, bool> un = (n, sans) => { var c = Stopwatch.StartNew(); var q = (HttpWebRequest)WebRequest.Create(url); if (sans) q.Proxy = null; string e = ""; try { using (var r = q.GetResponse()) using (var s = new StreamReader(r.GetResponseStream())) s.ReadToEnd(); } catch (WebException ex) { e = ex.Message; } Console.WriteLine("{0,-34} {1,7:0} ms {2}", n, c.Elapsed.TotalMilliseconds, e); };
     un("sans mandataire (Proxy = null)", true); un("réglage de Windows, 1re demande", false); un("réglage de Windows, 2e demande", false); un("sans mandataire, encore", true);
     if (url.StartsWith("http:")) { IntPtr u; foreach (int f in new[] { 1, 2 }) { var c = Stopwatch.StartNew(); bool ok = WinHttpDetectAutoProxyConfigUrl(f, out u); Console.WriteLine("   WPAD {0} : {1} ms ({2})", f == 1 ? "DHCP" : "DNS", c.ElapsedMilliseconds, ok ? "trouvé" : "erreur " + Marshal.GetLastWin32Error()); } }

@@ -28,6 +28,7 @@ static class Mesure
         appli = Assembly.LoadFrom(a[0]); dossier = a[2]; string action = a[3];
         // Comme Program.Main.
         ServicePointManager.DefaultConnectionLimit = 2 * (int)T("Nuage").GetField("Transferts").GetValue(null); int x, y; ThreadPool.GetMinThreads(out x, out y); ThreadPool.SetMinThreads(Math.Max(x, 3 * (int)T("Nuage").GetField("Transferts").GetValue(null)), y);
+        if (Environment.GetEnvironmentVariable("ERR") == "libre") HttpWebRequest.DefaultMaximumErrorResponseLength = -1;
         if (Environment.GetEnvironmentVariable("SHA") == "cng") System.Security.Cryptography.CryptoConfig.AddAlgorithm(typeof(System.Security.Cryptography.SHA256Cng), "System.Security.Cryptography.SHA256", "SHA256");
         Console.OutputEncoding = new System.Text.UTF8Encoding(false); ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; ServicePointManager.Expect100Continue = false; ServicePointManager.UseNagleAlgorithm = false;
         T("Connexion").GetField("Url").SetValue(null, a[1]); T("Connexion").GetField("Code").SetValue(null, "ESSAI");
@@ -49,7 +50,9 @@ static class Mesure
         {
             var total = Stopwatch.StartNew(); synchro.GetType().GetField("Local").SetValue(synchro, null);
             var f = Phase("Analyser", () => Faire(synchro, "Analyser", true)); var e = Phase("Preparer", () => Faire(synchro, "Preparer", f, new HashSet<string>()));
-            Phase("Publier", () => Faire(synchro, "Publier", e, "jeton", 0L, "Moi", true)); Console.WriteLine("TOTAL                  {0,7} ms", total.ElapsedMilliseconds);
+            string jeton = "jeton"; long base_ = 0;   // vrai Worker (worker-mesure) : place prise d'abord
+            var rep = Statique("Nuage", "Appeler", "POST", "/prendre", new Dictionary<string, object> { { "machine", "pc" }, { "pseudo", "Moi" } }, null, null, 20000, null, null); var dn = (Dictionary<string, object>)Lire(rep, "Donnees"); if (dn.ContainsKey("jeton")) { jeton = (string)dn["jeton"]; base_ = Convert.ToInt64(dn["generation"]); }
+            Phase("Publier", () => Faire(synchro, "Publier", e, jeton, base_, "Moi", true)); Console.WriteLine("TOTAL                  {0,7} ms", total.ElapsedMilliseconds);
         }
         else if (action == "analyser") Phase("Analyser", () => Faire(synchro, "Analyser", true));
         else if (action == "sauver")   // sauver <manifeste.json> <racine à plat> : une sauvegarde de fin de partie
@@ -57,6 +60,8 @@ static class Mesure
             var m = Statique("Manifeste", "Depuis", Statique("Json", "Lire", a[4]));
             Phase("Creer", () => Statique("SauvegardesLocales", "Creer", sauv, "auto", a[5], Lire(m, "Fichiers"), 0L, "Moi", null));
         }
+        else if (action == "petits")   // <n> petits fichiers dans le monde
+        { for (int i = 0; i < int.Parse(a[4]); i++) { string f = Path.Combine(dossier, "monde", "world", "region", "r." + i + ".0.mca"); Directory.CreateDirectory(Path.GetDirectoryName(f)); var o = new byte[5000]; new Random(i).NextBytes(o); File.WriteAllBytes(f, o); } }
         else if (action == "lister")
         {
             Phase("Derniere", () => Statique("SauvegardesLocales", "Derniere", sauv)); Phase("Derniere (2e)", () => Statique("SauvegardesLocales", "Derniere", sauv));

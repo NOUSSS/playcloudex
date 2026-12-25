@@ -1,0 +1,9 @@
+﻿. $PSScriptRoot\commun.ps1
+Titre 'box muette'; & $t\micro.exe $exe box
+Titre 'mandataire vers un vrai hôte'; $x = 'https://speed.cloudflare.com/__down?bytes=1000'; Wpad $false; 1..3 | ForEach-Object { & $t\micro.exe $exe proxy $x }; Wpad $true; 1..5 | ForEach-Object { & $t\micro.exe $exe proxy $x }
+Titre 'pareil, nom wpad jamais répondu'; $i = (Get-NetRoute -DestinationPrefix 0.0.0.0/0 | Select-Object -First 1).InterfaceIndex; Add-DnsClientNrptRule -Namespace '.maison.test' -NameServers 192.0.2.1; Set-DnsClient -InterfaceIndex $i -ConnectionSpecificSuffix 'maison.test'; Clear-DnsClientCache; 1..5 | ForEach-Object { & $t\micro.exe $exe proxy $x; Clear-DnsClientCache }
+Get-DnsClientNrptRule | Remove-DnsClientNrptRule -Force; Set-DnsClient -InterfaceIndex $i -ConnectionSpecificSuffix ''; Wpad $false
+Titre 'fichiers, Defender vraiment allumé'; Remove-MpPreference -ExclusionPath 'C:\', 'D:\'; Defender $true; "exclusions : $((Get-MpPreference).ExclusionPath)"; & $t\micro.exe $exe fichiers $d
+Titre 'fichiers, dossier exclu'; Add-MpPreference -ExclusionPath $d; Start-Sleep 5; "exclusions : $((Get-MpPreference).ExclusionPath)"; & $t\micro.exe $exe fichiers $d
+Titre '300 régions reçues, Defender allumé puis dossier exclu'; $pt = 21778; $u = "https://cloud.essai.test:$pt"; node $m\monde.mjs "$d\m" 300 2048; $b = Nuage $pt "$d\m" $true
+foreach ($k in 'exclu', 'surveillé', 'exclu', 'surveillé', 'exclu', 'surveillé') { if ($k -eq 'exclu') { Add-MpPreference -ExclusionPath $d } else { Remove-MpPreference -ExclusionPath $d }; Start-Sleep 5; Remove-Item "$d\pc" -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory "$d\pc" | Out-Null; curl.exe -s "$u/regle?delai=50" --ssl-no-revoke | Out-Null; "- $k"; & $t\mesure.exe $exe $u "$d\pc" recevoir 1 | Select-String 'Recuperer|mise en|TOTAL' }
