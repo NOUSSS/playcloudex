@@ -1,0 +1,6 @@
+﻿$ErrorActionPreference = 'Continue'; $PSNativeCommandUseErrorActionPreference = $false; [Console]::OutputEncoding = [Text.Encoding]::UTF8; $t = $env:T; $m = $PSScriptRoot; $exe = "$t\Cloudex.exe"; $d = "$env:RUNNER_TEMP\d"; New-Item -ItemType Directory -Force $d | Out-Null
+function Titre($x) { Write-Host "`n=== $x" }
+function Defender([bool]$oui) { Set-MpPreference -DisableRealtimeMonitoring (-not $oui) -ErrorAction SilentlyContinue; Start-Sleep 4; Write-Host "Defender en temps réel : $((Get-MpComputerStatus).RealTimeProtectionEnabled)" }
+# Détection automatique du mandataire (WPAD), comme la case de Windows.
+function Wpad([bool]$oui) { $c = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'; New-Item "$c\Connections" -Force | Out-Null; $b = [byte[]](@(0x46,0,0,0, 2,0,0,0, $(if ($oui) { 9 } else { 1 })) + @(0) * 47); foreach ($n in 'DefaultConnectionSettings', 'SavedLegacySettings') { Set-ItemProperty "$c\Connections" $n $b -Type Binary }; Set-ItemProperty $c AutoDetect ([int]$oui) -Type DWord; Write-Host "WPAD : $oui" }
+function Nuage($port, $dossier, [bool]$tls) { if ($tls) { $env:PFX = "$t\c.pfx" } else { $env:PFX = '' }; $p = Start-Process node "$m\nuage-local.mjs", $port, $dossier -PassThru -NoNewWindow; $env:PFX = ''; Start-Sleep 2; $p }

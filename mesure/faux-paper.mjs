@@ -1,0 +1,6 @@
+// node faux-paper.mjs <sortie> : 4 régions fabriquées, 1024 tronçons zlib 6 d'environ 8 Ko, avec leurs entities et poi.
+import fs from "node:fs"; import zlib from "node:zlib"; import { randomFillSync } from "node:crypto"; const d = process.argv[2];
+const mots = Array.from({ length: 200 }, () => randomFillSync(Buffer.alloc(24)));
+function troncon(o) { const p = [Buffer.from("....LastUpdate"), Buffer.alloc(8, 1)]; let n = 0; while (n < o) { const m = Math.random() < 0.72 ? mots[Math.random() * 200 | 0] : randomFillSync(Buffer.alloc(8)); p.push(m); n += m.length; } return zlib.deflateSync(Buffer.concat(p), { level: 6 }); }
+function region(o) { const t = Buffer.alloc(8192), morceaux = [t]; let s = 2; for (let i = 0; i < 1024; i++) { const z = troncon(o), ns = Math.ceil((z.length + 5) / 4096), b = Buffer.alloc(ns * 4096); b.writeUInt32BE(z.length + 1, 0); b[4] = 2; z.copy(b, 5); t.writeUInt32BE((s << 8 | ns) >>> 0, 4 * i); t.writeUInt32BE(1.7e9, 4096 + 4 * i); morceaux.push(b); s += ns; } return Buffer.concat(morceaux); }
+for (const [s, o] of [["region", 22000], ["entities", 1500], ["poi", 200]]) { fs.mkdirSync(d + "/" + s, { recursive: true }); for (let i = 0; i < 4; i++) { const b = region(o); fs.writeFileSync(`${d}/${s}/r.${i}.0.mca`, b); if (!i) console.log(s, (b.length / 1e6).toFixed(1), "Mo"); } }
