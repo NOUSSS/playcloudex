@@ -882,10 +882,9 @@ namespace Cloudex
             Remplacer(recu, destination);
         }
 
-        // Une connexion peut mourir sans le dire (Wi-Fi, box) ou se taire sur une ligne lente : rien ne les distingue.
-        // Muette, elle garde donc sa Patience, et le fichier est aussi demandé par une autre, qui s'efface si la première
-        // reprend ; bien plus tard si les autres fichiers arrivent au compte-gouttes : elle leur prendrait du débit. Rend le
-        // fichier arrivé.
+        // Une connexion peut mourir sans le dire (Wi-Fi, box) ou se taire sur une ligne lente. Muette, elle garde sa
+        // Patience, et une autre demande aussi le fichier, puis s'efface si elle reprend ; bien plus tard si le reste
+        // arrive au compte-gouttes : elle lui prendrait du débit. Rend le fichier arrivé.
         const int OctetsParMsRapide = 100;
         static long octets;   // reçus par toutes les connexions
         static string RecevoirObjet(string hash, string temporaire, string salon, CancellationToken annulation, long maxi)
