@@ -233,6 +233,15 @@ class EssaiReception : EssaiCommun
         Cas("connexion muette : le fichier arrive par une autre, sans attendre que le réseau la coupe", erreur == null && vues.StartsWith("muette servie"), vues);
         vues = recevoir("tard" + string.Concat(Enumerable.Repeat(" muette", 20)), CancellationToken.None);
         Cas("connexion lente : l'appli ne la coupe pas, le fichier arrive par elle", erreur == null && vues.StartsWith("tard muette") && !vues.Contains("servie"), vues);
+        // Un autre fichier arrive au compte-gouttes pendant ce temps : la ligne est lente, pas morte.
+        regler("Silence", 800);
+        byte[] goutte = suivant["world/region/r.6.0.mca"] = Hasard(80000, 23).Select(o => (byte)(o & 15)).ToArray();   // deux fois plus petit une fois compressé
+        File.WriteAllBytes(Path.Combine(objets, Sha(goutte)), goutte);
+        File.WriteAllText(Path.Combine(objets, "lents.txt"), Sha(goutte));
+        vues = recevoir("tard" + string.Concat(Enumerable.Repeat(" muette", 20)), CancellationToken.None);
+        Cas("ligne lente : le fichier qui se tait n'est pas demandé deux fois", erreur == null && vues == "tard", vues);
+        suivant.Remove("world/region/r.6.0.mca");
+        regler("Silence", 200);
         vues = recevoir(string.Join(" ", Enumerable.Repeat("coupee", 6)), new CancellationTokenSource().Token);
         Cas("cloud injoignable, attente annulable : la récupération insiste jusqu'à son retour", erreur == null && vues.EndsWith(" servie"), vues);
         couperReseau(true);

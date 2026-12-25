@@ -685,7 +685,7 @@ namespace Cloudex
         }
 
         // Durées en ms ; pas « const » : essai-reception.cs les raccourcit.
-        static int Patience = 180000, Silence = 20000, Insister = 60000;
+        static int Patience = 180000, Silence = 20000, SilenceLent = 90000, Insister = 60000;
         static int[] pauses = { 2000, 5000, 12000 };
 
         // Ni câble ni Wi-Fi : aucune carte n'a de passerelle. GetIsNetworkAvailable compterait celles de VirtualBox ou Hyper-V.
@@ -884,21 +884,28 @@ namespace Cloudex
 
         // Une connexion peut mourir sans le dire (Wi-Fi, box) ou se taire sur une ligne lente : rien ne les distingue.
         // Muette, elle garde donc sa Patience, et le fichier est aussi demandé par une autre, qui s'efface si la première
-        // reprend. Rend le fichier arrivé.
+        // reprend ; bien plus tard si les autres fichiers arrivent au compte-gouttes : elle leur prendrait du débit. Rend le
+        // fichier arrivé.
+        const int OctetsParMsRapide = 100;
+        static long octets;   // reçus par toutes les connexions
         static string RecevoirObjet(string hash, string temporaire, string salon, CancellationToken annulation, long maxi)
         {
             string autre = temporaire + ".telechargement";
-            int vu = Environment.TickCount, silence = Silence;
+            int vu = Environment.TickCount, silence = Silence, tour = Silence / 2 + 50;   // un peu plus : TickCount avance par crans
             bool fini = false, arrive = false;
             var verrou = new object();
             Task secours = null;
+            long avant = Interlocked.Read(ref octets);
             using (var premiere = CancellationTokenSource.CreateLinkedTokenSource(annulation))
             using (var seconde = CancellationTokenSource.CreateLinkedTokenSource(annulation))
             using (new Timer(o =>
             {
                 lock (verrou)
                 {
-                    if (fini || (secours != null && !secours.IsCompleted) || Environment.TickCount - Volatile.Read(ref vu) < Silence) return;
+                    long recus = Interlocked.Read(ref octets) - avant;
+                    avant += recus;
+                    bool lente = recus > 0 && recus < tour * OctetsParMsRapide;
+                    if (fini || (secours != null && !secours.IsCompleted) || Environment.TickCount - Volatile.Read(ref vu) < (lente ? SilenceLent : Silence)) return;
                     secours = Task.Factory.StartNew(() =>
                     {
                         int depart = Environment.TickCount;
@@ -911,7 +918,7 @@ namespace Cloudex
                         if (!arrive) try { File.Delete(autre); } catch { }
                     }, TaskCreationOptions.LongRunning);
                 }
-            }, null, Silence, Silence / 4))
+            }, null, tour, tour))
             {
                 try { RecevoirPar(hash, temporaire, salon, Patience, premiere.Token, maxi, () => Volatile.Write(ref vu, Environment.TickCount)); }
                 catch (Exception) { lock (verrou) if (!arrive) { fini = true; throw; } }
@@ -942,13 +949,14 @@ namespace Cloudex
                 recoit();
                 using (var crypto = new CryptoStream(sortie, sha, CryptoStreamMode.Write))
                 {
-                    var tampon = new byte[81920];
+                    var tampon = new byte[8192];   // GZipStream ne rend la main que plein : plus grand, une ligne lente a l'air muette
                     int n;
                     long recu = 0;
                     while ((n = gz.Read(tampon, 0, tampon.Length)) > 0)
                     {
                         annulation.ThrowIfCancellationRequested();
                         recoit();
+                        Interlocked.Add(ref octets, n);
                         if ((recu += n) > maxi) throw new InvalidDataException("un fichier du cloud est plus gros que prévu");
                         crypto.Write(tampon, 0, n);
                     }
