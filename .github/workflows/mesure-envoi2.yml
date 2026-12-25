@@ -12,10 +12,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lot: [memoire, memoire2]
+        commande:
+          - "lancer.ps1 -Nom '5,5,2,0'"
+          - "lancer.ps1 -Nom '50,1,3,0'"
+          - "memoire.ps1 -Lot memoire"
+          - "jeu.ps1 -Nom vitesse"
+          - "jeu.ps1 -Nom jeu -Appli sans -Worker sans -Paper '26.2-135' -Java JAVA_HOME_25_X64"
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0, persist-credentials: false }
       - shell: pwsh
-        run: ./mesure-envoi2/memoire.ps1 -Lot ${{ matrix.lot }}
+        run: ./mesure-envoi2/${{ matrix.commande }}
