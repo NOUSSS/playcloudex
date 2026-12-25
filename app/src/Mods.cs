@@ -174,6 +174,9 @@ namespace Cloudex
     // Un mode fun de la création (MODES_FUN, site/gestion.html).
     class ModeFun { public string Projet, Version, Sha512; }
 
+    // Modrinth en panne : à ne pas prendre pour un mod qui n'existe pas.
+    class PanneException : Exception { public PanneException(string texte) : base(texte) { } }
+
     static class Modrinth
     {
         const string Api = "https://api.modrinth.com/";
@@ -213,7 +216,7 @@ namespace Cloudex
                 {
                     var r = ex.Response as HttpWebResponse;
                     if (corps == null && r != null && r.StatusCode == HttpStatusCode.NotFound) return null;
-                    if (essai >= 3) throw new Exception("Modrinth ne répond pas (" + ex.Message + ")");
+                    if (essai >= 3) throw new PanneException(ex.Message);
                 }
                 Thread.Sleep(1500 * essai);
             }
@@ -478,9 +481,9 @@ namespace Cloudex
         public static ListeMods AjouterSiPossible(ListeMods l, string projet, ICollection<string> presents, List<string> perdus)
         {
             try { return Changer(l, new[] { new KeyValuePair<string, string>(projet, null) }, new string[0], presents); }
-            catch (Exception ex)
+            catch (PanneException) { throw; }
+            catch (Exception)
             {
-                if (ex.Message.StartsWith("Modrinth ne répond pas")) throw;
                 perdus.Add(Titre(projet));
                 return l;
             }

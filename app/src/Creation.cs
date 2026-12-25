@@ -19,6 +19,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Cloudex
 {
@@ -38,9 +39,40 @@ namespace Cloudex
         }
     }
 
-    // Téléchargements depuis les sites de PaperMC et de GeyserMC.
+    // Téléchargements depuis les sites des autres (PaperMC, GeyserMC, Modrinth…). Un site en panne est nommé dans l'erreur.
     static class Web
     {
+        static readonly string[][] Services =
+        {
+            new[] { "geysermc.org", "GeyserMC" }, new[] { "papermc.io", "PaperMC" }, new[] { "modrinth.com", "Modrinth" }, new[] { "github.com", "GitHub" },
+            new[] { "githubusercontent.com", "GitHub" }, new[] { "fabricmc.net", "Fabric" }, new[] { "neoforged.net", "NeoForge" }, new[] { "mojang.com", "Mojang" }
+        };
+
+        public static string Service(string url)
+        {
+            string hote = new Uri(url).Host;
+            var s = Services.FirstOrDefault(x => hote == x[0] || hote.EndsWith("." + x[0]));
+            return s != null ? s[1] : hote;
+        }
+
+        // Muet, coupé ou en erreur chez lui. Une demande refusée (404…) n'est pas une panne.
+        static WebException Dire(string url, WebException ex)
+        {
+            var r = ex.Response as HttpWebResponse;
+            int code = r == null ? 0 : (int)r.StatusCode;
+            string texte = ex.Status == WebExceptionStatus.NameResolutionFailure ? Service(url) + " est introuvable : panne temporaire chez eux, ou connexion à Internet coupée"
+                : code == 0 || code >= 500 || code == 429 || code == 408 ? "panne temporaire chez " + Service(url) + ", réessaie plus tard"
+                : new Uri(url).Host + " : " + ex.Message;
+            Program.JournalFichier("[Appli] " + url + " : " + ex.Message);
+            return new WebException(texte, ex, ex.Status, ex.Response);
+        }
+
+        static void Chez(string url, Action demande)
+        {
+            try { demande(); }
+            catch (WebException ex) { throw Dire(url, ex); }
+        }
+
         static HttpWebRequest Requete(string url, int delai)
         {
             var req = (HttpWebRequest)WebRequest.Create(url);
@@ -52,16 +84,13 @@ namespace Cloudex
 
         public static string Texte(string url, int delai = 20000)
         {
-            try
+            string texte = null;
+            Chez(url, () =>
             {
                 using (var rep = Requete(url, delai).GetResponse())
-                using (var lecteur = new StreamReader(rep.GetResponseStream(), Encoding.UTF8))
-                    return lecteur.ReadToEnd();
-            }
-            catch (WebException ex)
-            {
-                throw new WebException(new Uri(url).Host + (ex.Status == WebExceptionStatus.Timeout ? " ne répond pas" : " : " + ex.Message), ex, ex.Status, ex.Response);
-            }
+                using (var lecteur = new StreamReader(rep.GetResponseStream(), Encoding.UTF8)) texte = lecteur.ReadToEnd();
+            });
+            return texte;
         }
 
         public static Dictionary<string, object> LireJson(string url)
@@ -78,13 +107,23 @@ namespace Cloudex
             req.Method = "POST";
             req.ContentType = "application/json";
             byte[] corps = Encoding.UTF8.GetBytes(json);
-            using (var flux = req.GetRequestStream()) flux.Write(corps, 0, corps.Length);
-            using (var rep = req.GetResponse())
-            using (var lecteur = new StreamReader(rep.GetResponseStream(), Encoding.UTF8)) return lecteur.ReadToEnd();
+            string recu = null;
+            Chez(url, () =>
+            {
+                using (var flux = req.GetRequestStream()) flux.Write(corps, 0, corps.Length);
+                using (var rep = req.GetResponse())
+                using (var lecteur = new StreamReader(rep.GetResponseStream(), Encoding.UTF8)) recu = lecteur.ReadToEnd();
+            });
+            return recu;
         }
 
         // Sans vérifier : à qui l'appelle de contrôler ce qu'il a reçu (Mods.cs, sha512 de Modrinth).
         public static void Copier(string url, string destination, Action<long, long> progression, CancellationToken annulation)
+        {
+            Chez(url, () => Recevoir(url, destination, progression, annulation));
+        }
+
+        static void Recevoir(string url, string destination, Action<long, long> progression, CancellationToken annulation)
         {
             using (var rep = Requete(url, 60000).GetResponse())
             using (var entree = rep.GetResponseStream())
@@ -100,7 +139,7 @@ namespace Cloudex
                     fait += n;
                     progression(fait, total);
                 }
-                if (total > 0 && fait != total) throw new Exception("téléchargement coupé en route");
+                if (total > 0 && fait != total) throw new IOException("téléchargement coupé en route");
             }
         }
 
@@ -110,27 +149,8 @@ namespace Cloudex
             if (string.IsNullOrEmpty(url) || string.IsNullOrEmpty(sha256)) throw new Exception("adresse ou empreinte manquante pour " + Path.GetFileName(destination));
             Directory.CreateDirectory(Path.GetDirectoryName(destination));
             string temporaire = destination + ".telechargement";
-            string obtenu;
-            using (var rep = Requete(url, 60000).GetResponse())
-            using (var entree = rep.GetResponseStream())
-            using (var sortie = new FileStream(temporaire, FileMode.Create, FileAccess.Write))
-            using (var sha = SHA256.Create())
-            {
-                long total = rep.ContentLength, fait = 0;
-                var tampon = new byte[81920];
-                int n;
-                while ((n = entree.Read(tampon, 0, tampon.Length)) > 0)
-                {
-                    annulation.ThrowIfCancellationRequested();
-                    sortie.Write(tampon, 0, n);
-                    sha.TransformBlock(tampon, 0, n, null, 0);
-                    fait += n;
-                    progression(fait, total);
-                }
-                sha.TransformFinalBlock(tampon, 0, 0);
-                obtenu = Nuage.Hex(sha.Hash);
-                if (total > 0 && fait < total) throw new IOException(Path.GetFileName(destination) + " : téléchargement coupé en route");
-            }
+            Chez(url, () => Recevoir(url, temporaire, progression, annulation));
+            string obtenu = Nuage.HacherFichier(temporaire);
             if (!string.Equals(obtenu, sha256, StringComparison.OrdinalIgnoreCase))
             {
                 File.Delete(temporaire);
@@ -184,9 +204,11 @@ namespace Cloudex
         // les Minecraft plus récents. Une version dont les builds ne se lisent pas (deux essais) est passée.
         public static string Conseillee(List<string> versions)
         {
+            var duree = Stopwatch.StartNew();   // l'écran de création attend cette réponse : 40 s au plus en tout
             foreach (var v in versions.Take(8))
                 for (int essai = 0; essai < 2; essai++)
                 {
+                    if (duree.Elapsed.TotalSeconds > 8) return null;
                     try
                     {
                         if (LireBuilds(v) != null) return v;
@@ -677,7 +699,7 @@ namespace Cloudex
             Verifier(Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, ""));
 
             Etape("telechargement", global::Cloudex.Palworld.Installe() ? "Mise à jour du serveur dédié Palworld…" : "Installation du serveur dédié Palworld (plusieurs Go)…", 0, 0);
-            global::Cloudex.Palworld.Installer(t => { }, (texte, fait, total) => { if (texte != null) Etape("telechargement", texte, fait, total); });
+            global::Cloudex.Palworld.Installer(Program.JournalFichier, (texte, fait, total) => { if (texte != null) Etape("telechargement", texte, fait, total); });
             Annulation.ThrowIfCancellationRequested();
 
             string temp = Dossier + ".creation";
@@ -736,6 +758,7 @@ namespace Cloudex
             }
             if (origine != null) corps["origine"] = origine;
             if (!Bedrock && !Palworld) corps["bedrock"] = false;
+            else if (bedrockPlusTard) corps["bedrock"] = true;
             if (Pvp) corps["genre"] = ServeurPvp.Genre;
             if (Joignable) corps["dns"] = Id;
             if (Joignable && Domaine != null) corps["domaine"] = Domaine;
@@ -790,29 +813,82 @@ namespace Cloudex
             Etape("telechargement", "Recherche de Paper " + Version + " et des plugins…", 0, 0);
             var liste = new List<Plugins.AFaire>();
             string[] paper = null;
-            List<Plugins.AFaire> plugins = null;
             Insister(() => paper = Paper.Build(Version));
-            Insister(() => plugins = Plugins.Derniers());
             liste.Add(new Plugins.AFaire { Nom = "Paper " + Version + " build " + paper[2] + (paper[3] == "STABLE" ? "" : " (" + paper[3] + ")"), Url = paper[0], Sha256 = paper[1], Fichier = "server.jar" });
+            var plugins = ChercherPlugins(f => Bedrock || !(Plugins.DeBedrock(f) || f == Consoles.Fichier));
             // Chunky seulement s'il est fait pour cette version de Paper (les autres suivent Paper de près).
-            liste.AddRange(plugins.Where(p => Bedrock || !(Plugins.DeBedrock(p) || p.Fichier == Consoles.Fichier)).Where(p => p.Fichier != PreGeneration.Plugin || (p.VersionsPaper != null && p.VersionsPaper.Contains(Version))));
+            liste.AddRange(plugins.Where(p => p.Fichier != PreGeneration.Plugin || (p.VersionsPaper != null && p.VersionsPaper.Contains(Version))));
+            var manquants = new List<string>(plugins.Muets);
             for (int i = 0; i < liste.Count; i++)
             {
                 var f = liste[i];
                 string texte = (i + 1) + "/" + liste.Count + " : " + f.Nom + "…";
-                Insister(() => Web.Fichier(f.Url, Path.Combine(temp, f.Fichier), f.Sha256, (fait, total) => Etape("telechargement", texte, fait, total), Annulation));
+                if (f.Fichier == "server.jar") Insister(() => Web.Fichier(f.Url, Path.Combine(temp, f.Fichier), f.Sha256, (fait, total) => Etape("telechargement", texte, fait, total), Annulation));
+                else if (!PrendrePlugin(temp, f, texte)) manquants.Add(f.Fichier);
             }
+            RemettreAPlusTard(temp, manquants);
+        }
+
+        // Paper suffit à faire marcher le serveur : un site de plugins en panne ne l'empêche pas de se créer. Un second
+        // essai, puis tant pis pour cette fois.
+        Plugins.Releve ChercherPlugins(Func<string, bool> voulu)
+        {
+            var r = Plugins.Demander(voulu);
+            Annulation.ThrowIfCancellationRequested();
+            if (r.Muets.Count == 0) return r;
+            var suite = Plugins.Demander(f => r.Muets.Contains(f));
+            Annulation.ThrowIfCancellationRequested();
+            suite.InsertRange(0, r);
+            return suite;
+        }
+
+        readonly HashSet<string> sitesEnPanne = new HashSet<string>();
+
+        bool PrendrePlugin(string temp, Plugins.AFaire p, string texte)
+        {
+            string chemin = Path.Combine(temp, p.Fichier), site = null;
+            for (int essai = 1; ; essai++)
+                try
+                {
+                    site = new Uri(p.Url ?? "").Host;
+                    if (sitesEnPanne.Contains(site)) return false;
+                    Web.Fichier(p.Url, chemin, p.Sha256, (fait, total) => Etape("telechargement", texte, fait, total), Annulation);
+                    return true;
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    Program.JournalFichier("[Appli] Création, " + p.Nom + " pas téléchargé : " + ex.Message);
+                    try { File.Delete(chemin + ".telechargement"); } catch { }
+                    if (essai < 2) continue;
+                    if (site != null) sitesEnPanne.Add(site);
+                    return false;
+                }
+        }
+
+        bool bedrockPlusTard;   // … noté au registre : Plugins.ReglerBedrock les met dès que leur site répond
+
+        void RemettreAPlusTard(string temp, List<string> manquants)
+        {
+            if (manquants.Any(Plugins.DeBedrock))
+            {
+                bedrockPlusTard = true;
+                Plugins.RetirerBedrock(temp);
+                Remarques.Add(Plugins.SansBedrockEnPanne);
+            }
+            var via = manquants.Where(Plugins.DeVia).ToList();
+            Plugins.NoterAAjouter(temp, via);
+            if (via.Contains(@"plugins\ViaVersion.jar")) Remarques.Add(Plugins.SansVia(Version));
         }
 
         // ViaVersion laisse entrer les Minecraft d'aujourd'hui ; l'appli le tient à jour comme sur les autres serveurs.
         void PreparerPvp(string temp)
         {
             Etape("telechargement", "Recherche du serveur PvP…", 0, 0);
-            Plugins.AFaire via = null;
-            Insister(() => via = Plugins.Derniers().First(p => p.Fichier == @"plugins\ViaVersion.jar"));
+            var plugins = ChercherPlugins(f => f == @"plugins\ViaVersion.jar");
             AccepterEula(temp);
             Insister(() => ServeurPvp.Installer(temp, Nom, (texte, fait, total) => Etape("telechargement", texte, fait, total), Annulation));
-            Insister(() => Web.Fichier(via.Url, Path.Combine(temp, via.Fichier), via.Sha256, (fait, total) => Etape("telechargement", via.Nom + "…", fait, total), Annulation));
+            RemettreAPlusTard(temp, plugins.Muets.Concat(plugins.Where(p => !PrendrePlugin(temp, p, p.Nom + "…")).Select(p => p.Fichier)).ToList());
             Performances.MarquerSimulation(temp);
         }
 
@@ -1894,6 +1970,15 @@ namespace Cloudex
             return ligne != null && ligne.Contains("Error occurred while enabling Geyser-Spigot");
         }
 
+        public const string SansBedrockEnPanne = "panne temporaire chez GeyserMC : les joueurs Bedrock ne peuvent pas encore entrer"
+            + ". Ça se réglera tout seul à un prochain hébergement";
+
+        public static string SansVia(string version)
+        {
+            return "panne temporaire chez PaperMC, qui fournit ViaVersion : il faut Minecraft " + version + " pour entrer"
+                + ". Ça se réglera tout seul à un prochain hébergement";
+        }
+
         public static string SansBedrock(string version)
         {
             return "les joueurs Bedrock ne peuvent pas encore entrer : Geyser ne marche pas avec Minecraft " + version
@@ -1905,16 +1990,17 @@ namespace Cloudex
 
         // Gardées 50 min, pour ne pas réinterroger GeyserMC et Hangar à chaque fois : moins que l'heure entre
         // deux vérifications, que chacune relise.
-        static List<AFaire> enCache;
+        static Releve enCache;
         static DateTime cacheDu;
         static readonly object verrouCache = new object();
 
-        // memeVieux : le réseau seulement si l'appli n'a encore rien vérifié.
-        public static List<AFaire> DerniersEnCache(bool memeVieux = false)
+        // memeVieux, au lancement : le réseau seulement si l'appli n'a encore rien vérifié. Un site muet est redemandé au
+        // bout de 9 min.
+        public static Releve DerniersEnCache(bool memeVieux = false)
         {
             lock (verrouCache)
-                if (enCache != null && (memeVieux || DateTime.Now - cacheDu < TimeSpan.FromMinutes(50))) return enCache;
-            return Derniers();
+                if (enCache != null && (memeVieux || DateTime.Now - cacheDu < TimeSpan.FromMinutes(enCache.Muets.Count > 0 ? 9 : 50))) return enCache;
+            return Derniers(memeVieux ? SecondesSitesAuLancement : SecondesSites);
         }
 
         // Plugins installés en retard. « empreinte » donne le sha256 d'un fichier du serveur, ou null s'il
@@ -1931,45 +2017,106 @@ namespace Cloudex
             return liste;
         }
 
-        public static List<AFaire> Derniers()
+        // Ce que les sites ont répondu. Muets : les plugins dont on ne sait rien cette fois, leur site ne répondant pas.
+        public class Releve : List<AFaire>
         {
-            var liste = new List<AFaire>();
-            foreach (var p in Geyser)
+            public readonly List<string> Muets = new List<string>();
+            public bool SansGeyser { get { return this.Count(DeBedrock) < Geyser.Length; } }
+            // Vérifiés à l'instant, sans ceux repris du relevé d'avant.
+            public List<AFaire> Frais { get { return this.Where(p => !Muets.Contains(p.Fichier)).ToList(); } }
+        }
+
+        const int SecondesSites = 25, SecondesSitesAuLancement = 10;
+
+        public static Releve Derniers(int secondes = SecondesSites)
+        {
+            var liste = Demander(f => true, secondes, Paper.Relire);
+            lock (verrouCache)
             {
-                string api = "https://download.geysermc.org/v2/projects/" + p[0];
-                var b = Web.LireJson(api + "/versions/latest/builds/latest");
-                string version = Json.Texte(b, "version"), build = Json.Texte(b, "build");
-                liste.Add(new AFaire
-                {
-                    Nom = Json.Texte(b, "project_name") + " " + version + " (build " + build + ")",
-                    Url = api + "/versions/" + version + "/builds/" + build + "/downloads/spigot",
-                    Sha256 = Json.Texte(Json.Dico(Json.Dico(b, "downloads"), "spigot"), "sha256"),
-                    Fichier = @"plugins\" + p[1]
-                });
+                // Un site muet : ce qu'il disait avant sert encore, et c'est peut-être déjà téléchargé.
+                if (enCache != null) liste.AddRange(enCache.Where(p => liste.Muets.Contains(p.Fichier)).ToList());
+                enCache = liste;
+                cacheDu = DateTime.Now;
             }
-            // Chunky (PreGeneration) : installé d'office par MettreAJour, les autres seulement mis à jour.
-            foreach (var p in Via.Concat(new[] { PreGeneration.Projet }))
-            {
-                string api = "https://hangar.papermc.io/api/v1/projects/" + p;
-                string version = Web.Texte(api + "/latestrelease").Trim();
-                var v = Web.LireJson(api + "/versions/" + Uri.EscapeDataString(version));
-                var jar = Json.Dico(Json.Dico(v, "downloads"), "PAPER");
-                liste.Add(new AFaire
-                {
-                    Nom = p + " " + version,
-                    Url = Json.Texte(jar, "downloadUrl"),
-                    Sha256 = Json.Texte(Json.Dico(jar, "fileInfo"), "sha256Hash"),
-                    Fichier = @"plugins\" + p + ".jar",
-                    VersionsPaper = VersionsPaper(v)
-                });
-            }
-            // Extension des consoles (Consoles.cs), mise à jour seulement là où elle est installée.
-            // GitHub en panne ou limité ne doit pas empêcher la mise à jour des autres.
-            try { liste.Add(Consoles.Derniere()); }
-            catch (Exception ex) { Program.JournalFichier("[Appli] Version de MCXboxBroadcast pas lue : " + ex.Message); }
-            Paper.Relire();
-            lock (verrouCache) { enCache = liste; cacheDu = DateTime.Now; }
             return liste;
+        }
+
+        // Tous les sites à la fois, et chacun pour soi : celui qui est en panne ne prive que de ses plugins, et l'attente
+        // ne dépasse pas « secondes ». voulu : les fichiers dont on a besoin, les autres sites ne sont pas interrogés.
+        public static Releve Demander(Func<string, bool> voulu, int secondes = SecondesSites, Action aussi = null)
+        {
+            var sources = new List<KeyValuePair<string, Func<AFaire>>>();
+            foreach (var g in Geyser) { var p = g; sources.Add(new KeyValuePair<string, Func<AFaire>>(@"plugins\" + p[1], () => ChezGeyser(p))); }
+            // Chunky (PreGeneration) : installé d'office par MettreAJour, les autres seulement mis à jour.
+            foreach (var v in Via.Concat(new[] { PreGeneration.Projet })) { var p = v; sources.Add(new KeyValuePair<string, Func<AFaire>>(@"plugins\" + p + ".jar", () => ChezHangar(p))); }
+            // Extension des consoles (Consoles.cs), mise à jour seulement là où elle est installée.
+            sources.Add(new KeyValuePair<string, Func<AFaire>>(Consoles.Fichier, Consoles.Derniere));
+            sources.RemoveAll(s => !voulu(s.Key));
+
+            var demandes = sources.Select(s => Task.Run(s.Value)).ToList();
+            var toutes = demandes.Cast<Task>().ToList();
+            if (aussi != null) toutes.Add(Task.Run(aussi));
+            try { Task.WaitAll(toutes.ToArray(), secondes * 1000); }
+            catch (AggregateException) { }   // lu demande par demande
+            var releve = new Releve();
+            for (int i = 0; i < sources.Count; i++)
+            {
+                if (demandes[i].Status == TaskStatus.RanToCompletion) { releve.Add(demandes[i].Result); continue; }
+                releve.Muets.Add(sources[i].Key);
+                Program.JournalFichier("[Appli] Dernière version de " + Path.GetFileName(sources[i].Key) + " pas lue : "
+                    + (demandes[i].IsFaulted ? demandes[i].Exception.InnerException.Message : "pas de réponse en " + secondes + " s"));
+            }
+            return releve;
+        }
+
+        static AFaire ChezGeyser(string[] p)
+        {
+            string api = "https://download.geysermc.org/v2/projects/" + p[0];
+            var b = Web.LireJson(api + "/versions/latest/builds/latest");
+            string version = Json.Texte(b, "version"), build = Json.Texte(b, "build");
+            return new AFaire
+            {
+                Nom = Json.Texte(b, "project_name") + " " + version + " (build " + build + ")",
+                Url = api + "/versions/" + version + "/builds/" + build + "/downloads/spigot",
+                Sha256 = Json.Texte(Json.Dico(Json.Dico(b, "downloads"), "spigot"), "sha256"),
+                Fichier = @"plugins\" + p[1]
+            };
+        }
+
+        static AFaire ChezHangar(string p)
+        {
+            string api = "https://hangar.papermc.io/api/v1/projects/" + p;
+            string version = Web.Texte(api + "/latestrelease").Trim();
+            var v = Web.LireJson(api + "/versions/" + Uri.EscapeDataString(version));
+            var jar = Json.Dico(Json.Dico(v, "downloads"), "PAPER");
+            return new AFaire
+            {
+                Nom = p + " " + version,
+                Url = Json.Texte(jar, "downloadUrl"),
+                Sha256 = Json.Texte(Json.Dico(jar, "fileInfo"), "sha256Hash"),
+                Fichier = @"plugins\" + p + ".jar",
+                VersionsPaper = VersionsPaper(v)
+            };
+        }
+
+        // Dans plugins\, voyage avec le monde : les ViaVersion et ViaBackwards qui n'ont pas pu être pris à la création, un par
+        // ligne. MettreAJour les ajoute. Geyser et Floodgate passent par le registre (ReglerBedrock).
+        public const string AAjouter = "cloudex-a-ajouter.txt";
+
+        public static void NoterAAjouter(string dossier, IEnumerable<string> fichiers)
+        {
+            string f = Path.Combine(dossier, "plugins", AAjouter);
+            var noms = fichiers.Select(x => x.Substring(x.LastIndexOf('\\') + 1)).ToArray();
+            if (noms.Length == 0) { File.Delete(f); return; }
+            Directory.CreateDirectory(Path.GetDirectoryName(f));
+            File.WriteAllLines(f, noms);
+        }
+
+        static List<string> LireAAjouter(string dossier)
+        {
+            string f = Path.Combine(dossier, "plugins", AAjouter);
+            var noms = File.Exists(f) ? File.ReadAllLines(f) : new string[0];
+            return Via.Select(v => v + ".jar").Where(v => noms.Contains(v)).Select(v => @"plugins\" + v).ToList();
         }
 
         // Versions de Paper qu'une version de plugin sur Hangar dit prendre en charge, null si elle
@@ -1988,6 +2135,7 @@ namespace Cloudex
         {
             string plugins = Path.Combine(dossier, "plugins");
             if (File.Exists(Path.Combine(plugins, Garder))) return false;
+            if (File.Exists(Path.Combine(plugins, AAjouter))) return true;
             var connus = Geyser.Select(p => p[1]).Concat(Via.Select(p => p + ".jar"));
             return connus.Any(n => File.Exists(Path.Combine(plugins, n)));
         }
@@ -2002,25 +2150,36 @@ namespace Cloudex
         }
 
         // Télécharge dans la réserve les versions données qui n'y sont pas encore, et retire celles
-        // qui ne sont plus les dernières. Un seul préchargement à la fois ; une erreur arrête le reste.
-        public static void Precharger(IEnumerable<AFaire> aPrendre, List<AFaire> derniers)
+        // qui ne sont plus les dernières. Un seul préchargement à la fois. Rend les noms de ce qui n'a pas pu être pris.
+        public static List<string> Precharger(IEnumerable<AFaire> aPrendre, Releve derniers)
         {
+            var rates = new List<string>();
             lock (verrouPrecharge)
             {
                 foreach (var p in aPrendre)
                 {
                     if (string.IsNullOrEmpty(p.Sha256) || File.Exists(EnReserve(p))) continue;
-                    Web.Fichier(p.Url, EnReserve(p), p.Sha256, (fait, total) => { }, CancellationToken.None);
-                    Program.JournalFichier("[Appli] " + p.Nom + " téléchargé d'avance : il sera mis au prochain démarrage.");
+                    try
+                    {
+                        Web.Fichier(p.Url, EnReserve(p), p.Sha256, (fait, total) => { }, CancellationToken.None);
+                        Program.JournalFichier("[Appli] " + p.Nom + " téléchargé d'avance : il sera mis au prochain démarrage.");
+                    }
+                    catch (Exception ex)
+                    {
+                        rates.Add(p.Nom);
+                        Program.JournalFichier("[Appli] " + p.Nom + " pas téléchargé d'avance (nouvel essai plus tard) : " + ex.Message);
+                    }
                 }
                 string dossier = Path.Combine(Chemins.Cache, "plugins");
-                if (!Directory.Exists(dossier)) return;
+                // Un site muet : on ne sait pas lesquels de ses fichiers servent encore.
+                if (derniers.Muets.Count > 0 || !Directory.Exists(dossier)) return rates;
                 var gardes = new HashSet<string>(derniers.Where(p => !string.IsNullOrEmpty(p.Sha256))
                     .Select(p => Path.GetFileName(EnReserve(p))), StringComparer.OrdinalIgnoreCase);
                 foreach (var f in Directory.GetFiles(dossier))
                     if (!gardes.Contains(Path.GetFileName(f)))
                         try { File.Delete(f); } catch { }
             }
+            return rates;
         }
 
         // Copie depuis la réserve, sinon false. Sans le verrou du préchargement, qui peut être en plein
@@ -2052,7 +2211,16 @@ namespace Cloudex
         }
 
         // Les deux plugins qui laissent entrer les joueurs Bedrock : l'un ne va pas sans l'autre.
-        public static bool DeBedrock(AFaire p) { return Geyser.Any(g => p.Fichier == @"plugins\" + g[1]); }
+        public static bool DeBedrock(string fichier) { return Geyser.Any(g => fichier == @"plugins\" + g[1]); }
+        public static bool DeBedrock(AFaire p) { return DeBedrock(p.Fichier); }
+        public static bool DeVia(string fichier) { return Via.Any(v => fichier == @"plugins\" + v + ".jar"); }
+
+        public static bool RetirerBedrock(string dossier)
+        {
+            var la = Geyser.Select(g => Path.Combine(dossier, "plugins", g[1])).Where(File.Exists).ToList();
+            foreach (string f in la) File.Delete(f);
+            return la.Count > 0;
+        }
 
         // Bedrock au choix (InfosServeur.Bedrock), avant de lancer le serveur. Retirés, leurs réglages et leurs clés restent :
         // les joueurs Bedrock retrouvent tout si on les remet. Pas encore téléchargés : au prochain démarrage (« plusTard »).
@@ -2064,12 +2232,12 @@ namespace Cloudex
             var la = Geyser.Select(g => Path.Combine(plugins, g[1])).Where(File.Exists).ToList();
             if (voulu == false)
             {
-                foreach (string f in la) File.Delete(f);
-                if (la.Count > 0) faits.Add("Geyser et Floodgate retirés");
+                if (RetirerBedrock(dossier)) faits.Add("Geyser et Floodgate retirés");
                 return faits;
             }
             if (la.Count == Geyser.Length) return faits;
             var derniers = DerniersEnCache(true);
+            if (derniers.SansGeyser) throw new Exception("panne temporaire chez GeyserMC, nouvel essai au prochain démarrage");
             var aPoser = derniers.Where(p => DeBedrock(p) && !File.Exists(Path.Combine(dossier, p.Fichier))).ToList();
             var poses = aPoser.TakeWhile(p => DepuisReserve(p, Path.Combine(dossier, p.Fichier))).ToList();
             if (poses.Count < aPoser.Count)
@@ -2099,6 +2267,18 @@ namespace Cloudex
                 if (DepuisReserve(p, chemin)) faits.Add(p.Nom);
                 else plusTard.Add(p);
             }
+            var attendus = LireAAjouter(dossier);
+            foreach (string f in attendus.ToList())
+            {
+                string chemin = Path.Combine(dossier, f);
+                var p = derniers.FirstOrDefault(x => x.Fichier == f);
+                bool la = File.Exists(chemin);
+                if (!la && p == null) continue;
+                if (!la && !DepuisReserve(p, chemin)) { plusTard.Add(p); continue; }
+                if (!la) faits.Add(p.Nom);
+                attendus.Remove(f);
+            }
+            NoterAAjouter(dossier, attendus);
             // Chunky, pour pré-générer le monde : ajouté aux serveurs qui ont les plugins de Cloudex, si
             // Hangar le dit fait pour leur version de Paper.
             var chunky = derniers.FirstOrDefault(p => p.Fichier == PreGeneration.Plugin);
