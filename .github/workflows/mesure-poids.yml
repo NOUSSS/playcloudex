@@ -1,0 +1,42 @@
+# Temporaire : la page allégée dans la vraie appli et le vrai WebView2. Aucun secret.
+name: Mesure poids
+on:
+  push:
+    branches: ['claude/project-thread-37kuis-mesure-poids']
+permissions:
+  contents: read
+jobs:
+  poids:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - shell: pwsh
+        run: |
+          foreach ($c in 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}') { if (Test-Path $c) { "WebView2 : " + (Get-ItemProperty $c).pv } }
+          ./app/src/publier-github.ps1 -Sortie "$env:RUNNER_TEMP/version"
+          Expand-Archive "$env:RUNNER_TEMP/version/Cloudex.zip" "$env:RUNNER_TEMP/zip"
+          git worktree add --detach "$env:RUNNER_TEMP/ancien" origin/main
+          New-Item -ItemType Directory "$env:RUNNER_TEMP/suivante" | Out-Null
+          Copy-Item site "$env:RUNNER_TEMP/suivante/site" -Recurse
+          Get-ChildItem "$env:RUNNER_TEMP/suivante/site/*.html" | ForEach-Object { [IO.File]::WriteAllText($_.FullName, ([IO.File]::ReadAllText($_.FullName) -replace '<(style|script)>', '<$1>/* suivante */')) }
+          npm install --no-save playwright@1.63.0
+      - shell: pwsh
+        run: |
+          $t = $env:RUNNER_TEMP
+          $cloud = Start-Process node "--import $(([Uri](Resolve-Path app/src/tests/wasm-loader.mjs).Path).AbsoluteUri) app/src/tests/worker-local.mjs 20002 $(([Uri](Resolve-Path app/src/worker/cloudex-serveurs.js).Path).AbsoluteUri)" -PassThru -NoNewWindow
+          for ($i = 0; -not (Test-Connection 127.0.0.1 -TcpPort 20002 -Quiet) -and $i -lt 100; $i++) { Start-Sleep -Milliseconds 200 }
+          node mesure/essai-poids.mjs "$t/zip/Cloudex" "$t/ancien" "$PWD" "$t/suivante" "$t/sorties"
+          $code = $LASTEXITCODE
+          $cloud | Stop-Process -Force
+          exit $code
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: captures
+          path: ${{ runner.temp }}/sorties/*
+          retention-days: 1
