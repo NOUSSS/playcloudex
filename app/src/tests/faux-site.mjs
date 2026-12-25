@@ -100,9 +100,9 @@ export function fauxSite(depot) {
       joueurs: NOMS.map((_, i) => ({ uuid: uuid(i + 1), pos: [i * 30, 64, i * -20], dim: "overworld", lit: { dim: "overworld", pos: [5, 64, 5] } })), reperes: etat.reperes });
     if (u.pathname === "/api/reperes/droit") return json(res, { reconnu: false });
     if (u.pathname.startsWith("/api/")) { res.writeHead(200, { "content-type": "image/png" }); return res.end(PNG); }
-    const r = await (await site).default.fetch(new Request("https://" + req.headers.host + u.pathname, { headers: { cookie: req.headers.cookie || "" } }), env);
+    const r = await (await site).default.fetch(new Request("https://" + req.headers.host + u.pathname, { headers: { cookie: req.headers.cookie || "", "cache-control": req.headers["cache-control"] || "" } }), env);
     // Le banc de l'interface la montre dans un cadre.
-    res.writeHead(r.status, { "content-type": r.headers.get("content-type") || "text/plain", "content-security-policy": (r.headers.get("content-security-policy") || "").replace(/; frame-ancestors [^;]*/, "") });
+    res.writeHead(r.status, { "content-type": r.headers.get("content-type") || "text/plain", ...(u.pathname.startsWith("/m/") ? { "cache-control": r.headers.get("cache-control") } : {}), "content-security-policy": (r.headers.get("content-security-policy") || "").replace(/; frame-ancestors [^;]*/, "") });
     res.end(await r.text());
   });
   return { serveur, etat, uuid };

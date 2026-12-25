@@ -70,17 +70,34 @@ for (const [chemin, jeu] of [["/test", "minecraft"], ["/pal", "palworld"]]) {
   const p = await ouvrir(chemin);
   const r = await p.evaluate(() => ({ jeu: document.body.dataset.jeu, cartes: document.querySelectorAll("#cartes > li:not(.squelette)").length, squelettes: [...document.querySelectorAll("#page .squelette")].filter((x) => x.offsetParent).length }));
   verifie(chemin + " : la page s'affiche (" + jeu + ")", r.jeu === jeu && r.cartes > 0 && r.squelettes === 0 && !p.erreurs.length, { ...r, erreurs: p.erreurs });
-  if (jeu === "palworld") {
-    // Déjà venue, la page doit renvoyer à ce que le navigateur a gardé (RETENIR et SECOURS, worker.js), et marcher pareil.
-    const lus = () => p.evaluate(() => ({ dedans: document.querySelectorAll("[data-m]").length, gardes: document.querySelectorAll('script[src^="/m/"], link[href^="/m/"]').length, cartes: document.querySelectorAll("#cartes > li:not(.squelette)").length }));
-    const avant = await lus();
-    await p.waitForFunction(() => [...document.querySelectorAll("[data-m]")].every((e) => document.cookie.includes(e.dataset.m)), null, { timeout: 20000 }).catch(() => {});
-    await p.reload();
-    await attendre(p);
-    const apres = await lus();
-    verifie("page déjà vue : ses gros styles et scripts viennent du navigateur, et elle s'affiche pareil", avant.dedans > 1 && apres.dedans === 0 && apres.gardes === avant.dedans && apres.cartes === avant.cartes && !p.erreurs.length, { avant, apres, erreurs: p.erreurs });
-  }
   await fermer(p);
+}
+
+// ---------- la fenêtre Cloudex garde les gros styles et scripts (RETENIR et SECOURS, worker.js) ----------
+for (const appli of [true, false]) {
+  if (!tour()) continue;
+  const c = await contexteNeuf({ viewport: { width: 1280, height: 900 } });
+  if (appli) await c.addInitScript(() => { window.chrome = { webview: { postMessage() {}, addEventListener() {} } }; });
+  const p = suivre(await c.newPage()), erreurs = [], reseau = await c.newCDPSession(p);
+  await reseau.send("Network.enable");
+  const couper = (...urls) => reseau.send("Network.setBlockedURLs", { urls: ["https://*", ...urls] });   // route() se passerait du cache
+  await couper();
+  p.on("pageerror", (e) => erreurs.push(e.message));
+  p.on("console", (m) => { if (/Content Security Policy/.test(m.text())) erreurs.push(m.text().slice(0, 200)); });
+  // Rouvrir l'adresse affichée la recharge, donc entière : une page vide entre les deux.
+  const lus = async () => { await p.goto("about:blank"); await p.goto(B + "/pal"); await attendre(p); return p.evaluate(() => ({ dedans: document.querySelectorAll("[data-m]").length, gardes: document.querySelectorAll('script[src^="/m/"], link[href^="/m/"]').length, recus: performance.getEntriesByType("resource").filter((r) => r.name.includes("/m/") && r.transferSize).length, cartes: document.querySelectorAll("#cartes > li:not(.squelette)").length })); };
+  const avant = await lus();
+  if (appli) await p.waitForFunction(() => [...document.querySelectorAll("[data-m]")].every((e) => document.cookie.includes(e.dataset.m)), null, { timeout: 20000 }).catch(() => {});
+  else await p.waitForTimeout(4000);
+  const apres = await lus();
+  if (appli) {
+    verifie("fenêtre Cloudex, page déjà vue : ses gros styles et scripts viennent du navigateur, et elle s'affiche pareil", avant.dedans > 1 && apres.dedans === 0 && apres.gardes === avant.dedans && apres.recus === 0 && apres.cartes === avant.cartes && !erreurs.length, { avant, apres, erreurs });
+    await couper(B + "/m/*");
+    await reseau.send("Network.clearBrowserCache");
+    const panne = await lus();
+    verifie("fenêtre Cloudex, un morceau n'arrive pas : la page revient entière d'elle-même", panne.dedans === avant.dedans && panne.gardes === 0 && panne.cartes === avant.cartes, { panne, erreurs });
+  } else verifie("navigateur ordinaire : la page reste entière", apres.dedans === avant.dedans && apres.gardes === 0 && !(await c.cookies()).some((x) => x.name === "cloudex-m"), { avant, apres });
+  await c.close();
 }
 
 // ---------- du code glissé dans une page ne part pas, même là où un texte serait mal nettoyé ----------
@@ -578,7 +595,10 @@ for (const [largeur, hauteur, nombre] of [[1000, 820, 6], [1000, 560, 6], [1300,
     if (u.pathname === "/api/icone-serveur") return r.fulfill({ status: 404 });   // monde sans logo
     return r.continue();
   });
-  const p = suivre(await c.newPage()), erreurs = [];
+  const p = suivre(await c.newPage()), erreurs = [], reseau = await c.newCDPSession(p);
+  await reseau.send("Network.enable");
+  const couper = (...urls) => reseau.send("Network.setBlockedURLs", { urls: ["https://*", ...urls] });   // route() se passerait du cache
+  await couper();
   p.on("pageerror", (e) => erreurs.push(e.message));
   await p.goto(B + "/survie");
   await p.locator(".pl-bas .ms-ligne").first().waitFor({ state: "attached" });

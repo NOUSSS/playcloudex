@@ -37,7 +37,7 @@ import mondeGrandsBiomes from "./creation-monde-large_biomes.jpg";
 const CSP = [
   "default-src 'self'",
   "script-src {{SCRIPTS}}",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "style-src 'unsafe-inline' https://fonts.googleapis.com",
   "font-src https://fonts.gstatic.com",
   "img-src 'self' data:",
   "connect-src 'self'",
@@ -77,16 +77,29 @@ const ENTETES_PAGE = {
   "Strict-Transport-Security": "max-age=31536000",
 };
 
-// Le navigateur garde les gros styles et scripts d'une page (/m/<empreinte>.js) : le cookie « cloudex-m » dit lesquels il a. Les autres
-// restent dans la page : les demander à part coûterait un aller-retour de plus et retarderait le premier affichage.
+// Les pages que la fenêtre Cloudex ouvre (« leger ») : elle garde leurs gros styles et scripts (/m/<empreinte>.js), et le cookie
+// « cloudex-m » dit lesquels elle a. Les autres restent dans la page : les demander à part retarderait le premier affichage. Un
+// navigateur ordinaire reçoit toujours la page entière. Arrêt d'urgence : false, et le site d'avant revient.
+const ALLEGER = true;
 const GROS = 5000;
 const morceaux = new Map();   // empreinte -> { texte, js }
-// Un morceau qui n'arrive pas (effacé du navigateur, puis coupure ou mise en ligne) : la page revient entière, et le reste un jour.
-// Déjà « complete » : c'est la personne qui a arrêté le chargement.
-const SECOURS = `<script>addEventListener("error", (e) => { if (!window.pageRate && document.readyState !== "complete" && /\\/m\\/\\w+\\.(js|css)$/.test(e.target.src || e.target.href || "")) { window.pageRate = true; document.cookie = "cloudex-m=f; Path=/; Max-Age=86400; Secure; SameSite=Lax"; location.reload(); } }, true);</script>`;
-// Page affichée : ce qu'elle contenait est repris un par un, à la plus basse priorité, pour la prochaine fois. Sans cookie (iframe
-// de l'appli), rien.
-const RETENIR = `<script>addEventListener("load", () => setTimeout(async () => {
+// Page allégée : « f » (page entière pendant un jour) d'avance, retiré quand tout est arrivé. Un morceau qui échoue recharge la page
+// aussitôt, et une page rechargée est toujours entière (servirPage). Déjà « complete » : la personne a arrêté le chargement.
+const SECOURS = `<script>(() => {
+  const siens = (/(?:^|; )cloudex-m=([0-9a-f.]*)/.exec(document.cookie) || ["", ""])[1];
+  const poser = (l, duree) => { document.cookie = "cloudex-m=" + l + "; Path=/; Max-Age=" + duree + "; Secure; SameSite=Lax"; };
+  let rate = false;
+  poser("f", 86400);
+  addEventListener("error", (e) => {
+    if (rate || !/\\/m\\/\\w+\\.(js|css)$/.test(e.target.src || e.target.href || "")) return;
+    rate = true;
+    if (document.readyState !== "complete") location.reload();
+  }, true);
+  addEventListener("DOMContentLoaded", () => { if (!rate && siens.length > 1) poser(siens, 31536000); });
+})();</script>`;
+// Page entière affichée dans la fenêtre Cloudex : ce qu'elle contenait est repris un par un, à la plus basse priorité, pour la
+// prochaine fois. Sans cookie, rien.
+const RETENIR = `<script>window.chrome && window.chrome.webview && addEventListener("load", () => setTimeout(async () => {
   const lire = () => (/(?:^|; )cloudex-m=([0-9a-f.]*)/.exec(document.cookie) || [])[1];
   const poser = (l) => { document.cookie = "cloudex-m=" + [...new Set(l)].slice(0, 24).join(".") + "; Path=/; Max-Age=31536000; Secure; SameSite=Lax"; return lire(); };
   if (lire() === "f" || !poser((lire() || "0").split("."))) return;
@@ -99,17 +112,17 @@ const RETENIR = `<script>addEventListener("load", () => setTimeout(async () => {
     }
   } catch (e) {}
 }, 3000));</script>`;
-async function preparer(modele) {
+async function preparer(modele, leger) {
   let p = preparees.get(modele);
   if (p) return p;
   const fins = (t) => t.replace(/\r\n?/g, "\n"), calculs = new Map(), sri = (h) => "sha256-" + btoa(String.fromCharCode(...h));
   const sha = (t) => calculs.get(t) || calculs.set(t, crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)).then((h) => new Uint8Array(h))).get(t);
-  const textes = [/<script(?![^>]*application\/json)[^>]*>([\s\S]*?)<\/script>/g, /<link [^>]*\sonload="([^"]*)"/g].flatMap((re) => [...(modele + SECOURS + RETENIR).matchAll(re)].map((m) => fins(m[1])));
+  const textes = [/<script(?![^>]*application\/json)[^>]*>([\s\S]*?)<\/script>/g, /<link [^>]*\sonload="([^"]*)"/g].flatMap((re) => [...(leger ? modele + SECOURS + RETENIR : modele).matchAll(re)].map((m) => fins(m[1])));
   const permis = (await Promise.all([...new Set(textes)].map(sha))).map((h) => "'" + sri(h) + "'");
-  const gros = await Promise.all([...modele.matchAll(/<(style|script)>([\s\S]*?)<\/\1>/g)].filter((m) => m[2].length > GROS).map(async (m) => {
-    const texte = fins(m[2]), h = await sha(texte), n = Array.from(h.slice(0, 6), (o) => o.toString(16).padStart(2, "0")).join(""), js = m[1] === "script";
+  const gros = !leger ? [] : await Promise.all([...modele.matchAll(/<(style|script)>([\s\S]*?)<\/\1>/g)].filter((m) => m[2].length > GROS).map(async (m) => {
+    const texte = fins(m[2]), h = await sha(texte), n = Array.from(h.slice(0, 6), (o) => o.toString(16).padStart(2, "0")).join(""), js = m[1] === "script", entier = ' integrity="' + sri(h) + '"';
     morceaux.set(n, { texte, js });
-    return { n, bloc: m[0], renvoi: js ? '<script src="/m/' + n + '.js" integrity="' + sri(h) + '"></script>' : '<link rel="stylesheet" href="/m/' + n + '.css">' };
+    return { n, bloc: m[0], renvoi: js ? '<script src="/m/' + n + '.js"' + entier + '></script>' : '<link rel="stylesheet" href="/m/' + n + '.css"' + entier + '>' };
   }));
   preparees.set(modele, p = { permis: "'unsafe-hashes' " + permis.join(" "), gros });
   return p;
@@ -118,24 +131,30 @@ async function preparer(modele) {
 // Seule porte des pages. Le navigateur n'y lance que les scripts écrits ici, reconnus à leur empreinte : du code glissé dans un nom
 // ou un message reste du texte. « modele » : la page d'avant tout contenu reçu, jamais celle qu'on envoie.
 const preparees = new Map();
-async function servirPage(req, modele, csp, { html = modele, ...entetes } = {}) {
-  const { permis, gros } = await preparer(modele), siens = (/(?:^|;\s*)cloudex-m=([0-9a-f.]+)/.exec(req.headers.get("Cookie") || "") || ["", ""])[1].split(".");
-  let page = "", lu = 0, secours = SECOURS, manque = false;
+async function servirPage(req, modele, csp, { html = modele, leger = false, ...entetes } = {}) {
+  const { permis, gros } = await preparer(modele, leger && ALLEGER), rechargee = /max-age=0|no-cache/.test(req.headers.get("Cache-Control") || "");
+  const siens = rechargee ? [] : (/(?:^|;\s*)cloudex-m=([0-9a-f.]+)/.exec(req.headers.get("Cookie") || "") || ["", ""])[1].split(".");
+  let page = "", lu = 0, allegee = false, manque = false;
   for (const { n, bloc, renvoi } of gros) {
     const i = html.indexOf(bloc, lu), garde = siens.includes(n);
     if (i < 0) continue;
-    page += html.slice(lu, i) + (garde ? secours + renvoi : bloc.replace(">", ' data-m="' + n + '">'));
+    page += html.slice(lu, i) + (garde ? (allegee ? "" : SECOURS) + renvoi : bloc.replace(">", ' data-m="' + n + '">'));
     lu = i + bloc.length;
-    if (garde) secours = ""; else manque = true;
+    if (garde) allegee = true; else manque = true;
   }
   page += manque ? html.slice(lu).replace(/<\/body>\s*<\/html>\s*$/, (fin) => RETENIR + fin) : html.slice(lu);
-  return new Response(req.method === "HEAD" ? null : page, { headers: { ...ENTETES_PAGE, ...entetes, "Content-Security-Policy": csp.replace("{{SCRIPTS}}", () => permis) } });
+  const h = { ...ENTETES_PAGE, ...entetes, "Content-Security-Policy": csp.replace("{{SCRIPTS}}", () => permis) };
+  if (allegee) {   // propre à ce navigateur
+    h["Cache-Control"] = h["Cache-Control"].replace("public", "private");
+    h["Content-Security-Policy"] = h["Content-Security-Policy"].replace("style-src ", "style-src 'self' ");
+  }
+  return new Response(req.method === "HEAD" ? null : page, { headers: h });
 }
 
 // Un morceau. Inconnu, il est d'une autre version : jamais gardé, la page se recharge (SECOURS).
 async function morceau(req, env, url) {
   const [, n] = /^\/m\/([0-9a-f]{12})\.(?:js|css)$/.exec(url.pathname) || [];
-  for (const [nom, html] of [["serveur", pageServeur], ["liste", pageListe], ["utilitaire", pageUtilitaire], ["page", page]]) if (n && !morceaux.has(n)) await preparer(reglee(nom, html, env, url));
+  for (const [nom, html] of [["serveur", pageServeur], ["liste", pageListe]]) if (ALLEGER && n && !morceaux.has(n)) await preparer(reglee(nom, html, env, url), true);
   const m = morceaux.get(n);
   if (!m) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
   return new Response(req.method === "HEAD" ? null : m.texte, { headers: { "Content-Type": (m.js ? "text/javascript" : "text/css") + "; charset=utf-8", "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" } });
@@ -267,7 +286,7 @@ function pageDe(modele, id, s, url, chemin) {
 async function reponsePage(req, env, id, url, chemin) {
   // Trop de demandes : la page sans son état, qu'elle ira lire elle-même.
   const modele = reglee("serveur", pageServeur, env, url), s = req.method === "HEAD" || await trop(req, env) ? null : await vueServeur(env, id);
-  return servirPage(req, modele, CSP_SERVEUR, { html: pageDe(modele, id, s, url, chemin), "X-Robots-Tag": "noindex" });
+  return servirPage(req, modele, CSP_SERVEUR, { leger: true, html: pageDe(modele, id, s, url, chemin), "X-Robots-Tag": "noindex" });
 }
 const PAGES_RESERVEES = new Set(["presentation", "telecharger", "api", "apercu.jpg", "creation-pvp.jpg", "index.html", "utilitaire", "entrer"]);
 
@@ -552,7 +571,7 @@ async function accueilListe(req, env, url) {
   let html = modele;
   if (!chez) html = html.replace("<body>", "<body data-prive>").replace(/href="[^"]*Cloudex\.zip"/, 'href="#acces"');
   if (liste) html = html.replace('<script type="application/json" id="etatServeurs"></script>', () => '<script type="application/json" id="etatServeurs">' + JSON.stringify(liste).replace(/</g, "\\u003c") + "</script>");
-  return servirPage(req, modele, CSP_LISTE, { html, "Cache-Control": chez ? "no-cache" : "private, no-store", "X-Robots-Tag": "noindex" });
+  return servirPage(req, modele, CSP_LISTE, { leger: true, html, "Cache-Control": chez ? "no-cache" : "private, no-store", "X-Robots-Tag": "noindex" });
 }
 
 // Où est le cloud de ces serveurs : un Cloudex qui en suit un autre l'apprend du site, avec le code d'un serveur
@@ -647,7 +666,7 @@ export default {
     if (url.pathname === "/telecharger") return telecharger(req, env, url);
     if (url.pathname.startsWith("/api/")) return api(req, env, url);
     if (req.method !== "GET" && req.method !== "HEAD") return new Response(null, { status: 405 });
-    if (url.pathname === "/entrer") return servirPage(req, reglee("entrer", PAGE_ENTRER, env, url), CSP_PAGE, { "Cache-Control": "no-cache", "X-Robots-Tag": "noindex" });
+    if (url.pathname === "/entrer") return servirPage(req, reglee("entrer", PAGE_ENTRER, env, url), CSP_PAGE, { leger: true, "Cache-Control": "no-cache", "X-Robots-Tag": "noindex" });
     if (url.pathname === "/") return accueilListe(req, env, url);
     if (url.pathname.startsWith("/m/")) return morceau(req, env, url);
     // La landing demande le code d'invitation de l'installation faite avec les scripts.

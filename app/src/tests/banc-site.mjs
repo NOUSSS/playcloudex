@@ -418,20 +418,24 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
   const inconnu = await chez("/");
   verifie("installation faite avec les scripts : l'accueil ne montre aucun serveur à un inconnu, et pas de liste publique", inconnu.t.includes("<body data-prive>") && inconnu.t.includes('href="#acces"') && !/"id":"(survie|pal|foret)"/.test(inconnu.t) && (await chez("/api/serveurs")).statut === 404, inconnu.t.slice(-300));
   verifie("installation faite avec les scripts : le lien vers l'appli ne change pas", (await chez("/survie")).t.includes('encodeURIComponent(ID) + ""'));
-  // Le navigateur qui a déjà les gros styles et scripts ne les reçoit plus : recollée, la page est celle d'une première visite.
-  const servi = (chemin, noms) => Autre.fetch(new Request("https://cloudex.exemple.fr" + chemin, { headers: { cookie: "a=1; cloudex-m=" + noms } }), faite, { waitUntil() {} });
-  const net = (h) => h.replace(/<script>addEventListener\("(load|error)"[^]*?<\/script>/g, "").replace(/ data-m="\w+"/g, "").replace(/"maintenant":\d+/, "");
-  for (const chemin of ["/survie", "/entrer", "/", "/utilitaire"]) {
-    const entiere = (await chez(chemin)).t, noms = [...entiere.matchAll(/ data-m="(\w+)"/g)].map((m) => m[1]), r = await servi(chemin, noms.join(".")), connue = await r.text();
-    let recollee = connue, permis = true;
-    for (const [balise, u, type, sri] of connue.matchAll(/<(?:script src|link rel="stylesheet" href)="(\/m\/\w+\.(js|css))"(?: integrity="(\S+)")?>(?:<\/script>)?/g)) {
+  // La fenêtre Cloudex qui a déjà les gros styles et scripts ne les reçoit plus : recollée, la page est celle d'une première visite.
+  const servi = (chemin, noms, plus) => Autre.fetch(new Request("https://cloudex.exemple.fr" + chemin, { headers: { cookie: "a=1; cloudex-m=" + noms, ...plus } }), faite, { waitUntil() {} });
+  const net = (h) => h.replace(/<script>(\(\(\) => \{\s*const siens|window\.chrome && window\.chrome\.webview && addEventListener)[^]*?<\/script>/g, "").replace(/ data-m="\w+"/g, "").replace(/"maintenant":\d+/, "");
+  let tous = "";
+  for (const chemin of ["/survie", "/entrer", "/"]) {
+    const entiere = (await chez(chemin)).t, noms = [...entiere.matchAll(/ data-m="(\w+)"/g)].map((m) => m[1]).join("."), r = await servi(chemin, noms), connue = await r.text();
+    let recollee = connue, permis = /style-src 'self' /.test(r.headers.get("Content-Security-Policy")) && !/public/.test(r.headers.get("Cache-Control"));
+    for (const [balise, u, type, sri] of connue.matchAll(/<(?:script src|link rel="stylesheet" href)="(\/m\/\w+\.(js|css))" integrity="(\S+)">(?:<\/script>)?/g)) {
       const b = type === "js" ? "script" : "style", m = await servi(u, ""), x = await m.text();
-      if (!/immutable/.test(m.headers.get("Cache-Control"))) permis = false;
-      if (type === "js" && (sri !== "sha256-" + createHash("sha256").update(x).digest("base64") || !r.headers.get("Content-Security-Policy").includes("'" + sri + "'"))) permis = false;
+      if (!/immutable/.test(m.headers.get("Cache-Control")) || sri !== "sha256-" + createHash("sha256").update(x).digest("base64")) permis = false;
+      if (type === "js" && !r.headers.get("Content-Security-Policy").includes("'" + sri + "'")) permis = false;
       recollee = recollee.replace(balise, () => "<" + b + ">" + x + "</" + b + ">");
     }
-    verifie("page " + chemin + " déjà vue : légère, la même une fois recollée, ses morceaux gardés et permis (gros <style> ou <script> sans attribut ni {{…}} : servirPage)", noms.length > 1 && connue.length < 45000 && net(recollee) === net(entiere) && permis, [noms.length, connue.length, entiere.length, permis]);
+    verifie("page " + chemin + " déjà vue : légère, la même une fois recollée, ses morceaux gardés et permis (gros <style> ou <script> sans attribut ni {{…}} : servirPage)", noms.includes(".") && connue.length < 45000 && net(recollee) === net(entiere) && permis, [noms, connue.length, entiere.length, permis]);
+    verifie("page " + chemin + " rechargée : toujours entière, quoi que dise le cookie (secours sans boucle)", net(await (await servi(chemin, noms, { "cache-control": "max-age=0" })).text()) === net(entiere), noms);
+    tous += noms + ".";
   }
+  { const x = await (await servi("/utilitaire", tous)).text(); verifie("page /utilitaire : hors de la fenêtre Cloudex, jamais découpée", !/data-m=|\/m\/|cloudex-m/.test(x), x.length); }
   const perime = await servi("/m/0123456789ab.js", "");
   verifie("morceau d'une autre version : refusé, et ce refus n'est jamais gardé", perime.status === 404 && perime.headers.get("Cache-Control") === "no-store", perime.status);
   delete envJeu.CLE_SITE;
