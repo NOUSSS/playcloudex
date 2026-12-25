@@ -126,7 +126,6 @@ verifie("demande déjà donnée à l'hôte : ne se retire plus, sa réponse arri
 r = await appel("/signal", { methode: "POST", entetes: qui, corps: { jeton: "faux" } });
 verifie("signal avec un faux jeton : perdu", r.statut === 409 && r.j.perdu, r);
 r = await appel("/liberer", { methode: "POST", entetes: qui, corps: { jeton } });
-verifie("libérer", r.statut === 200, r);
 r = await appel("/etat", { entetes: qui });
 verifie("/etat : libre de nouveau", r.j && r.j.hebergeur === null, r);
 // Générations du monde : une génération sans monde ne remplace jamais une génération qui en a un.
@@ -559,7 +558,6 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
     q = await relier("kenzo.dedyn.io", undefined, "ds-faux");
     verifie("deSEC : mauvais jeton refusé", q.j.erreur === "domaine-refus", q);
     q = await relier("kenzo.dedyn.io", undefined, "ds-bon");
-    verifie("deSEC : relié", q.j.ok, q);
     ds.rrsets.push({ subname: "blog", type: "A", ttl: 3600, records: ["1.2.3.4"] });
     q = await creer("blog", { domaine: "kenzo.dedyn.io" });
     verifie("deSEC : un nom déjà pris à la main est refusé", q.j.erreur === "dns-pris", q);

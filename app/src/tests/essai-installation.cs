@@ -212,7 +212,7 @@ static class EssaiInstallation
         appeler(desec, "Inscrire", new object[] { "kenzo", "autre@exemple.fr", captcha(), "FAUX" });
         rendu = appeler(desec, "Inscrire", new object[] { "kenzo", "kenzo@exemple.fr", captcha(), "K7F2Q" });
         Cas("deSEC : annulé puis redemandé, attendu de nouveau", lache && rendu == null && ((Dictionary<string, object>)appeler(adresses, "Liste", new object[0]))["attenteDesec"] != null);
-        ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(400); Regler("{\"clic\":true}"); });
+        ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(150); Regler("{\"clic\":true}"); });
         using (var limite = new CancellationTokenSource(10000)) rendu = appeler(desec, "AttendreMail", new object[] { limite.Token });
         e = Etat();
         var jetons = (Dictionary<string, object>)De(e, "desec", "jetons");

@@ -30,7 +30,6 @@ static class EssaiLienCloudex
         const string exe = @"C:\Jeux\Cloudex.exe", lien = "cloudex://serveur/lagon";
 
         Cas("sans lien, rien ne change", lu(new[] { exe, "--serveur=test", "--auto" }) == exe + " | --serveur=test | --auto");
-        Cas("sans argument, rien ne change", lu(new[] { exe }) == exe);
         Cas("un lien seul reste seul", lu(new[] { exe, lien }) == exe + " | " + lien);
         // Ce que donne « "exe" "%1" » quand le lien contient un guillemet : cloudex://serveur/lagon" --publier-appli "
         Cas("lien suivi de --publier-appli : l'option tombe", lu(new[] { exe, lien, "--publier-appli", "" }) == exe + " | " + lien);

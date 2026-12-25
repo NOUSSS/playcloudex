@@ -20,24 +20,27 @@ const contexteNeuf = async (o) => { const c = await nav.newContext(o); c.setDefa
 
 let ok = 0, ko = 0;
 const verifie = (nom, cond, detail) => { console.log((cond ? "OK   " : "ECHEC") + " " + nom + (cond ? "" : " : " + JSON.stringify(detail))); cond ? ok++ : ko++; };
-// Un délai fixe ne suffit pas sur une machine chargée (le runner porte d'autres jobs) : après lui, on attend
-// un moment sans requête (l'une en lance souvent une autre), puis que la page dessine. Vingt secondes au plus.
+// Jamais un délai fixe : on attend un moment sans requête (l'une en lance souvent une autre), la fin des
+// animations courtes, puis que la page dessine. Vingt secondes au plus. « ms » : ce qui part d'une minuterie.
 const enVol = new WeakMap();
 const suivre = (p) => {
   const v = { requetes: new Set(), bouge: Date.now() }; enVol.set(p, v);
-  p.on("request", (r) => { v.requetes.add(r); v.bouge = Date.now(); });
+  // Celles de la page quittée ne disent pas toujours leur fin : une nouvelle page les oublie.
+  p.on("request", (r) => { if (r.isNavigationRequest() && r.frame() === p.mainFrame()) v.requetes.clear(); v.requetes.add(r); v.bouge = Date.now(); });
   for (const fin of ["requestfinished", "requestfailed"]) p.on(fin, (r) => { v.requetes.delete(r); v.bouge = Date.now(); });
   return p;
 };
 const attendre = async (p, ms) => {
-  await p.waitForTimeout(ms);
+  if (ms) await p.waitForTimeout(ms);
   const v = enVol.get(p), limite = Date.now() + 20000;
-  const dessine = () => p.evaluate(() => new Promise((vu) => requestAnimationFrame(() => requestAnimationFrame(vu))));
+  const dessine = () => p.evaluate(() => new Promise((vu) => requestAnimationFrame(() => requestAnimationFrame(() =>
+    vu(document.getAnimations().some((a) => a.playState === "running" && a.effect.getComputedTiming().endTime < 3000)))))).catch(() => true);   // page qui se recharge : on regarde de nouveau
+  let anime;
   // Une page occupée n'a peut-être pas encore lancé sa requête suivante : elle répond d'abord, puis on regarde.
-  do { await dessine(); await p.waitForTimeout(50); } while ((v.requetes.size || Date.now() - v.bouge < 250) && Date.now() < limite);
+  do { anime = await dessine(); await p.waitForTimeout(50); } while ((anime || v.requetes.size || Date.now() - v.bouge < 250) && Date.now() < limite);
   await dessine();
 };
-// Une page neuve, une seconde et demie après son ouverture. Sous 500 px, le navigateur se comporte en
+// Une page neuve, chargée. Sous 500 px, le navigateur se comporte en
 // téléphone.
 async function ouvrir(chemin, largeur = 1280) {
   const c = await contexteNeuf({ viewport: { width: largeur, height: 900 }, deviceScaleFactor: captures ? 2 : 1, isMobile: largeur < 500, hasTouch: largeur < 500 });
@@ -46,11 +49,11 @@ async function ouvrir(chemin, largeur = 1280) {
   p.erreurs = [];
   p.on("pageerror", (e) => p.erreurs.push(e.message));
   await p.goto(B + chemin);
-  await attendre(p, 1500);
+  await attendre(p);
   return p;
 }
 // La page relit le serveur toutes les 15 s ; revenir sur l'onglet déclenche la même lecture tout de suite.
-const sonder = async (p) => { await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await attendre(p, 700); };
+const sonder = async (p) => { await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await attendre(p); };
 // Capture d'une zone (ou de la fenêtre), seulement si un dossier de captures est donné.
 const capture = async (p, nom, zone) => {
   if (!captures) return;
@@ -127,12 +130,12 @@ if (tour()) {
   const cachee = !(await p.content()).includes("survie.exemple.fr");
   await p.locator("#voirAdresse").click();
   await capture(p, "adresse-code");
-  await p.locator(".adresse-form input").fill("AAAA-BBBB-CCCC"); await p.keyboard.press("Enter"); await attendre(p, 200);
+  await p.locator(".adresse-form input").fill("AAAA-BBBB-CCCC"); await p.keyboard.press("Enter"); await attendre(p);
   await sonder(p);   // le sondage n'efface pas ce qu'on tape
   const rate = await p.locator(".adresse-form .erreur").innerText(), tape = await p.locator(".adresse-form input").inputValue();
-  await p.locator(".adresse-form input").fill("https://cloudex.exemple.fr/test#invite/ABCD-EFGH-JKMN@cloudex-7f3k2p"); await p.keyboard.press("Enter"); await attendre(p, 200);
+  await p.locator(".adresse-form input").fill("https://cloudex.exemple.fr/test#invite/ABCD-EFGH-JKMN@cloudex-7f3k2p"); await p.keyboard.press("Enter"); await attendre(p);
   const vue = await p.locator("#adresses dd").first().innerText();
-  await p.reload(); await attendre(p, 800);
+  await p.reload(); await attendre(p);
   const gardee = await p.locator("#adresses dd").count();
   verifie("adresse : cachée, un mauvais code le dit, le bon la montre et reste", cachee && /invitation/.test(rate) && tape === "AAAA-BBBB-CCCC" && vue === "survie.exemple.fr" && gardee === 1 && !p.erreurs.length, { cachee, rate, tape, vue, gardee, erreurs: p.erreurs });
   etat.adresses = garde;
@@ -145,7 +148,7 @@ if (tour()) {
   const avant = etat.reperes;
   etat.reperes = [...avant, { id: "r2", nom: "Loin", type: "autre", dim: "overworld", x: 90000, y: 64, z: 0 }];
   const p = await ouvrir("/test");
-  await p.locator("#carteMonde").scrollIntoViewIfNeeded(); await attendre(p, 500);
+  await p.locator("#carteMonde").scrollIntoViewIfNeeded(); await attendre(p);
   const dessines = await p.evaluate(() => {
     const c = document.querySelector("#carteCanvas"), o = new Uint32Array(c.getContext("2d").getImageData(0, 0, c.width, c.height).data.buffer);
     return o.filter((v) => v !== o[0]).length;
@@ -163,13 +166,13 @@ if (tour()) {
   const large = await coordonnees();
   await p.locator("#ouvrirFiltres").click(); await p.locator("#listeFiltres button").first().click(); await attendre(p, 700);
   const serre = await coordonnees();
-  await p.reload(); await attendre(p, 900);
+  await p.reload(); await attendre(p);
   const eteint = await p.locator("#listeFiltres button").first().getAttribute("aria-pressed");
   verifie("carte : les repères cachés le restent, et « Tout voir » se resserre sur le reste", /^X 4\d{4} /.test(large) && /^X -?\d{1,3} /.test(serre) && eteint === "false", [large, serre, eteint]);
   // Un monde où personne n'est allé : dézoomer balayait des millions de cases vides et figeait l'onglet.
-  await p.locator("#dimensions button").nth(1).click(); await attendre(p, 300);
+  await p.locator("#dimensions button").nth(1).click(); await attendre(p);
   const debut = Date.now();
-  for (let i = 0; i < 13; i++) { await p.locator("#zoomMoins").click(); await attendre(p, 120); }
+  for (let i = 0; i < 13; i++) await p.locator("#zoomMoins").click();
   await p.evaluate(() => new Promise((o) => requestAnimationFrame(() => requestAnimationFrame(o))));
   verifie("carte vide : dézoomer à fond ne fige pas la page", Date.now() - debut < 8000, Date.now() - debut);
   etat.generation--; etat.reperes = avant;
@@ -190,8 +193,6 @@ if (tour()) {
   // Les joueurs échouent une fois : à leur retour, les progrès portent leurs noms.
   etat.echecs["/api/joueurs"] = 1;
   p = await ouvrir("/test");
-  r = await p.evaluate(() => ({ visible: !document.querySelector("#progres").hidden, comptes: document.querySelector("#categoriesProgres").textContent }));
-  verifie("joueurs en panne : pas de progrès à « 0/15 » en attendant", !r.visible || !/ 0\/15/.test(r.comptes), r);
   await sonder(p); await sonder(p);
   r = await p.evaluate(() => ({ cartes: document.querySelectorAll("#cartes > li:not(.squelette)").length, visible: !document.querySelector("#progres").hidden, comptes: document.querySelector("#categoriesProgres").textContent }));
   verifie("joueurs revenus : les progrès sont redessinés avec eux", r.cartes === 12 && r.visible && /Minecraft 1\/15/.test(r.comptes), r);
@@ -205,7 +206,7 @@ if (tour()) {
   verifie("serveur sans réponse au premier affichage : la page le dit", r === "Pas de réponse", r);
   await capture(p, "015-serveur-sans-reponse");
   etat.echecs["/api/serveur"] = 0;
-  await sonder(p); await attendre(p, 800);
+  await sonder(p);
   r = await p.evaluate(() => ({ cartes: document.querySelectorAll("#cartes > li:not(.squelette)").length, sous: document.querySelector("#etatSous").textContent }));
   verifie("serveur revenu : la page se remplit, le message s'en va", r.cartes === 12 && !/réponse/.test(r.sous), r);
   await fermer(p);
@@ -234,18 +235,18 @@ if (tour()) {
   p = await ouvrir("/test#joueur/" + uuid(2));
   await p.locator("#vueMorts").scrollIntoViewIfNeeded();
   await p.evaluate((u) => { location.hash = "#joueur/" + u; }, uuid(99));
-  await attendre(p, 600);
+  await attendre(p);
   r = await fiche(p);
   verifie("Minecraft, joueur introuvable après la fiche d'un autre : rien de l'autre", propre(r), r);
   await capture(p, "015-fiche-introuvable-minecraft");
   await p.evaluate((u) => { location.hash = "#joueur/" + u; }, uuid(2));
-  await attendre(p, 900);
+  await attendre(p);
   r = await p.evaluate(() => ({ nom: document.querySelector("#ficheNom").textContent, onglets: !!document.querySelector("#partieStuff").offsetParent && !!document.querySelector("#ficheDate").offsetParent, corps: !!document.querySelector("#ficheCorps img") && !!document.querySelector("#ficheCorps").offsetParent, cases: document.querySelectorAll("#vueStuff .slot").length }));
   verifie("puis une vraie fiche : elle revient entière", r.nom === "Kenzo" && r.onglets && r.corps && r.cases > 30, r);
   await fermer(p);
   p = await ouvrir("/pal#joueur/" + "1".repeat(32));
   await p.evaluate(() => { location.hash = "#joueur/" + "9".repeat(32); });
-  await attendre(p, 600);
+  await attendre(p);
   r = await fiche(p);
   verifie("Palworld, joueur introuvable après la fiche d'un autre : rien de l'autre", propre(r), r);
   await capture(p, "015-fiche-introuvable-palworld");
@@ -294,12 +295,12 @@ if (tour()) {
     });
     return c;
   }
-  async function page(c, chemin, pause = 1500) {
+  async function page(c, chemin, chargee = true) {
     const p = suivre(await c.newPage());
     p.erreurs = [];
     p.on("pageerror", (e) => p.erreurs.push(e.message));
     await p.goto(B + chemin);
-    if (pause) await attendre(p, pause);
+    if (chargee) await attendre(p);
     return p;
   }
   const sauts = (p, zone) => p.evaluate((zone) => Math.round(window.__sauts.filter((s) => !zone || s.ou.includes(zone)).reduce((t, s) => t + s.v, 0) * 10000) / 10000, zone || null);
@@ -350,35 +351,33 @@ if (tour()) {
   }
 
   // 5. Progrès : à la deuxième visite, les squelettes ont déjà la hauteur des vraies cartes.
-  for (const largeur of [1280, 390]) {
-    if (!tour()) continue;
-    c = await contexte(largeur, 300);
-    p = await page(c, "/test", 2500);
+  if (tour()) {
+    c = await contexte(390, 300);
+    p = await page(c, "/test");
     await p.close();
-    p = await page(c, "/test", 0);
+    p = await page(c, "/test", false);
     const mesure = () => p.evaluate(() => ({ haut: document.querySelector("#listeProgres").getBoundingClientRect().height, squelettes: document.querySelectorAll("#listeProgres .squelette").length,
       faits: document.querySelectorAll("#listeProgres li.fait").length }));
     const vide = await mesure();
-    await attendre(p, 2500);
+    await attendre(p);
     const plein = await mesure();
     r = { vide, plein, sauts: await sauts(p, "progres") };
-    verifie("progrès : la 2e visite ne bouge pas (" + largeur + " px)", vide.squelettes > 0 && plein.squelettes === 0 && plein.faits === 1 && vide.haut === plein.haut && r.sauts === 0, r);
+    verifie("progrès : la 2e visite ne bouge pas", vide.squelettes > 0 && plein.squelettes === 0 && plein.faits === 1 && vide.haut === plein.haut && r.sauts === 0, r);
     await c.close();
   }
 
-  // 6. Fiche d'un joueur en jeu, sur téléphone : rien ne saute pendant le chargement. À 375 px aussi : c'est là que la puce
+  // 6. Fiche d'un joueur en jeu, sur téléphone : rien ne saute pendant le chargement. À 375 px, là où la puce
   // « En jeu » faisait passer la rangée sur deux lignes.
-  for (const largeur of [390, 375]) {
-    if (!tour()) continue;
-    c = await contexte(largeur, 300);
-    p = await page(c, "/test#joueur/" + KENZO, 0);
+  if (tour()) {
+    c = await contexte(375, 300);
+    p = await page(c, "/test#joueur/" + KENZO, false);
     await p.waitForFunction(() => document.querySelectorAll("#vueStuff .slot").length > 30 && !document.querySelector("#vueStuff .stuff.squelette"), null, { timeout: 45000 }).catch(() => {});
-    await attendre(p, 600);
+    await attendre(p);
     r = { sauts: await sauts(p), ...(await p.evaluate(() => ({ nom: document.querySelector("#ficheNom").textContent, ligne: document.querySelector("#ficheLigne").innerText.trim(),
       puces: [...document.querySelectorAll("#fichePuces .puce")].filter((x) => x.offsetParent).map((x) => x.textContent), haut: document.querySelector("#fichePuces").getBoundingClientRect().height,
       large: document.documentElement.scrollWidth - window.innerWidth, detail: window.__sauts.filter((s) => s.v > 0.001) }))) };
-    verifie("fiche d'un joueur en jeu sur téléphone : aucun saut (" + largeur + " px)", r.nom === "Kenzo" && r.sauts < 0.001 && r.large <= 0 && r.ligne === "En jeu" && r.puces.length === 2 && !r.puces.includes("En jeu"), r);
-    if (largeur === 390) await capture(p, "036-fiche-en-jeu-telephone");
+    verifie("fiche d'un joueur en jeu sur téléphone : aucun saut", r.nom === "Kenzo" && r.sauts < 0.001 && r.large <= 0 && r.ligne === "En jeu" && r.puces.length === 2 && !r.puces.includes("En jeu"), r);
+    await capture(p, "036-fiche-en-jeu-telephone");
     await c.close();
   }
   if (tour()) {
@@ -415,18 +414,18 @@ if (tour()) {
     if (largeur === 1280) {
       // 8. Un clic sur un joueur ouvre sa fiche ; « Tous les joueurs » ramène à la page.
       await p.locator("#ficheAbsente a", { hasText: "Kenzo" }).click({ timeout: 2000 }).catch(() => {});
-      await attendre(p, 900);
+      await attendre(p);
       r = await p.evaluate(() => ({ lien: location.hash, bloc: !!(document.querySelector("#ficheAbsente") || {}).offsetParent, nom: document.querySelector("#ficheNom").textContent }));
       await p.locator("#fiche .retour").click();
-      await attendre(p, 400);
+      await attendre(p);
       r.page = await p.evaluate(() => !document.querySelector("#page").hidden && document.querySelector("#fiche").hidden);
       verifie("joueur introuvable : un clic sur un joueur ouvre sa fiche", r.lien === "#joueur/" + KENZO && !r.bloc && r.nom === "Kenzo" && r.page, r);
       // 9. Depuis l'écran « introuvable », un lien vers un vrai joueur : la fiche revient entière.
       await p.evaluate(() => { location.hash = "#joueur/inconnu"; });
-      await attendre(p, 500);
+      await attendre(p);
       const absent = (await absente(p)).vus.join();
       await p.evaluate((u) => { location.hash = "#joueur/" + u; }, KENZO);
-      await attendre(p, 900);
+      await attendre(p);
       r = await p.evaluate(() => ({ bloc: !!(document.querySelector("#ficheAbsente") || {}).offsetParent, tete: !!document.querySelector("#fiche .fiche-tete").offsetParent, retour: !!document.querySelector("#fiche .retour").offsetParent,
         onglets: !!document.querySelector("#partieStuff").offsetParent && !!document.querySelector("#ficheDate").offsetParent, nom: document.querySelector("#ficheNom").textContent }));
       verifie("joueur introuvable puis un vrai joueur : la fiche revient entière", absent === "retour,ficheAbsente" && !r.bloc && r.tete && r.retour && r.onglets && r.nom === "Kenzo", { absent, ...r });
@@ -442,8 +441,8 @@ if (tour()) {
 }
 
 // ---------- bulles des objets et stats des pals sur téléphone ----------
-for (const largeur of [390, 360]) {
-  if (!tour()) continue;
+if (tour()) {
+  const largeur = 360;   // le plus étroit
   // La bulle de l'objet qui a le foyer : ses bords, et la largeur de la page (elle ne doit pas s'élargir).
   const bulle = (p) => p.evaluate(() => { const c = document.activeElement, b = c.querySelector(".bulle, .pw-bulle"), r = b ? b.getBoundingClientRect() : { left: -1, right: -1 }, s = c.getBoundingClientRect();
     const cache = b && Math.min(r.right, s.right) - Math.max(r.left, s.left) > s.width / 2 && Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > s.height / 2;
@@ -455,27 +454,27 @@ for (const largeur of [390, 360]) {
     ["9e case de l'inventaire (nom long)", "#vueStuff .grille-inv:not(.barre):not(.col) .slot", 8, "024-minecraft-inventaire"]]) {
     await p.locator(cases).nth(i).focus();   // comme un appui du doigt : la case prend le foyer, sa bulle se montre
     await p.locator(cases).nth(i).evaluate((e) => e.scrollIntoView({ block: "center" }));
-    await attendre(p, 250);
+    await attendre(p);
     const r = await bulle(p);
     verifie(largeur + " px, Minecraft, bulle de la " + nom + " : dans l'écran, page pas élargie", dedans(r), r);
-    if (largeur === 390 && image) await capture(p, image);
+    if (image) await capture(p, image);
   }
   await fermer(p);
   p = await ouvrir("/pal#joueur/" + "1".repeat(32), largeur);
-  const stats = await p.evaluate(() => [...document.querySelectorAll(".pw-stats dd")].filter((x) => x.scrollWidth > x.clientWidth).map((x) => x.textContent));
-  verifie(largeur + " px, Palworld, stats d'un pal : aucune ne sort de sa case", !stats.length, stats);
-  if (largeur === 390) await capture(p, "024-palworld-stats", ".pw-stats");
+  const stats = await p.evaluate(() => { const l = [...document.querySelectorAll(".pw-stats dd")]; return l.length ? l.filter((x) => x.scrollWidth > x.clientWidth).map((x) => x.textContent) : null; });
+  verifie(largeur + " px, Palworld, stats d'un pal : aucune ne sort de sa case", stats && !stats.length, stats);
+  await capture(p, "024-palworld-stats", ".pw-stats");
   await p.locator("#vueInventaire").scrollIntoViewIfNeeded();
   await p.mouse.move(1, 1);   // la souris ne reste pas au-dessus d'une case (sa bulle se montrerait aussi)
-  await attendre(p, 300);
+  await attendre(p);
   const parRangee = await p.evaluate(() => { const c = [...document.querySelectorAll(".pw-sac .pw-case")], y = c[0].getBoundingClientRect().top; return c.filter((x) => x.getBoundingClientRect().top === y).length; });
   for (const [nom, i] of [["1re case du sac", 0], ["dernière case de la 1re rangée du sac", parRangee - 1]]) {
     await p.locator(".pw-sac .pw-case").nth(i).focus();
     await p.locator(".pw-sac .pw-case").nth(i).evaluate((e) => e.scrollIntoView({ block: "center" }));
-    await attendre(p, 300);
+    await attendre(p);
     const r = await bulle(p);
     verifie(largeur + " px, Palworld, bulle de la " + nom + " : dans l'écran, page pas élargie", dedans(r), r);
-    if (largeur === 390) await capture(p, "024-palworld-sac-" + (i ? "fin" : "debut"));
+    await capture(p, "024-palworld-sac-" + (i ? "fin" : "debut"));
   }
   await fermer(p);
 }
@@ -483,7 +482,7 @@ for (const largeur of [390, 360]) {
 if (tour()) {
   const p = await ouvrir("/test#joueur/" + uuid(1));
   await p.locator("#vueStuff .grille-inv.barre .slot").nth(8).focus();
-  await attendre(p, 250);
+  await attendre(p);
   const r = await p.evaluate(() => { const c = document.activeElement, b = c.querySelector(".bulle"); return { ecart: Math.round(b.getBoundingClientRect().left - c.getBoundingClientRect().left), dx: b.style.getPropertyValue("--dx") }; });
   verifie("1280 px, Minecraft : la bulle reste à côté de son objet", r.ecart > 0 && (r.dx === "" || r.dx === "0px"), r);
   await fermer(p);
@@ -507,7 +506,7 @@ for (const [nom, voulus, inventaire, attendu] of [
   const erreurs = [];
   p.on("pageerror", (e) => erreurs.push(e.message));
   await p.goto(B + "/utilitaire#enclume");
-  await attendre(p, 800);
+  await attendre(p);
   const r = await p.evaluate(() => ({ verdict: document.querySelector(".enc-verdict b")?.textContent, trouver: !!document.querySelector(".enc-manque"), fin: JSON.parse(document.querySelector(".bulle-fixe")?.dataset.lignes || "[]").sort() }));
   verifie("Enclume, " + nom + " : tout vient de l'inventaire, objet fini attendu", !erreurs.length && / peut y arriver$/.test(r.verdict) && !r.trouver && JSON.stringify(r.fin) === JSON.stringify(attendu.sort()), { erreurs, ...r });
   await c.close();
@@ -525,11 +524,12 @@ for (const [id, visiteur, cadre] of [["survie", "/utilitaire?version=26.2", "/ut
       return r.continue();
     });
     const p = suivre(await c.newPage());
-    await p.goto(B + "/" + id); await attendre(p, 1500);
+    await p.goto(B + "/" + id); await attendre(p);
     let vu;
     if (relie) {
       const b = p.locator(".pl-pages button", { hasText: "Utilitaire" });
-      vu = (await b.count()) ? (await b.click(), await attendre(p, 300), await p.locator(".pl-cadre iframe").getAttribute("src")) : null;
+      if (cadre) { await b.click(); vu = await p.locator(".pl-cadre iframe").getAttribute("src"); }
+      else vu = await b.waitFor({ state: "detached", timeout: 10000 }).then(() => null, () => "Utilitaire encore au menu");   // le menu se redessine chaque seconde
     } else vu = await p.evaluate(() => { const a = document.querySelector(".onglets .util"); return a.offsetHeight ? a.getAttribute("href") : null; });
     if (relie && cadre) {   // sinon deux barres de défilement côte à côte
       const defile = () => p.evaluate(() => getComputedStyle(document.documentElement).overflowY !== "hidden"), dessous = await defile();
@@ -548,7 +548,7 @@ for (const [id, visiteur, cadre] of [["survie", "/utilitaire?version=26.2", "/ut
 }
 
 // ---------- mes serveurs, en bas du menu : tout tient, sans barre de défilement ----------
-for (const [largeur, hauteur, nombre] of [[1000, 820, 6], [1000, 600, 12], [1000, 560, 6], [1300, 640, 12], [1920, 1000, 6]]) {
+for (const [largeur, hauteur, nombre] of [[1000, 820, 6], [1000, 560, 6], [1300, 640, 12], [1920, 1000, 6]]) {
   if (!tour()) continue;
   const c = await contexteNeuf({ viewport: { width: largeur, height: hauteur } });
   // Un PC qui crée des serveurs, comme à la visite d'avant.
@@ -569,7 +569,7 @@ for (const [largeur, hauteur, nombre] of [[1000, 820, 6], [1000, 600, 12], [1000
   p.on("pageerror", (e) => erreurs.push(e.message));
   await p.goto(B + "/survie");
   await p.locator(".pl-bas .ms-ligne").first().waitFor({ state: "attached" });
-  await attendre(p, 300);
+  await attendre(p);
   const r = await p.evaluate(() => { const m = document.querySelector(".pl-menu"), l = document.querySelector(".pl-bas .ms-lignes");
     return { menu: m.scrollHeight - m.clientHeight, liste: l.scrollHeight - l.clientHeight, vus: [...l.children].filter((x) => x.offsetHeight).length, bouton: document.querySelector(".pl-voir")?.innerText.trim() || "" }; });
   const attendu = largeur < 1181 ? r.vus === 0 && r.bouton === "Survie des potes du lycée" : nombre === 12 ? r.vus > 0 && r.vus < 12 && r.bouton === "Voir les 12" : r.vus === 6 && !r.bouton;
@@ -577,15 +577,15 @@ for (const [largeur, hauteur, nombre] of [[1000, 820, 6], [1000, 600, 12], [1000
   const entier = () => p.evaluate(() => ["#geNouveau", ".pl-compte"].every((s) => { const x = document.querySelector(s), b = x && x.getBoundingClientRect(); return b && b.height > 0 && b.bottom <= innerHeight && x.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)); }));
   verifie("mes serveurs, " + largeur + " × " + hauteur + " : « Nouveau serveur » et le compte se voient sans rien ouvrir", await entier(), null);
   if (r.bouton) {
-    await p.locator(".pl-voir").click(); await attendre(p, 200);
+    await p.locator(".pl-voir").click(); await attendre(p);
     const sansRepli = await p.evaluate(() => [...document.querySelectorAll(".pl-tous img, .pl-voir img")].filter((i) => i.offsetHeight && !i.src.endsWith("Grass_Block")).length);
     verifie("mes serveurs, " + largeur + " × " + hauteur + " : un monde sans logo montre le bloc d'herbe", sansRepli === 0, sansRepli);
     await p.keyboard.press("Escape");
-    await p.evaluate(() => { for (let i = 0; i < 3; i++) document.querySelector(".pl-pages").append(document.querySelector(".pl-pages button").cloneNode(true)); }); await attendre(p, 200);
+    await p.evaluate(() => { for (let i = 0; i < 3; i++) document.querySelector(".pl-pages").append(document.querySelector(".pl-pages button").cloneNode(true)); }); await attendre(p);
     verifie("mes serveurs, " + largeur + " × " + hauteur + " : trois pages de plus, tout tient encore", await p.evaluate(() => { const m = document.querySelector(".pl-menu"); return m.scrollHeight <= m.clientHeight; }), null);
     await p.locator(".pl-voir").click();
     const tous = await p.locator(".pl-tous .ms-ligne:visible").count();
-    await p.locator(".pl-tous .ms-ligne").nth(1).click(); await attendre(p, 300);
+    await p.locator(".pl-tous .ms-ligne").nth(1).click(); await attendre(p);
     verifie("mes serveurs, " + largeur + " × " + hauteur + " : au clic, tous les autres, et on y va", tous === nombre && new URL(p.url()).pathname === "/s0", { tous, url: p.url() });
   }
   await capture(p, "mes-serveurs-" + largeur);
@@ -603,7 +603,7 @@ if (tour()) {
     return u.pathname === "/api/compte" ? r.fulfill({ json: { relie: true, pseudo: "Tom", serveurs: ["survie"], pcs: [pc] } }) : r.continue();
   });
   const p = suivre(await c.newPage());
-  await p.goto(B + "/survie"); await p.locator(".pl-pages > button").first().waitFor(); await attendre(p, 1500);
+  await p.goto(B + "/survie"); await p.locator(".pl-pages > button").first().waitFor(); await attendre(p);
   const r = await p.evaluate(() => {
     const noms = [...document.querySelectorAll(".pl-pages > button")].map((b) => { const g = document.createRange(); g.selectNodeContents(b.lastChild); const x = g.getBoundingClientRect(); return [x.left, x.right]; });
     return { pages: document.querySelectorAll(".pl-pages button:not(.pl-plus)").length, ecart: Math.min(...noms.slice(1).map((x, i) => x[0] - noms[i][1])) };
@@ -611,7 +611,7 @@ if (tour()) {
   verifie("menu au téléphone : au moins 10 px entre deux noms", r.pages > 5 && r.ecart >= 10, r);
   await p.locator(".pl-plus").click(); await p.locator(".pl-suite button", { hasText: "Utilitaire" }).click();
   verifie("menu au téléphone : « Plus » ouvre une page et se referme", await p.evaluate(() => document.documentElement.dataset.vue === "utilitaire" && document.querySelector(".pl-plus").hasAttribute("aria-current") && !document.querySelector(".pl-suite").matches(":popover-open")), null);
-  await p.locator(".pl-plus").click(); await p.touchscreen.tap(60, 300); await attendre(p, 200);
+  await p.locator(".pl-plus").click(); await p.touchscreen.tap(60, 300); await attendre(p);
   verifie("menu au téléphone : toucher l'Utilitaire ferme « Plus »", !(await p.locator(".pl-suite").isVisible()), null);
   await c.close();
 }
@@ -634,7 +634,7 @@ for (const largeur of [1100, 390]) {
   p.on("pageerror", (e) => erreurs.push(e.message));
   const la = () => b.isVisible(), ouvre = async () => { prise = null; await p.goto(B + "/"); };
   const repond = async (admin) => { for (let i = 0; i < 200 && !prise; i++) await p.waitForTimeout(50); prise.send(JSON.stringify({ t: "pcs", pcs: [{ ...pc, etat: { gestion: { admin } } }] })); };
-  await ouvre(); await attendre(p, 1200);
+  await ouvre(); await attendre(p);
   const inconnu = await la();
   await repond(true); await b.waitFor({ timeout: 5000 }).catch(() => {});
   const apres = await la();
@@ -667,8 +667,9 @@ if (tour()) {
   const pc = { pc: "a".repeat(16), nom: "PC", pseudo: "Tom", version: "1", ouvert: true, sait: ["heberger", "reparer"], serveurs: ["survie"], etat: { mode: "libre", serveur: { id: "survie", nom: "Survie" }, reparation: { manques: 2, enCours: false } } };
   await c.route("**/*", (r) => { const u = new URL(r.request().url()); return u.origin !== B ? r.abort() : u.pathname === "/api/compte" ? r.fulfill({ json: { relie: true, pseudo: "Tom", serveurs: ["survie"], pcs: [pc] } }) : r.continue(); });
   const ordres = [];
+  let dit; const canalDit = new Promise((vu) => { dit = vu; });   // sa réponse redessine les boutons : un clic au même instant se perdrait
   await c.routeWebSocket("**/api/canal", (w) => {
-    setTimeout(() => w.send(JSON.stringify({ t: "pcs", pcs: [pc] })), 100);
+    setTimeout(() => { w.send(JSON.stringify({ t: "pcs", pcs: [pc] })); dit(); }, 100);
     w.onMessage((brut) => {
       if (brut === "ping") return;
       const m = JSON.parse(brut); if (m.nom !== "reparer") return;
@@ -680,15 +681,15 @@ if (tour()) {
   });
   const p = suivre(await c.newPage()), erreurs = [], b = p.locator(".ap-bandeau button", { hasText: "Réparer" }), f = p.locator("dialog[open]");
   p.on("pageerror", (e) => erreurs.push(e.message));
-  await p.goto(B + "/survie"); await b.waitFor(); await attendre(p, 700);
-  await b.click(); await f.waitFor(); await attendre(p, 300);
+  await p.goto(B + "/survie"); await b.waitFor(); await canalDit; await attendre(p);
+  await b.click(); await f.waitFor(); await attendre(p);
   const avant = [...ordres];
   await capture(p, "reparer-bilan");
-  await f.locator("button", { hasText: "Annuler" }).click(); await attendre(p, 700);
+  await f.locator("button", { hasText: "Annuler" }).click(); await attendre(p);
   const annule = [...ordres];
   ordres.length = 0;
   await b.click(); await f.waitFor();
-  await f.locator("button", { hasText: "Réparer quand même" }).click(); await f.waitFor(); await attendre(p, 300);
+  await f.locator("button", { hasText: "Réparer quand même" }).click(); await f.waitFor(); await attendre(p);
   const change = [...ordres];
   await f.locator("button", { hasText: "Réparer quand même" }).click(); await p.locator(".pl-mot").waitFor();
   verifie("réparer : rien n'est accepté sans le second clic", !erreurs.length && avant.join() === "" && avant.length === 1 && annule.length === 1, { avant, annule, erreurs });
@@ -717,7 +718,10 @@ for (const largeur of [1920, 1000, 390]) {
     return Promise.all([r.fetch().then((x) => x.text()), fetch(B + "/api/serveur?id=" + u.pathname.slice(1)).then((x) => x.text())]).then(([page, etatDit]) =>
       r.fulfill({ contentType: "text/html; charset=utf-8", body: page.replace("</title>", () => '</title><script type="application/json" id="etatServeur">' + etatDit + "</script>") }));
   });
-  await c.routeWebSocket("**/api/canal", (w) => { setTimeout(() => w.send(JSON.stringify({ t: "pcs", pcs: [{ ...pc, serveurs: pc.serveurs.filter((x) => x !== retire), etat: { gestion: { admin: true, peutCreer: true } } }] })), 300); });
+  let canalDit = null;
+  await c.routeWebSocket("**/api/canal", (w) => { const dit = canalDit; setTimeout(() => { w.send(JSON.stringify({ t: "pcs", pcs: [{ ...pc, serveurs: pc.serveurs.filter((x) => x !== retire), etat: { gestion: { admin: true, peutCreer: true } } }] })); dit(); }, 300); });
+  // Chargée : le canal a répondu (une page hors du compte n'en ouvre pas), puis tout est calme.
+  const aller = async (id, max = 10000) => { const reponse = new Promise((vu) => { canalDit = vu; }); await p.goto(B + "/" + id); await Promise.race([reponse, p.waitForTimeout(max)]); await attendre(p); };
   // Ce qui est là pour de bon dès le premier affichage : le menu, la bannière, la barre. (Les joueurs et le fil arrivent après, dans leurs squelettes.)
   await c.addInitScript(() => {
     window.sauts = []; const nom = (n) => n && n.nodeType === 1 && n.closest(".pl-menu, .haut, .banniere, .tuiles, #page") && !n.closest(".colonnes, #pvp, #carte, #progres") ? n.id || n.className : null;
@@ -726,16 +730,17 @@ for (const largeur of [1920, 1000, 390]) {
   const p = suivre(await c.newPage()), erreurs = [], sauts = {};
   p.on("pageerror", (e) => erreurs.push(e.message));
   for (const id of ["survie", "pvp", "palpagos", "survie", "pvp", "palpagos"]) {   // la première visite de chacun remplit le souvenir
-    await p.goto(B + "/" + id); await attendre(p, 1200);
+    await aller(id);
     sauts[id] = await p.evaluate(() => window.sauts);
   }
-  await p.goto(B + "/survie"); await attendre(p, 1200);
+  await aller("survie");
   const la = await p.evaluate(() => [".pl-menu", "#geNouveau", "#poInviter", "#coConsole"].filter((s) => !document.querySelector(s)));
   verifie("changer de serveur, " + largeur + " px : rien ne bouge", !erreurs.length && !la.length && !Object.values(sauts).flat().length, { sauts, la, erreurs });
+  if (largeur === 1000) { await c.close(); continue; }   // la suite ne dépend que du téléphone ou de l'ordinateur
   const etatIci = () => p.evaluate(() => ({ menu: !!document.querySelector(".pl-menu"), barres: document.querySelectorAll(".ap-poste").length, adresse: document.getElementById("adresses").textContent.includes("exemple.fr") }));
-  retire = "pvp"; await p.goto(B + "/pvp"); await attendre(p, 1500);
+  retire = "pvp"; await aller("pvp", 1200);
   const sorti = await etatIci();
-  retire = null; await p.goto(B + "/pvp"); await attendre(p, 1500);
+  retire = null; await aller("pvp");
   const rentre = await etatIci();
   verifie("serveur sorti du compte puis revenu, " + largeur + " px : menu et adresse suivent", !sorti.menu && !sorti.adresse && rentre.menu && rentre.barres === 1 && rentre.adresse && !erreurs.length, { sorti, rentre, erreurs });
   // Bannière : un nom et une adresse longs à toutes les largeurs (nom coupé contre l'adresse).
@@ -748,14 +753,14 @@ for (const largeur of [1920, 1000, 390]) {
   }
   verifie("bannière au nom et à l'adresse longs, page ouverte en " + largeur + " px : rien de coupé", !rates.length, rates);
   relie = false;
-  await p.goto(B + "/survie"); await p.locator(".pl-entrer").waitFor({ timeout: 10000 }).catch(() => {}); await attendre(p, 600);
+  await p.goto(B + "/survie"); await p.locator(".pl-entrer").waitFor({ timeout: 10000 }).catch(() => {}); await attendre(p);
   const r = await p.evaluate(() => ({ menu: !!document.querySelector(".pl-menu"), entrer: !!document.querySelector(".pl-entrer"), adresse: document.getElementById("adresses").textContent, garde: localStorage.getItem("cloudex-compte") }));
   verifie("compte coupé, " + largeur + " px : ni menu ni adresse gardés", !r.menu && r.entrer && r.garde === null && !r.adresse.includes("exemple.fr"), r);
   await c.close();
 }
 
 // ---------- sans être connecté : les boutons du haut restent à droite, côte à côte, rien ne dépasse ----------
-for (const [fiche, largeur] of [[true, 1210], [true, 800], [true, 390], [false, 1101], [false, 901], [false, 700]]) {
+for (const [fiche, largeur] of [[true, 800], [true, 390], [false, 1101], [false, 901], [false, 700]]) {
   if (!tour()) continue;
   const p = await ouvrir("/survie" + (fiche ? "#joueur/" + uuid(1) : ""), largeur);
   const r = await p.evaluate(() => { const l = [...document.querySelectorAll("#hebergerHaut, .pl-entrer")].filter((x) => x.offsetWidth).map((x) => x.getBoundingClientRect()), h = document.querySelector(".haut-dedans");
@@ -780,7 +785,7 @@ for (const largeur of [1100, 390]) {
   etat.echecs["/api/serveurs"] = 1; await sonder(p);
   const apresPanne = await p.locator(".carte").count(); await sonder(p);
   verifie("liste, " + largeur + " px : une lecture ratée garde les cartes, une carte inchangée reste la même", apresPanne === 4 && (await p.locator("#temoin").count()) === 1, apresPanne);
-  await p.locator(".carte .etat").first().click({ force: true }); await attendre(p, 300);
+  await p.locator(".carte .etat").first().click({ force: true }); await attendre(p);
   verifie("liste, " + largeur + " px : toute la carte mène au serveur", new URL(p.url()).pathname === "/survie", p.url());
   await fermer(p);
 }

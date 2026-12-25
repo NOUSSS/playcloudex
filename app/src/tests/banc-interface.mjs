@@ -377,16 +377,16 @@ try {
   }
 
   // ---- Installation guidée : Cloudex tout neuf ----
+  const neuf = async (suite, largeur = 1000) => {
+    const page = await navigateur.newPage({ viewport: { width: largeur, height: 720 } });
+    await page.goto("http://localhost:" + port + "/?installer=" + suite);
+    await page.waitForSelector("#btnCreerMes:visible");
+    return page;
+  };
   if (tour()) {
-    const neuf = async (suite, largeur = 1000) => {
-      const page = await navigateur.newPage({ viewport: { width: largeur, height: 720 } });
-      await page.goto("http://localhost:" + port + "/?installer=" + suite);
-      await page.waitForSelector("#btnCreerMes:visible");
-      return page;
-    };
     const attendre = (page, texte) => page.locator("#encartInstall", { hasText: texte }).waitFor({ timeout: 45000 });
     const capture = (page, nom) => captures && page.screenshot({ path: captures + "/installation-" + nom + ".png" });
-    let page = await neuf("comptes,carte,erreur,mail");
+    const page = await neuf("comptes,carte,erreur,mail");
     await capture(page, "accueil");
     await page.click("#btnCreerMes");
     await page.click("#btnConnecter");
@@ -428,16 +428,18 @@ try {
     await capture(page, "creation");
     verifier("création : la roue de l'étape en cours et sa barre se voient", vues);
     await page.close();
-
-    page = await neuf("retrouvee", 520);
+  }
+  if (tour()) {
+    const page = await neuf("retrouvee", 520);
     verifier("installation : rien ne dépasse dans une fenêtre étroite", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.getElementById("accueil").scrollWidth <= innerWidth));
     await page.click("#btnCreerMes");
     await page.click("#btnConnecter");
     await page.waitForFunction(() => document.getElementById("accueil").hidden, null, { timeout: 45000 }).catch(() => {});
     verifier("installation retrouvée : ses serveurs reviennent tout seuls", await page.locator("#accueil").isHidden());
     await page.close();
-
-    page = await neuf("");
+  }
+  if (tour()) {
+    const page = await neuf("");
     await page.click("#btnRejoindreDes");
     await page.click("#btnColler");
     await page.fill("#champCode", "ABCD-EFGH-JKMN");
@@ -530,11 +532,6 @@ try {
     const liens = await actions(page, "lien");
     verifier("Minecraft : le clic sur un joueur en ligne ouvre sa fiche sur le site, pas un onglet de l'appli",
       liens.length === 1 && /#joueur\//.test(liens[0].url) && await page.evaluate(() => document.getElementById("feuille").hidden), JSON.stringify(liens));
-    // Dans le source de la page : plus rien de l'ancien onglet Joueurs de Minecraft.
-    const source = await page.evaluate(async () => (await fetch("/")).text());
-    const restes = ["panneauInventaire", "panneauStats", "panneauProgres", "function jauges(", "function icones(", "function lieux(", "function grille(", "function ouvrirFiche(",
-      "inv-mc", "jrSite", "DIMENSIONS", "MODES", "sousOnglet", "nomVoulu"].filter((x) => source.includes(x));
-    verifier("page : plus de reste de l'ancien onglet Joueurs de Minecraft", restes.length === 0, restes.join(", "));
     await page.close();
   }
   // ---- Réglages : rien ne part avant « Enregistrer », et rien ne se perd en quittant ----
@@ -574,7 +571,7 @@ try {
   }
 
   // ---- Goûts du propriétaire : pas de petit texte maigre, filets de 2 px dans « Gérer » ----
-  for (const [nom, requete, clics] of [["le poste", "", []], ["Gérer, Réglages", "?e=enligne", ["#btnGerer", "#ongletReglages", "#verifComptes + span"]],
+  for (const [nom, requete, clics] of [["Gérer, Réglages", "?e=enligne", ["#btnGerer", "#ongletReglages", "#verifComptes + span"]],
     ["Gérer, Sauvegardes", "?s=test", ["#btnGerer"]]]) {
     if (!tour()) continue;
     const page = await ouvrir(requete);

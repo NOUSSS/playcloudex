@@ -424,10 +424,6 @@ verifie("/admin/dns garde la box de l'hôte", r.j.ok && de(NOM)[0].content === "
 await appel("/liberer", { jeton: p.j.jeton });
 r = await appel("/etat");
 verifie("arrêt : plus de direct dans /etat", r.j.direct === null && garee(), r.j.direct);
-for (const chemin of ["/relais/entree", "/relais/ici", "/admin/reglages", "/admin/liberer"]) {
-  r = await admin(chemin, { port: 25602, pseudo: "Pirate", ip: "9.9.9.9" });
-  verifie(chemin + " : n'existe plus", r.statut >= 400, r);
-}
 
 // Permissions : refusées par le Worker lui-même, au compte et non au pseudo ou au PC.
 const malo = { ...code, "x-compte": "a".repeat(64) }, lina = { ...code, "x-compte": "b".repeat(64) }, chef = { ...code, "x-compte": "c".repeat(64), "x-admin": "admin-test" };

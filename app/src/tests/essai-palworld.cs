@@ -106,7 +106,7 @@ static class EssaiPalworld
         s = Lancer(12, out erreur);
         Cas("Steam refuse la connexion : pareil", s >= 0 && erreur == null && !MiseAJourDemandee(), Vu(s, erreur));
 
-        Script("cd '" + Path.GetDirectoryName(steamcmd) + "'; case \"$*\" in *app_info_print*) mkdir -p package; echo un > package/tmp$$; sleep 5; " + INFOS + ";; *) echo \"Success! App '2394010' fully installed.\";; esac");
+        Script("cd '" + Path.GetDirectoryName(steamcmd) + "'; case \"$*\" in *app_info_print*) mkdir -p package; echo un > package/tmp$$; sleep 3; " + INFOS + ";; *) echo \"Success! App '2394010' fully installed.\";; esac");
         s = Lancer(20, out erreur);
         Cas("SteamCMD se met à jour lentement : on le laisse finir", s >= 0 && erreur == null && MiseAJourDemandee(), Vu(s, erreur));
 

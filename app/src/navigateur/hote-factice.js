@@ -337,7 +337,7 @@
     // Dialogue « Créer un serveur » : comme --apercu (versions, mondes de ce PC). ?sans-monde : aucun.
     infosCreation() {
       if (guidee) infosDomaines();
-      poster({ type: "infosCreation", versionConseillee: "26.3", versions: ["26.4.1", "26.4", "26.3", "26.2", "26.1.2", "1.21.11"], ids: serveurs.map((x) => x.id).filter((x) => x !== "palworld"),
+      poster({ type: "infosCreation", versionConseillee: "26.3", versions: ["26.4.1", "26.4", "26.3", "26.2", "26.1.2", "1.21.11", "1.21.9"], ids: serveurs.map((x) => x.id).filter((x) => x !== "palworld"),
         mondes: params.has("sans-monde") ? [] : [
           { jeu: "minecraft", chemin: "C:\\Users\\Moi\\AppData\\Roaming\\.minecraft\\saves\\Survie solo", nom: "Survie solo", version: "26.2", taille: 312e6, date: maintenant() - 20 * 3600000, refus: null },
           { jeu: "palworld", chemin: "C:\\Users\\Moi\\AppData\\Local\\Pal\\Saved\\SaveGames\\76561190000000001\\3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5D", monde: "3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5D",

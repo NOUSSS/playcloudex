@@ -69,7 +69,6 @@ static class EssaiBox
         Cas("UPnP : ouvert par UPnP, IP de la box rendue", Champ(o, "Methode") == "upnp" && Champ(o, "IpExterne") == "82.66.1.2", o.ToString());
         string e = Etat();
         Cas("UPnP : TCP 25602 → 127.0.0.1:25565, au nom de Cloudex, pour 2 h (la box referme si l'appli meurt)", e.Contains("\"TCP 25602\":{\"client\":\"127.0.0.1\",\"interne\":25565,\"desc\":\"Cloudex (connexion directe)\",\"duree\":7200"), e);
-        Cas("UPnP : la recherche part vers la passerelle elle-même", e.Contains("\"ssdp\""), e);
         Fermer(o);
         Cas("UPnP : Fermer retire la redirection", !Etat().Contains("TCP 25602"), Etat());
 

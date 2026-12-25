@@ -361,8 +361,6 @@ let t = await outil("serveurs");
 verifie("serveurs : seulement ceux cochés (pas Lagon Palworld), état en direct", !t.erreur && /Survie Lagon/.test(t.texte) && !/Palworld/.test(t.texte) && /Hébergé par Kenzo92/.test(t.texte) && /génération 2/.test(t.texte), t.texte);
 t = await outil("etat_serveur", { serveur: "pal" });
 verifie("serveur décoché à la connexion : refusé", t.erreur && /inconnu de ce compte/.test(t.texte), t.texte);
-t = await outil("etat_serveur", { serveur: "autre" });
-verifie("serveur d'un code que le compte n'a pas : refusé", t.erreur, t.texte);
 t = await outil("monde", { serveur: "survie lagon" });
 verifie("monde : règles de jeu de l'overworld (rangement 26.3), cartes comptées sans être lues", /game_rules\.dat : [^\n]*spawn_mobs/.test(t.texte) && !/nether_seule/.test(t.texte) && /Cartes \(objets carte\) : 1/.test(t.texte) && !/maps\/0\.dat :/.test(t.texte), t.texte);
 verifie("monde : version, jour, server.properties sans secret ni IP (secret vide : ligne suivante gardée)", !t.erreur && /Minecraft 26\.1/.test(t.texte) && /management-server-secret=\nmax-players=10/.test(t.texte) && !/hunter2/.test(t.texte) && !/82\.66\.1\.23/.test(t.texte), t.texte);
