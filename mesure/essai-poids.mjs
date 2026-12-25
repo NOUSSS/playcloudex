@@ -27,7 +27,7 @@ async function ouvrir({ sans = false } = {}) {
     try { if (!nav) nav = await chromium.connectOverCDP("http://127.0.0.1:9333"); p = nav.contexts().flatMap((c) => c.pages()).find((x) => x.url().startsWith(B)); if (p) break; } catch { nav = null; } await dormir(250); }
   if (!p) throw new Error("pas de page du site ; journal : " + journal().slice(jj));
   if (sans) return null;
-  let r = null; for (let i = 0; i < 160; i++) { try { r = await lire(); if (r.cartes && r.menu) break; } catch {} await dormir(250); }
+  let r = null; for (let i = 0; i < 160; i++) { try { r = await lire(); if (r.cartes && r.menu && r.dcl && r.fcp) break; } catch {} await dormir(250); }
   await dormir(500); return bilan(await lire());
 }
 const bilan = (r) => ({ ...r, cookie: r.cookie === "f" ? "f" : r.cookie.split(".").filter(Boolean).length + " noms", pages: e.demandes.filter((d) => d.page && /^document$/.test(d.dest)).map((d) => d.chemin + (d.cc ? " (" + d.cc + ")" : "") + " " + Math.round(d.octets / 1024) + " Ko"), m: e.demandes.filter((d) => d.m).length, local: /Interface locale à la place/.test(journal().slice(jj)) });
@@ -62,7 +62,7 @@ try {
   e.site = "suivante"; await fermer(); r = await ouvrir(); dire("puis de nouveau la nouvelle : légère, ses morceaux toujours là", !r.dedans && r.m === 0 && r.cartes > 0, r);
   // Lien lent (400 ms, 50 ko/s) : ouverture de la fenêtre, une fois chacun son tour
   const t = { ancien: [], suivante: [] }; e.lent = true;
-  for (let i = 0; i < 4; i++) for (const s of ["ancien", "suivante"]) { e.site = s; await fermer(); r = await ouvrir(); t[s].push([r.fcp, r.dcl]); if (s === "suivante" && r.dedans) dire("mesure : pas légère", false, r); }
+  for (let i = 0; i < 6; i++) for (const s of ["ancien", "suivante"]) { e.site = s; await fermer(); r = await ouvrir(); t[s].push([r.fcp, r.dcl]); if (s === "suivante" && r.dedans) dire("mesure : pas légère", false, r); }
   const med = (l) => l.sort((a, b) => a - b)[l.length >> 1]; for (const s in t) console.log("LENT " + s + " : 1er affichage " + med(t[s].map((x) => x[0])) + " ms, page prête " + med(t[s].map((x) => x[1])) + " ms ; " + JSON.stringify(t[s]));
 } catch (x) { mal++; console.log("ECHEC " + x.stack + "\n" + journal().slice(-3000)); if (p) await p.screenshot({ path: join(sorties, "echec.png") }).catch(() => {}); }
 await fermer(); console.log(mal ? mal + " échec(s)" : "== Tout est bon"); process.exit(mal ? 1 : 0);
