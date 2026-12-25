@@ -152,7 +152,7 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   seulement la branche de base, l'objectif en une phrase et la profondeur, jamais son propre
   raisonnement. « Aucun bug » est une réponse normale ; vérifier chaque bug rapporté avant de le
   corriger. Pas de relecture pour une PR sans code (notice, consigne, image) : relire soi-même suffit.
-- Un problème vu chez les joueurs, un gros défaut trouvé par un audit ou une même correction demandée deux fois ne se corrige pas
+- Un problème vu chez les joueurs, un gros défaut d'audit ou une correction demandée deux fois ne se corrige pas
   seulement : d'abord une conception qui rend l'erreur impossible, sinon une vérification rapide qui échoue
   sur l'ancien code et dit quoi faire (banc, script de `app/src/tests/`), sinon une règle générale en une ligne.
   Chercher aussi le même défaut ailleurs. Une règle que l'ancien code viole garde une liste
