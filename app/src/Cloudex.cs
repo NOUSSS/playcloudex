@@ -1053,10 +1053,11 @@ namespace Cloudex
         bool invitation;                        // premier lancement venu d'une invitation : son serveur s'ajoute tout seul
         bool migration;                         // installation d'avant les codes : on récupère le code de son serveur
         bool migrationEnCours, autresEnCours, autoLance;
-        DateTime prochaineMigration, prochainesInfos, prochainsAutres, prochainSignalAcces;
+        DateTime prochaineMigration, prochainesInfos, prochainSignalAcces;
         bool accesEnCours;                                              // l'appli se signale au cloud (qui peut entrer)
         readonly HashSet<string> demandesVues = new HashSet<string>();  // demandes d'entrée déjà signalées
         readonly Dictionary<string, object> etatsAutres = new Dictionary<string, object>();   // id → résumé (liste des serveurs)
+        readonly Dictionary<string, DateTime> autresLus = new Dictionary<string, DateTime>();   // id → dernier passage de SonderAutres
         // id → dernier /etat lu et son heure : montré tout de suite quand on revient sur un serveur.
         readonly Dictionary<string, Tuple<DateTime, Dictionary<string, object>>> derniersEtats = new Dictionary<string, Tuple<DateTime, Dictionary<string, object>>>();
         bool suppressionEnCours;                // l'admin supprime le serveur affiché
@@ -1942,11 +1943,13 @@ namespace Cloudex
             // Le site prend la suite dans quelques secondes : c'est lui qui le demande, une seule fois.
             if (siteDansSecondes == 0) AvoirPseudo();
             else TrouverPseudo(s.Palworld);
-            // Retour instantané : ce qu'on savait de ce serveur il y a moins de 2 minutes, en attendant le sondage.
+            // Retour instantané : ce qu'on savait de ce serveur il y a moins de 30 s, en attendant le sondage. Pas plus
+            // vieux : un ordre du site s'en contente (AfficherPourOrdre).
             Tuple<DateTime, Dictionary<string, object>> connu;
-            if (!apercu && derniersEtats.TryGetValue(s.Id, out connu) && DateTime.Now - connu.Item1 < TimeSpan.FromMinutes(2))
+            if (!apercu && derniersEtats.TryGetValue(s.Id, out connu) && DateTime.Now - connu.Item1 < TimeSpan.FromSeconds(30))
                 MajDistant(connu.Item2);
             EnvoyerEtat();
+            if (minuteurNuage.Enabled) Sonder();   // avant : DemarrerNuage s'en charge
         }
 
         // Dernier état d'un serveur lu au cloud : gardé pour y revenir, et résumé pour la liste.
@@ -1964,7 +1967,8 @@ namespace Cloudex
         // Le cloud commence à être sondé : au lancement, ou dès qu'une installation est trouvée.
         void DemarrerNuage()
         {
-            prochainSondage = prochaineMaj = prochaineMigration = prochainsAutres = DateTime.Now;
+            prochainSondage = prochaineMaj = prochaineMigration = DateTime.Now;
+            autresLus.Clear();
             bool deja = minuteurNuage.Enabled;
             minuteurNuage.Start();
             TicNuage();
@@ -3030,21 +3034,35 @@ namespace Cloudex
             catch { return false; }
         }
 
+        // La liste des serveurs est à l'écran : celle de l'interface locale, le site lit le cloud lui-même.
+        bool ListeVue { get { return pageprete && !rangee && WindowState != FormWindowState.Minimized; } }
+
+        // Chaque appel compte dans le quota gratuit de Cloudflare. Liste cachée, il ne reste à suivre que les permissions
+        // et les serveurs supprimés ; un serveur qu'on ouvre est relu aussitôt (ChoisirServeur).
+        const int SecondesListeVue = 20, SecondesListeCachee = 300;
+        bool ARelire(InfosServeur s)
+        {
+            DateTime lu;
+            if (actuel != null && s.Id == actuel.Id) return false;
+            if (!autresLus.TryGetValue(s.Id, out lu)) return true;
+            bool muet = etatsAutres.ContainsKey(s.Id) && Json.Texte(etatsAutres[s.Id] as Dictionary<string, object>, "erreur") == "reseau";
+            return (DateTime.Now - lu).TotalSeconds >= (ListeVue || muet ? SecondesListeVue : SecondesListeCachee);
+        }
+
         // Qui héberge les autres serveurs de la liste (affiché à côté de leur nom).
         async void SonderAutres()
         {
             if (autresEnCours) return;
             autresEnCours = true;
-            prochainsAutres = DateTime.Now.AddSeconds(20);
             try
             {
-                foreach (var s in MesServeurs.Liste.ToList())
+                foreach (var s in MesServeurs.Liste.Where(ARelire).ToList())
                 {
                     if (actuel != null && s.Id == actuel.Id) continue;
                     Dictionary<string, object> resume;
+                    string cloud = Connexion.Url;
                     try
                     {
-                        string cloud = Connexion.Url;
                         var r = await Task.Run(() => Nuage.Appeler("GET", "/etat", null, null, null, 15000, s.Code));
                         if (cloud != Connexion.Url) return;
                         resume = Resume(r.Donnees);
@@ -3054,7 +3072,9 @@ namespace Cloudex
                     catch (ServeurSupprimeException ex) { ServeurSupprime(s, ex.Nom); continue; }
                     catch (AccesRefuseException) { resume = new Dictionary<string, object> { { "erreur", "code" } }; }
                     catch { resume = new Dictionary<string, object> { { "erreur", "reseau" } }; }
+                    if (cloud != Connexion.Url) return;
                     etatsAutres[s.Id] = resume;
+                    autresLus[s.Id] = DateTime.Now;
                 }
             }
             finally
@@ -3074,6 +3094,7 @@ namespace Cloudex
             MesServeurs.Liste.RemoveAll(x => x.Id == s.Id);
             etatsAutres.Remove(s.Id);
             derniersEtats.Remove(s.Id);
+            autresLus.Remove(s.Id);
             Journal("[Appli] « " + (nom ?? s.Nom) + " » a été supprimé par l'admin : il n'est plus dans la liste.");
             if (affiche)
             {
@@ -3623,7 +3644,7 @@ namespace Cloudex
             }
             CederAuJeu(t);
             if (migration && t >= prochaineMigration) MigrerConnexion();
-            if (MesServeurs.Liste.Count > (actuel == null ? 0 : 1) && t >= prochainsAutres) SonderAutres();
+            if (!autresEnCours && MesServeurs.Liste.Any(ARelire)) SonderAutres();
             if (t >= prochainSignalAcces) SignalerConnexion();
             SuivreCanal(t);
             SuivreRelier(t);
@@ -3684,7 +3705,11 @@ namespace Cloudex
         void NuageOk()
         {
             if (erreurNuage == null && cloudPerdu == null) return;
-            if (cloudPerdu != null) siteDansSecondes = 3;   // le site connaît de nouveau les serveurs
+            if (cloudPerdu != null)
+            {
+                siteDansSecondes = 3;   // le site connaît de nouveau les serveurs
+                if (canal == null) RefaireLien();   // les refus d'avant ont pu espacer les essais
+            }
             erreurNuage = cloudPerdu = null;
             codeRefuse = false;
             Journal("[Appli] Connexion au cloud rétablie.");
@@ -3756,7 +3781,11 @@ namespace Cloudex
                 }
             }
             catch (Exception ex) { if (s == actuel) NuageKo(ex); }
-            finally { sondageEnCours = false; }
+            finally
+            {
+                sondageEnCours = false;
+                if (s != actuel && actuel != null && jeton == null) Sonder();   // changé pendant l'appel : le nouveau attend le sien
+            }
         }
 
         // Palworld : l'avatar d'un joueur est son meilleur pal, lu dans /public/joueurs une fois par
