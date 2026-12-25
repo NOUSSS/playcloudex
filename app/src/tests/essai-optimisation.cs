@@ -568,6 +568,17 @@ static class EssaiOptimisation
         reduire();
         string dif = Directory.GetFiles(objets, "*.dif").Single(); byte[] abimee = File.ReadAllBytes(dif); abimee[abimee.Length / 2] ^= 1; File.WriteAllBytes(dif, abimee);
         Cas("sauvegardes : une différence abîmée est refusée, jamais rendue fausse", versions.Count(v => Path.GetFileName(dif).StartsWith(Sha(v)) && !fidele(v)) > 0);
+
+        // Piège : les plus anciennes portent une date bien plus tardive, que la réponse prendrait si leur liste était lue.
+        string points = Path.Combine(tmp, "date", "points"); var debut = new DateTime(2026, 11, 10, 12, 59, 0, DateTimeKind.Local);
+        Action<string, DateTime> poser = (nom, date) => File.WriteAllText(Path.Combine(points, nom + ".json"), "{\"date\":" + (long)(date.ToUniversalTime() - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds + ",\"fichiers\":{}}");
+        Directory.CreateDirectory(points);
+        File.WriteAllText(Path.Combine(points, "auto-2026-11-11_20-00-00.json"), "{");
+        poser("auto-2026-11-10_13-00-00", debut);
+        foreach (var nom in new[] { "conflit-2026-11-10_12-58-00", "auto-2026-11-09_22-00-00", "avant-synchro-2026-10-01_08-00-00" }) poser(nom, debut.AddYears(9));
+        object derniere = Appel(s, "Derniere", Path.GetDirectoryName(points));
+        Cas("sauvegardes : la date de la dernière se lit dans la plus récente lisible, sans ouvrir les plus anciennes", debut.Equals(derniere),
+            (derniere ?? "aucune") + " : Derniere tourne sur le fil de la fenêtre, trie les listes par leur nom et s'arrête à la première qui suffit");
     }
     static int Longueur(Array places, int i) { var p = places.GetValue(i); return (int)p.GetType().GetField("Longueur").GetValue(p); }
     static int Debut(Array places, int i) { var p = places.GetValue(i); return (int)p.GetType().GetField("Debut").GetValue(p); }
