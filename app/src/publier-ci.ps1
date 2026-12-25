@@ -27,9 +27,10 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 [IO.File]::WriteAllText((Join-Path $app 'connexion.txt'), "url=$url`r`n", $utf8)
 [IO.File]::WriteAllText((Join-Path $ici 'cle-admin.txt'), $admin.Trim(), $utf8)
 
+$cle = $admin.Trim()
 function Client {
     $c = New-Object System.Net.WebClient
-    $c.Headers['X-Admin'] = $admin.Trim()
+    $c.Headers['X-Admin'] = $cle
     $c.Headers['X-Salon'] = 'appli'
     $c.Encoding = [Text.Encoding]::UTF8
     return $c
@@ -47,26 +48,32 @@ $fichiers = @($enLigne.fichiers.PSObject.Properties | Where-Object { Repris $_.N
 Write-Host ("Version en ligne : " + $enLigne.version + ", " + $fichiers.Count + " fichiers repris (bin, Java).")
 if ($fichiers.Count -eq 0) { throw "la version en ligne n'a ni app/bin ni Java : rien n'est publié" }
 
-$sha = [Security.Cryptography.SHA256]::Create()
 foreach ($f in $fichiers) {
-    $relatif = $f.Name
-    if ($relatif -match '(^|/)\.\.(/|$)|[:\\]') { throw "chemin refusé dans le manifeste : $relatif" }
-    $hash = $f.Value.h
-    $destination = Join-Path $racine $relatif
+    if ($f.Name -match '(^|/)\.\.(/|$)|[:\\]') { throw "chemin refusé dans le manifeste : $($f.Name)" }
+}
+# Seize à la fois : un par un, ces 300 fichiers prenaient près d'une minute. Un fichier qui rate quatre fois arrête tout.
+$repris = $fichiers | ForEach-Object -ThrottleLimit 16 -Parallel {
+    $ErrorActionPreference = 'Stop'
+    $relatif = $_.Name
+    $hash = $_.Value.h
+    $destination = Join-Path $using:racine $relatif
     [IO.Directory]::CreateDirectory((Split-Path -Parent $destination)) | Out-Null
     $tentative = 0
     while ($true) {
         try {
-            $gz = (Client).DownloadData("$url/objet/$hash")
-            $entree = New-Object IO.MemoryStream(, $gz)
-            $flux = New-Object IO.Compression.GZipStream($entree, [IO.Compression.CompressionMode]::Decompress)
+            $client = New-Object System.Net.WebClient
+            $client.Headers['X-Admin'] = $using:cle
+            $client.Headers['X-Salon'] = 'appli'
+            $gz = $client.DownloadData("$using:url/objet/$hash")
+            $flux = New-Object IO.Compression.GZipStream((New-Object IO.MemoryStream(, $gz)), [IO.Compression.CompressionMode]::Decompress)
             $sortie = New-Object IO.MemoryStream
             $flux.CopyTo($sortie)
             $flux.Dispose()
             $octets = $sortie.ToArray()
-            $obtenu = -join ($sha.ComputeHash($octets) | ForEach-Object { $_.ToString('x2') })
+            $obtenu = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($octets)).ToLowerInvariant()
             if ($obtenu -ne $hash) { throw "fichier abîmé : $relatif" }
             [IO.File]::WriteAllBytes($destination, $octets)
+            $relatif
             break
         }
         catch {
@@ -76,6 +83,8 @@ foreach ($f in $fichiers) {
         }
     }
 }
+# Publier sans l'un d'eux l'effacerait chez les joueurs.
+if (@($repris).Count -ne $fichiers.Count) { throw "$(@($repris).Count) fichiers repris sur $($fichiers.Count) : rien n'est publié" }
 Write-Host "Fichiers repris de la version en ligne."
 
 # Un numéro dans l'exe : le cloud qu'un pote a créé pour ses serveurs suit alors l'appli (Installation.cs, CloudEnRetard).
