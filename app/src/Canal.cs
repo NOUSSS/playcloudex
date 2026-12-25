@@ -141,7 +141,7 @@ namespace Cloudex
         readonly Dictionary<string, Func<bool>> ordresSi = new Dictionary<string, Func<bool>>();
 
         Canal canal;
-        bool canalPret, siteRegarde, siteEtatChange;
+        bool canalPret, canalAccepte, siteRegarde, siteEtatChange;
         int essaisCanal;
         DateTime prochainCanal = DateTime.MinValue;
         string canalDe;   // installation et phrase du lien ouvert
@@ -209,6 +209,7 @@ namespace Cloudex
             canal = c;
             canalDe = Connexion.Url + "|" + moi.Phrase;
             canalCode = code;
+            canalAccepte = false;
             string rate = null, url = Connexion.Url;
             try { await Task.Run(() => c.Vivre(url, code, compte, () => Ui(() => { if (canal == c) CanalOuvert(); }), m => Ui(() => { if (canal == c && canalDe == Connexion.Url + "|" + moi.Phrase) MessageDuSite(m); }))); }
             catch (Exception ex)
@@ -217,12 +218,12 @@ namespace Cloudex
                 if (Canal.CompteFerme(ex) && url + "|" + moi.Phrase == canalDe) PhraseChangeeAilleurs(canalDe);
             }
             c.Couper();
-            bool etaitPret = canalPret;
             canal = null;
             canalPret = siteRegarde = false;
             if (minuteurSite != null) minuteurSite.Stop();
             foreach (var attendu in ticketsAttendus.Values.ToArray()) attendu(null);
-            essaisCanal = etaitPret ? 1 : essaisCanal + 1;
+            // Ouvert mais congédié dès le bonjour (canal.js, registre effacé) : un essai raté comme un autre.
+            essaisCanal = canalAccepte ? 1 : essaisCanal + 1;
             // 2 s, 4 s, 8 s… une minute au plus, cinq après une dizaine d'échecs ; avec du hasard, pour que les PC ne
             // reviennent pas tous ensemble après un déploiement du Worker.
             double attente = essaisCanal > 10 ? 300 : Math.Min(60, Math.Pow(2, essaisCanal));
@@ -333,6 +334,7 @@ namespace Cloudex
             switch (Json.Texte(m, "t"))
             {
                 case "regarde":
+                    canalAccepte = true;   // la réponse à un bonjour accepté
                     siteRegarde = Json.Vrai(m, "oui");
                     if (siteRegarde) SortirDuSommeil();
                     if (minuteurSite == null)
@@ -673,7 +675,7 @@ namespace Cloudex
                 if (!PeutChanger()) throw new OrdreRefuse("Ce PC s'occupe déjà d'un autre serveur" + (actuel != null ? " (" + actuel.Nom + ")" : "") + ".");
                 ChoisirServeur(s);
             }
-            for (int i = 0; distant == null && i < 50; i++) await Task.Delay(200);
+            for (int i = 0; distant == null && i < 200; i++) await Task.Delay(50);
             if (actuel == null || actuel.Id != id) throw new OrdreRefuse("Un autre serveur a été ouvert sur ce PC entre-temps. Recommence.");
             if (distant == null) throw new OrdreRefuse("Le cloud ne répond pas à ce PC. Réessaie dans un instant.");
         }

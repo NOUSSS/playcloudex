@@ -100,13 +100,19 @@ namespace Cloudex
             ordresSi["lienChanger"] = () => EstAdmin;
 
             // ---------- annoncé seulement par un PC qui le peut (Annonces)
-            ordres["inviter"] = a =>
+            ordres["inviter"] = async a =>
             {
                 // Sans l'afficher ici : inviter marche aussi pendant que ce PC héberge un autre serveur.
                 var s = MesServeurs.Trouver(Json.Texte(a, "id"));
                 if (s == null || string.IsNullOrEmpty(s.Code)) throw new OrdreRefuse("Ce PC ne connaît pas ce serveur.");
+                if (!EstAdmin && s != actuel)
+                {
+                    // Les permissions d'un serveur pas affiché peuvent dater (SonderAutres). Cloud muet : les dernières connues.
+                    try { RetenirEtat(s.Id, (await Task.Run(() => Nuage.Appeler("GET", "/etat", null, null, null, 5000, s.Code))).Donnees); }
+                    catch (Exception) { }
+                }
                 if (!PeutSur(s.Id, "inviter")) throw new OrdreRefuse(Interdit("inviter"), "droit");
-                return Fait(new Dictionary<string, object> { { "code", s.Code }, { "motDePasse", s.MotDePasse } });
+                return new Dictionary<string, object> { { "code", s.Code }, { "motDePasse", s.MotDePasse } };
             };
             ordresSansServeur.Add("inviter");
             ordresSi["inviter"] = () => MesServeurs.Liste.Any(s => PeutSur(s.Id, "inviter"));
