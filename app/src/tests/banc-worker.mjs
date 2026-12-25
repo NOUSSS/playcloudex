@@ -187,24 +187,28 @@ verifie("/etat : libre de nouveau", r.j && r.j.hebergeur === null, r);
     const o = [];
     const i16 = (v) => o.push((v >> 8) & 255, v & 255), i32 = (v) => o.push((v >>> 24) & 255, (v >> 16) & 255, (v >> 8) & 255, v & 255);
     const chaine = (t) => { const b = enc.encode(t); i16(b.length); o.push(...b); };
-    const TYPES = { b: 1, i: 3, l: 4, s: 8, L: 9, c: 10 };
+    const TYPES = { b: 1, i: 3, l: 4, s: 8, L: 9, c: 10, A: 12 };
     const valeur = ([t, v, w]) => {
       if (t === "b") o.push(v & 255);
       else if (t === "i") i32(v);
       else if (t === "l") { i32(0); i32(v); }
       else if (t === "s") chaine(v);
+      else if (t === "A") { i32(v.length); for (const x of v) { i32(Number(x >> 32n)); i32(Number(x & 0xffffffffn)); } }
       else if (t === "L") { o.push(TYPES[v]); i32(w.length); for (const e of w) valeur(e); }
       else if (t === "c") { for (const [k, e] of Object.entries(v)) { o.push(TYPES[e[0]]); chaine(k); valeur(e); } o.push(0); }
     };
     o.push(10); chaine(""); valeur(racine);
     return new Uint8Array(o);
   };
-  const morceau = (habite) => nbt(["c", { Status: ["s", "minecraft:full"], InhabitedTime: ["l", habite], yPos: ["i", 0],
-    sections: ["L", "c", [["c", { Y: ["b", 0], block_states: ["c", { palette: ["L", "c", [["c", { Name: ["s", "minecraft:stone"] }]]] }],
-      biomes: ["c", { palette: ["L", "s", [["s", "minecraft:plains"]]] }] }]]] }]);
+  const section = (y, bloc) => ["c", { Y: ["b", y], block_states: ["c", { palette: ["L", "c", [["c", { Name: ["s", "minecraft:" + bloc] }]]] }],
+    biomes: ["c", { palette: ["L", "s", [["s", "minecraft:plains"]]] }] }];
+  // haut : un monde de 512 blocs (mod de relief), dont les hauteurs (16 partout) tiennent sur 10 bits au lieu de 9.
+  const morceau = (habite, haut) => nbt(["c", { Status: ["s", "minecraft:full"], InhabitedTime: ["l", habite], yPos: ["i", 0],
+    sections: ["L", "c", haut ? [section(0, "stone"), section(31, "air")] : [section(0, "stone")]],
+    ...(haut && { Heightmaps: ["c", { MOTION_BLOCKING: ["A", Array(43).fill([0, 1, 2, 3, 4, 5].reduce((t, i) => t | 16n << BigInt(i * 10), 0n))] }] }) }]);
   // k = cx + 32 * cz : 0 pré-généré jamais vu, 10 habité, 12 à côté du 10, 900 déjà là avant.
   const chunks = { 0: 0, 10: 120, 12: 0, 900: 0 };
-  const blocs = Object.entries(chunks).map(([k, hab]) => [Number(k), deflateSync(morceau(hab))]);
+  const blocs = Object.entries(chunks).map(([k, hab]) => [Number(k), deflateSync(morceau(hab, k === "900"))]);
   const secteurs = blocs.reduce((t, [, b]) => t + Math.ceil((b.length + 5) / 4096), 0);
   const region = new Uint8Array(8192 + secteurs * 4096), dv = new DataView(region.buffer);
   let secteur = 2;

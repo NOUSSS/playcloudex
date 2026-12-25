@@ -89,7 +89,9 @@ namespace Cloudex
                 || nom == null && g.Installation == null && File.Exists(Path.Combine(app, "src", "cle-admin.txt"));
             try
             {
-                var d = Json.Lire(Path.Combine(app, "serveurs.json"));
+                // Le groupe affiché écrit le sien depuis MesServeurs : une lecture d'ici ne dit rien de ce qu'il a en mémoire.
+                string liste = Path.Combine(app, "serveurs.json");
+                var d = liste == Chemins.ListeServeurs ? Json.Lire(liste) : Json.LirePrecieux(liste);
                 g.Dernier = Json.Texte(d, "dernier");
                 g.Serveurs = Json.Dicos(d, "serveurs").Where(s => Creation.IdRecu(s) != null && Json.Texte(s, "code") != null).Select(InfosServeur.Depuis).Where(s => s.JeuConnu).ToList();
             }
@@ -173,6 +175,7 @@ namespace Cloudex
             s.Code = code;
             s.Nom = s.Nom ?? s.Id;
             s.Joignable = Json.Dico(donnees, "relais") != null;
+            g.Serveurs = Lire(racine, g.Nom).Serveurs;   // g date peut-être d'une lecture ratée
             g.Serveurs.RemoveAll(x => x.Id == s.Id);
             g.Serveurs.Add(s);
             g.Dernier = s.Id;

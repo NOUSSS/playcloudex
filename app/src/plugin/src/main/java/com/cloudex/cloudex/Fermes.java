@@ -54,7 +54,7 @@ final class Fermes implements Listener {
     void relire() {
         if (!plugin.pret()) return;
         int version = versionListe;
-        plugin.demander("GET", null).whenComplete((r, erreur) -> {
+        plugin.demander(null).whenComplete((r, erreur) -> {
             if (erreur != null || r == null || !r.has("reperes")) return;   // on garde les fermes déjà connues
             plugin.getServer().getScheduler().runTask(plugin, () -> { if (version == versionListe) lire(r); });
         });

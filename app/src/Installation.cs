@@ -317,7 +317,7 @@ namespace Cloudex
         {
             try
             {
-                var d = Json.Lire(Chemins.CleAdminInstallee);
+                var d = Json.LirePrecieux(Chemins.CleAdminInstallee);
                 if (installation == null || Json.Texte(d, "cloud") != installation) return null;
                 return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(Json.Texte(d, "cle")), null, DataProtectionScope.CurrentUser));
             }

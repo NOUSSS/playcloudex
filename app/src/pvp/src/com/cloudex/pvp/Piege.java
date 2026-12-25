@@ -25,7 +25,7 @@ final class Piege {
         final Bati r;
         final Map<Long, B> blocs = new HashMap<>();
         final List<double[]> morts = new ArrayList<>();   // x0, y0, z0, x1, y1, z1
-        final List<Effet> effets = new ArrayList<>();     // joués une fois, quand l'image arrive
+        final Map<List<Object>, Effet> effets = new java.util.LinkedHashMap<>();   // joués une fois, quand l'image arrive ; par contenu (Piege.en)
 
         Image(Bati r) { this.r = r; }
 
@@ -45,20 +45,20 @@ final class Piege {
 
         Image son(int u, int h, int v, Sound s, float volume, float hauteur) {
             double x = r.wx(u, v) + .5, y = r.y + h + .5, z = r.wz(u, v) + .5;
-            effets.add((w, ox, oz) -> w.playSound(new Location(w, ox + x, y, oz + z), s, volume, hauteur));
+            effets.put(List.of(s, x, y, z, volume, hauteur), (w, ox, oz) -> w.playSound(new Location(w, ox + x, y, oz + z), s, volume, hauteur));
             return this;
         }
 
         Image particules(double u, double h, double v, org.bukkit.Effect e, int combien, double etendue, double vitesse) {
             double x = r.x + u * r.ux + v * r.vx + .5, y = r.y + h, z = r.z + u * r.uz + v * r.vz + .5;
-            effets.add((w, ox, oz) -> w.spigot().playEffect(new Location(w, ox + x, y, oz + z), e, 0, 0, (float) etendue, (float) etendue, (float) etendue, (float) vitesse, combien, 40));
+            effets.put(List.of(e, x, y, z, combien, etendue, vitesse), (w, ox, oz) -> w.spigot().playEffect(new Location(w, ox + x, y, oz + z), e, 0, 0, (float) etendue, (float) etendue, (float) etendue, (float) vitesse, combien, 40));
             return this;
         }
 
         // Une vraie flèche, pour l'œil : ce qui tue est la case mortelle qui l'accompagne.
         Image fleche(double u, double h, double v, int sens, double vitesse) {
             double x = r.x + u * r.ux + v * r.vx + .5, y = r.y + h, z = r.z + u * r.uz + v * r.vz + .5;
-            effets.add((w, ox, oz) -> {
+            effets.put(List.of(Arrow.class, x, y, z, sens, vitesse), (w, ox, oz) -> {
                 Arrow a = w.spawnArrow(new Location(w, ox + x, y, oz + z), new Vector(sens * r.ux, .04, sens * r.uz), (float) vitesse, 0);
                 a.setFireTicks(200);
                 org.bukkit.Bukkit.getScheduler().runTaskLater(org.bukkit.plugin.java.JavaPlugin.getPlugin(Pvp.class), a::remove, 14);
@@ -82,9 +82,17 @@ final class Piege {
 
     Image en(int t) {
         int k = Math.floorMod(t, periode) / pas;
-        if (images[k] == null) { Image i = new Image(r); peintre.en(i, k * pas); images[k] = i; }
+        if (images[k] == null) {
+            Image i = peindre(k * pas), apres = peindre((k + 1) * pas % periode);
+            // Un son ou une fumée d'un tic que les images sautent se joue avec celle d'avant : un avertissement perdu tue sans prévenir.
+            for (int s = k * pas + 1; s < Math.min(periode, (k + 1) * pas); s++)
+                peindre(s).effets.forEach((cle, e) -> { if (!apres.effets.containsKey(cle)) i.effets.putIfAbsent(cle, e); });
+            images[k] = i;
+        }
         return images[k];
     }
+
+    private Image peindre(int t) { Image i = new Image(r); peintre.en(i, t); return i; }
 
     // Une position dans un nombre : assez pour une carte, coordonnées négatives comprises.
     static long cle(int x, int y, int z) { return (long) (x + 4096) << 32 | (long) (z + 4096) << 12 | y; }
@@ -347,7 +355,7 @@ final class Piege {
         if (t == 0) i.son(u, sol + 1, v, Sound.NOTE_PLING, .7f, 1.8f);
         if (t % 6 == 0 && t < 26) i.particules(u, sol + 1.4, v, org.bukkit.Effect.MAGIC_CRIT, 8, .8, .1);
         if (t >= 26) i.mort(u - 1, v - 1, u + 1, v + 1, sol + 1, sol + 9, .1);
-        if (t == 26) { double x = i.r.wx(u, v) + .5, y = i.r.y + sol + 1, z = i.r.wz(u, v) + .5; i.effets.add((w, ox, oz) -> { Location l = new Location(w, ox + x, y, oz + z); w.spigot().strikeLightningEffect(l, true); w.playSound(l, Sound.AMBIENCE_THUNDER, 1.5f, 1.2f); }); }
+        if (t == 26) { double x = i.r.wx(u, v) + .5, y = i.r.y + sol + 1, z = i.r.wz(u, v) + .5; i.effets.put(List.of("foudre", x, y, z), (w, ox, oz) -> { Location l = new Location(w, ox + x, y, oz + z); w.spigot().strikeLightningEffect(l, true); w.playSound(l, Sound.AMBIENCE_THUNDER, 1.5f, 1.2f); }); }
     }
 
     // Une bête sort de l'eau à gauche, en u0 : deux yeux, puis la gueule claque jusqu'en u1, sur trois de large.

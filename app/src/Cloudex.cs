@@ -1623,6 +1623,8 @@ namespace Cloudex
         void Initialiser()
         {
             initialise = true;
+            string tenu = new[] { Chemins.Moi, Chemins.ListeServeurs }.FirstOrDefault(Json.Illisible);
+            if (tenu != null) PlusTard(3, () => Bulle("Un autre programme bloque " + Path.GetFileName(tenu) + ". Rien n'est perdu : quitte Cloudex, puis relance-le."));
             if (!Connexion.Prete)
             {
                 // Cloudex tout neuf : l'accueil propose de créer ses serveurs ou d'en rejoindre un.
@@ -2402,12 +2404,15 @@ namespace Cloudex
             var corps = CorpsCompte(phrase);
             // Phrase connue mais plus aucun serveur au lancement (serveurs.json perdu) : « retrouver » garde ce
             // que le compte avait, « synchro » l'effacerait avant que la phrase soit retapée.
-            string action = phrase == null ? "creer" : codes == "" && codesCompte == null ? "retrouver" : "synchro";
+            bool perdue = phrase != null && MesServeurs.Perdue;
+            string action = phrase == null ? "creer" : perdue || codes == "" && codesCompte == null ? "retrouver" : "synchro";
             string admin = action == "creer" && codes == "" && EstAdmin ? Admin.Cle : null;
             string cloud = Connexion.Url;
             var r = await Task.Run(() => Compte.Appeler(action, corps, admin));
+            var rendus = r.Ok && perdue && cloud == Connexion.Url ? new Dictionary<string, object>(r.Donnees) : null;
             if (r.Donnees != null) r.Donnees.Remove("codes");   // la page n'en a pas besoin
             if (cloud != Connexion.Url) return r;   // réponse du cloud d'avant
+            if (rendus != null) RamenerPerdus(rendus);
             if (r.Ok && phrase == null && moi.Phrase == null)
             {
                 moi.Phrase = Json.Texte(r.Donnees, "phrase");
@@ -2417,6 +2422,17 @@ namespace Cloudex
             codesCompte = codes;
             prochainCompte = DateTime.Now + (r.Ok ? TimeSpan.FromDays(1) : TimeSpan.FromMinutes(10));
             return r;
+        }
+
+        // Tant que tout n'est pas revenu, le compte garde ce qu'il avait (« retrouver ») et la demande repart.
+        async void RamenerPerdus(Dictionary<string, object> compte)
+        {
+            try
+            {
+                if (Val.Liste(compte, "codes").Any() && (await RamenerServeurs(compte)).Item2 != null) prochainCompte = DateTime.Now.AddMinutes(10);
+                else { MesServeurs.Perdue = false; MesServeurs.Enregistrer(); }
+            }
+            catch (Exception ex) { Journal("[Appli] Serveurs de ce compte pas tous revenus : " + ex.Message); }
         }
 
         async void SynchroCompte()
@@ -5720,7 +5736,7 @@ namespace Cloudex
             synchroEnCours = true;
             // Chunky en pause pendant l'écriture coupée : il reprend au tour suivant si personne n'est là.
             if (pregen == "en-cours") PauserPreGeneration("envoi du monde au cloud");
-            bool ecritureCoupee = false;
+            bool ecritureCoupee = false, aEnvoyer = activite, parti = false;
             try
             {
                 await verrouEnvoi.WaitAsync();
@@ -5765,6 +5781,7 @@ namespace Cloudex
                     envoi.EnJeu = true;
                     await Task.Run(() => synchro.Publier(envoi, j, generationBase, PseudoIci));
                     Journal("[Appli] Monde envoyé au cloud (" + envoi.Objets.Count + " fichier(s) modifié(s)).");
+                    parti = true;
                     return true;
                 }
                 finally { verrouEnvoi.Release(); }
@@ -5778,6 +5795,7 @@ namespace Cloudex
             finally
             {
                 if (ecritureCoupee && serveur != null && !serveur.HasExited) EnvoyerCommande("save-on");
+                if (!parti && aEnvoyer) activite = true;   // la fin de la partie reste à envoyer, même serveur vide
                 synchroEnCours = false;
                 Progression(null, 0, 0);
             }

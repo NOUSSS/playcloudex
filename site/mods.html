@@ -353,6 +353,8 @@
     if (!canal) l.push({ image: LOGOS.paper, risque: true, court: "Paper pas vérifié", texte: "Paper " + minecraft + " n’est peut-être pas encore stable", detail: "PaperMC ne répond pas, impossible de le vérifier." });
     return l.concat((bedrock && alerteBedrock(minecraft)) || []);
   }
+  // Ce qui part vraiment, annoncé et envoyé pareil : un autre logiciel laisse déjà de côté les fichiers mis à la main.
+  const retraits = () => [...N.retirer].filter((r) => N.logiciel === S.logiciel || !r.startsWith("fichier:"));
   async function consequences() {
     const l = [], v = N.minecraft, autre = N.logiciel !== S.logiciel, monte = v !== S.minecraft, paper = N.logiciel === "paper", etaitPaper = S.logiciel === "paper", titre = (m) => (infos.get(m) || {}).titre || m;
     const gardes = S.mods.filter((m) => m.demande && !N.retirer.has(m.projet));
@@ -374,15 +376,14 @@
       if (retard.length) l.push({ image: icone(retard[0]), risque: true, court: enListe(retard.map(titre)) + " en retard", texte: enListe(retard.map(titre)) + plusieurs(retard, " risque", " risquent") + " de ne plus marcher", detail: "Minecraft " + v + " n’est pas encore annoncé." });
       const inconnus = [...gardes.map((m) => m.projet), ...(autre || !paper ? [] : S.geres.filter((g) => g !== GEYSER && g !== FLOODGATE))].filter((id) => suit(id, v, N.logiciel) === null);
       if (inconnus.length) l.push({ image: LOGOS.modrinth, risque: true, court: mot(N.logiciel) + "s pas vérifiés", texte: "Certains " + mot(N.logiciel) + "s risquent de ne plus marcher", detail: "Modrinth ne répond pas, impossible de savoir s’ils suivent " + TYPES[N.logiciel][0] + " " + v + "." });
-      const main = S.fichiers.map((f) => f.replace(/\.jar$/i, ""));
+      const main = S.fichiers.filter((f) => !retraits().includes("fichier:" + f)).map((f) => f.replace(/\.jar$/i, ""));
       if (main.length) l.push({ image: jeu("Chest"), risque: true, court: enListe(main) + (autre ? " en moins" : " pas vérifié"), texte: enListe(main) + (autre ? plusieurs(main, " ne marchera plus", " ne marcheront plus") : plusieurs(main, " risque", " risquent") + " de ne plus marcher"),
         detail: !autre ? plusieurs(main, "Mis à la main, Cloudex ne le met pas à jour et ne peut pas le vérifier.", "Mis à la main, Cloudex ne les met pas à jour et ne peut pas les vérifier.") : "Mis à la main pour " + TYPES[S.logiciel][0] + "." + (etaitPaper ? "" : " S’il y a des blocs en plus, ils disparaissent du monde.") });
       l.push(monte ? { image: jeu("Grass_Block"), court: "sans retour en " + S.minecraft, texte: "Le monde ne pourra plus revenir en " + S.minecraft, detail: "Il restera la sauvegarde d’avant, sans ce qui aura été joué depuis." }
         : { image: jeu("Grass_Block"), court: "monde converti", texte: "Le monde est converti pour " + TYPES[N.logiciel][0], detail: "La sauvegarde d’avant reste gardée." });
-    } else {
-      const main = [...N.retirer].filter((x) => x.startsWith("fichier:")).map((x) => x.slice(8).replace(/\.jar$/i, ""));
-      if (main.length) l.push({ image: jeu("Chest"), risque: true, court: enListe(main) + " effacé" + (main.length > 1 ? "s" : ""), texte: "Cloudex ne pourra pas remettre " + enListe(main), detail: "Mis à la main. Garde une copie du fichier si tu veux le remettre un jour." + (etaitPaper ? "" : " S’il ajoute des blocs, ils disparaissent du monde.") });
     }
+    const effaces = retraits().filter((x) => x.startsWith("fichier:")).map((x) => x.slice(8).replace(/\.jar$/i, ""));
+    if (effaces.length) l.push({ image: jeu("Chest"), risque: true, court: enListe(effaces) + " effacé" + (effaces.length > 1 ? "s" : ""), texte: "Cloudex ne pourra pas remettre " + enListe(effaces), detail: "Mis à la main. Garde une copie du fichier si tu veux le remettre un jour." + (etaitPaper ? "" : " S’il ajoute des blocs, ils disparaissent du monde.") });
     const perdus = etaitPaper ? [] : S.mods.filter((m) => N.retirer.has(m.projet) && m.joueurs === "requis");
     if (perdus.length) l.push({ image: icone(perdus[0].projet), risque: true, court: "blocs de " + enListe(perdus.map((m) => m.titre)) + " perdus", texte: "Ce que " + enListe(perdus.map((m) => m.titre)) + plusieurs(perdus, " ajoute", " ajoutent") + " disparaît du monde", detail: "Blocs, objets et créatures, pour de bon. Il restera la sauvegarde d’avant." });
     const requis = [...N.ajouter].filter((id) => noteAvant(id) === QUI.requis);
@@ -421,7 +422,7 @@
     confirmer({ titre: !version ? "Enregistrer ces changements ?" : "Passer à " + (autre ? TYPES[N.logiciel][0] : "Minecraft") + " " + N.minecraft + " ?", alertes, oui: !version ? "Enregistrer" : autre ? "Convertir" : "Mettre à jour", action: appliquer });
   }
   async function appliquer() {
-    const passe = change(), nom = TYPES[N.logiciel][0] + " " + N.minecraft, ajouter = [...N.ajouter].map((projet) => ({ projet })), retirer = [...N.retirer].filter((r) => !passe || !r.startsWith("fichier:"));
+    const passe = change(), nom = TYPES[N.logiciel][0] + " " + N.minecraft, ajouter = [...N.ajouter].map((projet) => ({ projet })), retirer = retraits();
     let fait = false, dit = "", r = null;
     enCours = true; dessiner();
     try {

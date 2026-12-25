@@ -36,7 +36,9 @@ sur ton compte Cloudflare. Elle sert à tout monter à la main, à partir de tes
    Il est en ligne à `https://cloudex-serveurs.<ton-compte>.workers.dev`. Écris cette adresse dans `app\connexion.txt` :
    `url=https://cloudex-serveurs.<ton-compte>.workers.dev`. Puis le MCP, pour que Claude, ChatGPT ou un autre agent IA
    lise tes mondes (Mon compte, dans l'appli) : `app\src\worker\deployer-mcp.ps1`.
-7. **Les DLL WebView2.** Télécharge le paquet NuGet
+7. **Java et les DLL WebView2.** Dézippe
+   [ce Java](https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.4.1%2B1/OpenJDK25U-jre_x64_windows_hotspot_25.0.4.1_1.zip)
+   (Temurin 25, JRE) et renomme son dossier `app\java` : `app\java\bin\java.exe` doit exister. Télécharge le paquet NuGet
    [Microsoft.Web.WebView2](https://www.nuget.org/packages/Microsoft.Web.WebView2) (c'est un zip), et copie dans
    `app\bin` : `lib\net462\Microsoft.Web.WebView2.Core.dll`, `lib\net462\Microsoft.Web.WebView2.WinForms.dll` et
    `runtimes\win-x64\native\WebView2Loader.dll`.

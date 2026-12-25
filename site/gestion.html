@@ -971,7 +971,7 @@
       infos = null; refus = null; montrer();
       try { const r = await C.ordre(v.pc, "creationInfos", {}, 60000); if (n === demande) infos = r; } catch (e) { if (n === demande) refus = e.message; }
       if (n !== demande || !infos) return montrer();
-      v.domaine = infos.domaines[0] || null;
+      if (!infos.domaines.includes(v.domaine)) v.domaine = infos.domaines[0] || null;
       domaines.hidden = infos.domaines.length < 2; suffixe.hidden = !domaines.hidden;
       suffixe.textContent = v.domaine ? "." + v.domaine : "";
       selectionner(domaines, infos.domaines.map((d) => [d, "." + d]), v.domaine || undefined);
@@ -1042,9 +1042,9 @@
       } else if (mc) {
         // Un monde ne revient pas à une version plus ancienne : la sienne d'abord, puis les suivantes.
         const l = ((infos && infos.versions) || []).filter((x) => !v.monde || comparer(x, v.monde.version) >= 0);
-        if (!l.includes(v.version)) v.version = v.monde ? l[l.length - 1] || "" : (infos && infos.conseillee) || l[0] || "";
+        if (infos && !l.includes(v.version)) v.version = v.monde ? l[l.length - 1] || "" : (infos && infos.conseillee) || l[0] || "";
         version.disabled = !l.length;
-        selectionner(version, l.length ? l.map((x) => [x, x + (infos.conseillee ? (x === infos.conseillee ? " (conseillée)" : "") : x === l[0] ? " (la dernière)" : "")]) : [["", infos ? "Aucune" : "Chargement…"]], v.version);
+        selectionner(version, l.length ? l.map((x) => [x, x + (infos.conseillee ? (x === infos.conseillee ? " (conseillée)" : "") : x === l[0] ? " (la dernière)" : "")]) : [["", infos ? "Aucune" : "Chargement…"]], l.length ? v.version : "");
       }
       avertir();
       // Les niveaux au hasard ne comptent que si les Pals sont mélangés.

@@ -31,12 +31,52 @@ namespace Cloudex
 
         public static Dictionary<string, object> Lire(string chemin)
         {
-            return Serialiseur.DeserializeObject(File.ReadAllText(chemin, Encoding.UTF8)) as Dictionary<string, object>;
+            return Serialiseur.DeserializeObject(Contenu(chemin)) as Dictionary<string, object>;
         }
+
+        // Un antivirus ou une synchro de dossier tient parfois un fichier une fraction de seconde.
+        static string Contenu(string chemin)
+        {
+            for (int essai = 1; ; essai++)
+                try { return File.ReadAllText(chemin, Encoding.UTF8); }
+                catch (Exception ex)
+                {
+                    if (!(ex is IOException || ex is UnauthorizedAccessException) || Manque(ex) || essai == 10) throw;
+                    Thread.Sleep(100);
+                }
+        }
+
+        static bool Manque(Exception ex) { return ex is FileNotFoundException || ex is DirectoryNotFoundException; }
+
+        // Fichiers que rien ne peut refaire (compte, serveurs, clés). null : il n'y en a pas, ou il n'a pas pu être lu.
+        // Pas lu, Ecrire le refuse ensuite : ce que l'appli a en mémoire est vide et l'effacerait. Abîmé : gardé à côté.
+        static readonly HashSet<string> illisibles = new HashSet<string>(), abimes = new HashSet<string>();
+        public static Dictionary<string, object> LirePrecieux(string chemin)
+        {
+            Dictionary<string, object> d = null;
+            Exception refus = null;
+            try { d = Lire(chemin); }
+            catch (Exception ex) { if (Manque(ex)) return null; refus = ex; }
+            bool tenu = refus is IOException || refus is UnauthorizedAccessException;
+            lock (illisibles)
+            {
+                if (tenu) illisibles.Add(chemin); else illisibles.Remove(chemin);
+                if (!tenu && d == null) abimes.Add(chemin); else abimes.Remove(chemin);
+            }
+            if (d == null) Program.JournalFichier("[Appli] " + Path.GetFileName(chemin) + (tenu ? " est tenu par un autre programme : rien n'y sera écrit avant une lecture réussie (" + refus.Message + ")." : " est abîmé : gardé en « .abime »."));
+            return d;
+        }
+
+        public static bool Illisible(string chemin) { lock (illisibles) return illisibles.Contains(chemin); }
 
         // Écrit dans un fichier temporaire puis remplace : un plantage ne laisse jamais un fichier à moitié écrit.
         public static void Ecrire(string chemin, object valeur)
         {
+            lock (illisibles)
+            {
+                if (illisibles.Contains(chemin)) throw new IOException("un autre programme tient " + Path.GetFileName(chemin) + ". Relance Cloudex");
+                if (abimes.Remove(chemin) && File.Exists(chemin)) File.Copy(chemin, chemin + ".abime", true);
+            }
             string temporaire = chemin + ".tmp";
             File.WriteAllText(temporaire, Serialiseur.Serialize(valeur), new UTF8Encoding(false));
             if (File.Exists(chemin)) File.Replace(temporaire, chemin, null);
@@ -332,9 +372,9 @@ namespace Cloudex
         public static Moi Charger()
         {
             var moi = new Moi();
-            try
+            var d = Json.LirePrecieux(Chemins.Moi);
+            if (d != null)
             {
-                var d = Json.Lire(Chemins.Moi);
                 moi.Machine = Json.Texte(d, "machine");
                 moi.Pseudo = Json.Texte(d, "pseudo");
                 moi.Pc = Json.Texte(d, "pc");
@@ -348,7 +388,6 @@ namespace Cloudex
                 moi.Distance = Json.Vrai(d, "distance");
                 moi.AQuitter = Json.Textes(d, "aQuitter");
             }
-            catch { }
             // Ne vaut que pour ce PC et ce dossier : une copie donnée à un pote en tire un nouveau, sinon
             // elle passerait pour ce PC-ci. La phrase du compte ne la suit pas non plus.
             string ici = Empreinte();
@@ -1969,7 +2008,7 @@ namespace Cloudex
             // Avant même de lire la clé d'admin : un dossier incomplet ne publie rien.
             var manquants = Manquants(fichiers.Keys);
             if (manquants.Count > 0)
-                throw new Exception("il manque " + string.Join(", ", manquants) + " dans ce dossier (antivirus ? dossier incomplet ?) : rien n'est publié");
+                throw new Exception("il manque " + string.Join(", ", manquants) + " dans ce dossier (antivirus ? étape 7 de docs/installation-manuelle.md ?) : rien n'est publié");
             // Cette clé est celle du cloud d'où vient l'appli, jamais celle d'une installation guidée.
             if (!Versions.ParLeCloud) throw new Exception("ce dossier ne suit pas le cloud qui publie l'appli : rien n'est publié");
             string admin = File.ReadAllText(Chemins.CleAdmin).Trim();
