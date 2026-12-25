@@ -760,6 +760,8 @@
   .etapes .info { grid-column: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; font-size: var(--t1); line-height: 16px;
     color: var(--texte-2); user-select: text; overflow-wrap: anywhere; }
   .etapes .info .err { color: var(--erreur); }
+  .service { white-space: nowrap; }
+  .service img { width: 1.25em; height: 1.25em; margin-right: .3em; object-fit: contain; vertical-align: -.25em; }
   /* Connexion sans détour pas possible cette fois : rien de grave, pas de rouge. */
   .etapes li.passe { color: var(--texte-2); }
   .etapes .info .prog { width: 100%; margin: 0; }
@@ -3340,7 +3342,7 @@
     majVersions();
     afficherDomaine();
     envoyer({ action: "infosCreation" });
-    if (message) { $("creaAide").textContent = message; $("creaAide").className = "aide"; }
+    if (message) { $("creaAide").replaceChildren(...avecLogos(message)); $("creaAide").className = "aide"; }
   }
 
   function fermerCreation() {
@@ -3396,7 +3398,7 @@
     else if (!pal && versionEnTest($("creaVersion").value))
       attention = "Paper est encore en test pour Minecraft " + $("creaVersion").value + ". Les joueurs Bedrock ne pourront peut-être pas entrer tout de suite.";
     const aide = $("creaAide");
-    aide.textContent = erreur || attention || "";
+    aide.replaceChildren(...avecLogos(erreur || attention || ""));
     aide.className = "aide" + (manque ? "" : erreur ? " err" : attention && joignable ? " attention" : "");
     $("creaDomaine").hidden = !joignable || choixDomaine();
     $("nomChampId").textContent = joignable ? "Adresse" : "Identifiant";
@@ -3764,7 +3766,8 @@
         li.innerHTML = marque(fait, courant && !crea.erreur);
         li.append(elt("span", "", libelle));
         if (courant) {
-          const info = elt("div", "info"), texte = crea.erreur ? elt("span", "err", "Création ratée : " + crea.erreur.replace(/\.?$/, ".")) : elt("span");
+          const info = elt("div", "info"), texte = elt("span", crea.erreur ? "err" : "");
+          if (crea.erreur) texte.append(...avecLogos("Création ratée : " + crea.erreur.replace(/\.?$/, ".")));
           texte.id = "creaTexte";
           info.append(texte);
           if (!crea.erreur) {
@@ -3792,7 +3795,7 @@
         ? invite + " Le serveur démarre chez toi" + (crea.adresse ? ", à l’adresse " + crea.adresse + "." : ".")
         : "";
       const remarques = (crea.fin && crea.remarques) || [];
-      $("creaRemarques").textContent = remarques.length ? "À noter : " + remarques.join(" ; ") + "." : "";
+      $("creaRemarques").replaceChildren(...avecLogos(remarques.length ? "À noter : " + remarques.join(" ; ") + "." : ""));
       const zone = $("creaBoutons");
       zone.textContent = "";
       const bouton = (texte, style, action) => {
@@ -4357,6 +4360,17 @@
     if (cls) e.className = cls;
     if (texte != null) e.textContent = texte;
     return e;
+  }
+  // Une phrase qui nomme un service extérieur, avec son logo officiel devant le nom (site : avecLogos, pilote.html).
+  const SERVICES = { GeyserMC: "plugins/geyser.png", PaperMC: "plugins/paper.svg", Modrinth: "services/modrinth.svg", Fabric: "services/fabric.webp", NeoForge: "services/neoforge.webp",
+    Steam: "services/steam.svg", GitHub: "services/github.svg", Mojang: "services/mojang.svg" };
+  function avecLogos(texte) {
+    return String(texte).split(new RegExp("\\b(" + Object.keys(SERVICES).join("|") + ")\\b")).filter(Boolean).map((t) => {
+      if (!Object.hasOwn(SERVICES, t)) return t;
+      const s = elt("span", "service", t);
+      s.prepend(Object.assign(elt("img"), { alt: "", src: SERVICES[t] }));
+      return s;
+    });
   }
   // La marque d'une étape : coche, roue ou point.
   const marque = (fait, roue) => '<span class="marque">' + (fait ? '<svg width="14" height="14"><use href="#i-check"/></svg>'
