@@ -1,7 +1,7 @@
 ﻿# Déploie le Worker des serveurs (« cloudex-serveurs », ou « worker » de reglages.json) sur Cloudflare.
-# Six modules : cloudex-serveurs.js (principal), canal.js (site et PC des joueurs), palworld.js (lecture des mondes Palworld), ses tables
-# palworld-donnees.js, ooz.wasm (décompresseur Oodle) et carte.wasm (dessin de la carte ; un Worker ne compile pas de
-# WebAssembly à la volée).
+# Huit modules : cloudex-serveurs.js (principal), canal.js (site et PC des joueurs), regions.js (différence de deux régions),
+# palworld.js (lecture des mondes Palworld), ses tables palworld-donnees.js, ooz.wasm (décompresseur Oodle), carte.wasm (dessin de
+# la carte) et troncons.wasm (zlib d'origine ; un Worker ne compile pas de WebAssembly à la volée).
 # Le jeton Cloudflare se passe par la variable d'environnement CLOUDFLARE_API_TOKEN :
 # il ne doit jamais être écrit dans un fichier de ce dossier.
 #   -Secrets : renvoie aussi au Worker la clé d'admin (app\src\cle-admin.txt). Jamais l'ancienne clé
@@ -74,10 +74,12 @@ Verifier (curl.exe -s -X PUT "$api/workers/scripts/$nom" -H "Authorization: Bear
     -F "metadata=@$fichierMeta;type=application/json" `
     -F "cloudex-serveurs.js=@$ici\cloudex-serveurs.js;type=application/javascript+module" `
     -F "canal.js=@$ici\canal.js;type=application/javascript+module" `
+    -F "regions.js=@$ici\regions.js;type=application/javascript+module" `
     -F "palworld.js=@$ici\palworld.js;type=application/javascript+module" `
     -F "palworld-donnees.js=@$ici\palworld-donnees.js;type=application/javascript+module" `
     -F "ooz.wasm=@$ici\ooz.wasm;type=application/wasm" `
-    -F "carte.wasm=@$ici\carte.wasm;type=application/wasm") 'Script'
+    -F "carte.wasm=@$ici\carte.wasm;type=application/wasm" `
+    -F "troncons.wasm=@$ici\troncons.wasm;type=application/wasm") 'Script'
 
 Verifier (EnvoyerJson POST "$api/workers/scripts/$nom/subdomain" @{ enabled = $true; previews_enabled = $false }) 'Adresse workers.dev'
 Verifier (EnvoyerJson PUT "$api/workers/scripts/$nom/schedules" @(@{ cron = '17 4 * * *' })) 'Ménage quotidien'

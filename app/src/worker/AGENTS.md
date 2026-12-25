@@ -39,7 +39,9 @@
   même PR. Il ne relit que ses propres PNG : si leur format ou le dessin change, changer aussi `tuiles/v2` (`cleTuile`)
   et le numéro au début de l'empreinte des vues, puis redemander les images une fois en ligne.
 - Le coffre de l'Ender n'est jamais lu.
-- `canal.js`, `palworld.js`, `palworld-donnees.js`, `ooz.wasm`, `carte.wasm` et `cloudex-serveurs.js` se déploient ensemble.
+- `troncons.wasm` (différence de deux régions, `regions.js`) vient de `troncons/` (`construire.sh`) : même format que `Regions.cs`,
+  et le zlib d'origine, dont les octets sont ceux de Java. Un autre zlib ferait refuser chaque région au sha256.
+- `canal.js`, `regions.js`, `palworld.js`, `palworld-donnees.js`, `ooz.wasm`, `carte.wasm`, `troncons.wasm` et `cloudex-serveurs.js` se déploient ensemble.
   `palworld-donnees.js` est généré depuis paldb.cc par `site/outils/gen-donnees.py`, à relancer après une mise à jour du jeu.
 - Offre gratuite de Cloudflare : 10 ms de calcul par requête dans un Worker. Une route qui décompresse,
   vérifie ou dessine passe par `calculer` (liaison `CALCUL_A_PART` : installations guidées, et `offreGratuite` dans `reglages.json`).

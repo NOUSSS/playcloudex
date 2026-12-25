@@ -110,6 +110,7 @@ leur appartiennent.
 
 - `app/src/worker/ooz.wasm` : décompresseur Oodle tiré de [ooz-wasm](https://github.com/SnosMe/ooz-wasm) (GPL-3.0), aussi embarqué
   dans l'appli.
+- `app/src/worker/troncons.wasm` : compilé depuis `app/src/worker/troncons` avec zlib 1.3.1 (licence zlib).
 - `app/src/worker/carte.wasm` : compilé depuis `app/src/worker/carte` avec flate2, zlib-rs et crc32fast (MIT, Apache 2.0, zlib).
 - Données de Palworld (`palworld-donnees.js`, `site/utilitaire-palworld*.json`) relevées sur paldb.cc, données de Minecraft relevées
   dans les fichiers du jeu.

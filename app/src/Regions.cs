@@ -1,6 +1,7 @@
 // Une région (.mca) écrite comme sa différence avec une autre version d'elle-même, pour les sauvegardes de ce
-// PC. Paper réécrit chaque tronçon chargé, qui une fois compressé n'a plus rien de commun avec l'ancien : on
-// compare donc les tronçons décompressés, et on les recompresse à l'identique en relisant (zlib niveau 6,
+// PC et le trajet avec le cloud (worker/regions.js lit et écrit le même format). Paper réécrit chaque tronçon
+// chargé, qui une fois compressé n'a plus rien de commun avec l'ancien : on compare donc les tronçons
+// décompressés, et on les recompresse à l'identique en relisant (zlib niveau 6,
 // celui de Java). Qui écrit une différence la relit et vérifie son sha256 avant de s'y fier. Si Windows
 // change un jour sa compression, la région se relit quand même (« exact » à false), compressée autrement.
 
@@ -18,6 +19,10 @@ namespace Cloudex
         // un tronçon entier : repris de l'ancien, refait d'après lui (ou de rien), ou donné tel quel.
         const byte Neuf = 0, Copie = 1, Repris = 2, Refait = 3, RefaitDeRien = 4, Donne = 5;
         const long TronconMax = 64 << 20, RegionMax = 2L << 30;   // décompressés ; au-delà, le tronçon est donné tel quel
+        // Sur le trajet, les limites du Worker (regions.js) : une région, puis, décompressés, un tronçon, la différence et
+        // tous les tronçons à refaire.
+        public const int TailleTrajet = 16 << 20;
+        const int TronconTrajet = 1 << 20, DifferenceTrajet = 8 << 20, RefaitsTrajet = 96 << 20;
         static CompressionLevel niveau = CompressionLevel.Optimal;   // le niveau 6 de zlib (changé par l'essai seulement)
 
         // Le tronçon de chaque case de la région : sa longueur (4 octets), sa compression (1), puis ses
@@ -106,6 +111,9 @@ namespace Cloudex
             public void Prendre(byte[] b, int p, int n) { if (n == 0) return; o.Write(Neuf); Nombre(n); octets.Write(b, p, n); }
             public void Copier(int p, int n) { if (n == 0) return; o.Write(Copie); Nombre(p); Nombre(n); }
             public void Troncon(byte ordre, int cas, int longueur) { o.Write(ordre); Nombre(cas); Nombre(longueur); }
+            public long DesOrdres { get { return ordres.Length; } }
+            public long DesOctets { get { return octets.Length; } }
+            public void Revenir(long nOrdres, long nOctets) { ordres.SetLength(nOrdres); octets.SetLength(nOctets); }
             public void Donner(int cas, byte[] b, int p, int n) { Troncon(Donne, cas, n); octets.Write(b, p, n); }
 
             public byte[] Fini(int taille)
@@ -153,14 +161,23 @@ namespace Cloudex
         }
 
         // null : pas une région lisible.
-        public static byte[] Difference(byte[] vieux, byte[] neuf)
+        public static byte[] Difference(byte[] vieux, byte[] neuf) { return Ecrire(vieux, neuf, false); }
+
+        // Pour le Worker : un tronçon neuf ou trop changé part tel quel, il n'a rien à y recompresser. null aussi quand la
+        // différence dépasse ce qu'il accepte.
+        public static byte[] PourTrajet(byte[] vieux, byte[] neuf)
+        {
+            return Math.Max(vieux.Length, neuf.Length) > TailleTrajet ? null : Ecrire(vieux, neuf, true);
+        }
+
+        static byte[] Ecrire(byte[] vieux, byte[] neuf, bool trajet)
         {
             if (vieux.Length < 2 * Secteur || neuf.Length < 2 * Secteur) return null;
             var avant = Places(vieux);
             var apres = Array.FindAll(Places(neuf), x => x.Longueur > 0);
             Array.Sort(apres, (x, y) => x.Debut.CompareTo(y.Debut));
             var o = new Ordres();
-            long reste = RegionMax;
+            long reste = trajet ? RefaitsTrajet : RegionMax, maxi = trajet ? TronconTrajet : TronconMax;
             int ici = 0;
             foreach (var t in apres)
             {
@@ -169,14 +186,21 @@ namespace Cloudex
                 ici = t.Debut + t.Longueur;
                 var a = avant[t.Case];
                 if (a.Longueur == t.Longueur && Pareils(neuf, t.Debut, vieux, a.Debut, t.Longueur)) { o.Troncon(Repris, t.Case, 0); continue; }
-                byte[] brut = DecompresserAuPlus(neuf, t, Math.Min(TronconMax, reste)), refait = Compresser(brut);
+                byte[] ancien = trajet ? DecompresserAuPlus(vieux, a, maxi) : null;
+                if (trajet && ancien.Length == 0) { o.Donner(t.Case, neuf, t.Debut, t.Longueur); continue; }
+                byte[] brut = DecompresserAuPlus(neuf, t, Math.Min(maxi, reste)), refait = Compresser(brut);
                 reste -= brut.Length;
                 if (brut.Length == 0 || refait.Length != t.Longueur || !Pareils(refait, 0, neuf, t.Debut, t.Longueur)) { o.Donner(t.Case, neuf, t.Debut, t.Longueur); continue; }
-                byte[] ancien = DecompresserAuPlus(vieux, a, TronconMax);
+                if (!trajet) ancien = DecompresserAuPlus(vieux, a, maxi);
+                long nOrdres = o.DesOrdres, nOctets = o.DesOctets;
                 o.Troncon(ancien.Length > 0 ? Refait : RefaitDeRien, t.Case, brut.Length);
                 Comparer(ancien, brut, o);
+                if (!trajet || o.DesOctets - nOctets <= 3L * t.Longueur) continue;
+                o.Revenir(nOrdres, nOctets);
+                o.Donner(t.Case, neuf, t.Debut, t.Longueur);
             }
             Reste(vieux, neuf, ici, neuf.Length, o);
+            if (trajet && 8 + o.DesOrdres + o.DesOctets > DifferenceTrajet) return null;
             return o.Fini(neuf.Length);
         }
 

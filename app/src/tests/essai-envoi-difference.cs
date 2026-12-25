@@ -84,6 +84,7 @@ class EssaiEnvoiDifference : EssaiCommun
             var local = synchroType.GetField("Local").GetValue(synchro);
             var connus = local == null ? new HashSet<string>() : (HashSet<string>)local.GetType().GetMethod("Hashes").Invoke(local, null);
             var envoi = synchroType.GetMethod("Preparer").Invoke(synchro, new object[] { fichiers, connus });
+            envoi.GetType().GetField("EnJeu").SetValue(envoi, true);
             object m;
             try { m = synchroType.GetMethod("Publier").Invoke(synchro, new object[] { envoi, jeton, generation, "Essai", true }); }
             catch (TargetInvocationException ex) { Cas(titre + " : publié (" + ex.InnerException.Message + ")", false); return envoi; }
@@ -162,6 +163,37 @@ class EssaiEnvoiDifference : EssaiCommun
             string relue = toucher(4096);
             Cas("région réécrite sans que sa date bouge : relue", relue == Sha(Complete(grande, File.ReadAllBytes(chemin(grande)))));
             datee = null;
+        }
+
+        // Paper réécrit chaque tronçon chargé : ses secteurs changent tous pour quelques octets de monde. Ligne lente : c'est la
+        // différence des tronçons décompressés qui part, puis, à la moindre anomalie, les secteurs.
+        string jouee = "world/region/r.5.0.mca";
+        Func<int, byte[]> jouer = tour => Region(T("Regions"), 100 + tour).Concat(Hasard(1 << 20, 99)).ToArray();
+        foreach (var sens in new[] { "Montant", "Descendant" })
+        {
+            var ligneLente = nuage.GetField(sens, BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+            ligneLente.GetType().GetField("lente", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(ligneLente, long.MaxValue);
+        }
+        for (int tour = 0; tour < 6; tour++)
+        {
+            string quoi = new[] { "région neuve", "région jouée, sa version d'avant pas gardée ici", "région jouée", "région jouée, tronçons abîmés en route", "région jouée, encore", "région jouée, Worker sans les tronçons" }[tour];
+            if (tour == 3 || tour == 5) Local("POST", "/essai/mode?m=" + (tour == 3 ? "corrompre" : "sans") + "-troncons");
+            monde[jouee] = jouer(tour);
+            avant = compte();
+            envoyer(quoi);
+            apres = compte();
+            Local("POST", "/essai/mode?m=");
+            long secteurs = ecart(avant, apres, "morceaux"), troncons = ecart(avant, apres, "troncons"), partis = ecart(avant, apres, "octets");
+            if (tour == 0) continue;
+            if (tour == 1) Cas(quoi + " : par secteurs", secteurs == 1 && troncons == 0 && ecart(avant, apres, "entiers") == 0);
+            else if (tour == 5)
+            {
+                Cas(quoi + " : par secteurs, comme avant", secteurs == 1 && troncons == 0 && ecart(avant, apres, "entiers") == 0);
+                nuage.GetField("tronconsAbsents", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, false);
+            }
+            else if (tour == 3) Cas(quoi + " : refusés par le Worker, les secteurs partent", secteurs == 1 && troncons == 1 && ecart(avant, apres, "entiers") == 0);
+            else Cas(quoi + " : seule la différence des tronçons part (" + partis + " octets ; par secteurs, 62 000 : EnvoyerTroncons a refusé, ou la version d'avant n'est plus gardée)",
+                troncons == 1 && secteurs == 0 && partis < 5000);
         }
 
         // 3. Version d'avant absente du cloud : la région part entière.
@@ -292,6 +324,7 @@ class EssaiEnvoiDifference : EssaiCommun
         racine = racinePote; etat = etatPote; jeton = jetonPote;
         monde[grande] = Complete(grande, monde[grande]).Take(4096 * 12).Concat(Hasard(4096, 21)).Concat(Complete(grande, monde[grande]).Skip(4096 * 13)).ToArray();
         monde["world/region/r.7.0.mca"] = Hasard(90000, 22);
+        monde[jouee] = jouer(6);
         monde["world/level.dat"] = Hasard(600, 23);
         monde.Remove(petite);
         File.Delete(chemin(petite));
@@ -307,20 +340,29 @@ class EssaiEnvoiDifference : EssaiCommun
         catch (TargetInvocationException ex) { refuse = ex.InnerException.GetType().Name == "VerrouPerduException"; }
         Cas("tour d'hôte : l'ancien hôte ne peut plus écraser la partie de l'autre",
             refuse && Convert.ToInt64(demander("GET", "/etat", new object[0])["generation"]) == finale);
+        avant = compte();
         Cas("tour d'hôte : ce PC retrouve le monde joué chez l'autre, fichier disparu compris", recevoir(synchroIci, racineIci, mondeIci, monde));
+        apres = compte();
+        Cas("tour d'hôte : la région jouée arrive par la différence de ses tronçons (" + ecart(avant, apres, "octetsRendus") + " octets reçus, sans elle 1,1 Mo de plus)",
+            ecart(avant, apres, "tronconsRendus") == 1 && ecart(avant, apres, "octetsRendus") < 600000);
 
         // Personne n'héberge : un fichier changé, un ajouté et un retiré dans le cloud seul (réglages, mods, transfert d'un joueur).
         string jetonHors = prendre("pc-essai"), prepare = Path.Combine(travail, "prepare");
         var avantHors = monde.ToDictionary(e => e.Key, e => Complete(e.Key, e.Value));
         File.WriteAllBytes(prepare, Hasard(700, 31));
+        File.WriteAllBytes(prepare + "-region", jouer(7));
         var hors = synchroType.GetMethod("PublierRemplacements").Invoke(synchroIci, new object[] { synchroType.GetMethod("Telecharger").Invoke(synchroIci, new object[] { finale }),
-            new Dictionary<string, string> { { "world/level.dat", prepare }, { "world/players/data/a.dat", prepare }, { "world/region/r.7.0.mca", null } }, jetonHors, "Essai" });
+            new Dictionary<string, string> { { "world/level.dat", prepare }, { "world/players/data/a.dat", prepare }, { "world/region/r.7.0.mca", null }, { jouee, prepare + "-region" } }, jetonHors, "Essai" });
         monde["world/level.dat"] = monde["world/players/data/a.dat"] = Hasard(700, 31);
         monde.Remove("world/region/r.7.0.mca");
+        monde[jouee] = jouer(7);
         demander("POST", "/liberer", new object[] { "jeton", jetonHors });
         Cas("hors marche : le dossier de ce PC n'a pas bougé", File.Exists(racineIci.TrimEnd('\\') + (windows ? "\\world\\region\\r.7.0.mca" : "\\/world\\region\\r.7.0.mca")));
+        Local("POST", "/essai/mode?m=corrompre-troncons");
+        avant = compte();
         Cas("hors marche : l'autre PC reçoit le fichier changé et l'ajouté, le retiré disparaît", (long)hors.GetType().GetField("Generation").GetValue(hors) == finale + 1
             && recevoir(synchro, racinePote, avantHors, monde));
+        Cas("hors marche : une différence de tronçons abîmée en route ne sert pas, la région arrive entière", ecart(avant, compte(), "tronconsRendus") == 1);
 
         Console.WriteLine();
         Console.WriteLine(ok + " réussis, " + ko + " en échec");
