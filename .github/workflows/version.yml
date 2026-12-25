@@ -13,6 +13,8 @@ on:
       - "LISEZ-MOI.txt"
       - ".github/workflows/version.yml"
       - "!app/src/tests/**"
+      - "app/src/tests/essai-windows.*"   # l'essai décide de la sortie : le changer le relance
+      - ".github/workflows/essai-windows.yml"
       - "!app/src/navigateur/**"
       - "!app/src/mesures/**"
       - "!**/*.md"
