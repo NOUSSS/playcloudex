@@ -22,7 +22,7 @@
 import { lireMondePalworld, especeDe } from "./palworld.js";
 import carteWasm from "./carte.wasm";
 import { canalPc, routesCompte, lireCompte, noterAdmin, lireAdmins, CompteSite, json, hex as hexDe } from "./canal.js";
-import { gzipSync } from "node:zlib";
+import { gzipSync, gunzipSync, deflateRawSync, crc32, constants as ZLIB } from "node:zlib";
 import { createHash } from "node:crypto";
 // Connexion directe : le Worker vérifie lui-même que le Minecraft de l'hôte répond avant d'y envoyer les joueurs.
 import { connect } from "cloudflare:sockets";
@@ -281,6 +281,64 @@ async function lireBorne(flux, max) {
   return tout;
 }
 
+// Les tronçons d'une région sont-ils tous compressés (gzip ou zlib) ? Pas si le serveur est réglé sur « none » ou « lz4 ».
+function tronconsCompresses(f) {
+  const d = new DataView(f.buffer, f.byteOffset, f.byteLength);
+  for (let i = 0; i < SECTEUR; i += 4) {
+    const ou = (d.getUint32(i) >>> 8) * SECTEUR;
+    if (ou && (ou + 5 > f.length || ![1, 2].includes(f[ou + 4] & 0x7f))) return false;
+  }
+  return true;
+}
+
+// Gzip d'une région : zlib chercherait en vain des répétitions dans des tronçons déjà compressés. Ils partent tels
+// quels, seuls les zéros qui finissent leurs secteurs sont réduits, par des bouts de flux tout prêts. Pas les petites :
+// leurs tronçons à moitié générés se ressemblent, et zlib y va vite.
+const REGION_PLEINE = 4 * 1024 * 1024;
+const zerosReduits = new Map();   // nombre de zéros -> deflate, terminé sur un octet entier
+function gzipRegion(f) {
+  if (f.length < REGION_PLEINE || !tronconsCompresses(f)) return gzipSync(f, { level: 1 });
+  const morceaux = [new Uint8Array([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 4, 0xff])];
+  let debut = 0;
+  const brut = (fin) => {
+    for (; debut < fin; debut += 65535) {
+      const n = Math.min(65535, fin - debut);
+      morceaux.push(new Uint8Array([0, n & 255, n >> 8, ~n & 255, (~n >> 8) & 255]), f.subarray(debut, debut + n));
+    }
+  };
+  for (let s = 0; s < f.length; s += SECTEUR) {
+    const fin = Math.min(f.length, s + SECTEUR);
+    let plein = fin;
+    while (plein > s && !f[plein - 1]) plein--;
+    const n = (fin - plein) & ~31;   // peu de longueurs différentes : 128
+    if (n < 64) continue;
+    brut(fin - n);
+    if (!zerosReduits.has(n)) zerosReduits.set(n, deflateRawSync(new Uint8Array(n), { level: 1, finishFlush: ZLIB.Z_SYNC_FLUSH }));
+    morceaux.push(zerosReduits.get(n));
+    debut = fin;
+  }
+  brut(f.length);
+  const queue = new DataView(new ArrayBuffer(13));
+  queue.setUint32(0, 0x010000ff);   // dernier bloc, vide : 01 00 00 ff ff
+  queue.setUint8(4, 0xff);
+  queue.setUint32(5, crc32(f), true);
+  queue.setUint32(9, f.length, true);
+  morceaux.push(new Uint8Array(queue.buffer));
+  const gz = new Uint8Array(morceaux.reduce((t, m) => t + m.length, 0));
+  let p = 0;
+  for (const m of morceaux) { gz.set(m, p); p += m.length; }
+  return gz;
+}
+
+// Ce gzip, relu d'un coup (gzipConforme le ferait par morceaux de 4 Ko), a bien ce sha256. Borne large : au plus juste,
+// workerd refuse à tort des fichiers de 64 à 100 Ko.
+async function gzipRelu(gz, taille, attendu) {
+  try {
+    return hexDe(await crypto.subtle.digest("SHA-256", gunzipSync(gz, { chunkSize: taille + 64, maxOutputLength: 2 * taille + 65536 }))) === attendu;
+  } catch (e) {
+    return false;
+  }
+}
 
 async function routeDifference(req, env, salon, cible) {
   const base = (req.headers.get("x-base") || "").toLowerCase();
@@ -321,8 +379,7 @@ async function routeDifference(req, env, salon, cible) {
   const place = prendrePlace();
   if (!place) return json({ erreur: "occupe" }, 429);
   try {
-    const tete = await env.SEAU.head(salon + "/objets/" + base);
-    let ancien = tete && tete.size <= DIFFERENCE_MAX ? await octetsDuMonde(env, salon, base, DIFFERENCE_MAX) : null;
+    let ancien = await octetsDuMonde(env, salon, base, DIFFERENCE_MAX);
     if (!ancien) return json({ erreur: "base" }, 404);
     if (req.method === "POST") {
       const a = empreintesSecteurs(ancien);
@@ -355,12 +412,12 @@ async function routeDifference(req, env, salon, cible) {
     if (p !== brut.length) return json({ erreur: "morceaux" }, 400);
     brut = null;
     if (hexDe(await crypto.subtle.digest("SHA-256", fichier)) !== cible) return json({ erreur: "difference" }, 422);
-    const gz = gzipSync(fichier, { level: 1 });   // les morceaux sont déjà compressés : niveau 6 ne gagne que 0,1 %
+    const gz = gzipRegion(fichier);
     const empreintes = empreintesSecteurs(fichier);
     fichier = null;
     // Le gzip redonne bien le fichier attendu (vérifié ici, en mémoire), et R2 vérifie à son tour
     // que ce qu'il range est ce gzip à l'octet près (sha256 du put) : pas besoin de le relire.
-    if (!(await gzipConforme(gz, cible))) return json({ erreur: "contenu" }, 422);
+    if (!(await gzipRelu(gz, taille, cible))) return json({ erreur: "contenu" }, 422);
     try {
       await env.SEAU.put(cle, gz, { sha256: hexDe(await crypto.subtle.digest("SHA-256", gz)) });
     } catch (e) {
