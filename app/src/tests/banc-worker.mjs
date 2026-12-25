@@ -408,6 +408,16 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
   verifie("différence : fichier raccourci, seul le dernier bout est demandé", r.statut === 200 && JSON.stringify(r.j.manquants) === "[10]", r);
   r = await envoi("PUT", hCourt, hAncien, court.length, morceaux(court, [10]));
   verifie("différence : fichier raccourci refait", r.statut === 200 && sha(gunzipSync(objets.get("banc/objets/" + hCourt))) === hCourt, r);
+  // Région pleine : son gzip n'est pas fait par zlib (gzipRegion), un autre lecteur doit retrouver le même fichier.
+  {
+    const pleine = randomBytes(1100 * S); pleine.fill(0, 0, 2 * S);
+    for (let i = 2; i < 1100; i += 3) pleine.fill(0, i * S + 1000, (i + (i % 2)) * S + 3000);
+    const suite = Buffer.from(pleine); randomBytes(S).copy(suite, 500 * S);
+    objets.set("banc/objets/" + sha(pleine), new Uint8Array(gzipSync(pleine)));
+    r = await envoi("PUT", sha(suite), sha(pleine), suite.length, morceaux(suite, [500]));
+    const g = objets.get("banc/objets/" + sha(suite));
+    verifie("différence : région pleine refaite, son gzip se relit et reste réduit", r.statut === 200 && !!g && gunzipSync(g).equals(suite) && g.length < suite.length * 0.9, [r, g && g.length]);
+  }
   r = await envoi("PUT", sha(Buffer.from("x")), hAncien, 1e9, morceaux(court, [10]));
   verifie("différence : taille hors bornes refusée", r.statut === 400, r);
   // Plusieurs à la fois : deux reconstructions au plus, les autres refusées tout de suite (429, l'appli
