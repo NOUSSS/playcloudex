@@ -330,13 +330,21 @@ function gzipRegion(f) {
   return gz;
 }
 
+// Rend tout de suite la mémoire d'un gros tampon qui ne sert plus. Le ramasse-miettes attend, et deux régions à la fois
+// peuvent dépasser les 128 Mo du Worker. Jamais un petit tampon de Node : il partage sa mémoire avec d'autres.
+const liberer = (octets) => { octets.buffer.transfer(0); };
+
 // Ce gzip, relu d'un coup (gzipConforme le ferait par morceaux de 4 Ko), a bien ce sha256. Borne large : au plus juste,
 // workerd refuse à tort des fichiers de 64 à 100 Ko.
 async function gzipRelu(gz, taille, attendu) {
+  let relu;
   try {
-    return hexDe(await crypto.subtle.digest("SHA-256", gunzipSync(gz, { chunkSize: taille + 64, maxOutputLength: 2 * taille + 65536 }))) === attendu;
+    relu = gunzipSync(gz, { chunkSize: taille + 64, maxOutputLength: 2 * taille + 65536 });
+    return hexDe(await crypto.subtle.digest("SHA-256", relu)) === attendu;
   } catch (e) {
     return false;
+  } finally {
+    if (relu && relu.length > 65536) liberer(relu);
   }
 }
 
@@ -391,6 +399,7 @@ async function routeDifference(req, env, salon, cible) {
     let brut;
     try { brut = await lireBorne(new Response(corps).body.pipeThrough(new DecompressionStream("gzip")), 4 + 4 * n + taille); }
     catch (e) { return json({ erreur: "morceaux" }, 400); }
+    liberer(corps);
     corps = null;
     const d = new DataView(brut.buffer, brut.byteOffset, brut.byteLength);
     const nombre = brut.length >= 4 ? d.getUint32(0) : -1;
@@ -399,6 +408,7 @@ async function routeDifference(req, env, salon, cible) {
     if (ancien.length !== taille) {
       fichier = new Uint8Array(taille);
       fichier.set(ancien.subarray(0, Math.min(ancien.length, taille)));
+      liberer(ancien);
     }
     ancien = null;
     let p = 4 + 4 * nombre, avant = -1;
@@ -410,10 +420,12 @@ async function routeDifference(req, env, salon, cible) {
       avant = i;
     }
     if (p !== brut.length) return json({ erreur: "morceaux" }, 400);
+    liberer(brut);
     brut = null;
     if (hexDe(await crypto.subtle.digest("SHA-256", fichier)) !== cible) return json({ erreur: "difference" }, 422);
     const gz = gzipRegion(fichier);
     const empreintes = empreintesSecteurs(fichier);
+    liberer(fichier);
     fichier = null;
     // Le gzip redonne bien le fichier attendu (vérifié ici, en mémoire), et R2 vérifie à son tour
     // que ce qu'il range est ce gzip à l'octet près (sha256 du put) : pas besoin de le relire.
