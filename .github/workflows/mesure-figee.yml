@@ -1,0 +1,32 @@
+# Temporaire : mesure sur le vrai Windows, branche effacée ensuite.
+name: Mesure figee
+on:
+  push:
+    branches: ['claude/project-thread-37kuis-mesure-figee']
+permissions:
+  contents: read
+jobs:
+  mesure:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'; $W = "$env:RUNNER_TEMP\m"
+          New-Item "$W\neuf", "$W\ancien", "$W\dll", "app\bin" -ItemType Directory -Force | Out-Null
+          Invoke-WebRequest https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4258.31/microsoft.web.webview2.1.0.4258.31.nupkg -OutFile "$W\w.zip"
+          if ((Get-FileHash "$W\w.zip").Hash -ne '56f7f4b8bf9aee4b8efefbbdd4f67d5f74ebd1b100ed0806da71bf76af481aa9') { throw 'webview2' }
+          Expand-Archive "$W\w.zip" "$W\dll"
+          git worktree add --detach "$W\src-ancien" origin/main
+          foreach ($v in @("$PWD", 'neuf'), @("$W\src-ancien", 'ancien')) {
+            New-Item "$($v[0])\app\bin" -ItemType Directory -Force | Out-Null
+            Copy-Item "$W\dll\lib\net462\*.dll" "$($v[0])\app\bin"
+            & "$($v[0])\app\src\compiler.ps1" -Sortie "$W\$($v[1])\Cloudex.exe"
+            if (-not (Test-Path "$W\$($v[1])\Cloudex.exe")) { throw $v[1] }
+          }
+      - shell: pwsh
+        run: ./mesure/mesure.ps1 -W "$env:RUNNER_TEMP\m" -Net "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/mesure/net"
