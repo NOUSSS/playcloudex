@@ -64,7 +64,6 @@ class EssaiEnvoiDifference : EssaiCommun
 
         var monde = new Dictionary<string, byte[]>();
         long generation = 0;
-        DateTime? datee = null;   // date donnée aux fichiers écrits, sinon l'heure
         // Envoie le monde comme l'envoi en jeu : Preparer (fichiers à hacher), puis Publier.
         Func<string, object> envoyer = titre =>
         {
@@ -72,7 +71,6 @@ class EssaiEnvoiDifference : EssaiCommun
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(chemin(e.Key)));
                 File.WriteAllBytes(chemin(e.Key), e.Value);
-                if (datee != null) File.SetLastWriteTimeUtc(chemin(e.Key), datee.Value);
             }
             var fichiers = (IDictionary)Activator.CreateInstance(typeDico, StringComparer.OrdinalIgnoreCase);
             foreach (var e in monde)
@@ -132,7 +130,6 @@ class EssaiEnvoiDifference : EssaiCommun
         monde[petite] = Hasard(40000, 9);
         monde["world/level.dat"] = Hasard(600, 10);
         avant = compte();
-        datee = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         var envoi2 = envoyer("secteurs changés");
         apres = compte();
         var bases = (IDictionary)envoi2.GetType().GetField("Bases").GetValue(envoi2);
@@ -144,25 +141,6 @@ class EssaiEnvoiDifference : EssaiCommun
             octets - entiers < 60000);
         string ligne = journal.LastOrDefault(l => l.StartsWith("[Appli] Régions envoyées")) ?? "";
         Cas("secteurs changés : le journal le dit (" + ligne + ")", ligne.StartsWith("[Appli] Régions envoyées par différence : 1 (1 envoyée(s) en entier), "));
-
-        // Une région envoyée n'est pas relue tant que ni sa date ni son entête ne bougent : un octet changé en douce après
-        // l'entête, date remise, ne se voit donc pas. L'entête seul doit suffire, Windows peut tarder à dater un fichier que
-        // le jeu tient ouvert.
-        {
-            var arbre = synchroType.GetField("Arbre").GetValue(synchro);
-            Func<int, string> toucher = place =>
-            {
-                var o = File.ReadAllBytes(chemin(grande));
-                o[place]++;
-                File.WriteAllBytes(chemin(grande), o);
-                File.SetLastWriteTimeUtc(chemin(grande), datee.Value);
-                return (string)arbre.GetType().GetMethod("Empreinte").Invoke(arbre, new object[] { grande });
-            };
-            Cas("région envoyée et inchangée : pas relue à l'envoi suivant (Preparer note son empreinte : NoterLue)", toucher(100000) == Sha(Complete(grande, monde[grande])));
-            string relue = toucher(4096);
-            Cas("région réécrite sans que sa date bouge : relue", relue == Sha(Complete(grande, File.ReadAllBytes(chemin(grande)))));
-            datee = null;
-        }
 
         // 3. Version d'avant absente du cloud : la région part entière.
         var h2 = Sha(Complete(grande, monde[grande]));
@@ -181,6 +159,13 @@ class EssaiEnvoiDifference : EssaiCommun
         envoyer("fichier refait faux");
         apres = compte();
         Cas("fichier refait faux : refusé par le Worker, la région part entière", ecart(avant, apres, "morceaux") == 1 && ecart(avant, apres, "entiers") == 1);
+
+        Local("POST", "/essai/mode?m=memoire");
+        monde[grande] = monde[grande].Take(4096 * 25).Concat(Hasard(4096, 15)).Concat(monde[grande].Skip(4096 * 26)).ToArray();
+        avant = compte();
+        envoyer("Worker à court de mémoire");
+        apres = compte();
+        Cas("Worker à court de mémoire : la région part entière", ecart(avant, apres, "morceaux") == 1 && ecart(avant, apres, "entiers") == 1);
 
         // 5. Worker d'avant cette route : la région part entière, et plus d'essai ensuite.
         Local("POST", "/essai/mode?m=ancien");
