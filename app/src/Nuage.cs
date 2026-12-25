@@ -742,14 +742,29 @@ namespace Cloudex
             });
         }
 
-        // Envoi par différence d'une région (routeDifference dans le Worker) : on donne l'empreinte de chaque
-        // secteur de 4 Kio, seuls ceux qui ont changé partent, et le Worker vérifie le sha256 du fichier
-        // refait. Faux s'il ne l'a pas pris : le fichier part alors en entier.
+        // Envoi par différence d'une région (routeDifference dans le Worker) : seuls les secteurs de 4 Kio qui ont
+        // changé partent, et le Worker vérifie le sha256 du fichier refait. Il ne dit lesquels que si ce PC n'a plus les
+        // empreintes de la version d'avant. Faux s'il ne l'a pas pris : le fichier part alors en entier.
         public const int Secteur = 4096;
         const int Empreinte = 8;   // octets gardés du sha256 de chaque secteur
         static volatile bool differenceAbsente;   // Worker d'avant cette route : plus d'essai jusqu'à la fermeture
         // Deux à la fois, comme le Worker (mémoire) ; les autres transferts continuent pendant ce temps.
         static readonly SemaphoreSlim differences = new SemaphoreSlim(2);
+        // sha256 d'une région déjà passée ici → empreintes de ses secteurs, 20 Ko au plus chacune.
+        static readonly Dictionary<string, byte[]> empreintesConnues = new Dictionary<string, byte[]>();
+        const int EmpreintesGardees = 1000;
+
+        static List<int> SecteursChanges(byte[] avant, byte[] apres)
+        {
+            var changes = new List<int>();
+            for (int p = 0; p < apres.Length; p += Empreinte)
+            {
+                int k = 0;
+                while (k < Empreinte && p + k < avant.Length && avant[p + k] == apres[p + k]) k++;
+                if (k < Empreinte) changes.Add(p / Empreinte);
+            }
+            return changes;
+        }
 
         // « envoyes » : octets partis (empreintes et secteurs), pour le journal.
         public static bool EnvoyerDifference(string hash, string base_, string fichier, out long envoyes)
@@ -765,17 +780,29 @@ namespace Cloudex
                 using (var sha = SHA256.Create())
                     for (int i = 0; i < n; i++)
                         Buffer.BlockCopy(sha.ComputeHash(contenu, i * Secteur, Math.Min(Secteur, contenu.Length - i * Secteur)), 0, empreintes, i * Empreinte, Empreinte);
-                envoyes = empreintes.Length;
-                var r = Difference("POST", hash, base_, contenu.Length, empreintes);
-                if (r.Code == 404 && Json.Texte(r.Donnees, "erreur") == "route") { differenceAbsente = true; return false; }
-                if (!r.Ok) return false;
-                if (Json.Vrai(r.Donnees, "deja")) return true;
-                var manquants = new List<int>();
-                foreach (var t in Json.Textes(r.Donnees, "manquants"))
+                byte[] avant;
+                lock (empreintesConnues)
                 {
-                    int i;
-                    if (!int.TryParse(t, out i) || i < 0 || i >= n || (manquants.Count > 0 && i <= manquants[manquants.Count - 1])) return false;
-                    manquants.Add(i);
+                    empreintesConnues.TryGetValue(base_, out avant);
+                    if (empreintesConnues.Count >= EmpreintesGardees) empreintesConnues.Clear();
+                    empreintesConnues[hash] = empreintes;
+                }
+                ReponseNuage r;
+                List<int> manquants;
+                if (avant != null) manquants = SecteursChanges(avant, empreintes);
+                else
+                {
+                    envoyes = empreintes.Length;
+                    r = Difference("POST", hash, base_, contenu.Length, empreintes);
+                    if (!r.Ok) return false;
+                    if (Json.Vrai(r.Donnees, "deja")) return true;
+                    manquants = new List<int>();
+                    foreach (var t in Json.Textes(r.Donnees, "manquants"))
+                    {
+                        int i;
+                        if (!int.TryParse(t, out i) || i < 0 || i >= n || (manquants.Count > 0 && i <= manquants[manquants.Count - 1])) return false;
+                        manquants.Add(i);
+                    }
                 }
                 // Plus des trois quarts du fichier à envoyer : autant l'envoyer entier.
                 if (manquants.Count * 4L > n * 3L) return false;
@@ -797,7 +824,9 @@ namespace Cloudex
                     corps = memoire.ToArray();
                 }
                 envoyes += corps.Length;
-                return Difference("PUT", hash, base_, contenu.Length, corps).Ok;
+                r = Difference("PUT", hash, base_, contenu.Length, corps);
+                if (r.Ok) lock (empreintesConnues) empreintesConnues.Remove(base_);
+                return r.Ok;
             }
             catch (Exception) { return false; }
             finally { differences.Release(); }
@@ -809,6 +838,7 @@ namespace Cloudex
             for (int essai = 1; ; essai++)
             {
                 var r = Difference1(methode, hash, base_, taille, corps);
+                if (r.Code == 404 && Json.Texte(r.Donnees, "erreur") == "route") differenceAbsente = true;
                 if (r.Code != 429 || essai >= 4) return r;
                 Thread.Sleep(500 * essai);
             }
@@ -1329,6 +1359,7 @@ namespace Cloudex
         public bool EnvoiEnAttente;          // ce PC a hébergé sans finir d'envoyer le monde
         public bool IgnorerChangements;      // changements locaux déjà mis de côté (conflit)
         public string DernierJeton;          // dernier verrou pris : le reprendre après un plantage
+        bool dernierEnvoiAbouti;             // cette session : rien de préparé n'est donc déjà dans le cloud
         public Action<string, long, long> Progression = (t, f, n) => { };
         public Action<string> Journal = t => { };
 
@@ -1542,9 +1573,9 @@ namespace Cloudex
                     + ", " + (envoyes >> 10) + " Ko partis pour " + (regions >> 10) + " Ko de régions.");
         }
 
-        // Publie la nouvelle génération. Le Worker répond quels fichiers lui manquent : seuls ceux-là
-        // partent, puis on republie. Rien de changé : pas de nouvelle génération. « dossierLocal » faux : le
-        // manifeste de ce PC ne change pas.
+        // Publie la nouvelle génération (aucune si rien n'a changé). Le Worker répond quels fichiers lui manquent : eux seuls
+        // partent, puis on republie. Après un envoi abouti, ce sont ceux qu'on a préparés : ils partent d'abord, sans
+        // demander. « dossierLocal » faux : le manifeste de ce PC ne change pas.
         public Manifeste Publier(Envoi envoi, string jeton, long generationBase, string pseudo, bool dossierLocal = true)
         {
             if (dossierLocal && Local != null && Local.Generation == generationBase && Manifeste.Identiques(envoi.Fichiers, Local.Fichiers))
@@ -1558,6 +1589,9 @@ namespace Cloudex
             };
             var prepares = new HashSet<string>(envoi.Objets);
             var chrono = System.Diagnostics.Stopwatch.StartNew();
+            bool direct = dossierLocal && dernierEnvoiAbouti && envoi.AvantEnvoi == null;
+            dernierEnvoiAbouti = false;
+            if (direct && envoi.Objets.Count > 0) Envoyer(envoi.Objets, envoi.Dossier ?? Ici.Envoi, envoi.Bases);
             ReponseNuage r;
             for (int essai = 0; ; essai++)
             {
@@ -1593,6 +1627,7 @@ namespace Cloudex
                 Fichiers = envoi.Fichiers
             };
             if (dossierLocal) SauverLocal(m);
+            dernierEnvoiAbouti = dossierLocal;
             try { Directory.Delete(Ici.Envoi, true); }
             catch { }
             TuilesCarte.Preparer(Connexion.Code, envoi.Fichiers.Where(e => prepares.Contains(e.Value.H) && TuilesCarte.EstRegion(e.Key)).Select(e => e.Key), envoi.EnJeu);

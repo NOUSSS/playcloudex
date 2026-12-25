@@ -379,8 +379,7 @@ async function routeDifference(req, env, salon, cible) {
   const place = prendrePlace();
   if (!place) return json({ erreur: "occupe" }, 429);
   try {
-    const tete = await env.SEAU.head(salon + "/objets/" + base);
-    let ancien = tete && tete.size <= DIFFERENCE_MAX ? await octetsDuMonde(env, salon, base, DIFFERENCE_MAX) : null;
+    let ancien = await octetsDuMonde(env, salon, base, DIFFERENCE_MAX);
     if (!ancien) return json({ erreur: "base" }, 404);
     if (req.method === "POST") {
       const a = empreintesSecteurs(ancien);

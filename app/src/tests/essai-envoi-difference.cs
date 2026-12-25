@@ -149,7 +149,8 @@ class EssaiEnvoiDifference : EssaiCommun
         avant = compte();
         envoyer("version d'avant absente");
         apres = compte();
-        Cas("version d'avant absente : refusé par le Worker, la région part entière", ecart(avant, apres, "empreintes") == 1 && ecart(avant, apres, "morceaux") == 0 && ecart(avant, apres, "entiers") == 1);
+        Cas("version d'avant absente : refusé par le Worker, la région part entière", ecart(avant, apres, "morceaux") == 1 && ecart(avant, apres, "entiers") == 1);
+        Cas("version d'avant connue de ce PC : ni empreintes ni liste des fichiers en trop", ecart(avant, apres, "empreintes") == 0 && ecart(avant, apres, "listes") == 1);
 
         // 4. Fichier refait faux (un octet changé en route) : le Worker le refuse, la région part entière.
         Local("POST", "/essai/mode?m=corrompre");
