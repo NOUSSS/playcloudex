@@ -37,7 +37,7 @@ import mondeGrandsBiomes from "./creation-monde-large_biomes.jpg";
 const CSP = [
   "default-src 'self'",
   "script-src {{SCRIPTS}}",
-  "style-src 'unsafe-inline' https://fonts.googleapis.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src https://fonts.gstatic.com",
   "img-src 'self' data:",
   "connect-src 'self'",
@@ -77,18 +77,68 @@ const ENTETES_PAGE = {
   "Strict-Transport-Security": "max-age=31536000",
 };
 
+// Le navigateur garde les gros styles et scripts d'une page (/m/<empreinte>.js) : le cookie « cloudex-m » dit lesquels il a. Les autres
+// restent dans la page : les demander à part coûterait un aller-retour de plus et retarderait le premier affichage.
+const GROS = 5000;
+const morceaux = new Map();   // empreinte -> { texte, js }
+// Un morceau qui n'arrive pas (effacé du navigateur, puis coupure ou mise en ligne) : la page revient entière, et le reste un jour.
+// Déjà « complete » : c'est la personne qui a arrêté le chargement.
+const SECOURS = `<script>addEventListener("error", (e) => { if (!window.pageRate && document.readyState !== "complete" && /\\/m\\/\\w+\\.(js|css)$/.test(e.target.src || e.target.href || "")) { window.pageRate = true; document.cookie = "cloudex-m=f; Path=/; Max-Age=86400; Secure; SameSite=Lax"; location.reload(); } }, true);</script>`;
+// Page affichée : ce qu'elle contenait est repris un par un, à la plus basse priorité, pour la prochaine fois. Sans cookie (iframe
+// de l'appli), rien.
+const RETENIR = `<script>addEventListener("load", () => setTimeout(async () => {
+  const lire = () => (/(?:^|; )cloudex-m=([0-9a-f.]*)/.exec(document.cookie) || [])[1];
+  const poser = (l) => { document.cookie = "cloudex-m=" + [...new Set(l)].slice(0, 24).join(".") + "; Path=/; Max-Age=31536000; Secure; SameSite=Lax"; return lire(); };
+  if (lire() === "f" || !poser((lire() || "0").split("."))) return;
+  try {
+    for (const e of document.querySelectorAll("script[data-m], style[data-m]")) {
+      const r = await fetch("/m/" + e.dataset.m + (e.localName === "script" ? ".js" : ".css"), { priority: "low" });
+      if (!r.ok) return;
+      await r.arrayBuffer();
+      poser([e.dataset.m, ...(lire() || "0").split(".")]);
+    }
+  } catch (e) {}
+}, 3000));</script>`;
+async function preparer(modele) {
+  let p = preparees.get(modele);
+  if (p) return p;
+  const fins = (t) => t.replace(/\r\n?/g, "\n"), calculs = new Map(), sri = (h) => "sha256-" + btoa(String.fromCharCode(...h));
+  const sha = (t) => calculs.get(t) || calculs.set(t, crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)).then((h) => new Uint8Array(h))).get(t);
+  const textes = [/<script(?![^>]*application\/json)[^>]*>([\s\S]*?)<\/script>/g, /<link [^>]*\sonload="([^"]*)"/g].flatMap((re) => [...(modele + SECOURS + RETENIR).matchAll(re)].map((m) => fins(m[1])));
+  const permis = (await Promise.all([...new Set(textes)].map(sha))).map((h) => "'" + sri(h) + "'");
+  const gros = await Promise.all([...modele.matchAll(/<(style|script)>([\s\S]*?)<\/\1>/g)].filter((m) => m[2].length > GROS).map(async (m) => {
+    const texte = fins(m[2]), h = await sha(texte), n = Array.from(h.slice(0, 6), (o) => o.toString(16).padStart(2, "0")).join(""), js = m[1] === "script";
+    morceaux.set(n, { texte, js });
+    return { n, bloc: m[0], renvoi: js ? '<script src="/m/' + n + '.js" integrity="' + sri(h) + '"></script>' : '<link rel="stylesheet" href="/m/' + n + '.css">' };
+  }));
+  preparees.set(modele, p = { permis: "'unsafe-hashes' " + permis.join(" "), gros });
+  return p;
+}
+
 // Seule porte des pages. Le navigateur n'y lance que les scripts écrits ici, reconnus à leur empreinte : du code glissé dans un nom
 // ou un message reste du texte. « modele » : la page d'avant tout contenu reçu, jamais celle qu'on envoie.
-const empreintes = new Map();
+const preparees = new Map();
 async function servirPage(req, modele, csp, { html = modele, ...entetes } = {}) {
-  let permis = empreintes.get(modele);
-  if (!permis) {
-    const textes = [/<script(?![^>]*application\/json)[^>]*>([\s\S]*?)<\/script>/g, /<link [^>]*\sonload="([^"]*)"/g].flatMap((re) => [...modele.matchAll(re)].map((m) => m[1].replace(/\r\n?/g, "\n")));
-    const sha = await Promise.all([...new Set(textes)].map((t) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))));
-    permis = "'unsafe-hashes' " + sha.map((h) => "'sha256-" + btoa(String.fromCharCode(...new Uint8Array(h))) + "'").join(" ");
-    empreintes.set(modele, permis);
+  const { permis, gros } = await preparer(modele), siens = (/(?:^|;\s*)cloudex-m=([0-9a-f.]+)/.exec(req.headers.get("Cookie") || "") || ["", ""])[1].split(".");
+  let page = "", lu = 0, secours = SECOURS, manque = false;
+  for (const { n, bloc, renvoi } of gros) {
+    const i = html.indexOf(bloc, lu), garde = siens.includes(n);
+    if (i < 0) continue;
+    page += html.slice(lu, i) + (garde ? secours + renvoi : bloc.replace(">", ' data-m="' + n + '">'));
+    lu = i + bloc.length;
+    if (garde) secours = ""; else manque = true;
   }
-  return new Response(req.method === "HEAD" ? null : html, { headers: { ...ENTETES_PAGE, ...entetes, "Content-Security-Policy": csp.replace("{{SCRIPTS}}", () => permis) } });
+  page += manque ? html.slice(lu).replace(/<\/body>\s*<\/html>\s*$/, (fin) => RETENIR + fin) : html.slice(lu);
+  return new Response(req.method === "HEAD" ? null : page, { headers: { ...ENTETES_PAGE, ...entetes, "Content-Security-Policy": csp.replace("{{SCRIPTS}}", () => permis) } });
+}
+
+// Un morceau. Inconnu, il est d'une autre version : jamais gardé, la page se recharge (SECOURS).
+async function morceau(req, env, url) {
+  const [, n] = /^\/m\/([0-9a-f]{12})\.(?:js|css)$/.exec(url.pathname) || [];
+  for (const [nom, html] of [["serveur", pageServeur], ["liste", pageListe], ["utilitaire", pageUtilitaire], ["page", page]]) if (n && !morceaux.has(n)) await preparer(reglee(nom, html, env, url));
+  const m = morceaux.get(n);
+  if (!m) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+  return new Response(req.method === "HEAD" ? null : m.texte, { headers: { "Content-Type": (m.js ? "text/javascript" : "text/css") + "; charset=utf-8", "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" } });
 }
 
 function json(objet, statut) {
@@ -599,6 +649,7 @@ export default {
     if (req.method !== "GET" && req.method !== "HEAD") return new Response(null, { status: 405 });
     if (url.pathname === "/entrer") return servirPage(req, reglee("entrer", PAGE_ENTRER, env, url), CSP_PAGE, { "Cache-Control": "no-cache", "X-Robots-Tag": "noindex" });
     if (url.pathname === "/") return accueilListe(req, env, url);
+    if (url.pathname.startsWith("/m/")) return morceau(req, env, url);
     // La landing demande le code d'invitation de l'installation faite avec les scripts.
     if (url.pathname === "/presentation" && installation(env)) return Response.redirect(url.origin + "/", 302);
     if (url.pathname === "/presentation") return servirPage(req, reglee("page", page, env, url), CSP_PAGE);

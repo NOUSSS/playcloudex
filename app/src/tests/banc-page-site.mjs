@@ -70,6 +70,16 @@ for (const [chemin, jeu] of [["/test", "minecraft"], ["/pal", "palworld"]]) {
   const p = await ouvrir(chemin);
   const r = await p.evaluate(() => ({ jeu: document.body.dataset.jeu, cartes: document.querySelectorAll("#cartes > li:not(.squelette)").length, squelettes: [...document.querySelectorAll("#page .squelette")].filter((x) => x.offsetParent).length }));
   verifie(chemin + " : la page s'affiche (" + jeu + ")", r.jeu === jeu && r.cartes > 0 && r.squelettes === 0 && !p.erreurs.length, { ...r, erreurs: p.erreurs });
+  if (jeu === "palworld") {
+    // Déjà venue, la page doit renvoyer à ce que le navigateur a gardé (RETENIR et SECOURS, worker.js), et marcher pareil.
+    const lus = () => p.evaluate(() => ({ dedans: document.querySelectorAll("[data-m]").length, gardes: document.querySelectorAll('script[src^="/m/"], link[href^="/m/"]').length, cartes: document.querySelectorAll("#cartes > li:not(.squelette)").length }));
+    const avant = await lus();
+    await p.waitForFunction(() => [...document.querySelectorAll("[data-m]")].every((e) => document.cookie.includes(e.dataset.m)), null, { timeout: 20000 }).catch(() => {});
+    await p.reload();
+    await attendre(p);
+    const apres = await lus();
+    verifie("page déjà vue : ses gros styles et scripts viennent du navigateur, et elle s'affiche pareil", avant.dedans > 1 && apres.dedans === 0 && apres.gardes === avant.dedans && apres.cartes === avant.cartes && !p.erreurs.length, { avant, apres, erreurs: p.erreurs });
+  }
   await fermer(p);
 }
 
