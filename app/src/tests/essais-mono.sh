@@ -10,7 +10,7 @@ D="$1"; T="$(mktemp -d)"; P=$((20000 + $$ % 380 * 32)); ESSAIS= LISTE= FAUX=
 trap 'kill $ESSAIS $FAUX 2>/dev/null || true; rm -rf "$T"' EXIT
 trap 'exit 1' TERM INT
 
-compiler() { mcs -langversion:5 -codepage:utf8 -r:System.Web.Extensions.dll -r:System.IO.Compression.dll -r:System.IO.Compression.FileSystem.dll -out:"$T/$1/essai-$1.exe" "$ICI/essai-$1.cs" $2; }
+compiler() { mcs -langversion:5 -codepage:utf8 -r:System.Web.Extensions.dll -r:System.IO.Compression.dll -r:System.IO.Compression.FileSystem.dll -out:"$T/$1/essai-$1.exe" "$ICI/essai-$1.cs" "$2"; }
 # essai <nom> <titre> <arguments> : compile l'essai puis le lance, en fond, dans un dossier à lui où l'appli est
 # copiée ; « appli » en premier argument devient le chemin de cette copie. HOME et TMPDIR y sont aussi : ce que
 # l'appli écrit ne se croise pas.
