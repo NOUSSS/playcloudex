@@ -153,10 +153,16 @@ class EssaiEnvoiDifference : EssaiCommun
             ligneLente.GetType().GetField("lente", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(ligneLente, long.MaxValue);
             ligneLente.GetType().GetField("ms", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(ligneLente, 1000.0);
         }
-        for (int tour = 0; tour < 6; tour++)
+        var tours = new[] {   // ce qui arrive, mode du faux Worker, par tronçons, par secteurs
+            Tuple.Create("neuve", "", 0, 0), Tuple.Create("sa version d'avant pas gardée ici", "", 0, 1), Tuple.Create("jouée", "", 1, 0),
+            Tuple.Create("tronçons abîmés en route, refusés", "corrompre-troncons", 1, 1), Tuple.Create("jouée encore", "", 1, 0),
+            Tuple.Create("Worker à court de mémoire", "memoire-troncons", 1, 1), Tuple.Create("Worker à court de mémoire, encore", "memoire-troncons", 1, 1),
+            Tuple.Create("trois refus : plus d'essai", "", 0, 1), Tuple.Create("appli relancée", "", 0, 1), Tuple.Create("Worker sans les tronçons", "sans-troncons", 0, 1), Tuple.Create("après lui : plus d'essai", "", 0, 1) };
+        for (int tour = 0; tour < tours.Length; tour++)
         {
-            string quoi = new[] { "région neuve", "région jouée, sa version d'avant pas gardée ici", "région jouée", "région jouée, tronçons abîmés en route", "région jouée, encore", "région jouée, Worker sans les tronçons" }[tour];
-            if (tour == 3 || tour == 5) Local("POST", "/essai/mode?m=" + (tour == 3 ? "corrompre" : "sans") + "-troncons");
+            string quoi = "région, tronçons sur ligne lente, " + tours[tour].Item1;
+            if (tour == 8) nuage.GetField("tronconsRefuses", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, 0);
+            Local("POST", "/essai/mode?m=" + tours[tour].Item2);
             monde[jouee] = jouer(tour);
             avant = compte();
             envoyer(quoi);
@@ -164,16 +170,10 @@ class EssaiEnvoiDifference : EssaiCommun
             Local("POST", "/essai/mode?m=");
             long secteurs = ecart(avant, apres, "morceaux"), troncons = ecart(avant, apres, "troncons"), partis = ecart(avant, apres, "octets");
             if (tour == 0) continue;
-            if (tour == 1) Cas(quoi + " : par secteurs", secteurs == 1 && troncons == 0 && ecart(avant, apres, "entiers") == 0);
-            else if (tour == 5)
-            {
-                Cas(quoi + " : par secteurs, comme avant", secteurs == 1 && troncons == 0 && ecart(avant, apres, "entiers") == 0);
-                nuage.GetField("tronconsAbsents", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, false);
-            }
-            else if (tour == 3) Cas(quoi + " : refusés par le Worker, les secteurs partent", secteurs == 1 && troncons == 1 && ecart(avant, apres, "entiers") == 0);
-            else Cas(quoi + " : seule la différence des tronçons part (" + partis + " octets ; par secteurs, 62 000 : EnvoyerTroncons a refusé, ou la version d'avant n'est plus gardée)",
-                troncons == 1 && secteurs == 0 && partis < 5000);
+            Cas(quoi + " (" + troncons + " par tronçons, " + secteurs + " par secteurs, " + partis + " octets ; voir EnvoyerTroncons et GarderEnvoyees)",
+                troncons == tours[tour].Item3 && secteurs == tours[tour].Item4 && ecart(avant, apres, "entiers") == 0 && (secteurs > 0 || partis < 5000));
         }
+        nuage.GetField("tronconsAbsents", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, false);
 
         // 3. Version d'avant absente du cloud : la région part entière.
         var h2 = Sha(Complete(grande, monde[grande]));

@@ -213,8 +213,8 @@ async function contenuConforme(seau, cle, attendu) {
 
 // ------------------------------------------------------------------ envoi par différence
 // Seul ce qui a changé d'une région (.mca) voyage : ses secteurs de 4 Kio (empreintes en POST, secteurs en PUT), ou la différence
-// de ses tronçons décompressés (regions.js), bien moins d'octets et bien plus de calcul. Le Worker refait le fichier, vérifie son
-// sha256 et le range comme un envoi entier. Au moindre refus, l'appli l'envoie entier (Nuage.EnvoyerDifference).
+// de ses tronçons décompressés (regions.js), moins d'octets et plus de calcul. Le Worker refait le fichier, vérifie son sha256 et
+// le range comme un envoi entier. Au moindre refus, l'appli l'envoie entier (Nuage.EnvoyerDifference).
 const SECTEUR = 4096;
 const EMPREINTE = 8;                        // octets gardés du sha256 de chaque secteur
 const DIFFERENCE_MAX = 16 * 1024 * 1024;    // une région pleine fait 9,5 Mo ; au-delà, envoi entier
@@ -3153,6 +3153,10 @@ async function routeObjet(req, env, url, salon, admin) {
   if (md) {
     if (salon === "appli") return json({ erreur: "salon" }, 400);
     const troncons = md[2] === "troncons";
+    if (troncons && env.SANS_TRONCONS) {   // un secret les coupe chez tous, sans rien publier (LISEZ-MOI-admin.txt)
+      if (req.body) await req.body.pipeTo(new WritableStream()).catch(() => {});
+      return json({ erreur: "route" }, 404);   // comme un Worker d'avant : l'appli n'essaie plus jusqu'à sa fermeture
+    }
     if (troncons && req.method === "GET") return routeDifferenceRecue(req, env, salon, md[1]);
     if (req.method !== "PUT" && (troncons || req.method !== "POST")) return json({ erreur: "methode" }, 405);
     return routeDifference(req, env, salon, md[1], troncons);

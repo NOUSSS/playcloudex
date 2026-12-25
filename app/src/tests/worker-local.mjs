@@ -78,6 +78,7 @@ http.createServer(async (req, res) => {
   const abimer = (d) => { const b = inflateRawSync(d); b[b.length - 1] ^= 1; return deflateRawSync(b); };
   if ((difference || troncons) && mode === "ancien" || troncons && mode === "sans-troncons") return repondre(404, { erreur: "route" });
   if (troncons && req.method === "PUT") { compte.troncons++; compte.octets += corps.length; if (mode === "corrompre-troncons") corps = abimer(corps); }
+  if (troncons && mode === "memoire-troncons") { res.writeHead(503); return res.end("error code: 1102"); }
   if (/^\/objet\/[0-9a-f]{64}$/.test(url.pathname) && req.method === "PUT") { compte.entiers++; compte.octets += corps.length; }
   if (url.pathname === "/monde" && req.method === "POST") compte.listes++;
   if (difference && req.method === "POST") { compte.empreintes++; compte.octets += corps.length; }

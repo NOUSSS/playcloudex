@@ -22,7 +22,7 @@ namespace Cloudex
         // Sur le trajet, les limites du Worker (regions.js) : une région, puis, décompressés, un tronçon, la différence et
         // tous les tronçons à refaire.
         public const int TailleTrajet = 16 << 20;
-        const int TronconTrajet = 1 << 20, DifferenceTrajet = 8 << 20, RefaitsTrajet = 96 << 20;
+        const int TronconTrajet = 1 << 20, DifferenceTrajet = 8 << 20, RefaitsTrajet = 32 << 20;
         static CompressionLevel niveau = CompressionLevel.Optimal;   // le niveau 6 de zlib (changé par l'essai seulement)
 
         // Le tronçon de chaque case de la région : sa longueur (4 octets), sa compression (1), puis ses

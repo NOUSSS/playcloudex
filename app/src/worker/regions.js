@@ -7,7 +7,7 @@ import tronconsWasm from "./troncons.wasm";
 const SECTEUR = 4096, TRONCONS = 1024;
 // Décompressés : une différence, un tronçon, tous ceux à refaire d'une région. Mêmes limites dans Regions.cs.
 export const DIFFERENCE_OUVERTE = 8 * 1024 * 1024;
-const TRONCON_MAX = 1024 * 1024, REGION_OUVERTE = 96 * 1024 * 1024;
+const TRONCON_MAX = 1024 * 1024, REGION_OUVERTE = 32 * 1024 * 1024;
 const [NEUF, COPIE, REPRIS, REFAIT, REFAIT_DE_RIEN, DONNE] = [0, 1, 2, 3, 4, 5];
 
 // Mémoire du moteur : le tronçon neuf, l'ancien ou le résultat, les ordres, les octets nouveaux.
@@ -111,14 +111,15 @@ export function difference(vieux, neuf) {
   const troncons = [];
   for (let i = 0; i < TRONCONS; i++) { const t = troncon(neuf, i); if (t) troncons.push([t.byteOffset - neuf.byteOffset, i, t]); }
   troncons.sort((a, b) => a[0] - b[0]);
-  let ici = 0;
+  let ici = 0, ouverts = 0;
   for (const [debut, i, t] of troncons) {
     if (debut < ici) return null;   // deux tronçons au même endroit
     hors(ici, debut);
     ici = debut + t.length;
     const a = troncon(vieux, i);
     if (a && !Buffer.compare(a, t)) { ordre(REPRIS, ...nombre(i), 0); continue; }
-    const avant = ouvrir(a, pv), apres = avant && ouvrir(t, pn);
+    const avant = ouverts < REGION_OUVERTE ? ouvrir(a, pv) : 0, apres = avant && ouvrir(t, pn);
+    ouverts += avant + apres;
     if (apres) {
       e.comparer(pv, avant, pn, apres, po, px, fini);
       const [no, nx] = new Uint32Array(m.buffer, fini, 2);

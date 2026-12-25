@@ -449,6 +449,10 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
     objets.set(cle, new Uint8Array(gzipSync(jouee)));
     const rendue = await troncons("GET"), dif = Buffer.from(await rendue.arrayBuffer());
     verifie("tronçons : la différence se reçoit, bien plus petite", rendue.status === 200 && dif.equals(bonne) && dif.length < 200, [rendue.status, dif.length]);
+    env.SANS_TRONCONS = "1";
+    const coupes = await Promise.all([troncons("GET"), troncons("PUT", bonne)].map(async (x) => { const y = await x; return y.status + (await y.json()).erreur; }));
+    delete env.SANS_TRONCONS;
+    verifie("tronçons : le secret SANS_TRONCONS les coupe, comme un Worker d'avant", coupes.every((x) => x === "404route"), coupes);
   }
   // Plusieurs à la fois : deux reconstructions au plus, les autres refusées tout de suite (429, l'appli
   // réessaie), jamais mises en attente sur une autre requête (workerd les couperait). Puis tout repasse.
