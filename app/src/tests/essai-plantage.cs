@@ -89,7 +89,10 @@ class EssaiPlantage : EssaiCommun
         Cas("arrêté d'un coup : un rapport attend", attend());
         var r = (Dictionary<string, object>)appel("Lire", new string[0]);
         Cas("rapport : jeu, Windows et journal", (string)r["jeu"] == "Palworld" && Regex.IsMatch((string)r["windows"], @"^Windows 1\d .*\(\d+\.\d+\)$") && ((string)r["journal"]).Contains("Démarrage du serveur"), r["windows"] + " / " + r["journal"]);
-        appel("Oublier", null);
+        type.GetMethod("Oublier").Invoke(null, new object[] { new Dictionary<string, object> { { "quand", 1L } } });
+        Cas("répondre à un ancien rapport garde le plus récent", attend());
+        type.GetMethod("Oublier").Invoke(null, new object[] { r });
+        Cas("répondu : plus rien n'attend", !attend());
         appel("Fermer", null);
         string message = null;
         try { File.ReadAllText(Path.Combine(Path.GetTempPath(), "Zorblax_62", "absent.txt")); }

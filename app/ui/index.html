@@ -194,7 +194,7 @@
   .comptes svg { width: 12px; height: 12px; }
 
   /* ---------- rapport de plantage (Plantage.cs), au-dessus de tout l'écran ---------- */
-  .rapport { position: fixed; inset: 0; z-index: 90; display: flex; justify-content: center; padding: 32px 24px; background: var(--mur); }
+  .rapport { position: fixed; inset: 0; z-index: 29; display: flex; justify-content: center; padding: 32px 24px; background: var(--mur); }
   .rapport-corps { width: min(680px, 100%); min-height: 0; margin: auto 0; max-height: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
   .rapport:focus { outline: none; }
   .rapport-corps > p { color: var(--texte-2); }
@@ -2485,7 +2485,7 @@
   function recevoirRapport(m) {
     const r = m.rapport, oui = $("btnRapportOui"), non = $("btnRapportNon"), aide = $("aideRapport");
     aide.classList.toggle("err", !!m.rate);
-    if (m.fini) { $("rapport").hidden = true; return; }
+    if (m.fini) { couche("rapport", false); return; }
     if (m.envoye) { charger(oui, false); oui.hidden = non.hidden = true; aide.textContent = "Rapport envoyé, merci."; return; }
     charger(oui, false);
     non.disabled = false;
@@ -2498,9 +2498,9 @@
     $("journalRapport").textContent = r.journal;
     aide.textContent = "";
     oui.hidden = non.hidden = false;
-    $("rapport").hidden = false;
+    couche("rapport", true);
     $("journalRapport").scrollTop = $("journalRapport").scrollHeight;
-    $("rapport").focus();   // pas « Envoyer » : une touche Entrée le ferait partir
+    if (!$("rapport").inert) $("rapport").focus();   // pas « Envoyer » : une touche Entrée le ferait partir
   }
   for (const [id, oui] of [["btnRapportOui", true], ["btnRapportNon", false]]) $(id).addEventListener("click", () => {
     if (oui) charger($(id), true);
@@ -3031,8 +3031,9 @@
   const retours = {};   // couche → ce qui avait le focus à son ouverture
   function majCouches() {
     const fenetre = !$("modal").hidden || !$("creation").hidden || !$("fenAdresse").hidden || !$("fenBox").hidden || !$("ajout").hidden;
-    $("feuille").inert = fenetre;
-    $("cadre").inert = $("accueil").inert = fenetre || !$("feuille").hidden;
+    $("rapport").inert = fenetre;
+    $("feuille").inert = fenetre || !$("rapport").hidden;
+    $("cadre").inert = $("accueil").inert = $("feuille").inert || !$("feuille").hidden;
   }
   function couche(id, ouverte) {
     const el = $(id), etait = !el.hidden;

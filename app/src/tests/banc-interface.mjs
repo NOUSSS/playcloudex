@@ -616,6 +616,12 @@ try {
       await page.waitForSelector("#rapport", { state: "hidden" });
       await page.close();
     }
+    const page = await ouvrir("?rapport=appli&lien=Inconnu");
+    await page.waitForSelector("#modal:not([hidden])");
+    await page.waitForSelector("#rapport:not([hidden])");
+    const v = await page.evaluate(() => ({ dessus: !!document.elementFromPoint(innerWidth / 2, innerHeight / 2).closest("#modal"), rapport: document.getElementById("rapport").inert, cadre: document.getElementById("cadre").inert }));
+    verifier("rapport de plantage : la question d'un lien cliqué passe devant", v.dessus && v.rapport && v.cadre, JSON.stringify(v));
+    await page.close();
   }
 
   // ---- Page du site dans l'appli : l'écran de l'appli est caché tant que la page ne s'est pas annoncée ----

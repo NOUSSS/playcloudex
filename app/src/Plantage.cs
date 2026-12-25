@@ -148,14 +148,19 @@ namespace Cloudex
             catch (Exception ex)
             {
                 Program.JournalFichier("[Appli] Rapport de plantage illisible : " + ex.Message);
-                Oublier();
+                Oublier(null);
                 return null;
             }
         }
 
-        public static void Oublier()
+        // montre : le rapport auquel on vient de répondre. Un plantage arrivé pendant qu'il était affiché reste à montrer.
+        public static void Oublier(Dictionary<string, object> montre)
         {
-            try { File.Delete(Fichier); }
+            try
+            {
+                if (montre != null && Json.Nombre(Json.Serialiseur.DeserializeObject(File.ReadAllText(Fichier, Encoding.UTF8)) as Dictionary<string, object>, "quand") != Json.Nombre(montre, "quand")) return;
+                File.Delete(Fichier);
+            }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
@@ -254,7 +259,7 @@ namespace Cloudex
                         string s = module.ResolveString(0x70000000 | ou);
                         l.Add(s);
                         int octets = s.Length * 2 + 1;
-                        ou += s.Length == 0 ? 1 : octets + (octets < 0x80 ? 1 : octets < 0x4000 ? 2 : 4);
+                        ou += octets + (octets < 0x80 ? 1 : octets < 0x4000 ? 2 : 4);
                     }
                 }
                 catch (ArgumentException) { }   // fin du tas
@@ -329,13 +334,14 @@ namespace Cloudex
                 {
                     await Task.Run(() => Plantage.Envoyer(r));
                     Program.JournalFichier("[Appli] Rapport de plantage envoyé.");
+                    Plantage.Oublier(r);   // avant l'attente : fermée tout de suite, l'appli le proposerait de nouveau
                     Poster(new Dictionary<string, object> { { "type", "rapport" }, { "envoye", true } });
                     await Task.Delay(1200);
                 }
+                else Plantage.Oublier(r);
                 rapport = null;
-                Plantage.Oublier();
                 if (IsDisposed || vue == null || surSite) return;
-                if (!SiteVoulu) { Poster(new Dictionary<string, object> { { "type", "rapport" }, { "fini", true } }); return; }
+                if (!SiteVoulu || lienEnAttente != null) { Poster(new Dictionary<string, object> { { "type", "rapport" }, { "fini", true } }); return; }
                 numeroVue++;
                 await ChargerVue();
             }

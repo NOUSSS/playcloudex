@@ -10,7 +10,8 @@ export default {
   async fetch(requete, env) {
     if (new URL(requete.url).pathname !== "/" || requete.method !== "POST") return repondre(404, { erreur: "rien ici" });
     if (!(await env.LIMITE.limit({ key: requete.headers.get("cf-connecting-ip") || "?" })).success) return repondre(429, { erreur: "trop de rapports" });
-    if (!(Number(requete.headers.get("content-length")) <= CORPS_MAX)) return repondre(413, { erreur: "trop long" });
+    const taille = Number(requete.headers.get("content-length"));   // 0 : pas dite
+    if (!taille || taille > CORPS_MAX) return repondre(413, { erreur: "trop long" });
     let r;
     try { r = JSON.parse(await requete.text()); } catch { return repondre(400, { erreur: "illisible" }); }
     const journal = sansAdresse(texte(r?.journal, 24000));
