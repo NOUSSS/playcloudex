@@ -1,5 +1,6 @@
 // Faux Worker pour essai-reception.cs : sert /objet/<sha256> et /publiee. Les objets dont le nom commence par
-// « lent » partent lentement, pour qu'une annulation tombe en plein téléchargement.
+// « lent » partent lentement, pour qu'une annulation tombe en plein téléchargement. <sha256>.pannes : une panne par
+// demande (muette, tard, coupee), puis il est servi ; <sha256>.vues dit ce qu'a eu chaque demande.
 // Usage : node essai-reception.mjs <port> <dossier des objets>
 import http from "node:http";
 import fs from "node:fs";
@@ -15,6 +16,23 @@ http.createServer((req, res) => {
   const m = /^\/objet\/([0-9a-f]{64})$/.exec(req.url);
   const f = m && path.join(dossier, m[1]);
   if (!f || !fs.existsSync(f)) { res.writeHead(404); res.end(); return; }
+  if (fs.existsSync(f + ".pannes")) {
+    const [panne, ...suite] = fs.readFileSync(f + ".pannes", "utf8").split(" ");
+    const noter = (mot) => fs.appendFileSync(f + ".vues", mot + " ");
+    fs.writeFileSync(f + ".pannes", suite.join(" "));
+    noter(panne || "servie");
+    if (panne === "coupee") { req.socket.destroy(); return; }
+    if (panne === "muette") {
+      const t = setTimeout(() => { noter("jamais-coupee-par-l'appli"); req.socket.destroy(); }, 7000);
+      res.on("close", () => clearTimeout(t));
+      return;
+    }
+    if (panne === "tard") { setTimeout(() => res.end(zlib.gzipSync(fs.readFileSync(f))), 450); return; }
+    const corps = zlib.gzipSync(fs.readFileSync(f));
+    res.writeHead(200, { "content-length": corps.length });
+    res.end(corps);
+    return;
+  }
   const gz = zlib.gzipSync(fs.readFileSync(f));
   res.writeHead(200, { "content-type": "application/octet-stream" });
   if (!lents().has(m[1])) { res.end(gz); return; }

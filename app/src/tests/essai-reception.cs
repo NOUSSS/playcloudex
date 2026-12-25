@@ -1,5 +1,5 @@
 // Essai de la récupération du monde (SynchroServeur.Recuperer), de son annulation, de la réception d'avance
-// (RecevoirDAvance) et de la version publiée (VersionPubliee.Poser), contre un faux Worker
+// (RecevoirDAvance), de la version publiée (VersionPubliee.Poser) et d'une connexion muette ou coupée, contre un faux Worker
 // (essai-reception.mjs).
 // Usage (verifier.sh) : mono essai-reception.exe <Cloudex.exe> <port du faux Worker> <dossier de travail>
 using System;
@@ -201,6 +201,40 @@ class EssaiReception : EssaiCommun
         File.WriteAllText(Path.Combine(objets, "publiee.json"), "{\"version\":3,\"fichiers\":{},\"retires\":[{\"chemin\":\"../dehors.jar\",\"h\":\"\"}]}");
         publie();
         Cas("publiée : un chemin qui sort du dossier est refusé", erreur != null);
+
+        // 5. Connexion muette, cloud injoignable. Attentes raccourcies ; on compte les demandes, pas le temps.
+        var nuage = T("Nuage");
+        Action<string, object> regler = (nom, v) =>
+        {
+            var champ = nuage.GetField(nom, BindingFlags.NonPublic | BindingFlags.Static);
+            if (champ != null) champ.SetValue(null, v);
+            else Cas("Nuage." + nom + " existe (attente que cet essai raccourcit : suivre son nouveau nom)", false);
+        };
+        regler("SilenceRapide", 200); regler("SilenceLent", 5000); regler("Patience", 5000); regler("pauses", new[] { 20, 20, 20 });
+        var avant = (System.Collections.IDictionary)Activator.CreateInstance(typeDico, StringComparer.OrdinalIgnoreCase);
+        foreach (var e in nouveau) avant[e.Key] = f(Sha(e.Value), e.Value.Length);
+        int graine = 40;
+        // Reçoit un fichier dont les premières demandes ont ces pannes, et rend ce que le faux Worker a vu.
+        Func<string, CancellationToken, string> recevoir = (pannes, jeton) =>
+        {
+            nouveau = new Dictionary<string, byte[]>(suivant);
+            byte[] contenu = nouveau["world/region/r.5.0.mca"] = Hasard(200000, graine++);
+            string objet = Path.Combine(objets, Sha(contenu));
+            File.WriteAllBytes(objet, contenu);
+            File.WriteAllText(objet + ".pannes", pannes);
+            erreur = null;
+            try { recuperer.Invoke(synchro, new object[] { avant, nouveauManifeste(), jeton }); }
+            catch (TargetInvocationException ex) { erreur = ex.InnerException; }
+            return File.ReadAllText(objet + ".vues").Trim();
+        };
+        recevoir("", CancellationToken.None);   // la ligne se montre rapide
+        string vues = recevoir("muette tard", CancellationToken.None);
+        Cas("connexion muette : l'appli la coupe et redemande, sans attendre que le réseau le fasse, puis laisse son temps à une ligne devenue lente", erreur == null && vues == "muette tard", vues);
+        vues = recevoir(string.Join(" ", Enumerable.Repeat("coupee", 6)), new CancellationTokenSource().Token);
+        Cas("cloud injoignable, attente annulable : la récupération insiste jusqu'à son retour", erreur == null && vues.EndsWith(" servie"), vues);
+        vues = recevoir(string.Join(" ", Enumerable.Repeat("coupee", 200)), CancellationToken.None);
+        // Quatre essais, mais Windows et mono refont chacun à leur façon une demande coupée : loin des 200 suffit.
+        Cas("cloud injoignable, attente que rien n'annule (arrêt, fermeture) : l'appli renonce vite", erreur != null && vues.Split(' ').Length < 50, vues.Split(' ').Length + " demandes");
 
         Console.WriteLine();
         Console.WriteLine(ok + " réussis, " + ko + " en échec");
