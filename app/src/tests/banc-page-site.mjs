@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import fs from "node:fs";
 import { fauxSite } from "./faux-site.mjs";
 import { enMorceaux, tour } from "./morceaux.mjs";
+import { attendre, dessiner, fixe, jusqua, suivre } from "./attente.mjs";
 
 const depot = process.argv[2], captures = process.argv[3] || null;
 let chromium;
@@ -20,26 +21,6 @@ const contexteNeuf = async (o) => { const c = await nav.newContext(o); c.setDefa
 
 let ok = 0, ko = 0;
 const verifie = (nom, cond, detail) => { console.log((cond ? "OK   " : "ECHEC") + " " + nom + (cond ? "" : " : " + JSON.stringify(detail))); cond ? ok++ : ko++; };
-// Jamais un délai fixe : on attend un moment sans requête (l'une en lance souvent une autre), la fin des
-// animations courtes, puis que la page dessine. Vingt secondes au plus. « ms » : ce qui part d'une minuterie.
-const enVol = new WeakMap();
-const suivre = (p) => {
-  const v = { requetes: new Set(), bouge: Date.now() }; enVol.set(p, v);
-  // Celles de la page quittée ne disent pas toujours leur fin : une nouvelle page les oublie.
-  p.on("request", (r) => { if (r.isNavigationRequest() && r.frame() === p.mainFrame()) v.requetes.clear(); v.requetes.add(r); v.bouge = Date.now(); });
-  for (const fin of ["requestfinished", "requestfailed"]) p.on(fin, (r) => { v.requetes.delete(r); v.bouge = Date.now(); });
-  return p;
-};
-const attendre = async (p, ms) => {
-  if (ms) await p.waitForTimeout(ms);
-  const v = enVol.get(p), limite = Date.now() + 20000;
-  const dessine = () => p.evaluate(() => new Promise((vu) => requestAnimationFrame(() => requestAnimationFrame(() =>
-    vu(document.getAnimations().some((a) => a.playState === "running" && a.effect.getComputedTiming().endTime < 3000)))))).catch(() => true);   // page qui se recharge : on regarde de nouveau
-  let anime;
-  // Une page occupée n'a peut-être pas encore lancé sa requête suivante : elle répond d'abord, puis on regarde.
-  do { anime = await dessine(); await p.waitForTimeout(50); } while ((anime || v.requetes.size || Date.now() - v.bouge < 250) && Date.now() < limite);
-  await dessine();
-};
 // Une page neuve, chargée. Sous 500 px, le navigateur se comporte en
 // téléphone.
 async function ouvrir(chemin, largeur = 1280) {
@@ -85,7 +66,7 @@ for (const chemin of ["/", "/test", "/utilitaire", "/entrer"]) {
     s.textContent = "__parti.push(4)";
     document.body.append(d, s);
     d.querySelector("a").click();
-    await new Promise((fin) => setTimeout(fin, 500));
+    await new Promise((fin) => setTimeout(fin, 500));   // délai : prouver que rien ne part, même en retard
     return window.__parti;
   });
   verifie(chemin + " : du code glissé dans la page ne part pas", !r.length && !p.erreurs.length, { r, erreurs: p.erreurs });
@@ -176,17 +157,17 @@ if (tour()) {
   });
   verifie("carte : un repère très loin ne la fait pas s'ouvrir sur du vide", dessines > 0, dessines);
   // Un monde plus récent arrive toutes les 2 minutes : la carte ne bouge pas sous les yeux.
-  await p.evaluate(() => document.querySelector("#listeReperes .nom").click()); await attendre(p, 700);
+  await p.evaluate(() => document.querySelector("#listeReperes .nom").click());
   const bulle = () => p.evaluate(() => { const b = document.querySelector("#bulleCarte"); return b.hidden ? null : b.style.left + " " + b.style.top; });
-  const pose = await bulle();
+  const pose = await fixe(p, bulle);
   etat.generation++; await sonder(p);
   verifie("carte : un monde plus récent ne déplace pas la vue", pose && pose === await bulle(), [pose, await bulle()]);
   // Un filtre éteint le reste à la visite suivante, et « Tout voir » ne cadre plus que ce qui est affiché.
   const coordonnees = async () => { const r = await p.locator("#carteCanvas").boundingBox(); await p.mouse.move(r.x + r.width / 2, r.y + 9); await p.mouse.move(r.x + r.width / 2, r.y + 8); return p.locator("#carteCoord").textContent(); };
-  await p.locator("#zoomTout").click(); await attendre(p, 700);
-  const large = await coordonnees();
-  await p.locator("#ouvrirFiltres").click(); await p.locator("#listeFiltres button").first().click(); await attendre(p, 700);
-  const serre = await coordonnees();
+  await p.locator("#zoomTout").click();
+  const large = await fixe(p, coordonnees);
+  await p.locator("#ouvrirFiltres").click(); await p.locator("#listeFiltres button").first().click();
+  const serre = await fixe(p, coordonnees);
   await p.reload(); await attendre(p);
   const eteint = await p.locator("#listeFiltres button").first().getAttribute("aria-pressed");
   verifie("carte : les repères cachés le restent, et « Tout voir » se resserre sur le reste", /^X 4\d{4} /.test(large) && /^X -?\d{1,3} /.test(serre) && eteint === "false", [large, serre, eteint]);
@@ -636,7 +617,7 @@ for (const largeur of [1100, 390]) {
   const p = suivre(await c.newPage()), erreurs = [], b = p.locator("#geNouveau");
   p.on("pageerror", (e) => erreurs.push(e.message));
   const la = () => b.isVisible(), ouvre = async () => { prise = null; await p.goto(B + "/"); };
-  const repond = async (admin) => { for (let i = 0; i < 200 && !prise; i++) await p.waitForTimeout(50); prise.send(JSON.stringify({ t: "pcs", pcs: [{ ...pc, etat: { gestion: { admin } } }] })); };
+  const repond = async (admin) => { await jusqua(() => prise); prise.send(JSON.stringify({ t: "pcs", pcs: [{ ...pc, etat: { gestion: { admin } } }] })); };
   await ouvre(); await attendre(p);
   const inconnu = await la();
   await repond(true); await b.waitFor({ timeout: 5000 }).catch(() => {});
@@ -657,7 +638,7 @@ for (const largeur of [1100, 390]) {
   const retire = !(await la());
   await ouvre();
   verifie("nouveau serveur, " + largeur + " px : jamais chez qui ne crée pas", retire && !(await la()), { retire });
-  await attendre(p, 300);
+  await attendre(p);
   const t = await p.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), m = r(".marque"), x = r(".pl-moi"); return { ecart: Math.abs(m.top + m.height / 2 - x.top - x.height / 2), droite: innerWidth - x.right, deborde: document.documentElement.scrollWidth - innerWidth }; });
   verifie("accueil, " + largeur + " px : la tête du compte à hauteur du logo", t.ecart < 12 && t.deborde <= 0, t);
   await capture(p, "accueil-compte-" + largeur);
@@ -721,10 +702,10 @@ for (const largeur of [1920, 1000, 390]) {
     return Promise.all([r.fetch().then((x) => x.text()), fetch(B + "/api/serveur?id=" + u.pathname.slice(1)).then((x) => x.text())]).then(([page, etatDit]) =>
       r.fulfill({ contentType: "text/html; charset=utf-8", body: page.replace("</title>", () => '</title><script type="application/json" id="etatServeur">' + etatDit + "</script>") }));
   });
-  let canalDit = null;
-  await c.routeWebSocket("**/api/canal", (w) => { const dit = canalDit; setTimeout(() => { w.send(JSON.stringify({ t: "pcs", pcs: [{ ...pc, serveurs: pc.serveurs.filter((x) => x !== retire), etat: { gestion: { admin: true, peutCreer: true } } }] })); dit(); }, 300); });
+  let canalDit = false;
+  await c.routeWebSocket("**/api/canal", (w) => { const de = canalDit; setTimeout(() => { w.send(JSON.stringify({ t: "pcs", pcs: [{ ...pc, serveurs: pc.serveurs.filter((x) => x !== retire), etat: { gestion: { admin: true, peutCreer: true } } }] })); if (canalDit === de) canalDit = true; }, 300); });
   // Chargée : le canal a répondu (une page hors du compte n'en ouvre pas), puis tout est calme.
-  const aller = async (id, max = 10000) => { const reponse = new Promise((vu) => { canalDit = vu; }); await p.goto(B + "/" + id); await Promise.race([reponse, p.waitForTimeout(max)]); await attendre(p); };
+  const aller = async (id, max) => { canalDit = {}; await p.goto(B + "/" + id); await jusqua(() => canalDit === true, max); await attendre(p); };
   // Ce qui est là pour de bon dès le premier affichage : le menu, la bannière, la barre. (Les joueurs et le fil arrivent après, dans leurs squelettes.)
   await c.addInitScript(() => {
     window.sauts = []; const nom = (n) => n && n.nodeType === 1 && n.closest(".pl-menu, .haut, .banniere, .tuiles, #page") && !n.closest(".colonnes, #pvp, #carte, #progres") ? n.id || n.className : null;
@@ -810,8 +791,8 @@ for (const largeur of [1280, 390]) {
   r = await p.evaluate(() => ({ refaits: window.__avant.filter((x) => !x.isConnected).length, n: window.__avant.length, mode: document.querySelector("#modesPvp [aria-pressed=true]").dataset.mode }));
   verifie(nom + "un sondage garde le mode choisi et ne refait rien", !r.refaits && r.n > 20 && r.mode === "", r);
   // Chaque sorte de combat s'ouvre : égalité, chacun pour soi, avec et sans score.
-  for (let i = 0; i < 8; i++) { await p.locator("#listeCombats .duel").nth(i).click(); await p.waitForTimeout(60); const m = await p.evaluate(() => { const x = document.querySelector(".match"); return x && x.offsetParent && [...x.querySelectorAll("*")].every((e) => e.getBoundingClientRect().right <= x.getBoundingClientRect().right + 1); }); if (!m) p.erreurs.push("combat " + i); await p.keyboard.press("Escape"); await attendre(p, 250); }
-  for (const i of [1, 6]) { await p.evaluate((h) => { location.hash = h; }, "#joueur/" + uuid(i)); await attendre(p, 200); }
+  for (let i = 0; i < 8; i++) { await p.locator("#listeCombats .duel").nth(i).click(); await dessiner(p); const m = await p.evaluate(() => { const x = document.querySelector(".match"); return x && x.offsetParent && [...x.querySelectorAll("*")].every((e) => e.getBoundingClientRect().right <= x.getBoundingClientRect().right + 1); }); if (!m) p.erreurs.push("combat " + i); await p.keyboard.press("Escape"); await attendre(p); }
+  for (const i of [1, 6]) { await p.evaluate((h) => { location.hash = h; }, "#joueur/" + uuid(i)); await attendre(p); }
   r = await vus();
   verifie(nom + "les combats et les fiches s'ouvrent, joueur sans combat compris", !p.erreurs.length && r.large <= largeur && (await p.locator("#fichePvp section").count()) === 2, { ...r, erreurs: p.erreurs });
   await fermer(p);
