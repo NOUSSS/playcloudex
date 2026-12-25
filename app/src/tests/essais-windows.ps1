@@ -1,8 +1,10 @@
-# Les essais-*.cs qui touchent au disque comme seul Windows le fait (compression de NTFS, chemins en « \ », gzip de .NET),
+# Les essai-*.cs qui touchent au disque comme seul Windows le fait (compression de NTFS, chemins en « \ », gzip de .NET),
 # sur l'appli qui va sortir. Les mêmes tournent sous mono (essais-mono.sh), sans ces cas-là. Lancé par version.yml.
 #   pwsh -File essais-windows.ps1 -Zip <Cloudex.zip> -Travail <dossier>
 param([Parameter(Mandatory = $true)][string]$Zip, [Parameter(Mandatory = $true)][string]$Travail)
 $ErrorActionPreference = 'Stop'
+# csc perd des dossiers dans un chemin qui mélange « / » et « \ ».
+$Travail = [IO.Path]::GetFullPath($Travail)
 $net = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319'
 $worker = ([Uri](Resolve-Path "$PSScriptRoot/../worker/cloudex-serveurs.js").Path).AbsoluteUri
 $charger = ([Uri](Resolve-Path "$PSScriptRoot/wasm-loader.mjs").Path).AbsoluteUri
@@ -22,15 +24,15 @@ try {
             Start-Sleep -Milliseconds 200
         }
     }
-    foreach ($essai in @('optimisation'), @('reception', 20001, "$Travail/reception"), @('envoi-difference', 20002, "$Travail/envoi")) {
+    foreach ($essai in @('optimisation'), @('reception', 20001, "$Travail\reception"), @('envoi-difference', 20002, "$Travail\envoi")) {
         $nom, $arguments = $essai
-        $dossier = "$Travail/$nom-exe"
+        $dossier = "$Travail\$nom-exe"
         New-Item $dossier -ItemType Directory -Force | Out-Null
         Copy-Item $exe $dossier
         Write-Host "== essai-$nom (Windows)"
-        & "$net\csc.exe" /nologo /codepage:65001 /langversion:5 /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll "/out:$dossier/essai-$nom.exe" "$PSScriptRoot/essai-$nom.cs" "$PSScriptRoot/essai-commun.cs"
+        & "$net\csc.exe" /nologo /codepage:65001 /langversion:5 /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll "/out:$dossier\essai-$nom.exe" "$PSScriptRoot\essai-$nom.cs" "$PSScriptRoot\essai-commun.cs"
         if ($LASTEXITCODE) { throw "essai-$nom ne compile pas" }
-        & "$dossier/essai-$nom.exe" "$dossier/Cloudex.exe" @arguments
+        & "$dossier\essai-$nom.exe" "$dossier\Cloudex.exe" @arguments
         if ($LASTEXITCODE) { $rates += $nom }
     }
 }
