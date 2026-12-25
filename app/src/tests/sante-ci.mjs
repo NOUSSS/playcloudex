@@ -7,11 +7,12 @@ const [depot, date] = process.argv.slice(2);
 // publications relancent ne comptent que dans verifier.yml.
 const LIMITES = { "verifier.yml": 75, "version.yml": 290, "publier-appli.yml": 90 };
 
-const lire = async (chemin) => {
+const lire = async (chemin, essai = 1) => {
   const r = await fetch("https://api.github.com/repos/" + depot + "/actions/" + chemin, {
     headers: { Accept: "application/vnd.github+json", ...(process.env.GITHUB_TOKEN ? { Authorization: "Bearer " + process.env.GITHUB_TOKEN } : {}) },
     signal: AbortSignal.timeout(20000),
-  });
+  }).catch((e) => ({ status: e.message }));
+  if (!r.ok && essai < 3) { await new Promise((ok) => setTimeout(ok, 5000 * essai)); return lire(chemin, essai + 1); }
   if (!r.ok) throw new Error("GitHub répond " + r.status + " pour " + chemin);
   return r.json();
 };
@@ -21,11 +22,12 @@ const plusLongJob = async (passage) => Math.max(...(await lire("runs/" + passage
 let defauts = 0;
 for (const [workflow, limite] of Object.entries(LIMITES)) {
   const { workflow_runs } = await lire("workflows/" + workflow + "/runs?branch=main&status=completed&per_page=50" + (date ? "&created=" + encodeURIComponent("<" + date) : ""));
-  const passages = workflow_runs.filter((p) => ["success", "failure", "timed_out", "startup_failure"].includes(p.conclusion));
+  // La branche « main » d'un fork porte le même nom.
+  const passages = workflow_runs.filter((p) => p.event !== "pull_request" && ["success", "failure", "timed_out", "startup_failure"].includes(p.conclusion));
   if (passages.length > 1 && passages.slice(0, 2).every((p) => p.conclusion !== "success")) {
     defauts++;
     console.log("ECHEC " + workflow + " : ses deux derniers passages sur main ont échoué, rien n'en sort plus. " + passages[0].html_url
-      + "\n      Pas la faute de cette PR. Cherche une PR ouverte qui le répare, sinon ouvre-la ; elle seule peut fusionner malgré cet échec.");
+      + "\n      Pas la faute de cette PR. Cherche une PR ouverte qui le répare, sinon ouvre-la ; elle seule peut fusionner malgré cet échec. Déjà réparé : il repart au prochain changement qui le lance.");
   }
   const durees = await Promise.all(passages.filter((p) => p.conclusion === "success").slice(0, 5).map(plusLongJob));
   if (durees.length === 5 && Math.min(...durees) > limite) {
