@@ -29,4 +29,13 @@ jobs:
             if (-not (Test-Path "$W\$($v[1])\Cloudex.exe")) { throw $v[1] }
           }
       - shell: pwsh
-        run: ./mesure/mesure.ps1 -W "$env:RUNNER_TEMP\m" -Net "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/mesure/net"
+        run: |
+          $W = "$env:RUNNER_TEMP\m"; $t = "$PWD\app\src\tests"; $mal = 0
+          & C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /codepage:65001 /langversion:5 /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll "/out:$W\neuf\essai.exe" "$t\essai-reception.cs" "$t\essai-commun.cs"
+          foreach ($k in 1..6) {
+            New-Item "$W\r$k\objets" -ItemType Directory -Force | Out-Null
+            $n = Start-Process node "`"$t\essai-reception.mjs`" $(20100 + $k) `"$W\r$k\objets`"" -PassThru -NoNewWindow; Start-Sleep 2
+            Write-Host "== passage $k"; & "$W\neuf\essai.exe" "$W\neuf\Cloudex.exe" $(20100 + $k) "$W\r$k"; if ($LASTEXITCODE) { $mal++ }
+            $n | Stop-Process -Force
+          }
+          Write-Host "$mal passages en échec"; exit $mal
