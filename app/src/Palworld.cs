@@ -54,16 +54,28 @@ namespace Cloudex
             }
         }
 
-        // Plusieurs Go la première fois. Déjà installé, il ne se met à jour que si Steam répond : Steam muet
-        // ne doit pas empêcher de jouer. Lève une exception si ça n'a pas marché.
+        // Plusieurs Go la première fois : lève une exception si ça n'a pas marché. Déjà installé, une panne de Steam ou une
+        // mise à jour ratée ne doit pas empêcher de jouer ni de créer un monde.
         public static void Installer(Action<string> journal, Action<string, long, long> progression)
+        {
+            bool deja = Installe();
+            try { InstallerOuMettreAJour(journal, progression); }
+            catch (Exception ex)
+            {
+                if (!deja || !Installe()) throw;
+                journal("[Palworld] Serveur dédié pas mis à jour (" + ex.Message + ") : il se lance dans sa version actuelle.");
+            }
+        }
+
+        static void InstallerOuMettreAJour(Action<string> journal, Action<string, long, long> progression)
         {
             if (!File.Exists(SteamCmd))
             {
                 journal("[Palworld] Téléchargement de SteamCMD (l'outil de Valve qui installe le serveur dédié)…");
                 Directory.CreateDirectory(DossierSteamCmd);
                 string zip = Path.Combine(DossierSteamCmd, "steamcmd.zip.telechargement");
-                using (var wc = new WebClientPresse()) wc.DownloadFile(UrlSteamCmd, zip);
+                try { using (var wc = new WebClientPresse()) wc.DownloadFile(UrlSteamCmd, zip); }
+                catch (WebException ex) { throw new Exception("panne temporaire chez Steam, réessaie plus tard (" + ex.Message + ")", ex); }
                 using (var z = ZipFile.OpenRead(zip))
                     foreach (var e in z.Entries)
                     {

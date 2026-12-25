@@ -4237,9 +4237,16 @@ namespace Cloudex
             catch (Exception ex) { Journal("[Appli] Joueurs Bedrock : choix pas appliqué cette fois : " + ex.Message); }
             try
             {
-                var faits = await Task.Run(() => Plugins.MettreAJour(dossier, plusTard));
+                var muets = new List<string>();
+                var faits = await Task.Run(() =>
+                {
+                    var f = Plugins.MettreAJour(dossier, plusTard);
+                    if (Plugins.AMettreAJour(dossier)) muets = Plugins.DerniersEnCache(true).Muets.Where(m => File.Exists(Path.Combine(dossier, m))).Select(Path.GetFileNameWithoutExtension).ToList();
+                    return f;
+                });
                 if (faits.Count > 0) Journal("[Appli] Plugins mis à jour : " + string.Join(", ", faits) + ".");
-                if (plusTard.Count == 0) PluginsAJour();
+                if (muets.Count > 0) Journal("[Appli] Panne temporaire : la dernière version de " + string.Join(", ", muets) + " n'a pas pu être vérifiée. Le serveur part avec celle qu'il a.");
+                else if (plusTard.Count == 0) PluginsAJour();
             }
             catch (Exception ex) { Journal("[Appli] Plugins pas mis à jour pour l'instant (lancement avec ceux du monde) : " + ex.Message); }
             if (plusTard.Count > 0) PrechargerPlugins(plusTard);
@@ -4325,7 +4332,7 @@ namespace Cloudex
             string dossier = Ici.Envoi + "-plugins";
             Manifeste base_ = null, publie = null;
             var nouveaux = new Dictionary<string, string>();
-            List<string> faits = null;
+            List<string> faits = null, muets = null;
             string erreur = null;
             ChangerEtat(Etat.Synchro, consoles ? "Ajout de MCXboxBroadcast au serveur…" : "Recherche de mises à jour des plugins (Geyser, ViaVersion)…");
             try
@@ -4341,12 +4348,13 @@ namespace Cloudex
                     base_ = sync.Telecharger(generation);
                     if (Directory.Exists(dossier)) Directory.Delete(dossier, true);
                     var derniers = Plugins.Derniers();
-                    var retard = Plugins.EnRetard(base_.Empreinte, derniers);
+                    muets = derniers.Muets.Where(f => base_.Empreinte(f) != null).Select(Path.GetFileNameWithoutExtension).ToList();
+                    var retard = Plugins.EnRetard(base_.Empreinte, derniers.Frais);
                     // L'extension des consoles n'est pas encore dans le monde : EnRetard l'ignore.
                     if (consoles && !base_.Fichiers.ContainsKey(Consoles.Fichier.Replace('\\', '/')))
                     {
-                        var ext = derniers.FirstOrDefault(p => p.Fichier == Consoles.Fichier);
-                        if (ext == null) throw new Exception("MCXboxBroadcast introuvable sur GitHub pour l'instant");
+                        var ext = derniers.Frais.FirstOrDefault(p => p.Fichier == Consoles.Fichier);
+                        if (ext == null) throw new Exception("panne temporaire chez GitHub");
                         retard.Add(ext);
                     }
                     foreach (var p in retard)
@@ -4384,13 +4392,20 @@ namespace Cloudex
                     + erreur + "). Réessaie dans un moment.");
                 return;
             }
-            PluginsAJour();
+            if (muets == null || muets.Count == 0) PluginsAJour();
             if (consoles && publie != null)
             {
                 consolesInstallees = true;
                 pluginsManifeste = publie;
                 Journal("[Appli] MCXboxBroadcast ajouté au serveur (génération " + publie.Generation + "). Héberge-le pour connecter son compte console.");
                 ChangerEtat(Etat.Arrete, "Serveur ouvert aux consoles. Héberge-le maintenant pour connecter son compte Microsoft.");
+                return;
+            }
+            if (faits.Count == 0 && muets != null && muets.Count > 0)
+            {
+                string panne = "Panne temporaire : la dernière version de " + string.Join(", ", muets) + " n'a pas pu être vérifiée. Les plugins restent comme ils sont.";
+                Journal("[Appli] " + panne);
+                ChangerEtat(Etat.Arrete, panne);
                 return;
             }
             if (faits.Count == 0)
@@ -4721,7 +4736,7 @@ namespace Cloudex
             pluginsEnCours = true;
             pluginsGeneration = generation;
             prochainsPlugins = DateTime.Now.AddHours(1);
-            bool consoles = false;
+            bool consoles = false, muet = false;
             try
             {
                 var retard = await Task.Run(() =>
@@ -4747,6 +4762,9 @@ namespace Cloudex
                         aPrendre.Add(chunky);
                     // Bedrock choisi depuis un autre PC : prêt avant que celui-ci héberge.
                     if (s.Bedrock == true) aPrendre.AddRange(derniers.Where(p => Plugins.DeBedrock(p) && empreinte(p.Fichier) == null));
+                    // Pas pris à la création, leur site étant en panne.
+                    if (empreinte(@"plugins\" + Plugins.AAjouter) != null) aPrendre.AddRange(derniers.Where(p => Plugins.DeVia(p.Fichier) && empreinte(p.Fichier) == null));
+                    muet = derniers.Muets.Count > 0;
                     if (aPrendre.Count > 0)
                         Task.Run(() =>
                         {
@@ -4757,6 +4775,7 @@ namespace Cloudex
                 });
                 // Plugins mis à jour pendant la vérification : son résultat est périmé.
                 if (s != actuel || numero != pluginsVerification) return;
+                if (muet) prochainsPlugins = DateTime.Now.AddMinutes(10);
                 consolesInstallees = consoles || (dossierLocal && Consoles.Installee(Ici.Dossier));
                 if (lu != null && lu != sync.Local) pluginsManifeste = lu;
                 var avant = pluginsEnRetard;
@@ -4767,7 +4786,7 @@ namespace Cloudex
             }
             catch
             {
-                // GeyserMC, Hangar ou le cloud ne répondent pas : nouvel essai dans 10 min.
+                // Le cloud ne répond pas : nouvel essai dans 10 min.
                 if (s == actuel) prochainsPlugins = DateTime.Now.AddMinutes(10);
             }
             finally { pluginsEnCours = false; }
@@ -5356,15 +5375,7 @@ namespace Cloudex
                 await Task.Run(() => Palworld.Installer(JournalUi, (t, f, n) => Ui(() => Progression(t, f, n))));
                 return true;
             }
-            catch (Exception ex)
-            {
-                if (Palworld.Installe())
-                {
-                    Journal("[Appli] Serveur dédié pas mis à jour (" + ex.Message + ") : il se lance dans sa version actuelle.");
-                    return true;
-                }
-                erreur = ex.Message;
-            }
+            catch (Exception ex) { erreur = ex.Message; }
             finally { Progression(null, 0, 0); }
             // Hors du catch : C# 5 (csc du .NET Framework) n'y permet pas d'await.
             Journal("[Appli] Le serveur dédié Palworld n'a pas pu s'installer : " + erreur);

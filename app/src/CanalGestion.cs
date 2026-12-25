@@ -209,18 +209,18 @@ namespace Cloudex
             s.MajDepuis(r.Donnees);
             MesServeurs.Enregistrer();
             Journal("[Appli] " + s.Nom + (actif ? " : les joueurs Bedrock pourront entrer au prochain démarrage." : " : sans joueurs Bedrock au prochain démarrage."));
-            bool pret = true;
+            bool pret = true, panne = false;
             if (actif)
             {
                 var prise = Task.Run(() =>
                 {
-                    try { var derniers = Plugins.DerniersEnCache(); Plugins.Precharger(derniers.Where(Plugins.DeBedrock), derniers); return true; }
+                    try { var derniers = Plugins.DerniersEnCache(); panne = derniers.SansGeyser || Plugins.Precharger(derniers.Where(Plugins.DeBedrock), derniers).Count > 0; return !panne; }
                     catch (Exception ex) { Program.JournalFichier("[Appli] Geyser et Floodgate pas téléchargés d'avance : " + ex.Message); return false; }
                 });
                 pret = await Task.WhenAny(prise, Task.Delay(45000)) == prise && prise.Result;
             }
             EnvoyerEtat();
-            return new Dictionary<string, object> { { "enMarche", Mode() != "libre" }, { "pret", pret } };
+            return new Dictionary<string, object> { { "enMarche", Mode() != "libre" }, { "pret", pret }, { "panne", panne } };
         }
 
         // Ouvrir aux consoles (Consoles.cs) : où en est ce serveur, et ce qui l'empêche.
@@ -285,7 +285,7 @@ namespace Cloudex
             if (domaines != null && domainePrefere != null) domaines = domaines.OrderBy(d => d == domainePrefere ? 0 : 1).ToArray();
             return new Dictionary<string, object>
             {
-                { "versions", Json.Textes(r, "versions").ToArray() }, { "conseillee", Json.Texte(r, "versionConseillee") }, { "ids", Json.Textes(r, "ids").ToArray() },
+                { "versions", Json.Textes(r, "versions").ToArray() }, { "conseillee", Json.Texte(r, "versionConseillee") }, { "erreurVersions", Json.Texte(r, "erreurVersions") }, { "ids", Json.Textes(r, "ids").ToArray() },
                 { "domaines", domaines ?? new string[0] }, { "pseudo", moi.Pseudo }, { "modesFun", true }, { "modpacks", true }, { "mondePlat", true }, { "pvp", ServeurPvp.DeLExe() != null }
             };
         }
