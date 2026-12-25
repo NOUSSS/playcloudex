@@ -287,9 +287,7 @@ final class Forteresse extends Acte {
 
     // La mer gelée, ses glaces à la dérive, l'île du château et ses pics.
     private void terrain(Chantier c) {
-        ile(c, dx, 92, (x, z) -> {
-            double m = contour(c, x, z, 89);
-            if (m > 1) return null;
+        ile(c, dx, 89, (x, z, m) -> {
             int bas = MER - 9 - (int) ((1 - m) * 22 * (.6 + c.bruit(x * .07, z * .07) * .8));
             double g = c.relief(x * .06 + 5, z * .06);
             int haut = m > .8 ? MER + (int) ((m - .8) * 90 * g * g) + (g > .55 ? 6 : 0) : Math.max(Math.abs(x), Math.abs(z)) < 40 ? MER + (int) (g * 5) : z > -34 && c.bruit(x * .1 + 40, z * .1) > .62 ? MER : MER - 5;

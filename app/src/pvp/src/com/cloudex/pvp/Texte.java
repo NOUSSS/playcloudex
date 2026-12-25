@@ -16,7 +16,6 @@ import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.LeatherArmorMeta;
-import org.bukkit.inventory.meta.SkullMeta;
 
 // Textes, boutons du chat et objets.
 final class Texte {
@@ -78,12 +77,6 @@ final class Texte {
         return i;
     }
 
-    // enchanter(objet, "tranchant", 3, …) : enchantements au-delà des niveaux normaux acceptés.
-    static ItemStack enchanter(ItemStack i, Object... paires) {
-        for (int k = 0; k < paires.length; k += 2) i.addUnsafeEnchantment((Enchantment) paires[k], (Integer) paires[k + 1]);
-        return i;
-    }
-
     static ItemStack incassable(ItemStack i) {
         ItemMeta m = i.getItemMeta();
         m.spigot().setUnbreakable(true);
@@ -98,14 +91,6 @@ final class Texte {
         meta.setColor(c);
         i.setItemMeta(meta);
         return incassable(i);
-    }
-
-    static ItemStack tete(String pseudo) {
-        ItemStack i = new ItemStack(Material.SKULL_ITEM, 1, (short) 3);
-        SkullMeta m = (SkullMeta) i.getItemMeta();
-        m.setOwner(pseudo);
-        i.setItemMeta(m);
-        return i;
     }
 
     static ItemStack brillant(ItemStack i) {

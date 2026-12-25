@@ -3,7 +3,6 @@
 (() => {
   const ecouteurs = [];
   const poster = (m) => setTimeout(() => ecouteurs.forEach((f) => f({ data: JSON.parse(JSON.stringify(m)) })), 0);
-  window.posterFactice = poster;   // un message de l'appli que rien ici ne provoque (banc-interface.mjs)
   const plusTard = (ms, f) => setTimeout(f, ms);
   const maintenant = () => Date.now();
   const historique = [];
@@ -22,13 +21,10 @@
     { id: "palworld", nom: "Palworld", jeu: "palworld", joignable: true,
       adresses: { palworld: "palworld.exemple.fr:19204" } },
   ];
-  // Prototype « reconnaître les jeux » (/jeux/) : un serveur Palworld en plus.
-  if (params.has("jeux")) serveurs.splice(3, 0, { id: "pal", nom: "Palworld", jeu: "palworld", joignable: false, adresses: {} });
   // Ce que le cloud dirait de chaque serveur : hébergé par un autre, ou libre.
   const autres = {
     creatif: { hebergeur: { pseudo: "lucas889", etat: "enligne" }, joueurs: ["lucas889", "Tom"], depuis: maintenant() - 25 * 60000 },
   };
-  if (params.has("jeux")) autres.pal = { hebergeur: { pseudo: "Tom", etat: "enligne" }, joueurs: ["Tom", "Léa"], depuis: maintenant() - 40 * 60000 };
   // ?installer : Cloudex tout neuf (installation guidée), sans cloud ni serveur. Embûches, dans l'ordre
   // de la liste : ?installer=comptes,carte,mail,erreur ; « retrouvee » : une installation qui a déjà ses serveurs.
   const embuches = (params.get("installer") || "").split(",");
@@ -415,7 +411,6 @@
       }
       poster({ type: "codeResultat", ok: false, erreur: "pas dans l'aperçu du navigateur (code « " + m.texte + " »)" });
     },
-    joueurs(m) { poster({ type: "joueurs", serveur: actuel && actuel.id, erreur: "pas dans l'aperçu du navigateur" }); },
     reglages() { poster(Object.assign({ type: "reglages", serveur: actuel && actuel.id, generation: 1 }, structuredClone(reglages))); },
     reglagesOuverts() {},
     changerReglages(m) {

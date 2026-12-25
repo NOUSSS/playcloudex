@@ -14,7 +14,7 @@ let ok = 0, ko = 0;
 const verifie = (nom, cond) => { console.log((cond ? "OK    " : "ECHEC ") + nom); cond ? ok++ : ko++; };
 for (const w of workers) {
   const ps = lire(w.script);
-  const lus = new Set();
+  const lus = w.lus = new Set();
   for (const f of w.sources) for (const m of lire(f).matchAll(/\benv\.([A-Z][A-Z0-9_]*)\b/g)) lus.add(m[1]);
   // Déclarée ou envoyée par le script : name = 'NOM'.
   const declarees = new Set([...ps.matchAll(/name\s*=\s*'([A-Z][A-Z0-9_]*)'/g)].map((m) => m[1]));
@@ -45,9 +45,7 @@ const absentes = ["CLE", "CF_DNS", "SEAU", "CODE_INVITATION", "EXEMPLE", "CLOUD"
 for (const [i, nom] of [[0, "cloudex-serveurs"], [1, "cloudex-mcp"], [2, "cloudex-site"]]) {
   const p = plan.workers[i], w = workers.find((x) => x.nom === nom), declarees = new Set([...p.liaisons.map((l) => l.name), ...p.secrets]);
   verifie("installation guidée, " + p.nom + " : un nom qui n'est à aucune installation faite avec les scripts", !workers.some((x) => x.nom === p.nom));
-  const lus = new Set();
-  for (const f of w.sources) for (const m of lire(f).matchAll(/\benv\.([A-Z][A-Z0-9_]*)\b/g)) lus.add(m[1]);
-  const manque = [...lus].filter((n) => !declarees.has(n) && !w.essais.includes(n) && !w.guidee?.includes(n) && !(absentes.includes(n) && !(n === "SEAU" && i < 2)));
+  const manque = [...w.lus].filter((n) => !declarees.has(n) && !w.essais.includes(n) && !w.guidee?.includes(n) && !(absentes.includes(n) && !(n === "SEAU" && i < 2)));
   verifie("installation guidée, " + p.nom + " : tout ce que le Worker lit est déclaré" + (manque.length ? " (manque " + manque.join(", ") + ")" : ""), !manque.length);
   // Un import oublié : l'installation échouerait chez Cloudflare, pas ici.
   const importes = Object.keys(p.modules).filter((m) => m.endsWith(".js")).flatMap((m) => [...lire(p.dossier + "/" + m).matchAll(/^import\b[^"']*["']\.\/([^"']+)["']/gm)].map((x) => x[1]));

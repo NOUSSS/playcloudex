@@ -12,24 +12,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 
-static class EssaiReception
+class EssaiReception : EssaiCommun
 {
-    static int ok, ko;
-    static void Cas(string nom, bool bon)
-    {
-        Console.WriteLine((bon ? "OK    " : "ECHEC ") + nom);
-        if (bon) ok++; else ko++;
-    }
-
-    static string Sha(byte[] o) { using (var s = SHA256.Create()) return string.Concat(s.ComputeHash(o).Select(b => b.ToString("x2"))); }
-
-    static byte[] Hasard(int taille, int graine)
-    {
-        var o = new byte[taille];
-        new Random(graine).NextBytes(o);
-        return o;
-    }
-
     static int Main(string[] args)
     {
         Console.OutputEncoding = new UTF8Encoding(false);
@@ -91,13 +75,8 @@ static class EssaiReception
             return m;
         };
 
-        var ici = Activator.CreateInstance(T("ServeurLocal"));
-        Action<string, string> champ = (n, v) => ici.GetType().GetField(n).SetValue(ici, v);
-        champ("Id", "essai"); champ("Dossier", racine); champ("Sauvegardes", Path.Combine(travail, "sauvegardes"));
-        champ("Index", Path.Combine(etat, "index.json")); champ("Manifeste", Path.Combine(etat, "manifeste.json"));
-        champ("EtatLocal", Path.Combine(etat, "etat.json")); champ("Envoi", Path.Combine(etat, "envoi"));
         var synchroType = T("SynchroServeur");
-        var synchro = Activator.CreateInstance(synchroType, ici);
+        var synchro = Activator.CreateInstance(synchroType, ServeurLocal(asm, "essai", racine, Path.Combine(travail, "sauvegardes"), etat));
         var recuperer = synchroType.GetMethod("Recuperer", new[] { typeDico, manifeste, typeof(CancellationToken) });
         string reception = Path.Combine(etat, "envoi") + "-reception";
         Func<bool> mondeAncien = () => ancien.All(e => File.Exists(chemin(e.Key)) && Sha(File.ReadAllBytes(chemin(e.Key))) == Sha(e.Value))

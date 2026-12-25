@@ -156,11 +156,10 @@ final class Dirigeable extends Acte {
     // La grue de chargement : des caisses passent, on saute de l'une à l'autre.
     private void crochets(Bati r) {
         droite(r, BOUT, PLAT, 0);
-        for (int f = 0; f < 3; f++) { int k = f * 38; int[][] l = java.util.Arrays.stream(CROCHETS).filter(q -> q[4] == k).map(q -> new int[] { q[0], q[1], q[2], q[3], 0 }).toArray(int[][]::new); B b = f == 0 ? CUIVRE : f == 1 ? SAPIN : VERT; p.piege("Dans le vide", r, 114, 2, (i, t) -> { int q = tour(t, k, 114); pierres(i, l, 0, 114, 78, q, b, REDSTONE); if (q < 78) for (int[] w : l) i.boite(w[0], 6, w[1], w[0], 10, w[1], BARREAU); if (q == 0) i.son(0, 3, 24, Sound.ANVIL_USE, .6f, 1 + f0(k)); }); }
+        for (int f = 0; f < 3; f++) { int k = f * 38; int[][] l = java.util.Arrays.stream(CROCHETS).filter(q -> q[4] == k).map(q -> new int[] { q[0], q[1], q[2], q[3], 0 }).toArray(int[][]::new); B b = f == 0 ? CUIVRE : f == 1 ? SAPIN : VERT; p.piege("Dans le vide", r, 114, 2, (i, t) -> { int q = tour(t, k, 114); pierres(i, l, 0, 114, 78, q, b, REDSTONE); if (q < 78) for (int[] w : l) i.boite(w[0], 6, w[1], w[0], 10, w[1], BARREAU); if (q == 0) i.son(0, 3, 24, Sound.ANVIL_USE, .6f, 1 + k / 100f); }); }
         decor(c -> { Bati b = r.sur(c); b.boite(-2, 0, 23, 1, 0, 25, SAPIN).boite(-2, -1, 23, 1, -1, 25, NOIR).boite(-2, 0, 44, 2, 0, 47, CHENE_NOIR); for (int q = -1; q <= 1; q += 2) { b.boite(q * 4, 11, 4, q * 4, 11, 47, CUIVRE); for (int v = 5; v <= 47; v += 7) b.boite(-4, 11, v, 4, 11, v, ACIER).bloc(q * 4, 10, v, LUEUR); for (int v : new int[] { 24 }) b.boite(q * 4, 0, v, q * 4, 11, v, NOIR).boite(q * 2, 0, v, q * 4, 0, v, NOIR); } });
     }
 
-    private static float f0(int k) { return k / 100f; }
 
     // L'escalier de service : des pilons frappent les marches.
     private void pilons(Bati r) {
@@ -176,12 +175,11 @@ final class Dirigeable extends Acte {
     // La soute : des cloisons percées avancent vers nous.
     private void cloisons(Bati r) {
         droite(r, BOUT, PLAT, 3);
-        for (int n = 0; n < 3; n++) { int k = n * 52, u = new int[] { -3, 2, -1 }[n], h = 1; p.piege("Une cloison", r, 156, 2, (i, t) -> { int q = tour(t, k, 156) / 4, v = 45 - q; if (v < 7) return; pan(i, 3, v, 0, 5, u, h, n1(v), OR); if (q % 6 == 0) i.son(0, 2, v, Sound.PISTON_RETRACT, .7f, .5f); }); }
+        for (int n = 0; n < 3; n++) { int k = n * 52, u = new int[] { -3, 2, -1 }[n], h = 1; p.piege("Une cloison", r, 156, 2, (i, t) -> { int q = tour(t, k, 156) / 4, v = 45 - q; if (v < 7) return; pan(i, 3, v, 0, 5, u, h, v % 2 == 0 ? CUIVRE : argile(12), OR); if (q % 6 == 0) i.son(0, 2, v, Sound.PISTON_RETRACT, .7f, .5f); }); }
         for (int n = 0; n < 4; n++) { int v = 12 + n * 9, k = n * 25; p.piege("Un jet de vapeur", r, 78, 1, (i, t) -> geyser(i, n2(v) ? -3 : 0, n2(v) ? 0 : 3, v, v, 0, tour(t, k, 78), de(Material.WEB))); }
         decor(c -> { sol(c, r, PLAT, 3, 5, 46, 0, false); interieur(c, r, 3, 6, 46); Bati b = r.sur(c); for (int n = 0; n < 4; n++) { int v = 12 + n * 9; b.boite(n2(v) ? -3 : 0, 0, v, n2(v) ? 0 : 3, 0, v, CUIVRE); } });
     }
 
-    private static B n1(int v) { return v % 2 == 0 ? CUIVRE : argile(12); }
     private static boolean n2(int v) { return v % 2 == 0; }
 
     // Les parois de la coursive intérieure, et les cerceaux du ballon au-dessus.

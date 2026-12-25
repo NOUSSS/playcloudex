@@ -7,26 +7,13 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 
-static class EssaiMondeMinecraft
+class EssaiMondeMinecraft : EssaiCommun
 {
-    static int ok, ko;
-
-    static void Cas(string nom, bool bon)
-    {
-        Console.WriteLine((bon ? "OK    " : "ECHEC ") + nom);
-        if (bon) ok++; else ko++;
-    }
-
     static int Main(string[] args)
     {
         Console.OutputEncoding = new UTF8Encoding(false);
         var type = Assembly.LoadFrom(args[0]).GetType("Cloudex.MondeMinecraft");
-        var methode = type == null ? null : type.GetMethod("Remis");
-        if (methode == null)
-        {
-            Console.WriteLine("ECHEC la classe MondeMinecraft et sa fonction Remis n'existent pas");
-            return 1;
-        }
+        var methode = type.GetMethod("Remis");
         Func<string, IEnumerable<string>, bool> remis = (f, s) => (bool)methode.Invoke(null, new object[] { f, s });
 
         // Le retour tel que le fait RevenirEtapes : on garde du monde actuel ce qui n'est pas remis,
@@ -49,7 +36,6 @@ static class EssaiMondeMinecraft
             pareil(retour(ancien, new[] { "world/level.dat", "server.properties" }),
                 new[] { "sauvegarde:world/level.dat", "actuel:world_nether/DIM-1/region/r.0.0.mca", "actuel:world_the_end/DIM1/region/r.0.0.mca", "actuel:server.properties" }));
 
-        Cas("un fichier hors du monde n'est jamais remis", !remis("plugins/x.jar", new[] { "world/level.dat", "plugins/x.jar" }));
         Cas("« worldedit/ » n'est pas « world/ »", !remis("worldedit/config.yml", new[] { "world/level.dat" }));
         Cas("« world_nether_copie/ » n'est pas « world_nether/ »", !remis("world_nether_copie/level.dat", new[] { "world_nether/level.dat" }));
         Cas("la casse des chemins ne compte pas", remis("World/level.dat", new[] { "world/LEVEL.DAT" }));

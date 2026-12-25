@@ -10,16 +10,9 @@ using System.Reflection;
 using System.Text;
 using System.Threading;
 
-static class EssaiMondes
+class EssaiMondes : EssaiCommun
 {
-    static int ok, ko;
     static Type type;
-
-    static void Cas(string nom, bool bon)
-    {
-        Console.WriteLine((bon ? "OK    " : "ECHEC ") + nom);
-        if (bon) ok++; else ko++;
-    }
 
     static object Appel(string nom, params object[] a)
     {

@@ -10,8 +10,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -24,7 +22,7 @@ namespace Cloudex
         Dictionary<string, object> versionsLogiciels;
         DateTime versionsLues;
 
-        partial void OrdresMods()
+        void OrdresMods()
         {
             ordres["modsLire"] = args => OuRefus(ModsLire(args));
             ordres["modsChanger"] = args => OuRefus(ModsChanger(args));
@@ -82,8 +80,7 @@ namespace Cloudex
         static EtatMods ModsDuCloud(SynchroServeur sync, Manifeste connu, long generation, string id)
         {
             if (generation <= 0) throw new Exception("ce serveur n'a pas encore de monde. Héberge-le une fois d'abord");
-            var local = sync.Local;
-            var m = local != null && local.Generation == generation ? local : connu != null && connu.Generation == generation ? connu : sync.Telecharger(generation);
+            var m = ManifesteDe(generation, sync, connu);
             // Même dossier de cache que les réglages, sans ménage ici : LireReglages le fait.
             var lire = FichesJoueurs.LecteurCloud(m, sync.Arbre, Path.Combine(Chemins.Cache, "reglages", id), new HashSet<string>());
             return LireMods(lire, m.Fichiers.Keys, m);
@@ -109,7 +106,6 @@ namespace Cloudex
             var sync = synchro;
             var connu = pluginsManifeste;
             long generation = Json.Nombre(distant, "generation");
-            bool versions = Json.Vrai(args, "versions");
             var r = Reponse(null);
             try
             {
@@ -119,7 +115,6 @@ namespace Cloudex
                 r["admin"] = Peut("mods");   // nom d'avant les permissions
                 r["logiciel"] = l.Logiciel;
                 r["minecraft"] = l.Minecraft;
-                r["chargeur"] = l.Chargeur;
                 r["modpack"] = l.Modpack == null ? null : new Dictionary<string, object>
                 {
                     { "projet", l.Modpack.Projet }, { "version", l.Modpack.Version }, { "numero", l.Modpack.Numero }, { "titre", l.Modpack.Titre }, { "joueurs", l.Modpack.Joueurs },
@@ -127,15 +122,14 @@ namespace Cloudex
                 };
                 r["mods"] = l.Mods.Where(m => !m.DuPack).Select(m => new Dictionary<string, object>
                 {
-                    { "projet", m.Projet }, { "version", m.Version }, { "numero", m.Numero }, { "titre", m.Titre },
-                    { "joueurs", m.Joueurs }, { "serveur", m.Serveur }, { "demande", m.Demande }, { "besoins", m.Besoins.ToArray() }
+                    { "projet", m.Projet }, { "titre", m.Titre }, { "joueurs", m.Joueurs }, { "demande", m.Demande }
                 }).ToArray();
                 // Mis à la main : le site ne connaît que leur nom de fichier.
                 r["fichiers"] = e.Presents.Where(p => !poses.Contains(l.Dossier + "/" + p) && !Modrinth.Reserve(l, p)).OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToArray();
                 r["geres"] = l.Modde ? new string[0] : Modrinth.Geres.Where(g => e.Presents.Contains(g.Value, StringComparer.OrdinalIgnoreCase)).Select(g => g.Key).ToArray();
                 r["pack"] = l.Pack().Count;
                 r["attente"] = ici && etat == Etat.EnLigne && l.EnAttente;
-                if (versions) r["versions"] = await VersionsPour(l.Minecraft);
+                r["versions"] = await VersionsPour(l.Minecraft);
             }
             catch (Exception ex) { return Reponse(ex.Message); }
             return r;
@@ -347,7 +341,6 @@ namespace Cloudex
             }
             if (VerrouLache()) return "quelqu'un a repris le serveur entre-temps";
             await Liberer(false);
-            if (erreur == null && publie == null) erreur = "le serveur a été repris entre-temps";
             if (erreur != null)
             {
                 Journal("[Appli] Mods pas changés : " + erreur);

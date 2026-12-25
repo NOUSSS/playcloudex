@@ -206,15 +206,13 @@ final class Marais extends Acte {
             sol(c, r, h, 2, 6, 46, 12, false);
             for (int v = 6; v <= 46; v++) for (int q = -1; q <= 1; q += 2) {
                 int haut = 9 + (int) (c.bruit(v * .3, q * 5) * 6);
-                for (int l = 3; l <= 5; l++) for (int e = -4; e <= haut - l; e++) b.bloc(q * l, h.en(v) + e, v, choix(c, s2(), v, e, l));
-                for (int e = -5; b.y + h.en(v) + e > MER - 5; e--) b.bloc(q * 4, h.en(v) + e, v, choix(c, s2(), v, e, q));
+                for (int l = 3; l <= 5; l++) for (int e = -4; e <= haut - l; e++) b.bloc(q * l, h.en(v) + e, v, choix(c, ROCHE.mur(), v, e, l));
+                for (int e = -5; b.y + h.en(v) + e > MER - 5; e--) b.bloc(q * 4, h.en(v) + e, v, choix(c, ROCHE.mur(), v, e, q));
                 if (v % 7 == 3) b.bloc(q * 3, h.en(v) + 3, v, LUEUR);
             }
             for (int n = 0; n < 6; n++) { int v = 10 + n * 6, y = h.en(v) + 9; b.boite(-5, y, v - 1, 5, y, v + 2, PAVE).boite(-2, y + 1, v, 2, y + 1, v + 1, de(Material.MOSSY_COBBLESTONE)).boite(-5, y + 1, v - 1, -5, y + 1, v + 2, FEUILLE).boite(5, y + 1, v - 1, 5, y + 1, v + 2, FEUILLE); marque(c, r, h, 2, v, v + 1, argile(3)); }
         });
     }
-
-    private static B[] s2() { return ROCHE.mur(); }
 
     private void grotte(Bati r) {
         droite(r, BOUT, PLAT, 4);
@@ -228,7 +226,7 @@ final class Marais extends Acte {
             sol(c, r, PLAT, 4, 6, 46, 14, false);
             for (int v = 6; v <= 46; v++) for (int u = -8; u <= 8; u++) {
                 double d = Math.hypot(u / 6.0, 1) ; int haut = 6 + (int) (c.bruit(v * .25, u * .25) * 3), a = Math.abs(u);
-                if (a > 4) for (int e = -4 + (a - 5); e <= haut + 3 - (a - 5) * 2; e++) b.bloc(u, e, v, choix(c, s2(), v, e, u)); else b.boite(u, haut, v, u, haut + 3, v, choix(c, s2(), v, u, 3));
+                if (a > 4) for (int e = -4 + (a - 5); e <= haut + 3 - (a - 5) * 2; e++) b.bloc(u, e, v, choix(c, ROCHE.mur(), v, e, u)); else b.boite(u, haut, v, u, haut + 3, v, choix(c, ROCHE.mur(), v, u, 3));
                 if (a <= 4 && (v + u * 3) % 11 == 0 && v % 7 != 4) b.bloc(u, haut - 1, v, v % 2 == 0 ? LUEUR : de(Material.MOSSY_COBBLESTONE));
             }
             for (int n = 0; n < 5; n++) { int v = 11 + n * 7; b.boite(-4, 6, v, 4, 6, v, de(Material.SMOOTH_BRICK, 1)).boite(-4, 0, v, 4, 0, v, argile(7)); if (n < 4) b.boite(-4, 0, v + 3, 4, 0, v + 3, argile(14)); for (int u : new int[] { -5, 5 }) b.boite(u, 1, v, u, 5, v, TRONC); }
@@ -263,19 +261,17 @@ final class Marais extends Acte {
         decor(c -> {
             Bati b = r.sur(c);
             sol(c, r, h, 2, 6, 19, 0, true);
-            for (int v = 6; v <= 19; v++) for (int e = h.en(v) - 2; e > -4; e--) b.boite(-3, e, v, 3, e, v, choix(c, s3(), v, e, 1));
+            for (int v = 6; v <= 19; v++) for (int e = h.en(v) - 2; e > -4; e--) b.boite(-3, e, v, 3, e, v, choix(c, SOLEIL.mur(), v, e, 1));
             for (int v = 20; v <= 46; v++) for (int u = -9; u <= 9; u++) {
                 int a = Math.abs(u); boolean lit = lit(u, v);
                 b.bloc(u, 10, v, a == 9 || v == 20 || v == 46 ? GRES_TAILLE : a > 6 ? GRES_LISSE : lit ? argile(13) : choix(c, SOLEIL.sol(), u, 0, v)).bloc(u, 9, v, GRES);
-                for (int e = 8; e > 8 - Math.max(1, 7 - Math.max(0, a - 3)); e--) b.bloc(u, e, v, choix(c, s3(), u, e, v));
+                for (int e = 8; e > 8 - Math.max(1, 7 - Math.max(0, a - 3)); e--) b.bloc(u, e, v, choix(c, SOLEIL.mur(), u, e, v));
                 if (a == 7) b.bloc(u, 11, v, v % 5 == 3 ? GRES_TAILLE : de(Material.COBBLE_WALL)).bloc(u, 12, v, v % 5 == 3 ? OR : de(Material.IRON_FENCE));
             }
             for (int v = 23; v <= 43; v += 10) for (int q = -1; q <= 1; q += 2) { b.colonne(q * 8, v, 11, 18, GRES_LISSE, Material.SANDSTONE_STAIRS); b.bloc(q * 8, 19, v, LUEUR); }
             for (int v = 26; v < 46; v += 14) for (int e = 2; b.y + e > MER - 5; e--) b.boite(-2, e, v, 2, e, v + 1, GRES);
         });
     }
-
-    private static B[] s3() { return SOLEIL.mur(); }
 
     private static boolean lit(int u, int v) { for (int[] q : SERPENT) if (q[0] == u && q[1] == v) return true; return false; }
 
@@ -312,9 +308,7 @@ final class Marais extends Acte {
 
     // Un marais entre des berges boisées.
     private void terrain(Chantier c) {
-        ile(c, dx, 92, (x, z) -> {
-            double m = contour(c, x, z, 88);
-            if (m > 1) return null;
+        ile(c, dx, 88, (x, z, m) -> {
             int bas = MER - 8 - (int) ((1 - m) * 22 * (.6 + c.bruit(x * .07, z * .07) * .8));
             int haut = m > .78 ? MER + 1 + (int) ((m - .78) * 30 * c.relief(x * .07, z * .07)) : c.bruit(x * .11 + 30, z * .11) > .72 && z > -36 ? MER : MER - 3;
             return new int[] { haut, bas };

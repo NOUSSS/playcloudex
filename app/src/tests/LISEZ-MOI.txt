@@ -1,13 +1,7 @@
 Tests de Cloudex : hors Windows, sans réseau ni secret. Jamais envoyés aux joueurs.
 
-Tout vérifier (Node 22 ou plus récent, python3). Tout va bien quand la dernière ligne est « == Tout est bon » :
-    sh app/src/tests/verifier.sh
-
-Variables facultatives :
-    BANC_INTERFACE=1            ajoute l'interface et le site dans Chromium (Playwright).
-    DLL_WEBVIEW2=<dossier>      compile aussi le C# avec mcs, puis lance les essai-*.cs sous mono. DLL du paquet
-                                NuGet Microsoft.Web.WebView2, dossier lib/net462.
-    MONDE_PALWORLD=<dossier>    ajoute banc-palworld.mjs, qui lit un vrai monde (trop gros pour le dépôt).
+Tout vérifier : sh app/src/tests/verifier.sh (usage et variables dans son en-tête ; DLL_WEBVIEW2 est le dossier lib/net462 du paquet
+NuGet Microsoft.Web.WebView2).
 
 Un banc seul (wasm-loader.mjs est nécessaire : le Worker importe ooz.wasm), avec les arguments que lui donne verifier.sh :
     node --import app/src/tests/wasm-loader.mjs app/src/tests/banc-worker.mjs app/src/worker/cloudex-serveurs.js

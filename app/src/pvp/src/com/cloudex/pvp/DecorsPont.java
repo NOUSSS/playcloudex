@@ -96,7 +96,7 @@ final class DecorsPont {
     // ---------- Pont d'Albâtre : une citadelle blanche, son temple et son dôme ----------
 
     static final Material MARBRE = Material.QUARTZ_STAIRS;
-    static final B DALLE = de(Material.STEP, 7), DALLE_HAUTE = de(Material.STEP, 15), MARBRE_GRIS = de(Material.STONE, 4), DIORITE = de(Material.STONE, 3), TURQUOISE = de(Material.PRISMARINE, 1), ABYSSE = de(Material.PRISMARINE, 2), BUIS = de(Material.LEAVES, 4);
+    static final B DALLE = de(Material.STEP, 7), DALLE_HAUTE = de(Material.STEP, 15), MARBRE_GRIS = de(Material.STONE, 4), DIORITE = de(Material.STONE, 3), TURQUOISE = de(Material.PRISMARINE, 1), BUIS = de(Material.LEAVES, 4);
 
     static void albatre(Bati b, int k) {
         eperon(b, 22, 10, 15, 62, true, (u, h, v) -> {

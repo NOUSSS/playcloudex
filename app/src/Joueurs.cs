@@ -1,13 +1,10 @@
-// Restes de l'ancien onglet « Joueurs », encore utilisés ailleurs :
-// - Val : petites lectures de nombres et de listes dans du JSON ;
-// - FichesJoueurs : lit un fichier d'une génération du cloud, gardé dans app\cache d'après son sha256.
+// Val : lecture de nombres et de listes ; FichesJoueurs : lecture d'un fichier du cloud.
 
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace Cloudex
@@ -45,12 +42,6 @@ namespace Cloudex
             foreach (var x in e) l.Add(x);
             return l;
         }
-
-        public static List<object> Liste(Dictionary<string, object> d, string cle)
-        {
-            object v;
-            return d != null && d.TryGetValue(cle, out v) ? Liste(v) : new List<object>();
-        }
     }
 
     static class FichesJoueurs
@@ -75,7 +66,7 @@ namespace Cloudex
                 }
                 catch { }
                 string fichier = Path.Combine(cache, f.H);
-                if (!File.Exists(fichier)) Nuage.RecupererObjet(f.H, fichier, null, null, Math.Max(0, f.T));
+                if (!File.Exists(fichier)) Nuage.RecupererObjet(f.H, fichier, null, Math.Max(0, f.T));
                 return File.ReadAllBytes(fichier);
             };
         }

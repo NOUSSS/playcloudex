@@ -10,7 +10,7 @@ import org.bukkit.entity.Player;
 
 // Défis entre joueurs, ou entre groupes quand les deux sont chefs d'un groupe.
 final class Duels {
-    record Defi(UUID de, String nom, Mode mode, int points, boolean groupes, long jusqua) { }
+    record Defi(Mode mode, int points, boolean groupes, long jusqua) { }
 
     final Pvp pvp;
     final Map<UUID, Map<UUID, Defi>> recus = new HashMap<>();   // receveur -> (auteur -> défi)
@@ -35,7 +35,7 @@ final class Duels {
         Defi croise = recu(de, a);
         if (croise != null && croise.mode == mode) { accepter(de, a); return; }
         if (!envois.passe(List.of(de.getUniqueId(), a.getUniqueId()))) { Texte.dire(de, "§7" + a.getName() + " a déjà ton défi, attends un peu."); return; }
-        recus.computeIfAbsent(a.getUniqueId(), k -> new HashMap<>()).put(de.getUniqueId(), new Defi(de.getUniqueId(), de.getName(), mode, points, groupes, System.currentTimeMillis() + 60_000));
+        recus.computeIfAbsent(a.getUniqueId(), k -> new HashMap<>()).put(de.getUniqueId(), new Defi(mode, points, groupes, System.currentTimeMillis() + 60_000));
         String manches = points > 1 ? " §7(" + points + " à gagner)" : "", qui = groupes ? de.getName() + " §7(groupe de " + (ga == null ? 1 : ga.membres.size()) + ")" : de.getName();
         Texte.dire(de, "Défi envoyé à §b" + a.getName() + " §8· §f" + mode.nom + manches);
         Texte.ligne(a, Texte.PREFIXE + "§b" + qui + " §fte défie en §e" + mode.nom + manches + " ", Texte.bouton("§a§l[Accepter]", "/accepter " + de.getName(), "§7Lancer le combat"), " ", Texte.bouton("§c[Refuser]", "/refuser " + de.getName(), null));

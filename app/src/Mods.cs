@@ -120,10 +120,7 @@ namespace Cloudex
 
         public void Enregistrer(string dossier)
         {
-            string f = Path.Combine(dossier, Fichier);
-            File.WriteAllBytes(f + ".tmp", Ecrire());
-            if (File.Exists(f)) File.Delete(f);
-            File.Move(f + ".tmp", f);
+            ServeurPvp.Ecrire(Path.Combine(dossier, Fichier), Ecrire());
         }
 
         public ListeMods Copie() { return Lire(Ecrire()); }
@@ -206,15 +203,16 @@ namespace Cloudex
 
         public static bool IdentifiantSur(string id) { return Identifiant.IsMatch(id ?? ""); }
 
-        public static object Appel(string chemin)
+        // corps : POST, où un 404 est une panne.
+        public static object Appel(string chemin, object corps = null)
         {
             for (int essai = 1; ; essai++)
             {
-                try { return Json.Serialiseur.DeserializeObject(Web.Texte(Api + chemin)); }
+                try { return Json.Serialiseur.DeserializeObject(corps == null ? Web.Texte(Api + chemin) : Web.Envoyer(Api + chemin, Json.Serialiseur.Serialize(corps))); }
                 catch (WebException ex)
                 {
                     var r = ex.Response as HttpWebResponse;
-                    if (r != null && r.StatusCode == HttpStatusCode.NotFound) return null;
+                    if (corps == null && r != null && r.StatusCode == HttpStatusCode.NotFound) return null;
                     if (essai >= 3) throw new Exception("Modrinth ne répond pas (" + ex.Message + ")");
                 }
                 Thread.Sleep(1500 * essai);
@@ -492,16 +490,8 @@ namespace Cloudex
         public static Dictionary<string, Dictionary<string, object>> ParEmpreinte(IEnumerable<string> sha512)
         {
             var corps = new Dictionary<string, object> { { "hashes", sha512.ToArray() }, { "algorithm", "sha512" } };
-            for (int essai = 1; ; essai++)
-            {
-                try
-                {
-                    var d = Json.Serialiseur.DeserializeObject(Web.Envoyer(Api + "v3/version_files", Json.Serialiseur.Serialize(corps))) as Dictionary<string, object>;
-                    return d.Where(v => v.Value is Dictionary<string, object>).ToDictionary(v => v.Key.ToLowerInvariant(), v => (Dictionary<string, object>)v.Value);
-                }
-                catch (WebException ex) { if (essai >= 3) throw new Exception("Modrinth ne répond pas (" + ex.Message + ")"); }
-                Thread.Sleep(1500 * essai);
-            }
+            return ((Dictionary<string, object>)Appel("v3/version_files", corps)).Where(v => v.Value is Dictionary<string, object>)
+                .ToDictionary(v => v.Key.ToLowerInvariant(), v => (Dictionary<string, object>)v.Value);
         }
 
         // ---------- fichiers ----------
@@ -516,11 +506,14 @@ namespace Cloudex
 
         public static bool EnReserve(string sha512) { return File.Exists(DansReserve(sha512)); }
 
-        // Un jar apporté par un modpack, sans adresse à lui.
-        public static void Ranger(string sha512, byte[] jar)
+        // Un jar apporté par un modpack, sans adresse à lui ; rend son empreinte.
+        public static string Ranger(byte[] jar)
         {
+            string sha512;
+            using (var sha = SHA512.Create()) sha512 = Nuage.Hex(sha.ComputeHash(jar));
             Directory.CreateDirectory(Reserve_);
             File.WriteAllBytes(DansReserve(sha512), jar);
+            return sha512;
         }
 
         // Le jar d'un mod, téléchargé dans la réserve de ce PC s'il n'y est pas (une par empreinte).
@@ -606,7 +599,6 @@ namespace Cloudex
         // NeoForge s'installe sur chaque PC : son installateur voyage avec le monde, pas ce qu'il installe.
         public const string InstalleurNeo = "neoforge-installer.jar";
         public const string Garde = "libraries/cloudex-garde.jar";
-        const string DebutMin = "1.21";                        // comme Paper.Versions
 
         // Version du jeu d'une version de NeoForge : « 21.1.268 » est pour la 1.21.1, « 26.3.0.119 » pour la 26.3.
         public static string MinecraftDeNeo(string v)
@@ -630,7 +622,7 @@ namespace Cloudex
                 l = Val.Liste(Json.Serialiseur.DeserializeObject(Web.Texte(Fabric + "game"))).OfType<Dictionary<string, object>>()
                     .Where(v => Json.Vrai(v, "stable")).Select(v => Json.Texte(v, "version")).ToList();
             else l = VersionsNeo().Select(MinecraftDeNeo).ToList();
-            l = l.Where(v => v != null && Paper.VersionFinale.IsMatch(v) && Paper.Comparer(v, DebutMin) >= 0).Distinct().ToList();
+            l = l.Where(v => v != null && Paper.VersionFinale.IsMatch(v) && Paper.Comparer(v, Modpacks.Minimum) >= 0).Distinct().ToList();
             l.Sort((a, b) => Paper.Comparer(b, a));
             return l;
         }

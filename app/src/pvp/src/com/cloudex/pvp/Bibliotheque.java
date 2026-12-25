@@ -15,7 +15,7 @@ final class Bibliotheque extends Maison {
     static final Cachette CACHETTE = new Cachette(new int[] { 3, RDC + 1, 0 }, new int[] { RDC + 1, ETAGE + 1 }, (x, z) -> true, 14,
         new Cachette.Passage(-12, RDC + 1, 11, "archives"), new Cachette.Passage(-12, ETAGE + 1, 11, "rayons hauts"));
 
-    static final B VERRE = de(Material.GLASS), MARCHE = de(Material.STEP, 7), OR = de(Material.GOLD_BLOCK);
+    static final B VERRE = de(Material.GLASS), OR = de(Material.GOLD_BLOCK);
 
     private Bibliotheque(Chantier c) { super(c); }
 

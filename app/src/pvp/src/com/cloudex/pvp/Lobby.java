@@ -258,7 +258,7 @@ final class Lobby {
     // Le phare, sur son rocher : fût rayé, fenêtres, balcon porté par des consoles, lanterne vitrée.
     private static void phare(Chantier c, int x, int z) {
         for (int h = -6; h < 3; h++) { int y = h; c.disque(x, SOL + h, z, 6.6 - h * .35, (a, b, d) -> d < 4 ? null : c.palette(a + y, b - y, .4, PIERRE, de(Material.STONE, 5), PAVE, de(Material.MOSSY_COBBLESTONE))); }
-        for (int h = -3; h < 34; h++) { int y = h; c.disque(x, SOL + h, z, 5 - h * .055, (a, b, d) -> h2(y) ? argile(14) : QUARTZ); }
+        for (int h = -3; h < 34; h++) { int y = h; c.disque(x, SOL + h, z, 5 - h * .055, (a, b, d) -> Math.floorMod(y, 10) < 5 ? argile(14) : QUARTZ); }
         for (int h = 6; h < 32; h += 7) for (int k = 0; k < 4; k++) { double q = k * Math.PI / 2; int r = (int) (5 - h * .055), a = x + (int) Math.round(Math.cos(q) * r), b = z + (int) Math.round(Math.sin(q) * r); for (int i = 0; i < 2; i++) c.bloc(a, SOL + h + i, b, verre(4)); c.bloc(x + (int) Math.round(Math.cos(q) * (r - 1)), SOL + h, z + (int) Math.round(Math.sin(q) * (r - 1)), LUEUR); }
         c.disque(x, SOL + 33, z, 4, BRIQUE);
         c.disque(x, SOL + 34, z, 4.9, CHENE_NOIR); c.anneau(x, SOL + 35, z, 3.9, 4.9, Port.BARRIERE_SAPIN);
@@ -266,8 +266,6 @@ final class Lobby {
         for (int h = 0; h < 4; h++) c.disque(x, SOL + 40 + h, z, 3.6 - h, argile(14));
         c.bloc(x, SOL + 44, z, OR); c.bloc(x, SOL + 45, z, Material.IRON_FENCE);
     }
-
-    private static boolean h2(int y) { return Math.floorMod(y, 10) < 5; }
 
     // Le galion, de profil : la proue vers les x positifs. (x, y) : le milieu, à la ligne d'eau.
     static void galion(Chantier c, int cx, int y, int cz) {

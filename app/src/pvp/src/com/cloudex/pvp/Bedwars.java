@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Map;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
-import org.bukkit.DyeColor;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Sound;
@@ -136,9 +135,7 @@ final class Bedwars extends Jeu implements Listener {
     // ---------- lieux ----------
 
     // Coordonnées de l'île rouge, tournées vers le quart q ; h : hauteur au-dessus du sol.
-    Location lieu(int q, double x, double h, double z) { return lieu(c.terrain, q, x, h, z); }
-
-    static Location lieu(Terrain t, int q, double x, double h, double z) { return lieu(t.monde, t.ox, t.oz, q, x, h, z); }
+    Location lieu(int q, double x, double h, double z) { return lieu(c.terrain.monde, c.terrain.ox, c.terrain.oz, q, x, h, z); }
 
     static Location lieu(World w, int ox, int oz, int q, double x, double h, double z) {
         double a = switch (q) { case 0 -> x; case 1 -> -z; case 2 -> -x; default -> z; }, b = switch (q) { case 0 -> z; case 1 -> x; case 2 -> -z; default -> -x; };
@@ -449,7 +446,7 @@ final class Bedwars extends Jeu implements Listener {
         Boolean b = marchands.get(e.getRightClicked());
         if (b == null) return false;
         e.setCancelled(true);
-        if (b) pvp.boutique.ouvrir(this, m, e.getPlayer()); else pvp.boutique.ameliorations(this, m, e.getPlayer());
+        if (b) Boutique.ouvrir(this, m, e.getPlayer()); else Boutique.ameliorations(this, m, e.getPlayer());
         return true;
     }
 
@@ -462,8 +459,7 @@ final class Bedwars extends Jeu implements Listener {
             if (b.getType() == Material.CHEST) { e.setCancelled(true); coffre(j, m, b); return true; }
         }
         if (e.getAction() != Action.RIGHT_CLICK_BLOCK && e.getAction() != Action.RIGHT_CLICK_AIR || e.getItem() == null) return false;
-        Material t = e.getItem().getType();
-        if (t != Material.EGG) return false;
+        if (e.getItem().getType() != Material.EGG) return false;
         e.setCancelled(true);
         Regles.retirer(j);
         oeufs.add(new Oeuf(j.launchProjectile(Egg.class), j.getLocation(), m.equipe.teinture.getWoolData()));

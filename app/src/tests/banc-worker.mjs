@@ -1,11 +1,8 @@
-if (!crypto.subtle.timingSafeEqual) crypto.subtle.timingSafeEqual = (a, b) => { const x = new Uint8Array(a.buffer ? a.buffer.slice(a.byteOffset, a.byteOffset + a.byteLength) : a), y = new Uint8Array(b.buffer ? b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) : b); if (x.length !== y.length) throw new TypeError("longueurs"); let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i]; return d === 0; };
 // Banc en mémoire pour le Worker cloudex-serveurs : R2 et Durable Objects factices, aucun réseau.
-// crypto.DigestStream (propre aux Workers) : l'empreinte de tout ce qui y passe.
-if (!crypto.DigestStream) crypto.DigestStream = class extends WritableStream {
-  constructor(algo) { const morceaux = []; let fini; const digest = new Promise((r) => { fini = r; });
-    super({ write(m) { morceaux.push(m); }, async close() { fini(await crypto.subtle.digest(algo, Buffer.concat(morceaux))); } }); this.digest = digest; }
-};
+import { createHash, randomBytes } from "node:crypto";
+import { deflateSync, gunzipSync, gzipSync, inflateSync } from "node:zlib";
 const [, , chemin] = process.argv;
+const h = (c) => c.repeat(64);
 const mod = await import(chemin);
 const W = mod.default, Coordinateur = mod.Coordinateur;
 const objets = new Map();
@@ -52,7 +49,6 @@ verifie("code inconnu : 401 code", r.statut === 401 && r.j.erreur === "code", r)
 r = await appel("/admin/serveurs", { entetes: { "x-admin": "admin-test" } });
 const code = r.j && r.j.serveurs && r.j.serveurs.banc && r.j.serveurs.banc.code;
 verifie("registre lisible par l'admin", r.statut === 200 && !!r.j.serveurs.banc, r.statut);
-if (!code) console.log("(pas de code généré à la création : la suite utilise X-Admin + X-Salon)");
 r = await appel("/serveur", { entetes: { "x-code": code.toLowerCase() + "@cloudex-7f3k2p" } });
 verifie("code donné avec son installation (@…) : reconnu", r.statut === 200, r);
 env.ADMIN_0123456789AB = "admin-autre-pc";
@@ -62,7 +58,7 @@ env.ADMIN_ABCDEF012345 = "admin-troisieme-pc";
 r = await appel("/admin/cles", { entetes: { "x-admin": "admin-troisieme-pc", "x-pc": "PC-DE-L%C3%89A" } });
 verifie("PC administrateurs : leur nom, celui qui demande en tête, jamais une clé", r.statut === 200 && r.j.admins.length === 2 && r.j.admins[0].ici && r.j.admins[0].nom === "PC-DE-LÉA" && r.j.admins[1].id === "0123456789AB" && r.j.admins[1].vu && !JSON.stringify(r.j).includes("admin-"), r.j);
 delete env.ADMIN_ABCDEF012345;
-const qui = code ? { "x-code": code } : { "x-admin": "admin-test", "x-salon": "banc" };
+const qui = { "x-code": code };
 r = await appel("/serveur", { entetes: qui });
 verifie("/serveur avec ses droits", r.statut === 200 && r.j.nom === "Banc", r);
 r = await appel("/etat", { entetes: qui });
@@ -130,7 +126,6 @@ r = await appel("/etat", { entetes: qui });
 verifie("/etat : libre de nouveau", r.j && r.j.hebergeur === null, r);
 // Générations du monde : une génération sans monde ne remplace jamais une génération qui en a un.
 {
-  const h = (c) => c.repeat(64);
   for (const c of ["a", "b", "c"]) objets.set("banc/objets/" + h(c), "x");
   r = await appel("/prendre", { methode: "POST", entetes: qui, corps: { machine: "pc-a", pseudo: "A" } });
   const j2 = r.j && r.j.jeton;
@@ -149,8 +144,6 @@ verifie("/etat : libre de nouveau", r.j && r.j.hebergeur === null, r);
 }
 // Tuiles de la carte dessinées d'avance (/tuiles/preparer) : les régions qu'une appli vient de publier.
 {
-  const { deflateSync, gzipSync } = await import("node:zlib");
-  const h = (c) => c.repeat(64);
   // Une région d'un seul morceau, trafiqué (deux sections à quatre milliards de blocs l'une de l'autre) : la tuile est dessinée
   // quand même.
   const region = new Uint8Array(8192 + 4096), dv = new DataView(region.buffer);
@@ -180,8 +173,6 @@ verifie("/etat : libre de nouveau", r.j && r.j.hebergeur === null, r);
 // Pré-génération (Chunky) : un chunk du carré qui n'existait pas avant et où personne n'est passé
 // reste masqué sur la carte ; les autres sont dessinés comme avant.
 {
-  const { deflateSync, gzipSync, inflateSync } = await import("node:zlib");
-  const h = (c) => c.repeat(64);
   const enc = new TextEncoder();
   const nbt = (racine) => {
     const o = [];
@@ -329,7 +320,6 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
     r = await appel("/prendre", { methode: "POST", entetes: qui, corps: { machine: "pc-b", pseudo: "B", coupureConnue: true } });
     verifie("pc-b (appli à jour) doit confirmer", r.statut === 409 && r.j.refusCoupure === true && r.j.coupure && r.j.coupure.pseudo === "A", r);
     r = await appel("/prendre", { methode: "POST", entetes: qui, corps: { machine: "pc-a", pseudo: "A", ancien: j5 } });
-    const j6 = r.j && r.j.jeton;
     verifie("l'hôte coupé revient : il reprend, l'avertissement reste", r.statut === 200 && r.j.coupure && r.j.coupure.machine === "pc-a", r);
     plus(200);
     r = await appel("/etat", { entetes: qui });
@@ -366,8 +356,6 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
 // Envoi par différence (/objet/<sha>/difference) : le Worker refait une région depuis la version
 // d'avant et les seuls secteurs changés, et ne range que ce dont le sha256 est le bon.
 {
-  const { gzipSync, gunzipSync } = await import("node:zlib");
-  const { createHash, randomBytes } = await import("node:crypto");
   const sha = (o) => createHash("sha256").update(o).digest("hex");
   const S = 4096;
   const empreintes = (o) => Buffer.concat(Array.from({ length: Math.ceil(o.length / S) }, (_, i) => createHash("sha256").update(o.subarray(i * S, (i + 1) * S)).digest().subarray(0, 8)));
@@ -597,7 +585,6 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
 }
 // Serveur PvP : fiches et journal des combats au format du plugin (Fiche.java, Journal.java).
 {
-  const { gzipSync } = await import("node:zlib"), { createHash } = await import("node:crypto");
   await appel("/admin/serveur", { methode: "POST", entetes: { "x-admin": "admin-test" }, corps: { id: "pvp", nom: "PvP", nouveau: true, genre: "pvp" } });
   verifie("PvP créé par l'appli : reconnu avant sa première partie", (await appel("/public/serveur?id=pvp")).j.genre === "pvp");
   const c = { "x-code": (await appel("/admin/serveurs", { entetes: { "x-admin": "admin-test" } })).j.serveurs.pvp.code };
@@ -675,7 +662,6 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
 // Logiciel d'un serveur (cloudex-mods.json, qui voyage avec le monde) : une appli d'avant lancerait Paper sur un monde
 // Fabric et en perdrait les blocs.
 {
-  const { createHash } = await import("node:crypto"), { gzipSync } = await import("node:zlib");
   const adm = { "x-admin": "admin-test", "x-salon": "modde" }, sha = (o) => createHash("sha256").update(o).digest("hex");
   await appel("/admin/serveur", { methode: "POST", entetes: adm, corps: { id: "modde", nom: "Moddé", nouveau: true } });
   const mod = (n, plus) => ({ fichier: n + ".jar", projet: "AANobbMI", url: "https://cdn.modrinth.com/data/AANobbMI/versions/1.0/" + n + ".jar", sha1: "a".repeat(40), sha512: "b".repeat(128), taille: 10, joueurs: "requis", ...plus });

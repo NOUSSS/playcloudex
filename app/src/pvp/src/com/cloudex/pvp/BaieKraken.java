@@ -28,7 +28,6 @@ final class BaieKraken {
         static int z(int q, int x, int z) { return switch (q & 3) { case 0 -> z; case 1 -> x; case 2 -> -z; default -> -x; }; }
         void bloc(int x, int y, int z, B b) { c.bloc(x(q, x, z), y, z(q, x, z), b); }
         void bloc(double x, double y, double z, B b) { bloc((int) Math.round(x), (int) Math.round(y), (int) Math.round(z), b); }
-        boolean vide(int x, int y, int z) { return c.vide(x(q, x, z), y, z(q, x, z)); }
         B laine() { return Decors.laine(LAINE[q]); }
 
         // Marche d'escalier montant vers (dx, dz).

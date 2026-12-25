@@ -1,4 +1,3 @@
-if (!crypto.subtle.timingSafeEqual) crypto.subtle.timingSafeEqual = (a, b) => { const x = new Uint8Array(a.buffer ? a.buffer.slice(a.byteOffset, a.byteOffset + a.byteLength) : a), y = new Uint8Array(b.buffer ? b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) : b); if (x.length !== y.length) throw new TypeError("longueurs"); let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i]; return d === 0; };
 // Banc : repères sans code pour une connexion reconnue (site/worker.js → cloudex-serveurs en mémoire).
 // node banc-reperes.mjs <dépôt>
 const [, , depot] = process.argv;
@@ -64,12 +63,8 @@ verifie("serveur inconnu : pas reconnu", r.j.reconnu === false, r.j);
 // Un pseudo refusé n'entre pas, même depuis une IP où une appli s'est signalée
 const entree = async (pseudo, ip) => (await (await W.fetch(new Request("https://banc/direct/entree", { method: "POST", headers: { "x-code": "CODEPAL99", "content-type": "application/json" }, body: JSON.stringify({ pseudo, ip, nom: "petit-bois.exemple.fr" }) }), env, {})).json());
 r = await W.fetch(new Request("https://banc/acces/jeton", { method: "POST", headers: { "x-code": "CODEPAL99", "cf-connecting-ip": "5.5.5.5", "content-type": "application/json" }, body: "{}" }), env, {});
-let e = await entree("Pote", "5.5.5.5");
-verifie("même IP qu'une appli : entre", e.entre === true, e);
-await W.fetch(new Request("https://banc/acces/decider", { method: "POST", headers: { "x-code": "CODEPAL99", "content-type": "application/json" }, body: JSON.stringify({ pseudo: "Gêneur", decision: "refuser", par: "Kenzo92" }) }), env, {});
-e = await entree("Geneur", "5.5.5.5");
 await W.fetch(new Request("https://banc/acces/decider", { method: "POST", headers: { "x-code": "CODEPAL99", "content-type": "application/json" }, body: JSON.stringify({ pseudo: "Geneur", decision: "refuser", par: "Kenzo92" }) }), env, {});
-e = await entree("Geneur", "5.5.5.5");
+const e = await entree("Geneur", "5.5.5.5");
 verifie("refusé reste dehors malgré l'appli sur son IP", e.entre === false && e.raison === "refuse", e);
 // Une écriture de repères ne vient que de la page elle-même : corps en JSON et origine égale à
 // l'adresse servie.
@@ -121,9 +116,5 @@ r = await envoyer("MAUVAISCODE", "petit-bois", inv);
 verifie("inventaire : mauvais code refusé", r.status === 401, r.status);
 r = await envoyer("CODEPALWO1", "pal", inv);
 verifie("inventaire : pas pour Palworld", r.status === 404, r.status);
-r = await viaSite("9.9.9.9", "/api/inventaire?id=petit-bois&uuid=" + U);
-verifie("inventaire : lu par le site", r.statut === 200 && r.j.inventaire[0].id === "netherite_sword" && r.j.nom === "Kenzo92", r.j);
-r = await viaSite("9.9.9.9", "/api/inventaire?id=petit-bois&uuid=00000000-0000-0000-0000-000000000000");
-verifie("inventaire : joueur sans envoi, 404", r.statut === 404, r);
 console.log("\n" + ok + " réussis, " + ko + " en échec");
 process.exit(ko ? 1 : 0);

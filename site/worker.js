@@ -136,10 +136,7 @@ async function telecharger(req, env, url) {
   if (req.method !== "POST") return json({ erreur: "methode" }, 405);
   if (!env.SEAU) return json({ erreur: "absent" }, 404);   // installation guidée : Cloudex se prend dans ses versions publiques
   if (!ecritureDeLaPage(req, url)) return json({ erreur: "origine" }, 400);
-  if (env.LIMITE) {
-    const { success } = await env.LIMITE.limit({ key: connexion(req) });
-    if (!success) return json({ erreur: "trop" }, 429);
-  }
+  if (await depasse(env.LIMITE, connexion(req))) return json({ erreur: "trop" }, 429);
   let code = "", id = "", heberger = false;
   try { ({ code, id, heberger } = await corpsJson(req)); } catch {}
   const attendu = normaliser(env.CODE_INVITATION);
@@ -174,14 +171,10 @@ function connexion(req) {
   const [debut, fin] = ip.toLowerCase().split("::").map((x) => (x ? x.split(":") : []));
   return [...debut, ...Array(fin ? Math.max(0, 8 - debut.length - fin.length) : 0).fill("0"), ...(fin || [])].slice(0, 4).join(":") + "::/64";
 }
-const trop = async (req, env) => !!env.LIMITE_TABLEAU && !(await env.LIMITE_TABLEAU.limit({ key: connexion(req) })).success;
+const depasse = async (limite, cle) => !!limite && !(await limite.limit({ key: cle })).success;
+const trop = (req, env) => depasse(env.LIMITE_TABLEAU, connexion(req));
 // Une image relayée de plus pour ce visiteur (seulement quand elle n'est pas en cache).
-async function imagePermise(req, env) {
-  const limite = env.LIMITE_IMAGES || env.LIMITE_TABLEAU;
-  if (!limite) return true;
-  const { success } = await limite.limit({ key: ipVisiteur(req) });
-  return success;
-}
+const tropImages = (req, env) => depasse(env.LIMITE_IMAGES || env.LIMITE_TABLEAU, ipVisiteur(req));
 // La page d'un serveur et l'aperçu de son lien (Discord ne lance pas le script de la page). Seulement ce qui
 // ne change pas : un aperçu n'est jamais remis à jour, donc ni image, ni couleur, ni qui héberge.
 // Toujours noindex.
@@ -236,54 +229,41 @@ function sansImage(statut) {
     : new Response(null, { status: 502, headers: { "Cache-Control": "no-store" } });
 }
 
-// Icône d'un bloc dessiné en 3D : le rendu du wiki Minecraft (« Invicon_<nom anglais>.png »), relayé parce
-// que le wiki refuse d'être affiché ailleurs. Gardé 30 jours ; seul un défaut de cache compte dans la limite
-// des images.
-const NOM_ICONE = /^[A-Za-z0-9_'().,!-]{1,80}$/;
-async function icone(req, env, url) {
-  const nom = url.searchParams.get("nom") || "";
-  if (!NOM_ICONE.test(nom)) return new Response(null, { status: 400 });
-  const cle = new Request(url.origin + "/api/icone?nom=" + encodeURIComponent(nom));
+async function imageRelayee(req, env, cle, source, sorte, pour) {
   const cache = caches.default;
   const garde = await cache.match(cle);
   if (garde) return garde;
-  if (!(await imagePermise(req, env))) return new Response(null, { status: 429, headers: { "Retry-After": "5" } });
+  if (await tropImages(req, env)) return new Response(null, { status: 429, headers: { "Retry-After": "5" } });
   let r;
   try {
-    r = await fetch("https://minecraft.wiki/images/Invicon_" + encodeURIComponent(nom) + ".png", { headers: { "User-Agent": "cloudex-site (tableau de bord Minecraft)" } });
+    r = await fetch(source, { headers: { "User-Agent": "cloudex-site (" + pour + ")" } });
   } catch (e) {
     return new Response(null, { status: 502 });
   }
   const type = r.headers.get("Content-Type") || "";
-  const reponse = r.ok && type.startsWith("image/png")
-    ? new Response(r.body, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=2592000", "X-Content-Type-Options": "nosniff" } })
+  const reponse = r.ok && type.startsWith(sorte)
+    ? new Response(r.body, { headers: { "Content-Type": sorte, "Cache-Control": "public, max-age=2592000", "X-Content-Type-Options": "nosniff" } })
     : sansImage(r.status);
   if (reponse.status !== 502) await cache.put(cle, reponse.clone());
   return reponse;
+}
+
+// Icône d'un bloc dessiné en 3D : le rendu du wiki Minecraft (« Invicon_<nom anglais>.png »), relayé parce
+// que le wiki refuse d'être affiché ailleurs. Gardé 30 jours ; seul un défaut de cache compte dans la limite
+// des images.
+const NOM_ICONE = /^[A-Za-z0-9_'().,!-]{1,80}$/;
+function icone(req, env, url) {
+  const nom = url.searchParams.get("nom") || "";
+  if (!NOM_ICONE.test(nom)) return new Response(null, { status: 400 });
+  const cle = new Request(url.origin + "/api/icone?nom=" + encodeURIComponent(nom));
+  return imageRelayee(req, env, cle, "https://minecraft.wiki/images/Invicon_" + encodeURIComponent(nom) + ".png", "image/png", "tableau de bord Minecraft");
 }
 
 // Icône d'un pal et tuiles de la carte de Palpagos (8192 px, 512 px par tuile, z 0 à 4), chez paldb.cc,
 // gardées 30 jours. Seul un défaut de cache compte dans la limite des images.
 const PALDB = "https://cdn.paldb.cc/image/";
 const ID_PAL = /^[A-Za-z][A-Za-z0-9_]{0,60}$/;
-async function imagePaldb(req, env, cle, chemin) {
-  const cache = caches.default;
-  const garde = await cache.match(cle);
-  if (garde) return garde;
-  if (!(await imagePermise(req, env))) return new Response(null, { status: 429, headers: { "Retry-After": "5" } });
-  let r;
-  try {
-    r = await fetch(PALDB + chemin, { headers: { "User-Agent": "cloudex-site (page d'un serveur Palworld)" } });
-  } catch (e) {
-    return new Response(null, { status: 502 });
-  }
-  const type = r.headers.get("Content-Type") || "";
-  const reponse = r.ok && type.startsWith("image/webp")
-    ? new Response(r.body, { headers: { "Content-Type": "image/webp", "Cache-Control": "public, max-age=2592000", "X-Content-Type-Options": "nosniff" } })
-    : sansImage(r.status);
-  if (reponse.status !== 502) await cache.put(cle, reponse.clone());
-  return reponse;
-}
+const imagePaldb = (req, env, cle, chemin) => imageRelayee(req, env, cle, PALDB + chemin, "image/webp", "page d'un serveur Palworld");
 function iconePal(req, env, url) {
   const id = url.searchParams.get("id") || "";
   if (!ID_PAL.test(id)) return new Response(null, { status: 400 });
@@ -332,10 +312,7 @@ function ecritureDeLaPage(req, url) {
 async function reperes(req, env, url) {
   if (!ecritureDeLaPage(req, url)) return json({ ok: false, erreur: "origine" }, 400);
   if (!env.JEU) return json({ erreur: "indisponible" }, 503);
-  if (env.LIMITE) {
-    const { success } = await env.LIMITE.limit({ key: "reperes:" + connexion(req) });
-    if (!success) return json({ ok: false, erreur: "trop" }, 429);
-  }
+  if (await depasse(env.LIMITE, "reperes:" + connexion(req))) return json({ ok: false, erreur: "trop" }, 429);
   const corps = await corpsJson(req);
   if (!corps || !ID.test(corps.id || "")) return json({ ok: false, erreur: "code" }, 400);
   const { code, ...reste } = corps;
@@ -365,7 +342,7 @@ async function tuile(req, env, url) {
   const cache = caches.default, cle = new Request("https://cloudex-tuiles/" + id + "/" + dim + "/" + (n && "n" + n + "/") + rx + "/" + rz + "/" + h);
   const deja = await cache.match(cle);
   if (deja) return deja;
-  if (!(await imagePermise(req, env))) return new Response(null, { status: 429, headers: { "Retry-After": "5" } });
+  if (await tropImages(req, env)) return new Response(null, { status: 429, headers: { "Retry-After": "5" } });
   try {
     const r = await env.JEU.fetch(new Request("https://cloudex-serveurs/public/tuile?id=" + id + "&dim=" + dim + "&rx=" + rx + "&rz=" + rz + "&h=" + h + (n && "&n=" + n)));
     if (r.status !== 200 || r.headers.get("Content-Type") !== "image/png") return json({ erreur: "absent" }, r.status === 200 ? 502 : r.status);
@@ -463,10 +440,7 @@ async function compte(req, env, url) {
   const corps = await corpsJson(req);
   if (!corps || typeof corps !== "object") return json({ ok: false, erreur: "corps" }, 400);
   // Une phrase ou un code tapés : 10 essais par minute et par IP, comme le code d'invitation.
-  if (env.LIMITE && (url.pathname === "/api/compte/entrer" || corps.code !== undefined)) {
-    const { success } = await env.LIMITE.limit({ key: "compte:" + connexion(req) });
-    if (!success) return json({ ok: false, erreur: "trop" }, 429);
-  }
+  if ((url.pathname === "/api/compte/entrer" || corps.code !== undefined) && await depasse(env.LIMITE, "compte:" + connexion(req))) return json({ ok: false, erreur: "trop" }, 429);
   try {
     if (url.pathname === "/api/adresses") {
       if (!ID.test(corps.id || "")) return json({ erreur: "absent" }, 404);
@@ -536,7 +510,7 @@ async function accueilListe(req, env, url) {
 async function cloud(req, env) {
   const chez = installation(env), adresse = env.CLOUD || (chez && "https://cloudex." + chez + ".workers.dev"), code = req.headers.get("X-Code") || "";
   if (!adresse || !env.JEU) return json({ erreur: "absent" }, 404);
-  if (env.LIMITE && !(await env.LIMITE.limit({ key: "cloud " + connexion(req) })).success) return json({ erreur: "trop" }, 429);
+  if (await depasse(env.LIMITE, "cloud " + connexion(req))) return json({ erreur: "trop" }, 429);
   const r = code && code.length <= 60 ? await env.JEU.fetch(new Request("https://cloudex-serveurs/serveur", { headers: { "X-Code": code } })).catch(() => null) : { status: 401 };
   if (!r) return json({ erreur: "serveurs" }, 502);
   return r.ok ? json({ url: adresse }, 200) : r.status === 401 ? json({ erreur: "code" }, 403) : json({ erreur: "serveurs" }, 502);
@@ -567,21 +541,18 @@ async function api(req, env, url) {
     return liste ? json(liste) : json({ erreur: "serveurs" }, 502);
   }
   const route = { "/api/serveur": "/public/serveur", "/api/joueurs": "/public/joueurs", "/api/joueur": "/public/joueur", "/api/icone-serveur": "/public/icone",
-    "/api/progres": "/public/progres", "/api/carte": "/public/carte", "/api/pals": "/public/pals", "/api/morts": "/public/morts",
-    "/api/inventaire": "/public/inventaire" }[url.pathname];
+    "/api/progres": "/public/progres", "/api/carte": "/public/carte", "/api/pals": "/public/pals", "/api/morts": "/public/morts" }[url.pathname];
   const id = url.searchParams.get("id") || "";
   const uuid = (url.searchParams.get("uuid") || "").toLowerCase();
   if (!route) return json({ erreur: "route" }, 404);
   if (!ID.test(id)) return json({ erreur: "absent" }, 404);
   // UUID de Minecraft, ou UID d'un joueur de Palworld (32 chiffres hexadécimaux).
   if (route === "/public/joueur" && !/^([0-9a-f-]{36}|[0-9a-f]{32})$/.test(uuid)) return json({ erreur: "uuid" }, 400);
-  // Inventaire en direct d'un joueur de Minecraft (envoyé par le plugin) : l'enclume de l'Utilitaire.
-  if (route === "/public/inventaire" && !/^[0-9a-f-]{36}$/.test(uuid)) return json({ erreur: "uuid" }, 400);
   // Les pals d'un joueur de Palworld d'une espèce (fenêtre d'un pal du Paldex de sa fiche).
   const espece = url.searchParams.get("espece") || "";
   if (route === "/public/pals" && (!/^[0-9a-f]{32}$/.test(uuid) || !/^[A-Za-z][A-Za-z0-9_]{0,60}$/.test(espece))) return json({ erreur: "parametres" }, 400);
   let suite = "";
-  if (route === "/public/joueur" || route === "/public/inventaire") suite = "&uuid=" + uuid;
+  if (route === "/public/joueur") suite = "&uuid=" + uuid;
   if (route === "/public/pals") suite = "&uuid=" + uuid + "&espece=" + espece;
   try {
     const r = await env.JEU.fetch(new Request("https://cloudex-serveurs" + route + "?id=" + id + suite));

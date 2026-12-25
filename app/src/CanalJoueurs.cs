@@ -63,7 +63,7 @@ namespace Cloudex
     {
         bool gesteJoueur;   // un à la fois : le résultat se lit dans les fichiers
 
-        partial void OrdresJoueurs()
+        void OrdresJoueurs()
         {
             ordres["joueursLire"] = async a => { ExigerEnLigne(); return Joueurs(await LireJoueurs()); };
             ordres["joueurGerer"] = async a =>

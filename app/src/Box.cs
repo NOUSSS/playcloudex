@@ -64,7 +64,6 @@ namespace Cloudex
         public static Ouverture Ouvrir(string proto, int externe, int interne, string ipLocale, string passerelle, Action<string> journal)
         {
             if (passerelle == null) passerelle = Passerelle(ipLocale);
-            var raisons = new List<string>();
             var methodes = new List<KeyValuePair<string, Func<Ouverture>>>();
             if (passerelle != null)
             {
@@ -72,7 +71,7 @@ namespace Cloudex
                 methodes.Add(new KeyValuePair<string, Func<Ouverture>>("PCP", () => OuvrirPcp(proto, externe, interne, ipLocale, passerelle, null)));
                 methodes.Add(new KeyValuePair<string, Func<Ouverture>>("NAT-PMP", () => OuvrirPmp(proto, externe, interne, ipLocale, passerelle)));
             }
-            else raisons.Add("passerelle introuvable");
+            else if (journal != null) journal("passerelle introuvable");
             foreach (var m in methodes)
             {
                 try
@@ -87,18 +86,12 @@ namespace Cloudex
                     if (journal != null) journal(m.Key + " : port " + proto + " " + externe + " ouvert");
                     return o;
                 }
-                catch (InvalidOperationException ex)
+                catch (Exception ex)
                 {
-                    raisons.Add(ex.Message);
                     if (journal != null) journal(m.Key + " : " + ex.Message);
                     // Le port mène déjà ailleurs, ou la box n'a pas d'IPv4 à elle : une autre méthode
                     // donnerait la même réponse.
-                    if (ex.Message == "port-pris" || ex.Message == "ip") throw;
-                }
-                catch (Exception ex)
-                {
-                    raisons.Add(m.Key + " : " + ex.Message);
-                    if (journal != null) journal(m.Key + " : " + ex.Message);
+                    if (ex is InvalidOperationException && (ex.Message == "port-pris" || ex.Message == "ip")) throw;
                 }
             }
             throw new InvalidOperationException("upnp");
@@ -121,10 +114,11 @@ namespace Cloudex
             if (o == null) return;
             try
             {
+                int accordee;
                 switch (o.Methode)
                 {
                     case "pcp": EchangePcp(o.Proto, o.Externe, o.Interne, o.IpLocale, o.Passerelle, o.Nonce, 0); break;
-                    case "nat-pmp": EchangePmp(o.Proto, o.Interne, 0, 0, o.IpLocale, o.Passerelle); break;
+                    case "nat-pmp": EchangePmp(o.Proto, o.Interne, 0, 0, o.IpLocale, o.Passerelle, out accordee); break;
                     case "upnp":
                         // Seulement si le port mène toujours à ce PC et vient de Cloudex.
                         var e = EntreeUpnp(o.ControleUpnp, o.ServiceUpnp, o.Proto, o.Externe);
@@ -451,12 +445,6 @@ namespace Cloudex
         }
 
         // NAT-PMP : rend le port externe obtenu.
-        static int EchangePmp(string proto, int interne, int externe, uint duree, string ipLocale, string passerelle)
-        {
-            int accordee;
-            return EchangePmp(proto, interne, externe, duree, ipLocale, passerelle, out accordee);
-        }
-
         static int EchangePmp(string proto, int interne, int externe, uint duree, string ipLocale, string passerelle, out int accordee)
         {
             var q = new byte[12];

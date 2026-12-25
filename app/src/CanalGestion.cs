@@ -5,7 +5,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -24,7 +23,7 @@ namespace Cloudex
 
         static readonly Regex IdSauvegarde = new Regex(@"^(g:\d{1,12}|p:[A-Za-z0-9_-]{1,80})$");
 
-        partial void OrdresGestion()
+        void OrdresGestion()
         {
             ordres["reglagesLire"] = OrdreReglagesLire;
             ordres["reglagesChanger"] = OrdreReglagesChanger;
@@ -299,7 +298,7 @@ namespace Cloudex
             {
                 string chemin = Json.Texte(m, "chemin"), id;
                 if (chemin == null) continue;
-                using (var sha = SHA256.Create()) id = Nuage.Hex(sha.ComputeHash(Encoding.UTF8.GetBytes(moi.Machine + "|" + chemin))).Substring(0, 24).ToLowerInvariant();
+                id = Nuage.Sha(moi.Machine + "|" + chemin).Substring(0, 24);
                 cheminsMondes[id] = chemin;
                 var d = new Dictionary<string, object> { { "id", id } };
                 object v;

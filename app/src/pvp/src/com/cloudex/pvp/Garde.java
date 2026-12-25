@@ -22,12 +22,10 @@ import net.minecraft.server.v1_8_R3.LoginListener;
 import net.minecraft.server.v1_8_R3.MinecraftServer;
 import net.minecraft.server.v1_8_R3.NetworkManager;
 import net.minecraft.server.v1_8_R3.ServerConnection;
-import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
-import org.bukkit.event.player.PlayerLoginEvent;
 import org.bukkit.event.server.ServerCommandEvent;
 
 // Qui peut entrer : même question au Worker (/direct/entree) que le plugin Cloudex
@@ -42,9 +40,6 @@ final class Garde implements Listener {
     final String worker = System.getenv("CLOUDEX_WORKER"),
         serveur = System.getenv("CLOUDEX_SERVEUR"), nom = System.getenv("CLOUDEX_NOM");
     volatile String code = System.getenv("CLOUDEX_CODE");
-    // Joueurs arrivés par le relais (rathole : 127.0.0.1, avec un vrai nom tapé) : prévenus quand le direct s'ouvre.
-    final Map<String, Boolean> relais = new ConcurrentHashMap<>();
-    volatile boolean direct;
 
     Garde(Pvp pvp) { this.pvp = pvp; }
 
@@ -55,25 +50,6 @@ final class Garde implements Listener {
     void annoncer() {
         if (pret()) pvp.getLogger().info("Garde de la connexion directe active.");
         else pvp.getLogger().info("Lancé sans l'appli Cloudex : pas de garde à l'entrée.");
-    }
-
-    // « cloudex-direct <ip> <port> » ou « cloudex-direct fin », tapé par l'appli dans la console. Pas de
-    // transfert avant la 1.20.5 : on dit au joueur de se reconnecter, son jeu prendra le chemin direct.
-    void commande(String[] args) {
-        direct = args.length == 2;
-        if (direct) for (Player j : pvp.getServer().getOnlinePlayers()) prevenir(j);
-    }
-
-    void prevenir(Player j) {
-        if (direct && Boolean.TRUE.equals(relais.get(j.getName().toLowerCase())))
-            j.sendMessage(Texte.PREFIXE + "§eTu passes par le relais. §fReconnecte-toi pour un meilleur ping.");
-    }
-
-    @EventHandler
-    public void connexion(PlayerLoginEvent e) {
-        String h = e.getHostname() == null ? "" : e.getHostname().replaceAll("[\\u0000].*$", "").replaceAll(":\\d+$", "").replaceAll("\\.$", "").toLowerCase();
-        boolean local = h.isEmpty() || h.equals("localhost") || h.equals("::1") || h.matches("[0-9.]+");
-        relais.put(e.getPlayer().getName().toLowerCase(), e.getAddress() != null && e.getAddress().isLoopbackAddress() && !local);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)

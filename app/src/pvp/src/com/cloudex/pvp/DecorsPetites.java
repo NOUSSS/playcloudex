@@ -376,8 +376,7 @@ final class DecorsPetites {
     }
 
     static void fenetre(Bati b, int u, int h, int v, boolean allumee) {
-        b.boite(u - 1, h, v, u, h + 2, v, allumee ? verre(1) : verre(15)).boite(u - 1, h, v + 1, u, h + 2, v + 1, allumee ? LUEUR : CHARBON).boite(u - 2, h, v - 1, u - 2, h + 2, v - 1, de(Material.TRAP_DOOR, 0)).boite(u - 1, h + 3, v - 1, u, h + 3, v - 1, de(Material.WOOD_STEP, 5));
-        b.boite(u - 2, h, v - 1, u - 2, h + 2, v - 1, AIR);
+        b.boite(u - 1, h, v, u, h + 2, v, allumee ? verre(1) : verre(15)).boite(u - 1, h, v + 1, u, h + 2, v + 1, allumee ? LUEUR : CHARBON).boite(u - 1, h + 3, v - 1, u, h + 3, v - 1, de(Material.WOOD_STEP, 5));
     }
 
     static void tourelle(Bati b, int u, int v, double r, int haut, int pointe) {
@@ -401,7 +400,6 @@ final class DecorsPetites {
         for (int q = -1; q <= 1; q += 2) { b.boite(q * 3, 1, -16, q * 3, 5, -16, BRIQUE).bloc(q * 3, 6, -16, LUEUR); for (int u = 4; u <= 9; u++) if (!b.vide(q * u, 0, -16)) b.boite(q * u, 1, -16, q * u, 2, -16, GRILLE); }
         b.boite(-3, 5, -16, 3, 5, -16, GRILLE).boite(-2, 6, -16, 2, 6, -16, GRILLE);
         // La chapelle : nef, rosace, toit à demi tombé.
-        b.boite(-6, 1, 2, 6, 10, 15, AIR);
         for (int u = -6; u <= 6; u++) for (int v = 2; v <= 15; v++) { b.bloc(u, 0, v, BRIQUE); if (Math.abs(u) == 6 || v == 2 || v == 15) for (int h = 1; h <= 9; h++) { if (Math.abs(u) == 6 && v % 4 == 0 && h > 2 && h < 8) b.bloc(u, h, v, verre(10)); else if (h < 7 || b.c.bruit(b.wx(u, v) * .4 + h, b.wz(u, v) * .4) > .25) b.bloc(u, h, v, DecorsPont.vieille(b, u, h, v)); } }
         for (int v = 4; v <= 13; v += 4) for (int q = -1; q <= 1; q += 2) b.boite(q * 7, 1, v + 2, q * 7, 6, v + 2, BRIQUE).marche(q * 7, 7, v + 2, Material.SMOOTH_STAIRS, q > 0 ? GAUCHE : DROITE, false).bloc(q * 5, 5, v, LUEUR);
         for (int k = 0; k <= 7; k++) for (int v = 1; v <= 16; v++) for (int q = -1; q <= 1; q += 2) if (q < 0 || b.c.bruit(k * .5, v * .35) > .42) b.boite(q * (7 - k), 9 + k, v, q * (7 - k), 10 + k, v, CHENE_NOIR);

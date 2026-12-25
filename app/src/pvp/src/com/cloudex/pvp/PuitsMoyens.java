@@ -4,7 +4,6 @@ import static com.cloudex.pvp.Chantier.B.de;
 import static com.cloudex.pvp.Decors.*;
 import static com.cloudex.pvp.Puits.barre;
 import static com.cloudex.pvp.Puits.bille;
-import static com.cloudex.pvp.Puits.pendre;
 import static com.cloudex.pvp.PuitsFaciles.CHAINE;
 import static com.cloudex.pvp.PuitsFaciles.NOIR;
 

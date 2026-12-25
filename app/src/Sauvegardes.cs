@@ -14,7 +14,6 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
-using System.Security.Cryptography;
 
 namespace Cloudex
 {
@@ -85,11 +84,6 @@ namespace Cloudex
             return (long)(local.ToUniversalTime() - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds;
         }
 
-        static string Sha(byte[] contenu)
-        {
-            using (var sha = SHA256.Create()) return Nuage.Hex(sha.ComputeHash(contenu));
-        }
-
         // Range un contenu s'il n'y est pas déjà : écrit à côté puis renommé, jamais à moitié.
         static void Ranger(string dossier, string h, byte[] contenu)
         {
@@ -101,21 +95,9 @@ namespace Cloudex
         {
             string chemin = CheminObjet(dossier, h);
             string temporaire = chemin + ".partiel";
-            using (var sortie = new FileStream(temporaire, FileMode.Create, FileAccess.Write))
-            using (var compression = new GZipStream(sortie, CompressionLevel.Fastest))
-                compression.Write(contenu, 0, contenu.Length);
+            Nuage.Compresser(temporaire, contenu);
             if (File.Exists(chemin)) File.Delete(temporaire);
             else File.Move(temporaire, chemin);
-        }
-
-        static byte[] LireFichier(string chemin)
-        {
-            using (var flux = new FileStream(chemin, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-            using (var memoire = new MemoryStream())
-            {
-                flux.CopyTo(memoire);
-                return memoire.ToArray();
-            }
         }
 
         static void Ecrire(string dossier, PointSauvegarde p)
@@ -139,12 +121,12 @@ namespace Cloudex
                 {
                     if (e.Value.H != null && Range(dossier, e.Value.H)) { lock (p) p.Fichiers[e.Key] = e.Value; return; }
                     byte[] contenu;
-                    try { contenu = LireFichier(Path.Combine(racine, e.Key.Replace('/', '\\'))); }
+                    try { contenu = Nuage.LireFichier(Path.Combine(racine, e.Key.Replace('/', '\\'))); }
                     catch (FileNotFoundException) { return; }
                     catch (DirectoryNotFoundException) { return; }
                     // Régions complétées comme dans le cloud (Nuage.ACompleter) : pas de doublon pour quelques zéros.
                     contenu = Nuage.Completer(e.Key, contenu);
-                    string h = Sha(contenu);
+                    string h = Nuage.Sha(contenu);
                     bool aRanger;
                     lock (p)
                     {
@@ -163,10 +145,10 @@ namespace Cloudex
         }
 
         // Un zip n'est effacé qu'une fois sa sauvegarde écrite et tous ses contenus rangés ; illisible, il
-        // reste tel quel. Renvoie le nombre de zips convertis.
-        public static int ConvertirZips(string dossier, Action<string> journal)
+        // reste tel quel.
+        public static void ConvertirZips(string dossier, Action<string> journal)
         {
-            if (!Directory.Exists(dossier)) return 0;
+            if (!Directory.Exists(dossier)) return;
             lock (Verrou(dossier))
             {
                 int convertis = 0;
@@ -187,12 +169,8 @@ namespace Cloudex
                                 if (entree.FullName.EndsWith("/") || entree.FullName.EndsWith("\\")) continue;
                                 byte[] contenu;
                                 using (var flux = entree.Open())
-                                using (var memoire = new MemoryStream())
-                                {
-                                    flux.CopyTo(memoire);
-                                    contenu = memoire.ToArray();
-                                }
-                                string h = Sha(contenu);
+                                    contenu = Flux.Lire(flux, long.MaxValue);
+                                string h = Nuage.Sha(contenu);
                                 Ranger(dossier, h, contenu);
                                 p.Fichiers[entree.FullName.Replace('\\', '/')] = new Fichier { H = h, T = contenu.Length };
                             }
@@ -213,7 +191,6 @@ namespace Cloudex
                     if (journal != null) journal("[Appli] " + convertis + " ancienne" + (convertis > 1 ? "s sauvegardes converties" : " sauvegarde convertie")
                         + " sans doublons (" + Path.GetFileName(dossier) + ").");
                 }
-                return convertis;
             }
         }
 
@@ -326,11 +303,11 @@ namespace Cloudex
                 byte[] contenu;
                 using (var source = new GZipStream(File.OpenRead(CheminObjet(dossier, chaine[chaine.Count - 1])), CompressionMode.Decompress))
                 using (var memoire = new MemoryStream()) { source.CopyTo(memoire); contenu = memoire.ToArray(); }
-                if (Sha(contenu) != chaine[chaine.Count - 1]) throw new InvalidDataException("contenu abîmé : " + chaine[chaine.Count - 1]);
+                if (Nuage.Sha(contenu) != chaine[chaine.Count - 1]) throw new InvalidDataException("contenu abîmé : " + chaine[chaine.Count - 1]);
                 try
                 {
                     for (int i = chaine.Count - 2; i >= 0; i--) contenu = Regions.Appliquer(contenu, Difference(CheminDifference(dossier, chaine[i])), exact);
-                    if (!exact || Sha(contenu) == h) return contenu;
+                    if (!exact || Nuage.Sha(contenu) == h) return contenu;
                 }
                 catch (ArgumentException) { if (!exact) throw; }   // un tronçon recompressé n'a plus la même taille
             }
@@ -339,7 +316,7 @@ namespace Cloudex
         static byte[] Difference(string fichier)
         {
             byte[] tout = File.ReadAllBytes(fichier), difference = tout.Skip(2 * TailleHash).ToArray();
-            if (tout.Length < 2 * TailleHash || System.Text.Encoding.ASCII.GetString(tout, TailleHash, TailleHash) != Sha(difference))
+            if (tout.Length < 2 * TailleHash || System.Text.Encoding.ASCII.GetString(tout, TailleHash, TailleHash) != Nuage.Sha(difference))
                 throw new InvalidDataException("différence abîmée : " + Path.GetFileName(fichier));
             return difference;
         }
@@ -354,7 +331,7 @@ namespace Cloudex
                 {
                     bool exact;
                     byte[] contenu = Contenu(dossier, h, out exact);
-                    string vrai = exact ? h : Sha(contenu);
+                    string vrai = exact ? h : Nuage.Sha(contenu);
                     if (!File.Exists(CheminObjet(dossier, vrai))) RangerEntier(dossier, vrai, contenu);
                     if (!exact) lock (changes) changes[h] = new Fichier { H = vrai, T = contenu.Length };
                 });
@@ -435,11 +412,11 @@ namespace Cloudex
                 if (difference == null || (!dejaDif && difference.Length > avant / 2)) { lock (sansGain) sansGain.Add(h + recent); return 0; }
                 using (var f = new FileStream(partiel, FileMode.Create, FileAccess.Write))
                 {
-                    f.Write(System.Text.Encoding.ASCII.GetBytes(recent + Sha(difference)), 0, 2 * TailleHash);
+                    f.Write(System.Text.Encoding.ASCII.GetBytes(recent + Nuage.Sha(difference)), 0, 2 * TailleHash);
                     f.Write(difference, 0, difference.Length);
                     f.Flush(true);
                 }
-                if (Sha(Regions.Appliquer(base_, Difference(partiel), true)) != h) { File.Delete(partiel); return 0; }
+                if (Nuage.Sha(Regions.Appliquer(base_, Difference(partiel), true)) != h) { File.Delete(partiel); return 0; }
                 // D'un coup : l'ancienne différence est peut-être le seul exemplaire de ce contenu.
                 if (File.Exists(dif)) File.Replace(partiel, dif, null, true);
                 else File.Move(partiel, dif);
@@ -451,22 +428,11 @@ namespace Cloudex
             catch (UnauthorizedAccessException) { return 0; }
         }
 
-        // Place prise sur le disque par les sauvegardes de ce serveur (zips restants compris).
-        public static long Taille(string dossier)
-        {
-            if (!Directory.Exists(dossier)) return 0;
-            return new DirectoryInfo(dossier).GetFiles("*", SearchOption.AllDirectories).Sum(f => f.Length);
-        }
-
         // Heure de la dernière sauvegarde de ce PC (sauvegarde sans doublons ou zip), ou null.
         public static DateTime? Derniere(string dossier)
         {
-            DateTime? d = null;
-            foreach (var p in Lister(dossier))
-            {
-                var t = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(p.Date).ToLocalTime();
-                if (d == null || t > d) d = t;
-            }
+            var p = Lister(dossier).FirstOrDefault();
+            DateTime? d = p == null ? (DateTime?)null : new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(p.Date).ToLocalTime();
             if (Directory.Exists(dossier))
                 foreach (var z in new DirectoryInfo(dossier).GetFiles("*.zip"))
                     if (d == null || z.LastWriteTime > d) d = z.LastWriteTime;

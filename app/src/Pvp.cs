@@ -89,7 +89,7 @@ namespace Cloudex
 
         public static bool Est(string dossier) { return Pose(dossier) != null; }
 
-        static void Ecrire(string chemin, byte[] octets)
+        public static void Ecrire(string chemin, byte[] octets)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(chemin));
             File.WriteAllBytes(chemin + ".tmp", octets);

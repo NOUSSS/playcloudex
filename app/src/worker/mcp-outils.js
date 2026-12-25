@@ -2,7 +2,7 @@
 // et rend du texte (une image pour un .png). Le monde lu est la dernière génération envoyée par l'hôte, pas
 // le jeu en direct.
 import {
-  heure, ilYa, duree, octetsObjet, octetsGardes, jsonObjet, manifeste, dossierMonde, Longs, lireNbt,
+  heure, ilYa, duree, nombre, octetsObjet, octetsGardes, jsonObjet, manifeste, dossierMonde, Longs, lireNbt,
   nbtFichier, nbtEnJson, uuidDe, court, morceau, dateMorceau, DIMS, dimension, cheminRegion, sectionsDe,
   texteEtat, AIRS, texteMc, uneLigne, objetTexte, resumeObjets, compterObjet, motifId, motifEtoiles, TEXTE_MAX,
 } from "./mcp-monde.js";
@@ -10,7 +10,6 @@ import {
 export class ErreurOutil extends Error {}
 
 const MAX_TEXTE = 100000;
-const nombre = (v, d = 0) => (Number.isFinite(v) ? v : d);
 const arrondi = (v, n = 1) => (Number.isFinite(v) ? Math.round(v * 10 ** n) / 10 ** n : v);
 const pos3 = (p) => (Array.isArray(p) && p.length >= 3 ? p.slice(0, 3).map((v) => arrondi(Number(v), 1)).join(" ") : "?");
 const echapperRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -367,7 +366,6 @@ async function parChunk(ctx, srv, w, dim, sorte, b, fn) {
       if (!chemin) continue;
       const region = await octetsGardes(ctx.env, srv.id, w.fichiers[chemin].h);
       if (!region) continue;
-      regionsLues++;
       for (let cx = Math.max(cx1, rx * 32); cx <= Math.min(cx2, rx * 32 + 31); cx++) {
         for (let cz = Math.max(cz1, rz * 32); cz <= Math.min(cz2, rz * 32 + 31); cz++) {
           const k = (cz & 31) * 32 + (cx & 31);

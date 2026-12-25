@@ -8,7 +8,6 @@ import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-if (!crypto.subtle.timingSafeEqual) crypto.subtle.timingSafeEqual = (a, b) => { const x = new Uint8Array(a), y = new Uint8Array(b); if (x.length !== y.length) throw new TypeError("longueurs"); let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i]; return d === 0; };
 const [, , chemin] = process.argv;
 const mod = await import(pathToFileURL(resolve(chemin)).href);
 const W = mod.default, Coordinateur = mod.Coordinateur;

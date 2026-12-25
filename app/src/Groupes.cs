@@ -412,14 +412,13 @@ namespace Cloudex
         // Ordres du site (CanalPoste.cs). La réponse part avant que Cloudex se relance.
         void OrdresGroupes()
         {
-            Func<Func<string>, Task<Dictionary<string, object>>> apres = partir =>
+            ordres["creerChezMoi"] = a =>
             {
                 string refus = RefusGroupe();
                 if (refus != null) throw new OrdreRefuse(refus);
-                PlusTard(1, () => { string r = partir(); if (r != null) MontrerRefus(r); });
+                PlusTard(1, () => { string r = CreerChezMoi(); if (r != null) MontrerRefus(r); });
                 return Fait();
             };
-            ordres["creerChezMoi"] = a => apres(CreerChezMoi);
             ordresSansServeur.Add("creerChezMoi");
             ordresSi["creerChezMoi"] = () => CreeChezMoi;
         }

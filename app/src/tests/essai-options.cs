@@ -5,26 +5,13 @@ using System;
 using System.Reflection;
 using System.Text;
 
-static class EssaiOptions
+class EssaiOptions : EssaiCommun
 {
-    static int ok, ko;
-
-    static void Cas(string nom, bool bon)
-    {
-        Console.WriteLine((bon ? "OK    " : "ECHEC ") + nom);
-        if (bon) ok++; else ko++;
-    }
-
     static int Main(string[] args)
     {
         Console.OutputEncoding = new UTF8Encoding(false);
         var options = Assembly.LoadFrom(args[0]).GetType("Cloudex.Options");
-        var action = options == null ? null : options.GetMethod("ActionPermise");
-        if (action == null)
-        {
-            Console.WriteLine("ECHEC Options.ActionPermise n'existe pas");
-            return 1;
-        }
+        var action = options.GetMethod("ActionPermise");
         // demande : le serveur de --serveur=<id> (null : option absente) ; affiche : celui que l'appli montre.
         Func<string, string, bool, bool> permise = (demande, affiche, majPlugins) =>
             (bool)action.Invoke(null, new object[] { demande, affiche, majPlugins });

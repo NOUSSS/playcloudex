@@ -23,16 +23,13 @@ final class Dragon {
     private final Tube corps;
     private final double[][] fil;
     private final double[] long_;
-    private final double gros;
 
     Dragon(Chantier c, Robe o, double gros, double[]... p) {
-        this.c = c; this.gros = gros;
+        this.c = c;
         ecaille = o.ecaille; clair = o.clair; ombre = o.ombre; crin = o.crin; crinOmbre = o.crinOmbre; crete = o.crete; creteBout = o.creteBout;
         corps = new Tube(c, p); corps.rayon = t -> t < .4 ? .9 + (gros - .9) * Math.sin(t / .4 * Math.PI / 2) : t > .85 ? gros * (1 - (t - .85) * 1.1) : gros;
         fil = corps.fil; long_ = corps.long_;
     }
-
-    private double rayon(int i) { return corps.rayon(i); }
 
     void construire() {
         Sculpture[] r = corps.construire(this::peau);
@@ -40,7 +37,7 @@ final class Dragon {
         for (int i = 0, k = 0; i < fil.length; i++) {
             if (long_[i] < k * 4.5) continue;
             k++;
-            double g = rayon(i), h = Math.min(5, 1.5 + g * .7);
+            double g = corps.rayon(i), h = Math.min(5, 1.5 + g * .7);
             if (long_[i] < long_[fil.length - 1] - 6) r[i].fuseau(1, 0, g - .6, -2.5, 0, g + h * .6, 1.2, .8, crete).fuseau(-2.5, 0, g + h * .6, -4.5, 0, g + h, .8, .5, creteBout);
         }
         // Le plumet de la queue.
@@ -59,7 +56,7 @@ final class Dragon {
 
     // Une patte repliée sous le corps, quatre griffes ; la perle dans l'une des mains.
     private void patte(Sculpture[] r, double ou, int cote, boolean perle) {
-        int i = (int) (ou * (fil.length - 1)); double g = rayon(i); Sculpture q = r[i];
+        int i = (int) (ou * (fil.length - 1)); double g = corps.rayon(i); Sculpture q = r[i];
         q.boule(0, cote * g * .8, -g * .3, 4, 2.6, 3.2, ecaille).fuseau(0, cote * g * .9, -g * .4, -6, cote * (g + 4), -g - 3, 2.4, 1.7, ecaille).fuseau(-6, cote * (g + 4), -g - 3, 2, cote * (g + 5), -g - 8, 1.8, 1.4, clair);
         q.fuseau(-6, cote * (g + 4), -g - 3, -10, cote * (g + 5), -g - 1, 1.2, .5, crete);
         double f = 2, s = cote * (g + 5), u = -g - 8;

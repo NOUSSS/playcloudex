@@ -42,7 +42,7 @@ final class Cimes {
     static final int[] RAMES = { 42, 47, 52 };
 
     static final B BOIS = de(Material.LOG, 1), NOIR = de(Material.LOG_2, 1), ANDESITE = de(Material.STONE, 5), VIVE = de(Material.ICE), BARRE = de(Material.IRON_FENCE), BARRIERE = de(Material.SPRUCE_FENCE), FEU = de(Material.FIRE),
-        CUIVRE = argile(1), VIDE = Chantier.AIR, LAMPE = de(Material.GLOWSTONE), ACIER = de(Material.IRON_BLOCK);
+        VIDE = Chantier.AIR, LAMPE = de(Material.GLOWSTONE), ACIER = de(Material.IRON_BLOCK);
     static final Material M_SAPIN = Material.SPRUCE_WOOD_STAIRS, M_NOIR = Material.DARK_OAK_STAIRS, M_PAVE = Material.COBBLESTONE_STAIRS, M_BRIQUE = Material.SMOOTH_STAIRS;
 
     static int[] pt(int u, int h, int v) { return new int[] { u, h, v }; }
@@ -182,16 +182,15 @@ final class Cimes {
         int n = 2 * D + 1;
         double[][] h = new double[n][n], pres = new double[n][n], cible = new double[n][n];
         for (double[] l : pres) java.util.Arrays.fill(l, 99);
-        // genre 0 : le sol porte le chemin ; 1 : il passe par-dessus ; 2 : une crevasse.
-        int[][] genre = new int[n][n];
-        suivre(R[0], -6, 48, 4, 0, Cimes::col, pres, cible, genre); suivre(R[1], 0, 48, 7, 0, v -> v > 5 && v < 42 ? -4 : 0, pres, cible, genre);
-        suivre(R[2], 0, 4, 4, 0, v -> 0, pres, cible, genre); suivre(R[2], 5, 21, 7, 1, v -> grotte(v) + 11, pres, cible, genre); suivre(R[2], 23, 28, 4, 0, v -> -10, pres, cible, genre);
-        suivre(R[3], 0, 7, 4, 0, v -> 0, pres, cible, genre); suivre(R[3], 9, 39, 6, 2, v -> -26 + Math.abs(v - 24) / 2, pres, cible, genre); suivre(R[3], 41, 48, 4, 0, v -> -3, pres, cible, genre);
-        suivre(R[4], 0, 4, 4, 0, v -> 0, pres, cible, genre); suivre(R[4], 6, 41, 7, 1, v -> 9, pres, cible, genre); suivre(R[4], 43, 48, 4, 0, v -> 0, pres, cible, genre);
-        suivre(R[5], 0, 4, 4, 0, v -> 0, pres, cible, genre); suivre(R[5], 6, 21, 9, 1, v -> rails(v) + 9, pres, cible, genre); suivre(R[5], 23, 28, 4, 0, v -> -8, pres, cible, genre);
-        suivre(R[6], 0, 48, 13, 0, Cimes::sources, pres, cible, genre); suivre(R[7], 0, 48, 4, 0, Cimes::glissoire, pres, cible, genre);
-        suivre(R[8], 0, 28, 7, 0, Cimes::scierie, pres, cible, genre); suivre(R[9], 0, 48, 12, 0, Cimes::rue, pres, cible, genre);
-        suivre(R[10], 0, 52, 5, 0, v -> -1, pres, cible, genre);
+        // genre 0 : le sol porte le chemin ; 1 : il passe par-dessus.
+        suivre(R[0], -6, 48, 4, 0, Cimes::col, pres, cible); suivre(R[1], 0, 48, 7, 0, v -> v > 5 && v < 42 ? -4 : 0, pres, cible);
+        suivre(R[2], 0, 4, 4, 0, v -> 0, pres, cible); suivre(R[2], 5, 21, 7, 1, v -> grotte(v) + 11, pres, cible); suivre(R[2], 23, 28, 4, 0, v -> -10, pres, cible);
+        suivre(R[3], 0, 7, 4, 0, v -> 0, pres, cible); suivre(R[3], 9, 39, 6, 1, v -> -26 + Math.abs(v - 24) / 2, pres, cible); suivre(R[3], 41, 48, 4, 0, v -> -3, pres, cible);
+        suivre(R[4], 0, 4, 4, 0, v -> 0, pres, cible); suivre(R[4], 6, 41, 7, 1, v -> 9, pres, cible); suivre(R[4], 43, 48, 4, 0, v -> 0, pres, cible);
+        suivre(R[5], 0, 4, 4, 0, v -> 0, pres, cible); suivre(R[5], 6, 21, 9, 1, v -> rails(v) + 9, pres, cible); suivre(R[5], 23, 28, 4, 0, v -> -8, pres, cible);
+        suivre(R[6], 0, 48, 13, 0, Cimes::sources, pres, cible); suivre(R[7], 0, 48, 4, 0, Cimes::glissoire, pres, cible);
+        suivre(R[8], 0, 28, 7, 0, Cimes::scierie, pres, cible); suivre(R[9], 0, 48, 12, 0, Cimes::rue, pres, cible);
+        suivre(R[10], 0, 52, 5, 0, v -> -1, pres, cible);
         int[][] r = new int[n][n];
         for (int x = -D; x <= D; x++) for (int z = -D; z <= D; z++) {
             double nat = pente(z) + (c.relief(x * .06, z * .06) - .5) * 16 + (z < -62 ? (c.bruit(x * .11, z * .11) - .3) * 14 : 0), d = pres[x + D][z + D];
@@ -205,13 +204,13 @@ final class Cimes {
     }
 
     // Le long d'une étape : la distance de chaque colonne au bord du chemin (demi-largeur « demi »), et sa hauteur.
-    static void suivre(Bati b, int v0, int v1, int demi, int genre, Piege.Profil f, double[][] pres, double[][] cible, int[][] g) {
+    static void suivre(Bati b, int v0, int v1, int demi, int genre, Piege.Profil f, double[][] pres, double[][] cible) {
         for (int v = v0; v <= v1; v++) for (int x = -demi - 10; x <= demi + 10; x++) for (int w = -10; w <= 10; w++) {
             if (w != 0 && v != v0 && v != v1) continue;
             int wx = b.wx(x, v + (v == v0 ? -Math.abs(w) : Math.abs(w))) + D, wz = b.wz(x, v + (v == v0 ? -Math.abs(w) : Math.abs(w))) + D;
             if (wx < 0 || wz < 0 || wx > 2 * D || wz > 2 * D) continue;
             double d = Math.hypot(Math.max(0, Math.abs(x) - demi), w);
-            if (d < pres[wx][wz] || d == 0 && genre == 0) { pres[wx][wz] = d; cible[wx][wz] = b.y + f.en(v) - (genre == 0 ? 1 : 0); g[wx][wz] = genre; }
+            if (d < pres[wx][wz] || d == 0 && genre == 0) { pres[wx][wz] = d; cible[wx][wz] = b.y + f.en(v) - (genre == 0 ? 1 : 0); }
         }
     }
 
@@ -243,9 +242,8 @@ final class Cimes {
 
     // ---------- le chemin ----------
 
-    interface Sol { B en(int u, int v); }
 
-    static void voie(Bati b, Piege.Profil sol, int demi, int v0, int v1, Material marches, Sol s, int vide) {
+    static void voie(Bati b, Piege.Profil sol, int demi, int v0, int v1, Material marches, Maison.Sol s, int vide) {
         for (int v = v0; v <= v1; v++) {
             int h = sol.en(v), avant = v > v0 ? sol.en(v - 1) : h;
             for (int u = -demi; u <= demi; u++) {
@@ -302,8 +300,6 @@ final class Cimes {
         for (int v : new int[] { v0 - 1, v1 + 1 }) b.bloc((a + e) / 2, h + 2, v, de(Material.DARK_OAK_FENCE)).bloc((a + e) / 2, h + 3, v, OR);
         b.boite((u0 + u1) / 2, 1, v0, (u0 + u1) / 2, 2, v0, VIDE).bloc((u0 + u1) / 2, haut + 1, v0, LAMPE).bloc((u0 + u1) / 2, haut + 1, v1, LAMPE);
     }
-
-    static void banniere(Bati b, int u, int h, int v, int couleur) { b.boite(u, h, v, u, h + 6, v, NOIR).bloc(u, h + 7, v, OR); for (int k = 0; k < 4; k++) b.boite(u, h + 3 + k % 4, v + 1, u, h + 3 + k % 4, v + (k == 0 ? 1 : 2), laine(k == 2 ? 0 : couleur)); }
 
     // ---------- les étapes ----------
 
@@ -487,7 +483,6 @@ final class Cimes {
         for (int v = 5; v <= 19; v++) for (int s : new int[] { -4, 4 }) q.bloc(s, 1, v, v % 5 == 0 ? BOIS : de(Material.COBBLE_WALL));
         for (int[] k : CAISSES) for (int h = 1; h <= k[2]; h++) b.bloc(k[0], h, k[1], h == k[2] ? ACACIA : CHENE_NOIR);
         for (int[] k : CAISSES2) for (int h = 1; h <= k[2]; h++) q.bloc(k[0], h, k[1], h == k[2] ? ACACIA : CHENE_NOIR);
-        // Le coude, hors d'eau : une marche plus haut on souffle.
         for (int v = 9; v <= 40; v += 8) for (int s : new int[] { -4 }) b.boite(s, 1, v, s, 4, v, BOIS).bloc(s, 5, v, LAMPE);
         // Deux grues, des filets, des barques.
         for (int v : new int[] { 14, 34 }) { b.boite(-6, -8, v, -6, 10, v, NOIR).boite(-6, 10, v, -13, 10, v, BOIS).boite(-12, 5, v, -12, 9, v, BARRIERE).boite(-13, 3, v - 1, -11, 4, v + 1, CHENE_NOIR); for (int k = 1; k < 4; k++) b.bloc(-6 - k, 10 - (4 - k), v, BARRIERE); }
@@ -501,7 +496,6 @@ final class Cimes {
     static void drakkar(Chantier c) {
         Bati b = R[11].sur(c);
         for (int v = 4; v <= 12; v++) for (int u = -1; u <= 1; u++) b.bloc(u, v < 9 ? 0 : 1, v, SAPIN).bloc(u, (v < 9 ? 0 : 1) + 1, v, VIDE).bloc(u, (v < 9 ? 0 : 1) + 2, v, VIDE);
-        b.marches(-1, 9, 1, 9, 1, M_SAPIN, Bati.FOND, false);
         for (int v = 8; v <= 88; v++) {
             double l = coque(v);
             int leve = (int) Math.round(Math.pow(Math.max(0, Math.max(20 - v, v - 76)) / 12.0, 2) * 7);

@@ -595,15 +595,7 @@ namespace Cloudex
         // Fichier lu même pendant que le serveur l'a ouvert ; null s'il n'existe pas.
         static byte[] LirePartage(string chemin)
         {
-            try
-            {
-                using (var flux = new FileStream(chemin, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                using (var mem = new MemoryStream())
-                {
-                    flux.CopyTo(mem);
-                    return mem.ToArray();
-                }
-            }
+            try { return Nuage.LireFichier(chemin); }
             catch (FileNotFoundException) { return null; }
             catch (DirectoryNotFoundException) { return null; }
         }
@@ -1031,14 +1023,10 @@ namespace Cloudex
                         n[nom] = contenu == null ? null : Path.Combine(dossier, nom);   // null : retiré
                         if (contenu != null) File.WriteAllBytes(n[nom], contenu);
                     };
-                    if (palworld)
-                    {
-                        var ini = FichesJoueurs.LecteurCloud(base_, sync.Arbre, cache, new HashSet<string>())(ReglagesPalworld.Fichier);
-                        poser(ReglagesPalworld.Fichier, ReglagesPalworld.Avec(ini, c.Valeurs));
-                    }
+                    var lire = FichesJoueurs.LecteurCloud(base_, sync.Arbre, cache, new HashSet<string>());
+                    if (palworld) poser(ReglagesPalworld.Fichier, ReglagesPalworld.Avec(lire(ReglagesPalworld.Fichier), c.Valeurs));
                     else if (c.Valeurs.Count > 0)
                     {
-                        var lire = FichesJoueurs.LecteurCloud(base_, sync.Arbre, cache, new HashSet<string>());
                         var lus = ReglagesJeu.Lire(lire);
                         if (lus == null) throw new Exception("server.properties introuvable dans le monde du cloud");
                         foreach (var v in c.Valeurs)
@@ -1073,7 +1061,6 @@ namespace Cloudex
             }
             if (VerrouLache()) return "quelqu'un a repris le serveur entre-temps";
             await Liberer(false);
-            if (erreur == null && publie == null) erreur = "le serveur a été repris entre-temps";
             if (erreur != null)
             {
                 Journal("[Appli] Réglages pas changés : " + erreur);

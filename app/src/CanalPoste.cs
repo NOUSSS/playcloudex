@@ -16,7 +16,7 @@ namespace Cloudex
         string relierVers;            // lien cloudex://relier/<id> : page à ouvrir déjà connectée, dès que le lien avec le site est là
         DateTime relierFin;
 
-        partial void OrdresPoste()
+        void OrdresPoste()
         {
             // ---------- premier hébergement
             ordres["parefeu"] = a =>
@@ -300,7 +300,7 @@ namespace Cloudex
             }
             string id = relierVers;
             // Serveur tout juste ajouté : son code doit être dans le compte avant d'ouvrir sa page.
-            if (!CanalRelie || Instance.Site == null || Instance.Site != Instance.SiteConfirme || MesServeurs.Trouver(id) == null || Bonjour() != bonjourDit) return;
+            if (!canalPret || Instance.Site == null || Instance.Site != Instance.SiteConfirme || MesServeurs.Trouver(id) == null || Bonjour() != bonjourDit) return;
             relierVers = null;
             TicketDuSite(ticket =>
             {

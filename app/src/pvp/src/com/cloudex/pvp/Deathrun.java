@@ -231,7 +231,6 @@ final class Deathrun extends Jeu {
     private void etape(Combat.Combattant m, Coureur k, Player j) {
         boolean loin = p.loin(k.etape);
         k.etape++;
-        k.avance = 0;
         if (loin) { Location l = depart(m); j.teleport(l); Texte.son(j, Sound.PORTAL_TRAVEL, .3f, 1.6f); }
         j.setLevel(k.etape);
         Texte.son(j, Sound.ORB_PICKUP, 1, 1.2f);

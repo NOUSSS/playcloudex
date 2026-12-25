@@ -72,7 +72,7 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   dans le navigateur : `CAS=<mot> node app/src/tests/banc-page-site.mjs .`. « Santé de la CI » en échec sur une PR :
   c'est main qui est cassé ou redevenu lent, à réparer dans une PR à part.
 - Interface hors Windows : `node app/src/navigateur/servir.mjs 8137` (faux hôte
-  `hote-factice.js`, `?vide` = accueil, prototypes à `/refonte/`).
+  `hote-factice.js`, `?vide` = accueil).
 - Compiler : `app\src\compiler.ps1` (`-Sortie` pour une copie de test). Publier chez tous les
   joueurs : fait tout seul à chaque fusion sur main qui touche l'appli (GitHub Actions,
   `.github/workflows/publier-appli.yml`, aussi lançable à la main : Actions > Publier l'appli) ;

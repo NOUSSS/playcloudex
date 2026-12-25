@@ -63,9 +63,8 @@
   .ge-puce .ge-ico { width: 14px; height: 14px; } .ge-puce .avant, .ge-puce > .ge-ico { color: var(--texte-2); }
   .ge-puce .apres { flex: 0 1 auto; min-width: 24px; overflow: hidden; text-overflow: ellipsis; }
   .ge-puce button { display: grid; place-items: center; width: 24px; height: 24px; flex: none; padding: 0; background: none; border: 0; border-radius: 4px; color: var(--texte-2); cursor: pointer; } .ge-puce button:hover { color: var(--texte); background: var(--choisi); } .ge-puce button .ge-ico { width: 10px; height: 10px; }
-  .ge-roue { width: 14px; height: 14px; flex: none; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: ge-tourne .8s linear infinite; }
+  .ge-roue { width: 14px; height: 14px; flex: none; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: tourne .8s linear infinite; }
   .ge-attend-pc { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--texte-2); }
-  @keyframes ge-tourne { to { transform: rotate(1turn); } }
 
   .ge-jour { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 0 4px; font: 600 14px/20px var(--police); color: var(--texte-2); }
   .ge-jour:first-child { padding-top: 0; }
@@ -208,12 +207,7 @@
     return s;
   }
   const bouton = (texte, clic, style, icone) => el("button", { type: "button", class: "pl-bouton " + (style || ""), clic }, icone && ico(icone), el("span", { texte }));
-  // Un bouton qui travaille garde sa largeur et montre une roue.
-  function occuper(b, oui) {
-    if (oui === !!b.querySelector(".ge-roue")) return;
-    if (oui) b.prepend(el("span", { class: "ge-roue" })); else b.querySelector(".ge-roue").remove();
-    b.disabled = oui;
-  }
+  const occuper = (b, oui) => { if (b.classList.contains("occupe") !== !!oui) b.disabled = b.classList.toggle("occupe", !!oui); };
   const relance = (texte) => el("span", { class: "ge-relance", title: "Au prochain démarrage du serveur" }, ico("relance"), texte && el("span", { texte }));
   const tete = (pseudo) => el("img", { class: "ge-tete", alt: "", src: "https://mc-heads.net/avatar/" + (/^[A-Za-z0-9_]{1,16}$/.test(pseudo) ? pseudo : "MHF_Steve") + "/32" });
   const pourComparer = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[’‘`]/g, "'").replace(/\s+/g, " ").trim();
@@ -799,8 +793,7 @@
   const RESERVES = ["appli", "registre", "www", "mail", "smtp", "ftp", "api", "admin", "minecraft", "bedrock", "send", "relais"];
   const enAdresse = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 24).replace(/-+$/, "");
   const comparer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
-  const PALWORLD = "data:image/webp;base64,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";
-  const logoJeu = (jeu) => (jeu === "palworld" ? PALWORLD : "/api/icone?nom=Grass_Block");
+  const logoJeu = (jeu) => (jeu === "palworld" ? ICONE_PALWORLD : "/api/icone?nom=Grass_Block");
   C.logoJeu = logoJeu;   // pilote.html, imageJeu
   const TYPES = [["normal", "Normal"], ["flat", "Plat"], ["amplified", "Amplifié"], ["large_biomes", "Grands biomes"]];
   const MODES_NEUF = [["survival", "Survie", "Diamond_Pickaxe", "Récolter, fabriquer, survivre"], ["creative", "Créatif", "Grass_Block", "Tous les blocs, et voler"], ["hardcore", "Hardcore", "difficulte", "Une seule vie, difficile"], ["adventure", "Aventure", "boussole", "Pour les cartes à jouer"]];
@@ -828,7 +821,7 @@
     ["Jkb29YJU", "Cobbleverse", "Pokémon avec arènes et badges", "Jkb29YJU/581ecf54530972afb18a04660afd820f2f24f6c7.png"], ["1ocGzRHv", "Vanilla Perfected", "Le Minecraft normal, en plus beau", "1ocGzRHv/ebec737126db7637001194ca5560ae58413d338f_96.webp"], ["i4XHCd7Q", "Aged", "Monde médiéval et réaliste", "i4XHCd7Q/08f0c63df56b34270bc77d39fa8e448de20b7c05.png"]]
     .map(([projet, titre, resume, icone]) => ({ projet, titre, resume, icone: "https://cdn.modrinth.com/data/" + icone }));
   const iconePack = (p) => { const i = el("img", { alt: "", src: /^https:\/\/cdn\.modrinth\.com\//.test(p.icone || "") ? p.icone : "/api/icone?nom=Bookshelf" }); i.addEventListener("error", () => { i.src = "/api/icone?nom=Bookshelf"; }, { once: true }); return i; };
-  async function modrinth(chemin, signal) { const r = await fetch("https://api.modrinth.com/" + chemin, { signal }); if (!r.ok) throw new Error("Modrinth " + r.status); return r.json(); }
+  async function modrinth(chemin, signal) { const r = await fetch("https://api.modrinth.com/" + chemin, { signal: signal || AbortSignal.timeout(8000) }); if (!r.ok) throw new Error("Modrinth " + r.status); return r.json(); }
   // Le catalogue des modpacks de Modrinth. versions : celles de Minecraft où chercher ; minimum : celle du monde, qui ne redescend pas.
   // choisir reçoit { projet, titre, icone, versions: [{ id, numero, minecraft }], version }.
   function cataloguePacks({ versions, minimum, choisir }) {
@@ -869,7 +862,7 @@
       .map((x) => ({ id: x.id, numero: x.version_number, stable: x.version_type === "release", date: x.date_published, minecraft: x.game_versions.filter((n) => /^\d+(\.\d+)+$/.test(n) && comparer(n, minimum || "1.21") >= 0).sort(comparer).pop() })).filter((x) => x.minecraft);
     return [...new Set(l.map((x) => x.minecraft))].sort(comparer).reverse().map((n) => { const m = l.filter((x) => x.minecraft === n); return m.find((x) => x.stable) || m[0]; });
   }
-  Object.assign(C, { cataloguePacks, versionsPack, iconePack, packConnu: (projet) => PACKS.find((p) => p.projet === projet) });
+  Object.assign(C, { modrinth, cataloguePacks, versionsPack, iconePack, packConnu: (projet) => PACKS.find((p) => p.projet === projet) });
   let feuille = null;
   // Cliqué avant la réponse du PC : la feuille s'ouvre et l'attend.
   function attendrePc() {
@@ -891,7 +884,6 @@
     const v = { pc: (pcs.find((p) => p.etat.gestion.creation) || pcs[0]).pc, jeu: "minecraft", nom: "", id: "", version: "", bedrock: true, domaine: null, monde: null, modpack: null, type: "normal", graine: "", structures: true, hardcore: false, mode: "survival", difficulte: "normal", sol: "classic_flat", pvp: true, monstres: true, garderInventaire: false, phantoms: true, nether: true, blocsCommande: false, jourFixe: false, beauTemps: false, joueursMax: 20, sommeil: 100, difficultePal: "normale", fun: null, melange: "None", niveaux: false };
     let infos = null, refus = null, idTape = false, envoi = false, suivi = null, vu = null, demande = 0;
     const pc = () => C.ctx().pcs.find((p) => p.pc === v.pc), gestion = () => { const p = pc(); return (p && p.etat && p.etat.gestion) || {}; };
-    const mondes = () => gestion().mondes || null;
 
     const accueil = document.getElementById("serveurs"), premier = !!accueil && !accueil.children.length;
     const fermer = bouton(premier ? "Pas maintenant" : "Fermer", () => f.close()), corps = el("div", { class: "ge" });
@@ -1072,7 +1064,7 @@
       const liste = el("ul", { class: "ge-liste" }), w = fenetre({ titre: "Importer un monde", contenu: liste, boutons: [{ texte: "Annuler" }] });
       let dit = null;
       const remplir = () => {
-        const l = mondes(), k = JSON.stringify(l);
+        const l = gestion().mondes, k = JSON.stringify(l);
         if (k === dit) return;
         dit = k;
         if (!l || !l.length) return liste.replaceChildren(el("li", { style: "grid-template-columns:1fr" }, el("span", {}, l ? "Aucun monde Minecraft ni Palworld sur " + pc().nom + "." : "Recherche des mondes…")));

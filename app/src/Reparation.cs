@@ -10,7 +10,6 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -75,7 +74,6 @@ namespace Cloudex
         public bool Pvp;                  // serveur PvP (Pvp.cs) : son plugin et son server.jar viennent de l'appli
         public string Coupe;              // hôte coupé dont la fin de partie n'est pas arrivée : publier la laisse de côté
         public int Exacts;                // chemins retrouvés à l'identique et renvoyés
-        public CancellationToken Annulation = CancellationToken.None;
 
         public Reparation(SynchroServeur sync, string sauvegardes, bool palworld)
         {
@@ -169,14 +167,13 @@ namespace Cloudex
             // Prend ce contenu s'il manque : chaque empreinte n'est renvoyée qu'une fois. Vérifié sur les octets lus.
             Action<string, Func<byte[]>> proposer = (h, lire) =>
             {
-                Annulation.ThrowIfCancellationRequested();
                 lock (restent) if (!restent.Remove(h)) return;
                 byte[] contenu = null;
                 try { contenu = lire(); }
                 catch (IOException) { }
                 catch (InvalidDataException) { }
                 catch (UnauthorizedAccessException) { }
-                if (contenu == null || Sha(contenu) != h) { lock (restent) restent.Add(h); return; }
+                if (contenu == null || Nuage.Sha(contenu) != h) { lock (restent) restent.Add(h); return; }
                 Envoyer(h, contenu);
                 lock (rendus) rendus.Add(h);
                 sync.Progression("Réparation du monde…", Interlocked.Add(ref fait, contenu.Length), total);
@@ -210,36 +207,20 @@ namespace Cloudex
 
         byte[] LireDossier(string relatif)
         {
-            using (var flux = new FileStream(sync.Arbre.Chemin(relatif), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-            using (var memoire = new MemoryStream())
-            {
-                flux.CopyTo(memoire);
-                return Nuage.Completer(relatif, memoire.ToArray());
-            }
+            return Nuage.Completer(relatif, Nuage.LireFichier(sync.Arbre.Chemin(relatif)));
         }
 
         static byte[] Decompresser(string fichier)
         {
             using (var gz = new GZipStream(File.OpenRead(fichier), CompressionMode.Decompress))
-            using (var memoire = new MemoryStream())
-            {
-                gz.CopyTo(memoire);
-                return memoire.ToArray();
-            }
-        }
-
-        static string Sha(byte[] contenu)
-        {
-            using (var sha = SHA256.Create()) return Nuage.Hex(sha.ComputeHash(contenu));
+                return Flux.Lire(gz, long.MaxValue);
         }
 
         void Envoyer(string h, byte[] contenu)
         {
             Directory.CreateDirectory(Travail);
             string gz = Path.Combine(Travail, h + ".gz");
-            using (var sortie = new FileStream(gz, FileMode.Create, FileAccess.Write))
-            using (var compression = new GZipStream(sortie, CompressionLevel.Fastest))
-                compression.Write(contenu, 0, contenu.Length);
+            Nuage.Compresser(gz, contenu);
             Nuage.EnvoyerObjet(h, gz, null, null);
             File.Delete(gz);
         }
@@ -264,30 +245,27 @@ namespace Cloudex
             sync.Progression("Téléchargement de ce qui manque…", 0, 0);
             Action<string, string> recu = (chemin, fichier) => Recu(e, proposer, chemin, File.ReadAllBytes(fichier));
             var voulus = liste.Voulus();
-            try { if (jars.Count > 0) Modpacks.Reprendre(liste, Annulation); }
-            catch (OperationCanceledException) { throw; }
+            try { if (jars.Count > 0) Modpacks.Reprendre(liste, CancellationToken.None); }
             catch (Exception ex) { refus = ex.Message; }
             foreach (var k in jars)
             {
                 ModServeur m;
                 if (!voulus.TryGetValue(k, out m)) continue;
-                try { recu(k, Modrinth.Telecharger(m, (f, t) => { }, Annulation)); }
-                catch (OperationCanceledException) { throw; }
-                catch (Exception ex) { refus = ex.Message; }
+                try { recu(k, Modrinth.Telecharger(m, (f, t) => { }, CancellationToken.None)); }
+                    catch (Exception ex) { refus = ex.Message; }
             }
             if (!neo && !jar) return;
             try
             {
                 if (liste.Modde)
-                    foreach (var f in Logiciels.Telecharger(liste, Travail, (a, b) => { }, Annulation).Where(f => f.Value != null && e.Manquants.ContainsKey(f.Key))) recu(f.Key, f.Value);
+                    foreach (var f in Logiciels.Telecharger(liste, Travail, (a, b) => { }, CancellationToken.None).Where(f => f.Value != null && e.Manquants.ContainsKey(f.Key))) recu(f.Key, f.Value);
                 else if (jar)
                 {
                     string version = liste.Minecraft ?? MondeMinecraft.VersionDuMonde(k => LireBase(e, k) ?? LireBase(e, k + "_old") ?? (k == Proprietes ? new byte[0] : null));
                     if (version == null) throw new Exception("la version de Minecraft de ce monde est illisible");
-                    recu(Jar, Paper.Retrouver(version, e.Manquants[Jar].H, Path.Combine(Travail, Jar), Annulation));
+                    recu(Jar, Paper.Retrouver(version, e.Manquants[Jar].H, Path.Combine(Travail, Jar), CancellationToken.None));
                 }
             }
-            catch (OperationCanceledException) { throw; }
             catch (Exception ex) { refus = ex.Message; }
         }
 
@@ -301,17 +279,16 @@ namespace Cloudex
                 if (!jar) return;
                 if (!paquet.Fichiers.ContainsKey("cloudex/serveur.json")) paquet = ServeurPvp.DeLExe();   // plugin d'avant
                 sync.Progression("Téléchargement de ce qui manque…", 0, 0);
-                ServeurPvp.Telecharger(paquet, (f, t) => { }, Annulation);
+                ServeurPvp.Telecharger(paquet, (f, t) => { }, CancellationToken.None);
                 if (!ServeurPvp.PoserServeur(Travail, paquet)) throw new Exception("PandaSpigot abîmé pendant le téléchargement");
                 Recu(e, proposer, Jar, File.ReadAllBytes(Path.Combine(Travail, Jar)));
             }
-            catch (OperationCanceledException) { throw; }
             catch (Exception ex) { refus = ex.Message; }
         }
 
         void Recu(Examen e, Action<string, Func<byte[]>> proposer, string chemin, byte[] contenu)
         {
-            string h = Sha(contenu);
+            string h = Nuage.Sha(contenu);
             if (h == e.Manquants[chemin].H) proposer(h, () => contenu);
             else refaits[chemin] = new Copie { F = new Fichier { H = h, T = contenu.Length }, Lire = () => contenu };
         }
@@ -324,13 +301,13 @@ namespace Cloudex
             try
             {
                 byte[] ici = LireDossier(relatif);
-                if (Sha(ici) == f.H) return ici;
+                if (Nuage.Sha(ici) == f.H) return ici;
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
             if (e.Manquants.ContainsKey(relatif)) return null;
             string recu = Path.Combine(Travail, f.H);
-            Nuage.RecupererObjet(f.H, recu, null, null, Math.Min(Math.Max(0, f.T), 64 << 20));
+            Nuage.RecupererObjet(f.H, recu, null, Math.Min(Math.Max(0, f.T), 64 << 20));
             return File.ReadAllBytes(recu);
         }
 
@@ -378,7 +355,7 @@ namespace Cloudex
             }
             finally { Nettoyer(); }
             if (!SynchroServeur.AUnMonde(p.Fichiers)) { p.Impossible = "Il ne reste rien du monde de ce serveur."; return p; }
-            p.Accord = Sha(Encoding.UTF8.GetBytes(string.Join("\n", p.Pertes.OrderBy(x => x, StringComparer.Ordinal)))).Substring(0, 32);
+            p.Accord = Nuage.Sha(string.Join("\n", p.Pertes.OrderBy(x => x, StringComparer.Ordinal))).Substring(0, 32);
             return p;
         }
 
@@ -458,7 +435,7 @@ namespace Cloudex
         static void Ecrire(Plan p, string chemin, string texte)
         {
             byte[] octets = Encoding.ASCII.GetBytes(texte);
-            Poser(p, chemin, new Copie { F = new Fichier { H = Sha(octets), T = octets.Length }, Lire = () => octets });
+            Poser(p, chemin, new Copie { F = new Fichier { H = Nuage.Sha(octets), T = octets.Length }, Lire = () => octets });
         }
 
         // La phrase à montrer si le serveur ne peut pas repartir sans ce fichier, sinon null.
@@ -491,8 +468,7 @@ namespace Cloudex
                 if (!s.Fichiers.ContainsKey(chemin)) continue;
                 byte[] contenu = LirePoint(s, chemin);
                 if (contenu == null) continue;
-                var point = s;
-                return new Copie { F = new Fichier { H = Sha(contenu), T = contenu.Length }, Date = s.Date, Lire = () => LirePoint(point, chemin) };
+                return new Copie { F = new Fichier { H = Nuage.Sha(contenu), T = contenu.Length }, Date = s.Date, Lire = () => LirePoint(s, chemin) };
             }
             return c;
         }
@@ -547,12 +523,11 @@ namespace Cloudex
             foreach (var s in Points())
             {
                 if (monde != null && s.Date <= date) break;
-                var point = s;
-                var lus = s.Fichiers.Keys.Where(DuMondePalworld).ToDictionary(k => k, k => LirePoint(point, k));
+                var lus = s.Fichiers.Keys.Where(DuMondePalworld).ToDictionary(k => k, k => LirePoint(s, k));
                 if (!SynchroServeur.AUnMonde(s.Fichiers) || lus.Values.Any(o => o == null)) continue;
                 date = s.Date;
                 par = s.Par;
-                monde = lus.ToDictionary(o => o.Key, o => new Copie { F = new Fichier { H = Sha(o.Value), T = o.Value.Length }, Lire = () => o.Value });
+                monde = lus.ToDictionary(o => o.Key, o => new Copie { F = new Fichier { H = Nuage.Sha(o.Value), T = o.Value.Length }, Lire = () => o.Value });
                 break;
             }
             if (monde == null)
@@ -562,7 +537,7 @@ namespace Cloudex
             }
             foreach (var k in p.Fichiers.Keys.Where(DuMondePalworld).ToList()) { p.Fichiers.Remove(k); restent.Remove(k); }
             foreach (var f in monde) Poser(p, f.Key, f.Value);
-            Revenir(p, date, par, Sha(Encoding.UTF8.GetBytes(string.Join("\n", monde.OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => f.Key + "|" + f.Value.F.H)))));
+            Revenir(p, date, par, Nuage.Sha(string.Join("\n", monde.OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => f.Key + "|" + f.Value.F.H))));
         }
 
         // ---------------------------------------------------------------- dire ce qui recule ou se perd
@@ -645,7 +620,7 @@ namespace Cloudex
                 foreach (var f in p.AEnvoyer)
                 {
                     byte[] contenu = f.Value();
-                    if (contenu == null || Sha(contenu) != f.Key) throw new Exception("un fichier de ce PC a changé pendant la réparation. Recommence");
+                    if (contenu == null || Nuage.Sha(contenu) != f.Key) throw new Exception("un fichier de ce PC a changé pendant la réparation. Recommence");
                     Envoyer(f.Key, contenu);
                 }
             }
@@ -947,9 +922,8 @@ namespace Cloudex
             // Le stockage effacé a pu emporter les mondes : chaque serveur montre alors son propre bouton.
             foreach (var s in serveurs)
             {
-                var un = s;
-                try { await Task.Run(() => Reparation.Demander(null, un.Code)); }
-                catch (Exception ex) { Program.JournalFichier("[Appli] " + un.Nom + " : fichiers manquants pas comptés : " + ex.Message); }
+                try { await Task.Run(() => Reparation.Demander(null, s.Code)); }
+                catch (Exception ex) { Program.JournalFichier("[Appli] " + s.Nom + " : fichiers manquants pas comptés : " + ex.Message); }
             }
             prochainSondage = prochainesInfos = DateTime.Now;
         }

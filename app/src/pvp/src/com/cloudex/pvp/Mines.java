@@ -105,13 +105,12 @@ final class Mines extends Acte {
             for (int n = 0; n < 3; n++) b.boite(-2, n * 6, PAROIS[n] - 1, 2, n * 6, PAROIS[n] - 1, argile(14)).bloc(-3, n * 6 + 3, PAROIS[n] - 3, LUEUR).bloc(3, n * 6 + 3, PAROIS[n] - 3, LUEUR);
             for (int v : new int[] { 9, 20, 32, 42 }) for (int e = -8; b.y + e > FOND - 2; e--) b.boite(-3, e, v, 3, e, v + 2, choix(c, MINE.mur(), v, e, 0));
         });
-        Style t = s;
-        decor(c -> portail(r.a(0, 18, BOUT).sur(c), t, 2, 4));
+        decor(c -> portail(r.a(0, 18, BOUT).sur(c), MINE, 2, 4));
     }
 
     private void pioches(Bati r) {
         droite(r, BOUT, PLAT, 1);
-        for (int n = 0; n < 7; n++) { int v = 9 + n * 5; double f = new double[] { 0, .4, .15, .55, .3, .7, .1 }[n]; p.piege("Une pioche géante", r, 68, 2, (i, t) -> { hache(i, v, 12, 11, 1.05, t / 68.0 + f, BOIS, n(n2(v))); if ((t / 68.0 + f) * 2 % 1 < 2 / 34.0) i.son(0, 3, v, Sound.ENDERDRAGON_WINGS, .5f, .7f); }); }
+        for (int n = 0; n < 7; n++) { int v = 9 + n * 5; double f = new double[] { 0, .4, .15, .55, .3, .7, .1 }[n]; p.piege("Une pioche géante", r, 68, 2, (i, t) -> { hache(i, v, 12, 11, 1.05, t / 68.0 + f, BOIS, n(v % 2 == 0 ? 1 : -1)); if ((t / 68.0 + f) * 2 % 1 < 2 / 34.0) i.son(0, 3, v, Sound.ENDERDRAGON_WINGS, .5f, .7f); }); }
         decor(c -> {
             Bati b = r.sur(c);
             for (int v = 6; v <= 46; v++) { b.boite(-1, 0, v, 1, 0, v, v % 5 == 4 ? argile(14) : v % 2 == 0 ? SAPIN : CHENE_NOIR); for (int q = -1; q <= 1; q += 2) b.bloc(q * 2, 0, v, CLAIE).bloc(q * 2, -1, v, v % 5 == 4 ? BOIS : AIR); }
@@ -119,8 +118,6 @@ final class Mines extends Acte {
             for (int q = -1; q <= 1; q += 2) { b.boite(q * 7, 20, 5, q * 7, 20, 46, BOIS); for (int v : new int[] { 6, 26, 46 }) for (int e = FOND - 2 - b.y; e < 20; e++) b.bloc(q * 9, e, v, e % 6 == 0 ? SAPIN : BOIS).bloc(q * 8, 20, v, BOIS); }
         });
     }
-
-    private static int n2(int v) { return v % 2 == 0 ? 1 : -1; }
 
     private void wagonnets(Bati r) {
         Profil h = pente(8, 40, -12);
@@ -184,7 +181,6 @@ final class Mines extends Acte {
                 if (t % 15 == 0) i.son(0, 0, 0, Sound.STEP_STONE, 1, .4f);
             });
         }
-        Style t = s;
         decor(c -> {
             for (int y = FOND; y <= 86; y++) { int h = y; c.disque(dx, y, 0, 7.4, (x, z, d) -> d > 5.9 ? h > 79 && h < 85 && x - dx < -3 && Math.abs(z) < 3 ? AIR : h > 80 && h < 86 && h % 2 == 1 ? CLAIE : h % 6 == 1 ? SAPIN : choix(c, MINE.mur(), x, h, z) : h < 55 ? PAILLE : AIR); }
             Bati b = r.sur(c);
@@ -194,7 +190,7 @@ final class Mines extends Acte {
             for (int a = -1; a <= 1; a += 2) for (int o = -1; o <= 1; o += 2) for (int e = 0; e < 14; e++) c.bloc(dx + a * (8 - e / 3), 80 + e, o * (8 - e / 3), BOIS);
             c.boite(dx - 4, 93, -4, dx + 4, 93, 4, SAPIN); for (int k = 0; k < 40; k++) { double a = k * Math.PI / 20; c.bloc(dx + (int) Math.round(Math.cos(a) * 4), 98 + (int) Math.round(Math.sin(a) * 4), 0, OR); } c.boite(dx, 94, 0, dx, 98, 0, ACIER);
             c.boite(dx + 5, 55, -2, dx + 9, 55, 2, PAVE); c.boite(dx + 5, 56, -1, dx + 9, 58, 1, AIR);
-            portail(r(6, 55, 0, 0).sur(c), t, 1, 3);
+            portail(r(6, 55, 0, 0).sur(c), MINE, 1, 3);
         });
     }
 
@@ -227,9 +223,7 @@ final class Mines extends Acte {
 
     // La montagne tout autour, le gouffre au milieu, un lac noir au fond.
     private void terrain(Chantier c) {
-        ile(c, dx, 92, (x, z) -> {
-            double m = contour(c, x, z, 89);
-            if (m > 1) return null;
+        ile(c, dx, 89, (x, z, m) -> {
             int bas = FOND - 8 - (int) ((1 - m) * 22 * (.6 + c.bruit(x * .07, z * .07) * .8));
             int haut = m > .76 ? FOND + (int) (Math.min(1, (m - .76) * 9) * (26 + 26 * c.relief(x * .05, z * .05)) * (m > .94 ? (1 - m) * 12 + .28 : 1)) : c.bruit(x * .09 + 11, z * .09) > .5 ? FOND : FOND - 3;
             return new int[] { haut, bas };

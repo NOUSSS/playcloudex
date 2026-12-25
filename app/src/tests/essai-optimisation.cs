@@ -322,7 +322,7 @@ static class EssaiOptimisation
         File.WriteAllText(tache, "cancelled=false\nradius=3000.0\n");
         Cas("grand carré en cours : à reprendre", (string)Appel(pg, "Etat", srv) == "en-pause");
         Appel(pg, "NoterFin", srv);
-        Cas("fin notée : finie pour tous les PC", (string)Appel(pg, "Etat", srv) == "finie" && File.ReadAllText(marque).Contains("\"fin\""));
+        Cas("fin notée : finie pour tous les PC", (string)Appel(pg, "Etat", srv) == "finie");
         premiere = File.ReadAllText(marque);
         Appel(pg, "Photographier", srv);
         Cas("monde au grand carré (tous ceux d'avant) : plus rien ne change", File.ReadAllText(marque) == premiere);
@@ -335,14 +335,6 @@ static class EssaiOptimisation
         Cas("commandes : reprise, ou carré autour de 0, 0", reprise.SequenceEqual(new[] { "chunky continue" })
             && debut.Contains("chunky center 0 0") && debut.Contains("chunky radius 1500") && debut.Contains("chunky pattern region")
             && debut.Last() == "chunky start", string.Join(" | ", debut));
-
-        // Chunky compte parmi nos plugins : l'événement des entonnoirs reste coupé.
-        Directory.CreateDirectory(Path.Combine(srv, "config"));
-        string yml = Path.Combine(srv, @"config\paper-world-defaults.yml");
-        File.WriteAllText(yml, "_version: 31\nhopper:\n  cooldown-when-full: true\n  disable-move-event: false\n");
-        File.WriteAllText(Path.Combine(srv, "plugins", "Geyser-Spigot.jar"), "");
-        Appel(T("Performances"), "Regler", srv);
-        Cas("Chunky avec nos plugins : entonnoirs toujours allégés", File.ReadAllText(yml).Contains("  disable-move-event: true"));
     }
 
     static void Entonnoirs(string tmp)

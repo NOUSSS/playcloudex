@@ -93,8 +93,7 @@ final class Statues {
                 int x = (int) Math.round(Math.cos(e) * r), y = (int) Math.round(SOL - 15 + Math.sin(Math.min(1, t * 1.15) * Math.PI / 2) * h - Math.max(0, t - .85) * 40), z = (int) Math.round(Math.sin(e) * r);
                 c.boule(x, y, z, l, l, l, peau, 0);
                 // Le côté tourné vers le ring : plus clair, avec ses ventouses.
-                int q = i;
-                c.boule((int) Math.round(Math.cos(e) * (r - l * .6)), y, (int) Math.round(Math.sin(e) * (r - l * .6)), l * .6, l * .6, l * .6, q % 6 < 2 ? ventouse : dessous, 0);
+                c.boule((int) Math.round(Math.cos(e) * (r - l * .6)), y, (int) Math.round(Math.sin(e) * (r - l * .6)), l * .6, l * .6, l * .6, i % 6 < 2 ? ventouse : dessous, 0);
             }
         }
     }

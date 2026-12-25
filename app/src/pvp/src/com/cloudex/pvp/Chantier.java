@@ -109,7 +109,6 @@ final class Chantier {
 
     // Feuilles avec la variante « ne tombent pas » (4).
     void chene(int x, int y, int z, int h, Material tronc, int essence, Material feuilles, int feuille) {
-        for (int i = 0; i < h; i++) bloc(x, y + i, z, tronc, essence);
         double r = 1.8 + h * .22;
         boule(x, y + h, z, r, r * .75, r, B.de(feuilles, feuille | 4), .35);
         for (int i = 0; i < h; i++) bloc(x, y + i, z, tronc, essence);

@@ -1,5 +1,6 @@
 package com.cloudex.pvp;
 
+import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
@@ -31,7 +32,7 @@ class Jeu {
     // Un coup franc de a sur v, les deux en vie. Compté avant ; le recul suit.
     void coup(Combat.Combattant a, Combat.Combattant v, Player ja, Player jv) { }
     String recit(Combat.Combattant m, Combat.Combattant tueur) { return null; }   // la mort de m, après son nom ; null : la phrase commune
-    void eclat(Location l) { c.eclair(l); }                         // là où un joueur vient de mourir, sauf d'une chute
+    void eclat(Location l) { c.terrain.monde.strikeLightningEffect(l); }   // là où un joueur vient de mourir, sauf d'une chute
     void finir() { }                                                // le combat est joué, gagnante et rangs connus
     void fini() { }                                                 // tout est annoncé, juste avant le retour au lobby (Combat.reste)
     void fete() { }                                                 // à chaque tic d'ici là
@@ -51,7 +52,15 @@ class Jeu {
     // s'appliquent pas. Seulement pour un joueur en vie dans un combat lancé.
     boolean clic(PlayerInteractEvent e, Combat.Combattant m) { return false; }
     boolean degats(EntityDamageEvent e, Combat.Combattant m, Combat.Combattant auteur) { return false; }   // auteur : null si ce n'est pas un joueur en vie
-    boolean ramasser(PlayerPickupItemEvent e, Combat.Combattant m) { return false; }
+    void ramasser(PlayerPickupItemEvent e, Combat.Combattant m) { }
+
+    // Ceux qui jouent encore.
+    List<Combat.Combattant> vivants() {
+        List<Combat.Combattant> l = new ArrayList<>();
+        for (Combat.Combattant m : c.combattants.values()) if (m.present && m.vivant && m.joueur() != null) l.add(m);
+        return l;
+    }
+
     boolean clic(PlayerInteractEntityEvent e, Combat.Combattant m) { return false; }
     boolean casser(BlockBreakEvent e, Combat.Combattant m) { return false; }
     boolean poser(BlockPlaceEvent e, Combat.Combattant m) { return false; }
