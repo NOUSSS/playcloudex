@@ -52,7 +52,9 @@ function Coupure($nom, $couper, $retablir, $duree) {
     Start-Sleep 5
 }
 $passe = (Get-NetRoute -DestinationPrefix 0.0.0.0/0 | Sort-Object RouteMetric | Select-Object -First 1).NextHop
-$mort = $passe -replace '\.\d+$', '.250'
+# Un voisin qui n'existe pas, sur la carte virtuelle : plus rien ne répond, aucune erreur (Azure transmettrait par la vraie).
+$virt = Get-NetIPAddress -AddressFamily IPv4 -InterfaceAlias 'vEthernet (nat)'
+$mort = $virt.IPAddress -replace '\.\d+$', '.250'; Write-Host "voisin mort $mort"
 Coupure 'trou noir' "route add 185.199.108.0 mask 255.255.252.0 $mort metric 1" 'route delete 185.199.108.0' 30
 Coupure 'trou noir long' "route add 185.199.108.0 mask 255.255.252.0 $mort metric 1" 'route delete 185.199.108.0' 100
 Coupure 'pare-feu' "foreach (`$v in 'neuf','ancien') { netsh advfirewall firewall add rule name=essai dir=out action=block program=$W\`$v\win.exe }" 'netsh advfirewall firewall delete rule name=essai' 30
