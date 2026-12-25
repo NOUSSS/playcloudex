@@ -1,6 +1,7 @@
 // Banc en mémoire pour le Worker cloudex-serveurs : R2 et Durable Objects factices, aucun réseau.
 import { createHash, randomBytes } from "node:crypto";
-import { deflateSync, gunzipSync, gzipSync, inflateSync } from "node:zlib";
+import { syncBuiltinESMExports } from "node:module";
+import zlib, { deflateSync, gunzipSync, gzipSync, inflateSync } from "node:zlib";
 const [, , chemin] = process.argv;
 const h = (c) => c.repeat(64);
 const mod = await import(chemin);
@@ -408,15 +409,25 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
   verifie("différence : fichier raccourci, seul le dernier bout est demandé", r.statut === 200 && JSON.stringify(r.j.manquants) === "[10]", r);
   r = await envoi("PUT", hCourt, hAncien, court.length, morceaux(court, [10]));
   verifie("différence : fichier raccourci refait", r.statut === 200 && sha(gunzipSync(objets.get("banc/objets/" + hCourt))) === hCourt, r);
-  // Région pleine : son gzip n'est pas fait par zlib (gzipRegion), un autre lecteur doit retrouver le même fichier.
+  // Région pleine : ses tronçons sont déjà compressés, zlib ne doit pas les recompresser (gzipRegion) ; un autre lecteur
+  // doit retrouver le même fichier. La version d'avant n'est demandée qu'une fois à R2.
   {
     const pleine = randomBytes(1100 * S); pleine.fill(0, 0, 2 * S);
     for (let i = 2; i < 1100; i += 3) pleine.fill(0, i * S + 1000, (i + (i % 2)) * S + 3000);
     const suite = Buffer.from(pleine); randomBytes(S).copy(suite, 500 * S);
     objets.set("banc/objets/" + sha(pleine), new Uint8Array(gzipSync(pleine)));
-    r = await envoi("PUT", sha(suite), sha(pleine), suite.length, morceaux(suite, [500]));
+    const corps = morceaux(suite, [500]), { get, head } = SEAU, vrais = { gzipSync: zlib.gzipSync, deflateRawSync: zlib.deflateRawSync };
+    let compresses = 0, demandes = 0;
+    for (const n in vrais) zlib[n] = (o, ...x) => { compresses += o.length; return vrais[n](o, ...x); };
+    syncBuiltinESMExports();
+    SEAU.get = async (k) => { demandes += k.endsWith(sha(pleine)); return get(k); };
+    SEAU.head = async (k) => { demandes += k.endsWith(sha(pleine)); return head(k); };
+    r = await envoi("PUT", sha(suite), sha(pleine), suite.length, corps);
+    Object.assign(zlib, vrais); syncBuiltinESMExports(); Object.assign(SEAU, { get, head });
     const g = objets.get("banc/objets/" + sha(suite));
     verifie("différence : région pleine refaite, son gzip se relit et reste réduit", r.statut === 200 && !!g && gunzipSync(g).equals(suite) && g.length < suite.length * 0.9, [r, g && g.length]);
+    verifie("différence : région pleine rangée sans repasser ses tronçons dans zlib (ils sont déjà compressés : voir gzipRegion)", compresses < suite.length / 4, compresses + " octets compressés sur " + suite.length);
+    verifie("différence : version d'avant demandée une seule fois à R2 (get dit déjà si elle manque)", demandes === 1, demandes);
   }
   r = await envoi("PUT", sha(Buffer.from("x")), hAncien, 1e9, morceaux(court, [10]));
   verifie("différence : taille hors bornes refusée", r.statut === 400, r);
