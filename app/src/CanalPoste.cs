@@ -99,25 +99,17 @@ namespace Cloudex
             ordresSi["adminsLire"] = ordresSi["adminRetirer"] = () => EstAdmin && Connexion.Installation != null;
             ordresSi["lienChanger"] = () => EstAdmin;
 
-            // ---------- inviter
-            ordres["inviter"] = async a =>
+            // ---------- annoncé seulement par un PC qui le peut (Annonces)
+            ordres["inviter"] = a =>
             {
                 // Sans l'afficher ici : inviter marche aussi pendant que ce PC héberge un autre serveur.
                 var s = MesServeurs.Trouver(Json.Texte(a, "id"));
                 if (s == null || string.IsNullOrEmpty(s.Code)) throw new OrdreRefuse("Ce PC ne connaît pas ce serveur.");
-                if (!EstAdmin)
-                {
-                    // Le site vient peut-être de donner la permission. Cloud muet : la dernière connue sert.
-                    try { RetenirEtat(s.Id, (await Task.Run(() => Nuage.Appeler("GET", "/etat", null, null, null, 5000, s.Code))).Donnees); }
-                    catch (AccesRefuseException ex) { throw new OrdreRefuse(Phrase(ex.Message)); }
-                    catch (Exception ex) { Journal("[Appli] Permissions de « " + s.Nom + " » pas relues : " + ex.Message); }
-                }
                 if (!PeutSur(s.Id, "inviter")) throw new OrdreRefuse(Interdit("inviter"), "droit");
-                return new Dictionary<string, object> { { "code", s.Code }, { "motDePasse", s.MotDePasse } };
+                return Fait(new Dictionary<string, object> { { "code", s.Code }, { "motDePasse", s.MotDePasse } });
             };
             ordresSansServeur.Add("inviter");
-
-            // ---------- annoncé seulement par un PC qui le peut (Annonces)
+            ordresSi["inviter"] = () => MesServeurs.Liste.Any(s => PeutSur(s.Id, "inviter"));
             ordres["stockageLire"] = a => LireStockage(null);
             ordres["stockageJours"] = a =>
             {

@@ -141,7 +141,7 @@ namespace Cloudex
         readonly Dictionary<string, Func<bool>> ordresSi = new Dictionary<string, Func<bool>>();
 
         Canal canal;
-        bool canalPret, canalAccepte, siteRegarde, siteEtatChange;
+        bool canalPret, siteRegarde, siteEtatChange;
         int essaisCanal;
         DateTime prochainCanal = DateTime.MinValue;
         string canalDe;   // installation et phrase du lien ouvert
@@ -209,7 +209,6 @@ namespace Cloudex
             canal = c;
             canalDe = Connexion.Url + "|" + moi.Phrase;
             canalCode = code;
-            canalAccepte = false;
             string rate = null, url = Connexion.Url;
             try { await Task.Run(() => c.Vivre(url, code, compte, () => Ui(() => { if (canal == c) CanalOuvert(); }), m => Ui(() => { if (canal == c && canalDe == Connexion.Url + "|" + moi.Phrase) MessageDuSite(m); }))); }
             catch (Exception ex)
@@ -218,12 +217,12 @@ namespace Cloudex
                 if (Canal.CompteFerme(ex) && url + "|" + moi.Phrase == canalDe) PhraseChangeeAilleurs(canalDe);
             }
             c.Couper();
+            bool etaitPret = canalPret;
             canal = null;
             canalPret = siteRegarde = false;
             if (minuteurSite != null) minuteurSite.Stop();
             foreach (var attendu in ticketsAttendus.Values.ToArray()) attendu(null);
-            // Ouvert mais congédié dès le bonjour (canal.js, registre effacé) : un essai raté comme un autre.
-            essaisCanal = canalAccepte ? 1 : essaisCanal + 1;
+            essaisCanal = etaitPret ? 1 : essaisCanal + 1;
             // 2 s, 4 s, 8 s… une minute au plus, cinq après une dizaine d'échecs ; avec du hasard, pour que les PC ne
             // reviennent pas tous ensemble après un déploiement du Worker.
             double attente = essaisCanal > 10 ? 300 : Math.Min(60, Math.Pow(2, essaisCanal));
@@ -334,7 +333,6 @@ namespace Cloudex
             switch (Json.Texte(m, "t"))
             {
                 case "regarde":
-                    canalAccepte = true;   // la réponse à un bonjour accepté
                     siteRegarde = Json.Vrai(m, "oui");
                     if (siteRegarde) SortirDuSommeil();
                     if (minuteurSite == null)
@@ -645,7 +643,11 @@ namespace Cloudex
             {
                 Ordre ordre;
                 if (!LesOrdres().TryGetValue(nom, out ordre)) throw new OrdreRefuse("Mets Cloudex à jour sur ce PC.", "version");
-                if (!ordresSansServeur.Contains(nom)) await AfficherPourOrdre(id);
+                if (!ordresSansServeur.Contains(nom))
+                {
+                    await RelirePourOrdre(id);
+                    await AfficherPourOrdre(id);
+                }
                 string droit;
                 if (DroitsDesOrdres.TryGetValue(nom, out droit)) ExigerDroit(droit);
                 if (OrdresAvecAccord.Contains(nom)) await ExigerConfiance();
@@ -665,6 +667,34 @@ namespace Cloudex
             Dire(reponse);
         }
 
+        readonly Dictionary<string, Task> relectures = new Dictionary<string, Task>();   // id → dernière lecture ; en cours, ses ordres la partagent
+
+        // Liste cachée, l'état d'un autre serveur peut dater (AutresARelire) : relu avant de l'afficher, pour que deux ordres
+        // au même moment ne se gênent pas. Cloud muet : AfficherPourOrdre fait avec ce qu'il sait.
+        async Task RelirePourOrdre(string id)
+        {
+            var s = MesServeurs.Trouver(id);
+            Tuple<DateTime, Dictionary<string, object>> connu;
+            if (s == null || (actuel != null && actuel.Id == id) || !PeutChanger()) return;
+            if (derniersEtats.TryGetValue(id, out connu) && DateTime.Now - connu.Item1 < TimeSpan.FromSeconds(30)) return;
+            Task lecture;
+            if (!relectures.TryGetValue(id, out lecture) || lecture.IsCompleted) relectures[id] = lecture = LirePourOrdre(s);
+            await lecture;
+            if (MesServeurs.Trouver(id) == null) throw new OrdreRefuse("Ce serveur a été supprimé.");
+        }
+
+        async Task LirePourOrdre(InfosServeur s)
+        {
+            string cloud = Connexion.Url;
+            try
+            {
+                var r = await Task.Run(() => Nuage.Appeler("GET", "/etat", null, null, null, 5000, s.Code));
+                if (cloud == Connexion.Url) RetenirEtat(s.Id, r.Donnees);
+            }
+            catch (ServeurSupprimeException ex) { ServeurSupprime(s, ex.Nom); }
+            catch (Exception ex) { Program.JournalFichier("[Appli] État de « " + s.Nom + " » pas relu avant un ordre : " + ex.Message); }
+        }
+
         // L'appli ne s'occupe que d'un serveur à la fois : celui de l'ordre est affiché d'abord, une fois son état lu.
         async Task AfficherPourOrdre(string id)
         {
@@ -675,7 +705,7 @@ namespace Cloudex
                 if (!PeutChanger()) throw new OrdreRefuse("Ce PC s'occupe déjà d'un autre serveur" + (actuel != null ? " (" + actuel.Nom + ")" : "") + ".");
                 ChoisirServeur(s);
             }
-            for (int i = 0; distant == null && i < 200; i++) await Task.Delay(50);
+            for (int i = 0; distant == null && i < 50; i++) await Task.Delay(200);
             if (actuel == null || actuel.Id != id) throw new OrdreRefuse("Un autre serveur a été ouvert sur ce PC entre-temps. Recommence.");
             if (distant == null) throw new OrdreRefuse("Le cloud ne répond pas à ce PC. Réessaie dans un instant.");
         }

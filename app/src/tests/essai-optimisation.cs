@@ -374,7 +374,7 @@ static class EssaiOptimisation
         libre.Start();
         string url = "http://127.0.0.1:" + ((IPEndPoint)libre.LocalEndpoint).Port;
         libre.Stop();
-        int appels = 0, statut = 200;
+        int appels = 0;
         var cloud = new HttpListener();
         cloud.Prefixes.Add(url + "/");
         cloud.Start();
@@ -385,8 +385,7 @@ static class EssaiOptimisation
                 HttpListenerContext c;
                 try { c = cloud.GetContext(); } catch (Exception) { return; }
                 Interlocked.Increment(ref appels);
-                c.Response.StatusCode = statut;
-                var corps = Encoding.UTF8.GetBytes("{\"generation\":1,\"droits\":{\"inviter\":true}}");
+                var corps = Encoding.UTF8.GetBytes("{\"generation\":1}");
                 c.Response.OutputStream.Write(corps, 0, corps.Length);
                 c.Response.Close();
             }
@@ -400,20 +399,24 @@ static class EssaiOptimisation
         try
         {
             urlDe.SetValue(null, url);
-            foreach (string id in new[] { "a", "b", "c" })
+            Action<int> remplir = n =>
             {
-                object s = Activator.CreateInstance(T("InfosServeur"));
-                foreach (string c in new[] { "Id", "Nom", "Code" }) s.GetType().GetField(c).SetValue(s, id);
-                liste.Add(s);
-            }
+                liste.Clear();
+                for (int i = 0; i < n; i++)
+                {
+                    object s = Activator.CreateInstance(T("InfosServeur"));
+                    foreach (string c in new[] { "Id", "Nom", "Code" }) s.GetType().GetField(c).SetValue(s, "s" + i);
+                    liste.Add(s);
+                }
+            };
             Action<int> passer = secondes =>
             {
                 Func<DateTime, DateTime> recule = d => d.Year < 2000 || d.Year > 9000 ? d : d.AddSeconds(-secondes);
                 foreach (var c in champs)
                 {
                     if (c.FieldType == typeof(DateTime)) c.SetValue(f, recule((DateTime)c.GetValue(f)));
-                    var heures = c.GetValue(f) as Dictionary<string, DateTime>;
-                    if (heures != null) foreach (string k in heures.Keys.ToList()) heures[k] = recule(heures[k]);
+                    var lus = c.GetValue(f) as Dictionary<string, Tuple<DateTime, Dictionary<string, object>>>;
+                    if (lus != null) foreach (string k in lus.Keys.ToList()) lus[k] = Tuple.Create(recule(lus[k].Item1), lus[k].Item2);
                 }
             };
             Func<int, int> minutes = n =>
@@ -427,29 +430,33 @@ static class EssaiOptimisation
                 }
                 return appels - debut;
             };
-            int cachee = minutes(20);
-            mettre("pageprete", true);
-            int vue = minutes(20);
-            Cas("appels au cloud : liste des serveurs cachée, au plus le quart de ce qu'elle demande à l'écran", cachee >= 3 && cachee * 4 <= vue,
-                cachee + " cachée contre " + vue + " à l'écran, en 20 min pour 3 serveurs : voir ARelire (Cloudex.cs)");
+            var compte = new Dictionary<string, int>();
+            foreach (int n in new[] { 2, 12 })
+                foreach (bool vue in new[] { false, true })
+                {
+                    remplir(n);
+                    mettre("pageprete", vue);
+                    compte[n + (vue ? " à l'écran" : " cachés")] = minutes(20);
+                }
+            Cas("appels au cloud : liste cachée, autant qu'à l'écran pour 2 serveurs, au plus le quart pour 12",
+                compte["2 cachés"] >= 2 && compte["2 cachés"] == compte["2 à l'écran"] && compte["12 cachés"] >= 12 && compte["12 cachés"] * 4 <= compte["12 à l'écran"],
+                string.Join(", ", compte.Select(c => c.Key + " : " + c.Value)) + " appels en 20 min, voir AutresARelire (Cloudex.cs)");
 
-            // Entre deux lectures aussi espacées, « Inviter » ne se fie pas à ce qu'il savait.
-            Func<string> inviter = () =>
+            // Liste lue moins souvent : un ordre du site ne se contente pas de ce qu'elle savait.
+            Func<int> deuxOrdres = () =>
             {
-                var ordre = (Delegate)((IDictionary)type.GetMethod("LesOrdres", tout).Invoke(f, null))["inviter"];
-                var r = (System.Threading.Tasks.Task<Dictionary<string, object>>)ordre.DynamicInvoke(new Dictionary<string, object> { { "id", "b" } });
-                r.ContinueWith(x => { }, System.Threading.Tasks.TaskScheduler.FromCurrentSynchronizationContext());   // réveille Tourner
-                fil.Tourner(() => !r.IsCompleted);
-                return r.IsFaulted ? r.Exception.InnerException.Message : (string)r.Result["code"];
+                int debut = appels;
+                var ordres = new[] { 0, 1 }.Select(i => (System.Threading.Tasks.Task)type.GetMethod("RelirePourOrdre", tout).Invoke(f, new object[] { "s3" })).ToArray();
+                var tous = System.Threading.Tasks.Task.WhenAll(ordres);
+                tous.ContinueWith(x => { }, System.Threading.Tasks.TaskScheduler.FromCurrentSynchronizationContext());   // réveille Tourner
+                fil.Tourner(() => !tous.IsCompleted);
+                return appels - debut;
             };
-            ((IDictionary)type.GetField("droitsServeurs", tout).GetValue(f)).Clear();
-            bool annonce = ((string[])type.GetMethod("Annonces", tout).Invoke(f, null)).Contains("inviter");
-            string donnee = inviter();
-            statut = 401;
-            string refus = inviter();
-            Cas("inviter : permission donnée à l'instant suivie, refus du cloud dit", annonce && donnee == "b" && refus == "L'invitation de ce serveur ne marche plus.", annonce + ", " + donnee + ", " + refus);
-            cloud.Close();
-            Cas("inviter : cloud muet, la dernière permission connue sert", inviter() == "b");
+            deuxOrdres();
+            int frais = deuxOrdres();
+            passer(60);
+            int vieux = deuxOrdres();
+            Cas("ordre du site : l'état de son serveur, vieux d'une minute, est relu une fois avant", frais == 0 && vieux == 1, frais + " puis " + vieux + " lectures, voir RelirePourOrdre (Canal.cs)");
         }
         finally
         {
