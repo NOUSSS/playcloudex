@@ -108,10 +108,12 @@ async function egal(a, b) {
   return crypto.subtle.timingSafeEqual(ha, hb);
 }
 
-// Un pote invité n'a pas à demander un deuxième code : celui de son serveur, ou être déjà connecté, suffit.
+// Un pote invité n'a pas à demander un deuxième code : celui de son serveur, même tapé à l'accueil (sans id), ou être déjà
+// connecté, suffit.
 async function invite(req, env, id, code) {
   if (!env.JEU || !env.CLE_SITE) return false;
   try {
+    if (code && !id) return (await env.JEU.fetch(new Request("https://cloudex-serveurs/serveur", { headers: { "X-Code": String(code).slice(0, 60) } }))).ok;
     if (code !== undefined) return ID.test(id || "") && !!(await (await versJeu(req, env, "/site/adresses", { method: "POST", body: JSON.stringify({ id, code: String(code) }) })).json()).adresses;
     return !!temoin(req) && (await (await versJeu(req, env, "/site/compte")).json()).relie === true;
   } catch (e) { return false; }

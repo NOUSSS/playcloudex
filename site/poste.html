@@ -335,8 +335,8 @@
   // « Héberger » demandé avant que Cloudex soit là : la première page connectée le fait, une seule fois.
   const vouloir = () => { if (libre()) localStorage.setItem(VOULU, JSON.stringify([S.id, Date.now()])); };
   const oublier = () => localStorage.removeItem(VOULU);
-  // connecter : « Se connecter », sans héberger.
-  function ouvrirCloudex(connecter) {
+  // connecter : « Se connecter », sans héberger. installer : l'invitation vient d'être collée, le téléchargement part.
+  function ouvrirCloudex(connecter, installer) {
     const visiteur = html.classList.contains("pl-visiteur"), code = (localStorage.getItem("cloudex-code-" + S.id) || "").trim().toUpperCase().replace(/[^0-9A-Z]+/g, "-"), heberge = !connecter && libre();
     const lien = "cloudex://" + (visiteur ? "relier/" : "fond/") + S.id + (CHEZ || (code && /^[a-z0-9.-]+$/.test("{{SITE}}") ? "@{{SITE}}" : "")) + (code ? "?code=" + encodeURIComponent(code) : "");
     oublier();
@@ -367,8 +367,24 @@
       f.setAttribute("aria-label", contenu[0]);
       f.replaceChildren(el("h2", { texte: contenu[0] }), ...contenu.slice(1));
     };
+    // Reconnu à sa connexion, il voit le serveur sans que ce navigateur ait son invitation : elle se colle ici.
+    function demanderInvitation() {
+      const champ = el("input", { "aria-label": "Lien d’invitation", autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "300", placeholder: "Lien d’invitation" });
+      const b = el("button", { class: "pl-bouton principal" }, el("span", { texte: "Installer" })), form = el("form", {}, champ, erreur, b);
+      f.replaceChildren(el("h2", { texte: "Installer Cloudex" }), el("p", { texte: INVITATION }), form);
+      f.setAttribute("aria-label", "Installer Cloudex");
+      erreur.textContent = "";
+      form.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const recu = codeInvite(champ.value).replace(/@.*/, "").trim();
+        if (!recu) return champ.focus();
+        if (!await faire(b, erreur, async () => { const rate = await S.adresses(recu); if (rate) throw new Error(rate); return true; })) return champ.select();
+        f.close(); ouvrirCloudex(connecter, true);
+      });
+      champ.focus();
+    }
     async function telecharger(b) {
-      if (visiteur && !code) { erreur.textContent = INVITATION; return; }
+      if (visiteur && !code) return demanderInvitation();
       if (CHEZ) location.href = document.getElementById("lienTelecharger").href;   // installation guidée : Cloudex se prend dans ses versions publiques
       else {
         const r = await faire(b, erreur, async () => {
@@ -403,6 +419,7 @@
     }, 1000);
     f.addEventListener("close", () => { clearInterval(guet); oublier(); });
     if (!connecter && (visiteur || !C.ctx().pcs.length)) montrer("choix"); else appeler();
+    if (installer) telecharger(f.querySelector(".pl-fin button:last-child"));
   }
   function heberger() { oublier(); if (libre()) C.actions.heberger(); }
   // Page ouverte connectée par Cloudex, après un « Héberger » d'avant la connexion.
