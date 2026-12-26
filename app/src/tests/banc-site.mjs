@@ -145,8 +145,8 @@ verifie("l'adresse n'est pas publique", !/adresses|exemple\.com|wdn\.gg/.test(r.
   // Cloudex.zip : le code d'un serveur suffit, un mauvais non.
   const deLaPage = { origin: "https://cloudex.exemple.fr", "content-type": "application/json" };
   const zip = async (corps) => (await Site.fetch(new Request("https://cloudex.exemple.fr/telecharger", { method: "POST", headers: deLaPage, body: JSON.stringify(corps) }), { ...envSite, CLE_SITE: "cle", CODE_INVITATION: "INVI-TATI-ONXX", SEAU: { get: async () => ({ body: "zip", size: 3 }) } }, {})).status;
-  const statuts = [await zip({ id: "survie", code: "ABCD-EFGH-JKMN" }), await zip({ code: "INVI-TATI-ONXX" }), await zip({ id: "survie", code: "PQRS-TUVW-XYZ2" }), await zip({ id: "survie" }), await zip({})];
-  verifie("télécharger : code d'un serveur ou d'invitation, rien d'autre", statuts.join() === "200,200,403,403,403", statuts);
+  const statuts = [await zip({ id: "survie", code: "ABCD-EFGH-JKMN" }), await zip({ code: "INVI-TATI-ONXX" }), await zip({ id: "survie", code: "PQRS-TUVW-XYZ2" }), await zip({ id: "survie" }), await zip({}), await zip({ code: "abcd efgh jkmn" }), await zip({ code: "ZZZZ-ZZZZ-ZZZZ" })];
+  verifie("télécharger : code d'un serveur ou d'invitation, rien d'autre", statuts.join() === "200,200,403,403,403,200,403", statuts);
   // Un ticket dans un navigateur déjà connecté : une question seulement si c'est un autre compte, encore bon.
   {
     const [moi, autre] = ["a", "b"].map((x) => x.repeat(64)), secret = "c".repeat(64), cles = [];
@@ -176,7 +176,7 @@ verifie("l'adresse n'est pas publique", !/adresses|exemple\.com|wdn\.gg/.test(r.
       const o = Buffer.from(await rep.arrayBuffer()); writeFileSync(join(d, "b.zip"), o);
       return py("import sys,zipfile\nz=zipfile.ZipFile(sys.argv[1])\nprint(z.testzip(),len(z.read('Cloudex/Cloudex.exe')),[z.read(n).decode() for n in z.namelist() if 'invitation' in n])", join(d, "b.zip")) + " " + (String(o.length) === rep.headers.get("Content-Length"));
     };
-    const zips = [await lire({ id: "survie", code: " abcd efgh jkmn" }), await lire({ code: "INVI-TATI-ONXX", heberger: true }), await lire({ id: "survie", code: "ABCD-EFGH-JKMN", heberger: true })];
+    const zips = [await lire({ code: " abcd efgh jkmn@lagon" }), await lire({ code: "INVI-TATI-ONXX", heberger: true }), await lire({ id: "survie", code: "ABCD-EFGH-JKMN", heberger: true })];
     verifie("télécharger : le code du serveur (et « Héberger » s'il était demandé) dans le zip, pas celui d'invitation du site", zips.join() === "None 9000 ['ABCD-EFGH-JKMN'] true,None 9000 [] true,None 9000 ['ABCD-EFGH-JKMN\\nheberger'] true", zips);
     rmSync(d, { recursive: true });
   }

@@ -125,6 +125,14 @@ namespace Cloudex
                 return;
             }
 
+            // Avant d'enregistrer cloudex:// : le lien viserait un dossier bientôt effacé.
+            if (Chemins.DansUneArchive(Chemins.Racine, Path.GetTempPath()))
+            {
+                MessageBox.Show("Cloudex est encore dans son zip : il oublierait tes serveurs à chaque fermeture.\n\nDézippe tout le dossier, par exemple dans Documents, puis ouvre Cloudex.exe depuis ce dossier.",
+                    Chemins.NomAppli, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
             // Un mutex par dossier : deux copies de l'appli dans deux dossiers sont deux « PC » différents.
             // Son nom ne change pas : une mise à jour ouvrirait la nouvelle à côté de l'ancienne.
             string nomMutex = "SurvieGIFI-" + Nuage.Sha(Chemins.Racine.ToLowerInvariant()).Substring(0, 16)
@@ -423,6 +431,17 @@ namespace Cloudex
         public static readonly string CleAdmin = Path.Combine(App, "src", "cle-admin.txt");
         public static readonly string CleAdminInstallee = Path.Combine(AppGroupe, "cle-admin.json");   // installation guidée : clé d'admin de ce PC
         public static readonly string Cache = Path.Combine(App, "cache");   // réglages lus dans le cloud, téléchargements
+
+        // Exe ouvert depuis le zip sans l'extraire : Windows, WinRAR ou 7-Zip le mettent dans un dossier temporaire à eux.
+        static readonly Regex Archive = new Regex(@"^(rar\$|7z[a-z]*[0-9a-f]{4}|temp\d+_|[^/\\]*\.(zip|rar|7z)([._]|[/\\]|$))", RegexOptions.IgnoreCase);
+        public static bool DansUneArchive(string racine, string temp)
+        {
+            // GetFullPath : %TEMP% est parfois en nom court (PRENOM~1).
+            if (Path.DirectorySeparatorChar == '\\') { racine = Path.GetFullPath(racine); temp = Path.GetFullPath(temp); }
+            temp = temp.TrimEnd('/', '\\');
+            return racine.StartsWith(temp, StringComparison.OrdinalIgnoreCase) && racine.Length > temp.Length + 1
+                && (racine[temp.Length] == '\\' || racine[temp.Length] == '/') && Archive.IsMatch(racine.Substring(temp.Length + 1));
+        }
     }
 
     // Les dossiers du monde, avant Minecraft 26.1 (world_nether et world_the_end à côté de world) et depuis
