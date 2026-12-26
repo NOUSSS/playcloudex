@@ -176,7 +176,7 @@ verifie("l'adresse n'est pas publique", !/adresses|exemple\.com|wdn\.gg/.test(r.
       const o = Buffer.from(await rep.arrayBuffer()); writeFileSync(join(d, "b.zip"), o);
       return py("import sys,zipfile\nz=zipfile.ZipFile(sys.argv[1])\nprint(z.testzip(),len(z.read('Cloudex/Cloudex.exe')),[z.read(n).decode() for n in z.namelist() if 'invitation' in n])", join(d, "b.zip")) + " " + (String(o.length) === rep.headers.get("Content-Length"));
     };
-    const zips = [await lire({ id: "survie", code: " abcd efgh jkmn" }), await lire({ code: "INVI-TATI-ONXX", heberger: true }), await lire({ id: "survie", code: "ABCD-EFGH-JKMN", heberger: true })];
+    const zips = [await lire({ code: " abcd efgh jkmn@lagon" }), await lire({ code: "INVI-TATI-ONXX", heberger: true }), await lire({ id: "survie", code: "ABCD-EFGH-JKMN", heberger: true })];
     verifie("télécharger : le code du serveur (et « Héberger » s'il était demandé) dans le zip, pas celui d'invitation du site", zips.join() === "None 9000 ['ABCD-EFGH-JKMN'] true,None 9000 [] true,None 9000 ['ABCD-EFGH-JKMN\\nheberger'] true", zips);
     rmSync(d, { recursive: true });
   }

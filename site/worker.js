@@ -147,7 +147,7 @@ async function telecharger(req, env, url) {
   const zip = await env.SEAU.get("Cloudex.zip");
   if (!zip) return json({ erreur: "absent" }, 503);
   // Venu d'une invitation : le code part avec l'appli, qui s'ouvre sur ce serveur et l'héberge si c'était demandé (Cloudex.cs, LireInvitation).
-  const octets = !general && code ? ajouterAuZip(new Uint8Array(await new Response(zip.body).arrayBuffer()), "Cloudex/app/invitation.txt", String(code).trim().toUpperCase().replace(/[^0-9A-Z]+/g, "-") + (heberger === true ? "\nheberger" : "")) : null;
+  const octets = !general && code ? ajouterAuZip(new Uint8Array(await new Response(zip.body).arrayBuffer()), "Cloudex/app/invitation.txt", String(code).replace(/@.*/s, "").trim().toUpperCase().replace(/[^0-9A-Z]+/g, "-") + (heberger === true ? "\nheberger" : "")) : null;
   return new Response(octets || zip.body, {
     headers: {
       "Content-Type": "application/zip",

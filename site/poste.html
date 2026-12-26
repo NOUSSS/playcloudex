@@ -418,8 +418,8 @@
       try { if ((await (await fetch("/api/compte")).json()).relie) quitter("ailleurs", "Ça continue dans l’autre onglet", el("p", { texte: FERMER })); } catch (e) {}
     }, 1000);
     f.addEventListener("close", () => { clearInterval(guet); oublier(); });
-    if (!connecter && (visiteur || !C.ctx().pcs.length)) montrer("choix"); else appeler();
-    if (installer) telecharger(f.querySelector(".pl-fin button:last-child"));
+    if (installer) { montrer("choix"); telecharger(f.querySelector(".pl-fin button:last-child")); }
+    else if (!connecter && (visiteur || !C.ctx().pcs.length)) montrer("choix"); else appeler();
   }
   function heberger() { oublier(); if (libre()) C.actions.heberger(); }
   // Page ouverte connectée par Cloudex, après un « Héberger » d'avant la connexion.

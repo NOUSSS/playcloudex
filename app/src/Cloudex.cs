@@ -436,6 +436,8 @@ namespace Cloudex
         static readonly Regex Archive = new Regex(@"^(rar\$|7z[a-z]*[0-9a-f]{4}|temp\d+_|[^/\\]*\.(zip|rar|7z)([._]|[/\\]|$))", RegexOptions.IgnoreCase);
         public static bool DansUneArchive(string racine, string temp)
         {
+            // GetFullPath : %TEMP% est parfois en nom court (PRENOM~1).
+            if (Path.DirectorySeparatorChar == '\\') { racine = Path.GetFullPath(racine); temp = Path.GetFullPath(temp); }
             temp = temp.TrimEnd('/', '\\');
             return racine.StartsWith(temp, StringComparison.OrdinalIgnoreCase) && racine.Length > temp.Length + 1
                 && (racine[temp.Length] == '\\' || racine[temp.Length] == '/') && Archive.IsMatch(racine.Substring(temp.Length + 1));
