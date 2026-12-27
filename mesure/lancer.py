@@ -51,7 +51,7 @@ except subprocess.TimeoutExpired: p.kill(); print('BLOQUÉ')
 th.join()
 if bot: bot.kill()
 r = lambda k: '%.1f' % t[k] if k in t else '-'
-print('%s done %s fini %s port %s joueur %s trou %s arret %.1f code %d | %s' % (nom, r('done'), r('fini'), r('port'), r('la'), t.get('trou', '-'), time.time() - ts, p.returncode, ' '.join(ev)), flush=True)
+print('%s done %s fini %s port %s joueur %s trou %s arret %.1f code %s | %s' % (nom, r('done'), r('fini'), r('port'), r('la'), t.get('trou', '-'), time.time() - ts, p.returncode, ' '.join(ev)), flush=True)
 open(os.path.join(srv, '..', nom + '.log'), 'w', encoding='utf8').write('\n'.join(lignes))
 if E('MONTRE'):
     for l in lignes:

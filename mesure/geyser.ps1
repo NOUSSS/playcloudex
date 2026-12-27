@@ -29,7 +29,7 @@ function Lancer($jar, $nom, $coeurs = 4, $charge = 0) { Copy-Item "$t\$jar.jar" 
 function Serie($nom, $n, $coeurs, $charge) { foreach ($i in 1..$n) { $o = 'vieux', 'neuf'; if ($i % 2 -eq 0) { $o = 'neuf', 'vieux' }; foreach ($q in $o) { Lancer $q "$nom-$q-$i" $coeurs $charge } } }
 Write-Host '== préparation'; Lancer 'vieux' 'prep1'; Write-Host '== mesures'
 Copy-Item "$r\mesure\prio.jar" "$t\p5.jar"; Copy-Item "$r\mesure\prio.jar" "$t\p3.jar"
-$c, $h, $n = switch ($quoi.Substring(0, 2)) { 'c4' { 4, 0, 3 } 'c2' { 2, 0, 2 } 'sa' { 4, 6, 1 } }
+$c, $h, $n = switch ($quoi.Substring(0, 2)) { 'c4' { 4, 0, 3 } 'c2' { 2, 0, 2 } 'sa' { 4, 4, 1 } }
 $env:LIMITE = 200
 foreach ($i in 1..$n) { $o = 'vieux', 'neuf', 'p5', 'p3'; if ($i % 2 -eq 0) { [array]::Reverse($o) }
     foreach ($q in $o) { $env:GEYSER_PRIO = $q.Substring(1); Lancer $q "$($quoi.Substring(0, 2))-$q-$i" $c $h } }
