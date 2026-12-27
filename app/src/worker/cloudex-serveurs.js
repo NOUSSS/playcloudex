@@ -1828,7 +1828,7 @@ const tires = new Map();   // clé du cache -> texte, la plus récente à la fin
 // montrer, le reste n'est pas lu.
 async function tirerDesFichiers(sorte, id, liste, lire, { max = Infinity, places } = {}) {
   // Le code qui lit est dans la clé : dès qu'il change, plus rien de ce qu'il avait tiré ne sert (verif-gardes.mjs tient LECTEURS à jour).
-  const LECTEURS = [statsJoueur, dateUsercache, dimCourte, jsonDuMonde, octetsDuMonde, lireBorne, gunzip, lireNbt, OBJET_MAX, JSON_MAX, NBT_MAX, NBT_VALEURS];
+  const LECTEURS = [statsJoueur, dateUsercache, dimCourte, jsonDuMonde, octetsDuMonde, lireBorne, gunzip, lireNbt, OBJET_MAX, JSON_MAX, NBT_MAX, NBT_VALEURS, JSON.stringify(DIMS)];
   const cle = "https://cache.cloudex-serveurs/fichiers/" + sorte + "/" + createHash("sha256").update([lire, ...LECTEURS].join("\n")).digest("hex").slice(0, 16) + "/" + Math.floor(Date.now() / 1000 / UN_JOUR) + "/" + id;
   const cache = typeof caches !== "undefined" ? caches.default : null;
   let texte = tires.get(cle), avant = new Map();
