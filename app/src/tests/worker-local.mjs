@@ -10,20 +10,20 @@ let avance = 0;
 Date.now = () => heure() + avance;
 const mod = await import(chemin);
 const W = mod.default;
-const objets = new Map();
+const objets = new Map(), metas = new Map();   // metas : customMetadata de chaque objet
 let seauLa = true;
 const R2 = {
   async get(k) { if (!objets.has(k)) return null; const v = objets.get(k);
-    return { body: new Response(v).body, size: v.length, async text() { return typeof v === "string" ? v : new TextDecoder().decode(v); },
+    return { body: new Response(v).body, size: v.length, customMetadata: metas.get(k), async text() { return typeof v === "string" ? v : new TextDecoder().decode(v); },
       async json() { return JSON.parse(await this.text()); }, async arrayBuffer() { return v; } }; },
-  async head(k) { return objets.has(k) ? { key: k, size: objets.get(k).length } : null; },
+  async head(k) { return objets.has(k) ? { key: k, size: objets.get(k).length, customMetadata: metas.get(k) } : null; },
   async put(k, v, options) {
     if (options && options.onlyIf instanceof Headers && options.onlyIf.get("if-none-match") === "*" && objets.has(k)) return null;
-    objets.set(k, typeof v === "string" ? v : new Uint8Array(await new Response(v).arrayBuffer())); return { key: k }; },
+    objets.set(k, typeof v === "string" ? v : new Uint8Array(await new Response(v).arrayBuffer())); metas.set(k, options && options.customMetadata); return { key: k }; },
   async delete(k) { for (const c of [].concat(k)) objets.delete(c); },
   async list({ prefix = "", delimiter } = {}) {
     const cles = [...objets.keys()].filter((k) => k.startsWith(prefix)), dossier = (k) => delimiter && k.indexOf(delimiter, prefix.length) + 1;
-    return { objects: cles.filter((k) => !dossier(k)).map((key) => ({ key, uploaded: new Date() })), truncated: false,
+    return { objects: cles.filter((k) => !dossier(k)).map((key) => ({ key, size: objets.get(key).length, uploaded: new Date(), customMetadata: metas.get(key) })), truncated: false,
       delimitedPrefixes: [...new Set(cles.filter(dossier).map((k) => k.slice(0, dossier(k))))] };
   },
 };

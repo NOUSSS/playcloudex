@@ -1,6 +1,7 @@
 // Banc en mémoire pour le Worker cloudex-serveurs : R2 et Durable Objects factices, aucun réseau.
 import { createHash, randomBytes } from "node:crypto";
 import { syncBuiltinESMExports } from "node:module";
+import { readFileSync } from "node:fs";
 import zlib, { deflateRawSync, deflateSync, gunzipSync, gzipSync, inflateRawSync, inflateSync } from "node:zlib";
 const [, , chemin] = process.argv;
 const h = (c) => c.repeat(64);
@@ -14,7 +15,7 @@ const SEAU = {
   async head(k) { return objets.has(k) ? { key: k, size: 1 } : null; },
   async put(k, v) { objets.set(k, v instanceof ReadableStream ? new Uint8Array(await new Response(v).arrayBuffer()) : v); return { key: k }; },
   async delete(k) { for (const c of [].concat(k)) objets.delete(c); },
-  async list({ prefix = "" } = {}) { return { objects: [...objets.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key, uploaded: new Date() })), truncated: false }; },
+  async list({ prefix = "" } = {}) { return { objects: [...objets.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key, size: objets.get(key).length, uploaded: new Date() })), truncated: false }; },
 };
 const instances = new Map();
 const env = { SEAU, ADMIN: "admin-test", DOMAINE: "exemple.fr", ZONE_DNS: "zone-essai", SITE: "https://cloudex.exemple.fr" };
@@ -436,6 +437,15 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
   {
     const { difference } = await import(new URL("regions.js", new URL(chemin, "file:///")));
     const region = (graine) => { const r = Buffer.alloc(6 * S); for (let i = 0; i < 4; i++) { const z = deflateSync(Buffer.from("tronçon " + i + " " + "bloc ".repeat(500) + (i < 2 ? graine : ""))); r.writeUInt32BE((2 + i) << 8 | 1, 4 * i); r.writeUInt32BE(z.length + 1, (2 + i) * S); r[(2 + i) * S + 4] = 2; z.copy(r, (2 + i) * S + 5); } return r; };
+    // R2 garde des différences : si un jour ces octets changent, elles ne se relisent plus.
+    {
+      const { instance: { exports: z } } = await WebAssembly.instantiate(readFileSync(new URL("troncons.wasm", new URL(chemin, "file:///"))));
+      z.memory.grow(20);
+      const p = z.__heap_base.value, m = new Uint8Array(z.memory.buffer);
+      for (let i = 0, g = 1; i < 300000; i++) m[p + i] = i % 5000 < 3000 ? (g = (g * 48271) % 2147483647) % 23 : i % 700;
+      const n = z.compresser(p, 300000, p + 400000, 400000);
+      verifie("tronçons : toujours compressés aux mêmes octets que Java", sha(m.subarray(p + 400000, p + 400000 + n)) === "e1d65bcd2a0c506dabd6da35e708fbfbb479beee6fa27a33056e2ee854527c53", sha(m.subarray(p + 400000, p + 400000 + n)));
+    }
     const vieille = region("a"), jouee = region("b"), cible = sha(jouee), cle = "banc/objets/" + cible;
     const troncons = (methode, corps, base = sha(vieille)) => W.fetch(new Request("https://banc/objet/" + cible + "/troncons", { method: methode, body: corps, headers: { ...qui, "x-base": base, "x-taille": String(jouee.length) } }), env, {});
     objets.set("banc/objets/" + sha(vieille), new Uint8Array(gzipSync(vieille)));

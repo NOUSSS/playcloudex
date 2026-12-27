@@ -2,7 +2,7 @@
 //
 // - Un Durable Object par serveur (« salon ») : qui héberge (verrou avec bail), passage de main, génération courante du
 //   monde. Seul celui qui tient le verrou en publie une.
-// - R2 : fichiers par contenu (<salon>/objets/<sha256>, en gzip), manifestes du monde (<salon>/mondes/<génération>.json) et
+// - R2 : fichiers par contenu (<salon>/objets/<sha256>, en gzip ; les anciennes régions en différence : refaire, regions.js), manifestes du monde (<salon>/mondes/<génération>.json) et
 //   de l'appli (appli/<version>.json), registre des serveurs (registre/serveurs.json).
 // - Adresse <sous-domaine>.<domaine> : le Worker en tient le DNS (secret CF_DNS, ou un domaine relié depuis l'appli). Elle
 //   vise la box de l'hôte.
@@ -21,7 +21,7 @@
 
 import { lireMondePalworld, especeDe } from "./palworld.js";
 import carteWasm from "./carte.wasm";
-import { appliquer, difference, DIFFERENCE_OUVERTE } from "./regions.js";
+import { appliquer, baseDe, CHAINE_MAX, difference, DIFFERENCE_OUVERTE, refaire } from "./regions.js";
 import { canalPc, routesCompte, lireCompte, lireInvitation, noterAdmin, lireAdmins, CompteSite, LienJeu, json, hex as hexDe } from "./canal.js";
 import { gzipSync, gunzipSync, deflateRawSync, crc32, constants as ZLIB } from "node:zlib";
 import { createHash } from "node:crypto";
@@ -154,16 +154,42 @@ function nomSalon(req) {
 async function manquants(seau, prefixe, hashes, seuil = 900) {
   // Premier envoi d'un gros monde : 1 000 appels à R2 par requête en offre gratuite ; la liste rend 1 000 objets par appel.
   if (hashes.length > seuil) {
-    const la = new Set((await listerTout(seau, prefixe)).map((o) => o.key.slice(prefixe.length)));
+    const la = entiers(await listerTout(seau, prefixe, AVEC_BASE));
     return hashes.filter((h) => !la.has(h));
   }
-  const absents = [];
+  const absents = [], differences = [];
   for (let i = 0; i < hashes.length; i += 50) {
     const lot = hashes.slice(i, i + 50);
     const tetes = await Promise.all(lot.map((h) => seau.head(prefixe + h)));
-    lot.forEach((h, k) => { if (!tetes[k]) absents.push(h); });
+    lot.forEach((h, k) => { if (!tetes[k]) absents.push(h); else if (baseDe(tetes[k])) differences.push(h); });
   }
-  return absents;
+  if (!differences.length) return absents;
+  const la = entiers(await listerTout(seau, prefixe, AVEC_BASE));   // une liste coûte moins d'appels que suivre chaque base
+  return absents.concat(differences.filter((h) => !la.has(h)));
+}
+
+// Une région gardée comme différence (refaire, regions.js) ne vaut que si toutes ses bases sont là. « sauf » : un objet qui ne
+// doit pas en être.
+const AVEC_BASE = { include: ["customMetadata"] };
+async function intact(seau, prefixe, h, tete, sauf) {
+  for (let i = 0; tete && h !== sauf && i <= CHAINE_MAX; i++) {
+    if (!(h = baseDe(tete))) return true;
+    tete = await seau.head(prefixe + h);
+  }
+  return false;
+}
+
+// Le même contrôle sur une liste complète (AVEC_BASE) : les empreintes des objets qui se relisent.
+function entiers(objets) {
+  const bases = new Map(objets.map((o) => [o.key.split("/").pop(), baseDe(o)]));
+  return new Set([...bases.keys()].filter((h) => suiteDe(bases, h)));
+}
+
+// [h, sa base, la base de sa base…], jusqu'à un objet entier ; null si l'un d'eux manque. bases : empreinte -> base ou null.
+function suiteDe(bases, h) {
+  const suite = [];
+  for (; h; h = bases.get(h)) if (!bases.has(h) || suite.push(h) > CHAINE_MAX + 1) return null;
+  return suite;
 }
 
 // Même règle que SynchroServeur.AUnMonde de l'appli : un dossier « world » (Minecraft)
@@ -227,13 +253,28 @@ const DIFFERENCE_MAX = 16 * 1024 * 1024;    // une région pleine fait 9,5 Mo ; 
 // autre. Une place se libère au bout de 2 min si sa requête a été coupée.
 const RECONSTRUCTIONS = 2;
 const places = new Set();
+let refusee = 0;   // dernière place refusée à une appli
+function placesTenues() {
+  for (const p of places) if (Date.now() - p.depuis > 120000) places.delete(p);
+  return places.size;
+}
 function prendrePlace(seul) {
   const maintenant = Date.now();
-  for (const p of places) if (maintenant - p.depuis > 120000) places.delete(p);
-  if (places.size >= RECONSTRUCTIONS || (places.size && (seul || [...places][0].seul))) return null;
+  placesTenues();
+  if (places.size >= RECONSTRUCTIONS || (places.size && (seul || [...places][0].seul))) { refusee = maintenant; return null; }
   const place = { depuis: maintenant, seul };
   places.add(place);
   return place;
+}
+
+// La même place, attendue sans la promesse d'une autre requête. null : aucune libre au bout de « delai ». menage : passe après les
+// applis, dont une refusée réessaie dans les 2 s.
+async function attendrePlace(delai, menage) {
+  for (const fin = Date.now() + delai; Date.now() <= fin; await new Promise((suite) => setTimeout(suite, 100))) {
+    const place = !placesTenues() && !(menage && Date.now() - refusee < 3000) && prendrePlace(true);
+    if (place) return place;
+  }
+  return null;
 }
 
 // Différences en cours de réception : leurs octets tiennent en mémoire jusqu'au bout. Même délai qu'une place.
@@ -388,7 +429,7 @@ async function routeDifference(req, env, salon, cible, troncons) {
     return json({ erreur: "entetes" }, 400);
   }
   const cle = salon + "/objets/" + cible;
-  if (await env.SEAU.head(cle)) {
+  if (await intact(env.SEAU, salon + "/objets/", cible, await env.SEAU.head(cle))) {
     await ignorer();
     return json({ ok: true, deja: true });
   }
@@ -469,6 +510,55 @@ async function routeDifferenceRecue(req, env, salon, cible) {
   }
 }
 
+// Une région gardée comme différence, rendue entière et en gzip comme toutes les autres.
+async function routeRegionRefaite(env, salon, h) {
+  const place = await attendrePlace(45000);
+  if (!place) return json({ erreur: "occupe" }, 503);
+  try {
+    const region = await octetsDuMonde(env, salon, h, DIFFERENCE_MAX);
+    if (!region) return json({ erreur: "absent" }, 404);
+    const gz = gzipRegion(region);
+    liberer(region);
+    return new Response(gz, { headers: { "content-length": String(gz.length), "content-type": "application/gzip" } });
+  } finally {
+    places.delete(place);
+  }
+}
+
+// Garde la région « h » comme différence avec « base » (reduireVersions), ou entière si « base » est vide ou si la différence n'en
+// vaut pas la peine. La différence est relue avant de remplacer quoi que ce soit, et c'est le Coordinateur du serveur qui l'écrit.
+async function routeReduire(env, salon, q) {
+  const h = q.get("h"), base = q.get("base"), cle = salon + "/objets/" + h;
+  const place = await attendrePlace(30000, true);
+  if (!place) return json({ ok: false, erreur: "occupe" });
+  try {
+    let region = await octetsDuMonde(env, salon, h, DIFFERENCE_MAX);
+    if (!region) return json({ ok: false, erreur: "illisible" });
+    const taille = region.length;
+    if (base) {
+      const plus = await octetsDuMonde(env, salon, base, DIFFERENCE_MAX);
+      if (!plus) return json({ ok: false, erreur: "base" });
+      const z = difference(plus, region);
+      let refaite = null;
+      if (z && z.length < taille / 4) try { refaite = appliquer(plus, z, taille); } catch (e) { /* gardée entière */ }
+      liberer(plus);
+      if (refaite && hexDe(await crypto.subtle.digest("SHA-256", refaite)) === h) {
+        q.set("taille", taille);
+        return env.COORD.get(env.COORD.idFromName(salon)).fetch(new Request("https://coordinateur/admin/reduire?" + q, { method: "PUT", headers: { "x-salon": salon }, body: z }));
+      }
+    }
+    const gz = gzipRegion(region);
+    liberer(region);
+    region = null;
+    if (!(await gzipRelu(gz, taille, h))) return json({ ok: false, erreur: "contenu" });
+    // « entier » : la réduire n'a rien donné, le prochain ménage n'essaie plus.
+    await env.SEAU.put(cle, gz, { sha256: hexDe(await crypto.subtle.digest("SHA-256", gz)), customMetadata: base ? { entier: "1" } : {} });
+    return json({ ok: true, entier: true, taille: gz.length });
+  } finally {
+    places.delete(place);
+  }
+}
+
 async function lireJson(seau, cle) {
   const o = await seau.get(cle);
   return o ? o.json() : null;
@@ -529,7 +619,7 @@ async function manquesDuMonde(seau, salon, generation, voulus) {
   const resume = ({ n, m }) => ({ generation: n, date: m.date || 0, par: m.par || null, fichiers: m.fichiers });
 
   const fichiers = voulus || (base ? base.m.fichiers : {});
-  const la = new Set((await listerTout(seau, prefixe)).map((o) => o.key.slice(prefixe.length)));
+  const la = entiers(await listerTout(seau, prefixe, AVEC_BASE));
   const douteux = [...hashesDe({ fichiers })].filter((h) => !la.has(h));
   const absents = new Set(await manquants(seau, prefixe, douteux, 300));   // un hôte a pu les renvoyer depuis la liste
   for (const h of douteux) if (!absents.has(h)) la.add(h);
@@ -1912,6 +2002,7 @@ async function octetsDuMonde(env, id, h, max = OBJET_MAX) {
   if (!/^[0-9a-f]{64}$/.test(h || "")) return null;
   const o = await env.SEAU.get(id + "/objets/" + h);
   if (!o) return null;
+  if (baseDe(o)) return refaire(env.SEAU, id + "/objets/", h, o, max, lireBorne);
   try { return await lireBorne(o.body.pipeThrough(new DecompressionStream("gzip")), max); }
   catch (e) { return null; }
 }
@@ -3384,7 +3475,8 @@ async function routesPubliques(req, env, url) {
 }
 
 // Fichiers par contenu (/objet/<sha256>) ; null : ce n'est pas une de ces routes.
-async function routeObjet(req, env, url, salon, admin) {
+// aPart : déjà dans un Coordinateur de calcul (calculer).
+async function routeObjet(req, env, url, salon, admin, aPart) {
   // Région envoyée par différence (voir routeDifference) : jamais pour l'appli elle-même.
   const md = url.pathname.match(/^\/objet\/([0-9a-f]{64})\/(difference|troncons)$/);
   if (md) {
@@ -3402,6 +3494,10 @@ async function routeObjet(req, env, url, salon, admin) {
     if (req.method === "GET") {
       const o = await env.SEAU.get(cle);
       if (!o) return json({ erreur: "absent" }, 404);
+      if (baseDe(o)) {
+        await o.body.cancel();
+        return aPart ? routeRegionRefaite(env, salon, m[1]) : calculer(env, "reception", salon, req);
+      }
       return new Response(o.body, { headers: { "content-length": String(o.size), "content-type": "application/gzip" } });
     }
     if (req.method === "PUT") {
@@ -3409,7 +3505,7 @@ async function routeObjet(req, env, url, salon, admin) {
       const sha = (req.headers.get("x-sha256-gz") || "").toLowerCase();
       if (!/^[0-9a-f]{64}$/.test(sha)) return json({ erreur: "x-sha256-gz" }, 400);
       // Rangé par son contenu, un objet ne change plus : toutes les générations gardées le partagent.
-      if (await env.SEAU.head(cle)) {
+      if (await intact(env.SEAU, salon + "/objets/", m[1], await env.SEAU.head(cle))) {
         if (req.body) await req.body.pipeTo(new WritableStream());
         return json({ ok: true, deja: true });
       }
@@ -3664,7 +3760,7 @@ const retoursDe = (registre, s) => RETOURS.includes(s.retours) ? s.retours
 async function menage(env, registre) {
   const seau = env.SEAU, place = {};
   const racines = await seau.list({ delimiter: "/" });
-  const maintenant = Date.now();
+  const maintenant = Date.now(), fin = maintenant + 8 * 60000;   // plus rien à réduire après : Cloudflare coupe la nuit à 15 min
   let rate = null;
   for (const prefixe of racines.delimitedPrefixes || []) {
     const salon = prefixe.replace(/\/$/, "");
@@ -3672,9 +3768,9 @@ async function menage(env, registre) {
     const retours = retoursDe(registre, registre.serveurs[salon] || (registre.supprimes || {})[salon] || {});
     // Offre gratuite : une requête par serveur, chacune avec ses propres limites.
     const compte = env.CALCUL_A_PART
-      ? await calculer(env, "menage", salon, new Request("https://coordinateur/menage?" + new URLSearchParams({ dossier: salon, retours })))
+      ? await calculer(env, "menage", salon, new Request("https://coordinateur/menage?" + new URLSearchParams({ dossier: salon, retours, fin })))
         .then((r) => { if (!r.ok) throw new Error("ménage de " + salon + " : " + r.status); return r.json(); }).catch((e) => { rate = e; return null; })   // les autres serveurs quand même
-      : await menageServeur(env, salon, retours);
+      : await menageServeur(env, salon, retours, false, fin);
     if (compte) place[salon] = compte;
   }
   delete place.appli;
@@ -3686,15 +3782,15 @@ async function menage(env, registre) {
 
 // Le ménage d'un serveur (ou de l'appli) : la place qu'il prend, null si rien n'a pu être lu. enPartie : entre deux
 // envois du monde, sans les tuiles de la carte.
-async function menageServeur(env, salon, retours, enPartie) {
+async function menageServeur(env, salon, retours, enPartie, fin = Infinity) {
   const seau = env.SEAU, paliers = RETOURS.filter((n) => n <= retours), maintenant = Date.now();
   // Objets cités par une génération qui part : déjà publiés, ils n'attendent pas un jour comme un envoi en cours.
   const laches = new Set();
-  let gardes = [], palierDe = () => -1, toutLu = true;   // -1 : dans le monde actuel
+  let gardes = [], gens = [], palierDe = () => -1, toutLu = true;   // -1 : dans le monde actuel
   // Repère pris avant de lire les générations. Si la génération courante ou la date des personnages (serveurs
   // d'un jeu retiré) a bougé quand vient l'effacement, le Coordinateur le refuse. Illisible : on ne touche à
   // rien de ce serveur.
-  let stub = null, repere = null, personnages = [];
+  let stub = null, repere = null, personnages = [], calme = false;
   if (salon !== "appli") {
     try {
       stub = env.COORD.get(env.COORD.idFromName(salon));
@@ -3703,7 +3799,8 @@ async function menageServeur(env, salon, retours, enPartie) {
       const j = await r.json();
       if (!Number.isInteger(j.generation)) return null;
       personnages = j.personnages || [];
-      repere = { generation: j.generation, majPersonnages: j.majPersonnages || 0 };
+      repere = { generation: j.generation, majPersonnages: j.majPersonnages || 0, reduit: j.reduit || 0 };
+      calme = !j.heberge;
     } catch (e) {
       return null;
     }
@@ -3731,7 +3828,7 @@ async function menageServeur(env, salon, retours, enPartie) {
       toutLu = false;
       console.error("ménage de " + salon + " : morts pas lues, rien n'est effacé", e && e.message);
     }
-    const gens = (await listerTout(seau, salon + "/mondes/", { include: ["customMetadata"] }))
+    gens = (await listerTout(seau, salon + "/mondes/", { include: ["customMetadata"] }))
       .map((o) => ({ cle: o.key, n: parseInt(o.key.split("/").pop()), date: o.uploaded.getTime(), retour: estRetour(o) }))
       .filter((g) => g.n > 0).sort((a, b) => b.n - a.n);
     const garder = generationsAGarder(gens, maintenant, retours);
@@ -3749,41 +3846,41 @@ async function menageServeur(env, salon, retours, enPartie) {
   const references = new Map();   // objet cité → le plus petit palier qui le garde
   const cleCourante = repere && repere.generation ? salon + "/mondes/" + repere.generation + ".json" : null;
   let courant = null;
+  const versions = [];   // les régions de chaque génération gardée, la plus récente d'abord
   for (const cle of gardes) {
     const palier = palierDe(cle), m = await lireJson(seau, cle);
     if (cle === cleCourante) courant = m;
+    versions.push({ n: parseInt(cle.split("/").pop()), regions: Object.entries((m && m.fichiers) || {}).filter(([c]) => c.endsWith(".mca")).map(([c, f]) => [c, f.h]) });
     for (const h of hashesDe(m)) if (!(references.get(h) <= palier)) references.set(h, palier);
   }
   for (const p of personnages) references.set(p.h, -1);
-  const objets = await listerTout(seau, salon + "/objets/");
+  const objets = (await listerTout(seau, salon + "/objets/", AVEC_BASE)).map(({ key, size, uploaded, customMetadata }) => ({ key, size, uploaded, customMetadata }));
+  // Une base reste tant qu'une différence gardée s'en sert, même si plus aucune génération ne la cite.
+  const parNom = new Map(objets.map((o) => [o.key.split("/").pop(), o]));
+  for (const [h, palier] of [...references])
+    for (let b = baseDe(parNom.get(h)); b && !(references.get(b) <= palier); b = baseDe(parNom.get(b))) references.set(b, palier);
   if (cleCourante && (courant || !(await seau.head(cleCourante)))) {
     let manques = 1;
     // Manifeste courant effacé : plus rien ne dit quels objets il citait, aucun ne part avant la réparation.
     if (!courant) toutLu = false;
     else {
-      const la = new Set(objets.map((o) => o.key.split("/").pop())), fichiers = courant.fichiers || {};
+      const la = entiers(objets), fichiers = courant.fichiers || {};
       const absents = await manquants(seau, salon + "/objets/", [...hashesDe(courant)].filter((h) => !la.has(h)), 100);
       manques = compterFichiers(fichiers, new Set(absents));
     }
     await stub.fetch(new Request("https://coordinateur/admin/manques", { method: "POST", headers: { "x-salon": salon, "content-type": "application/json" },
       body: JSON.stringify({ generation: repere.generation, manques }) })).catch(() => {});
   }
-  const compte = { monde: 0, versions: Object.fromEntries(paliers.map((j) => [j, 0])), attente: 0 }, tailles = new Map();
-  for (const o of objets) {
-    const palier = references.get(o.key.split("/").pop());
-    if (palier === undefined) { compte.attente += o.size; tailles.set(o.key, o.size); }
-    else if (palier === -1) compte.monde += o.size;
-    else paliers.forEach((j, i) => { if (i >= palier) compte.versions[j] += o.size; });
-  }
   const aSupprimer = objets
     .filter((o) => { const h = o.key.split("/").pop(); return toutLu && !references.has(h) && (laches.has(h) || maintenant - o.uploaded.getTime() > 86400000); })
-    .map((o) => o.key);
+    .map((o) => o.key), effaces = new Set();
   for (let i = 0; i < aSupprimer.length; i += 1000) {
     const lot = aSupprimer.slice(i, i + 1000);
     if (salon === "appli") {
       // Deuxième passe : une version publiée depuis la liste cite peut-être un de ces objets.
       if (signature(await listerTout(seau, "appli/versions/")) !== versionsVues) break;
       await seau.delete(lot);
+      lot.forEach((cle) => effaces.add(cle));
       continue;
     }
     // Les objets d'un serveur partent par son Coordinateur, qui refuse si une génération (ou un
@@ -3795,7 +3892,17 @@ async function menageServeur(env, salon, retours, enPartie) {
     } catch (e) {
       break;
     }
-    for (const cle of lot) compte.attente -= tailles.get(cle);
+    lot.forEach((cle) => effaces.add(cle));
+  }
+  // Après avoir effacé : réduire prend des minutes, et une génération publiée entre-temps ferait refuser l'effacement.
+  if (courant) await reduireVersions(env, salon, { versions, objets: objets.filter((o) => references.has(o.key.split("/").pop())), repere, calme, fin, figees: calme ? new Set() : generationsAGarder(gens, maintenant, 0) });
+  const compte = { monde: 0, versions: Object.fromEntries(paliers.map((j) => [j, 0])), attente: 0, differences: 0 };
+  for (const o of objets.filter((o) => !effaces.has(o.key))) {
+    const palier = references.get(o.key.split("/").pop());
+    if (palier === undefined) { compte.attente += o.size; continue; }
+    if (baseDe(o)) compte.differences++;
+    if (palier === -1) compte.monde += o.size;
+    else paliers.forEach((j, i) => { if (i >= palier) compte.versions[j] += o.size; });
   }
   // Tuiles de la carte d'un ancien format, ou qu'aucune génération gardée ne cite : effacées un jour au moins après leur dessin. Une
   // tuile qui resservirait se redessine.
@@ -3806,6 +3913,62 @@ async function menageServeur(env, salon, retours, enPartie) {
     for (let i = 0; i < tuiles.length; i += 1000) await seau.delete(tuiles.slice(i, i + 1000));
   }
   return compte;
+}
+
+// Une seule version de chaque région reste entière, les anciennes deviennent des différences (routeReduire) : celle du monde actuel si
+// personne n'héberge (« calme »), sinon la plus récente hors du monde actuel, qui change toutes les 2 min, et des générations « figees ».
+// Le reste attend le prochain ménage. Met à jour « objets » (liste de R2) et repere.reduit.
+const REDUIRE_MIN = 64 * 1024;   // en gzip : plus petit, le calcul coûte plus que la place
+async function reduireVersions(env, salon, { versions, objets, repere, calme, figees, fin }) {
+  const parNom = new Map(objets.map((o) => [o.key.split("/").pop(), o])), bases = new Map([...parNom].map(([h, o]) => [h, baseDe(o)]));
+  const debut = Date.now(), stop = new Error("reste pour le prochain ménage");
+  let faits = 0;
+  // Vrai : c'est fait. Rendre entier passe avant le reste.
+  const faire = async (h, base) => {
+    if (Date.now() > Math.min(fin, debut + (calme || !base ? 4 : 1) * 60000) || ++faits > (base ? calme ? 150 : 30 : 900)) throw stop;
+    const r = await calculer(env, "reduction", salon, new Request("https://coordinateur/reduire?" + new URLSearchParams({ h, base: base || "", generation: repere.generation, reduit: repere.reduit })));
+    const j = r.ok ? await r.json() : { erreur: r.status };
+    if (j.change) throw stop;   // une génération publiée, ou un autre ménage
+    if (!j.ok) { console.error("ménage de " + salon + " : " + h + " pas réduit", j.erreur); return false; }
+    const o = parNom.get(h);
+    o.size = j.taille;
+    o.customMetadata = j.entier ? { entier: "1" } : { base };
+    bases.set(h, baseDe(o));
+    if (j.reduit) repere.reduit = j.reduit;
+    return true;
+  };
+  try {
+    // Ce secret rend tous les fichiers entiers, avant de revenir à un Worker qui ne lit pas les différences (LISEZ-MOI-admin.txt).
+    if (env.SANS_DIFFERENCES) {
+      for (const h of new Set(versions.flatMap((v) => v.regions.map((x) => x[1])))) if (bases.get(h)) await faire(h, null);
+      return;
+    }
+    // Un retour en arrière remet d'anciennes régions dans le monde actuel : entières d'abord, chacun va le recevoir.
+    for (const [, h] of versions.filter((v) => v.n === repere.generation).flatMap((v) => v.regions)) if (bases.get(h)) await faire(h, null);
+    const chemins = new Map(), intouchables = new Set();
+    for (const v of versions) for (const [c, h] of v.regions) {
+      if (v.n === repere.generation || figees.has(v.n)) intouchables.add(h);
+      if (!chemins.has(c)) chemins.set(c, new Set());
+      chemins.get(c).add(h);
+    }
+    for (const suite of chemins.values()) {
+      const liste = [...suite], i = calme ? 0 : liste.findIndex((h) => !intouchables.has(h)), reference = liste[i], vieilles = liste.slice(i + 1);
+      if (i < 0 || !vieilles.length) continue;
+      for (const h of vieilles) {
+        const la = suiteDe(bases, reference), chaine = suiteDe(bases, h), racine = chaine && chaine[chaine.length - 1], o = parNom.get(racine);
+        if (!la || la.length > CHAINE_MAX || !o || racine === la[la.length - 1] || intouchables.has(racine) || o.size < REDUIRE_MIN || (o.customMetadata && o.customMetadata.entier)) continue;
+        // Celles qui partent de cette racine auront « la.length » étapes de plus : les trop longues repartent de la référence.
+        let bien = true;
+        for (const x of [...bases.keys()]) {
+          const c = bases.get(x) && suiteDe(bases, x);
+          if (bien && c && c[c.length - 1] === racine && c.length - 1 + la.length > CHAINE_MAX) bien = await faire(x, reference);
+        }
+        if (bien) await faire(racine, reference);
+      }
+    }
+  } catch (e) {
+    if (e !== stop) console.error("ménage de " + salon + " : versions pas réduites", e && e.message);
+  }
 }
 
 const estRetour = (o) => !!(o.customMetadata && o.customMetadata.retour);   // monde remis à une sauvegarde (publier)
@@ -4378,11 +4541,12 @@ export class Coordinateur {
       if (url.pathname === "/menage") {
         const dossier = url.searchParams.get("dossier");   // tel quel : nomSalon le changerait
         if (dossier === null) return routeMenage(this.env);
-        if (url.searchParams.has("retours")) return json(await menageServeur(this.env, dossier, Number(url.searchParams.get("retours"))));
+        if (url.searchParams.has("retours")) return json(await menageServeur(this.env, dossier, Number(url.searchParams.get("retours")), false, Number(url.searchParams.get("fin")) || undefined));
         const registre = await lireRegistre(this.env, true), chez = registre.serveurs[dossier];
         return json(chez ? await menageServeur(this.env, dossier, retoursDe(registre, chez), true) : null);
       }
-      return (await routeObjet(req, this.env, url, salon, false)) || json({ erreur: "route" }, 404);
+      if (url.pathname === "/reduire") return routeReduire(this.env, salon, url.searchParams);
+      return (await routeObjet(req, this.env, url, salon, false, true)) || json({ erreur: "route" }, 404);
     }
     if (url.pathname.startsWith("/admin/domaines/")) return this.routeDomaines(url.pathname.slice(16), await req.json().catch(() => ({})));
     const s = await this.charger();
@@ -4808,7 +4972,23 @@ export class Coordinateur {
       // Personnages envoyés par les joueurs d'un jeu retiré : plus rien n'en écrit, mais le ménage
       // les lit pour ne pas effacer ceux d'une partie gardée.
       case "/personnages":
-        return json({ personnages: Object.values(s.personnages || {}), majPersonnages: s.majPersonnages || 0, generation: s.generation });
+        return json({ personnages: Object.values(s.personnages || {}), majPersonnages: s.majPersonnages || 0, generation: s.generation, reduit: s.reduit || 0, heberge: !!s.verrou });
+
+      // Une région d'une ancienne version devient une différence (routeReduire). « reduit » les compte : un ménage qui a lu la liste
+      // avant l'une d'elles n'efface rien, il ne sait pas quelle base elle vient de prendre.
+      case "/admin/reduire": {
+        const q = url.searchParams, h = q.get("h"), base = q.get("base"), prefixe = salon + "/objets/", z = await req.arrayBuffer();
+        let reponse;
+        await this.ctx.blockConcurrencyWhile(async () => {
+          if (s.generation !== Number(q.get("generation")) || (s.reduit || 0) !== Number(q.get("reduit"))) { reponse = json({ ok: false, change: true }); return; }
+          if (!(await intact(this.env.SEAU, prefixe, base, await this.env.SEAU.head(prefixe + base), h))) { reponse = json({ ok: false, erreur: "base" }); return; }
+          s.reduit = (s.reduit || 0) + 1;
+          await this.sauver();
+          await this.env.SEAU.put(prefixe + h, z, { customMetadata: { base, taille: q.get("taille") } });
+          reponse = json({ ok: true, taille: z.byteLength, reduit: s.reduit });
+        });
+        return reponse;
+      }
 
       case "/mondes": {
         // « par » : qui l'a envoyée (absente des plus anciennes).
@@ -4835,7 +5015,7 @@ export class Coordinateur {
       case "/admin/menage": {
         let reponse;
         await this.ctx.blockConcurrencyWhile(async () => {
-          if (s.generation !== corps.generation || (s.majPersonnages || 0) !== corps.majPersonnages) { reponse = json({ ok: false, change: true }); return; }
+          if (s.generation !== corps.generation || (s.majPersonnages || 0) !== corps.majPersonnages || (s.reduit || 0) !== (corps.reduit || 0)) { reponse = json({ ok: false, change: true }); return; }
           // Une version publiée depuis le repère cite peut-être un de ces objets.
           const publies = hashesDe(await lireJson(this.env.SEAU, clePubliee(salon)));
           const cles = (Array.isArray(corps.cles) ? corps.cles : []).filter((c) => typeof c === "string" && c.startsWith(salon + "/objets/")
@@ -4939,7 +5119,7 @@ export class Coordinateur {
       s.verrou.signal = t;
       s.coupure = null;   // le monde du cloud a changé : l'avertissement ne vaut plus
       if (s.acces) await this.suivreListes(s.acces, salon, fichiers).catch(() => {});   // relu au prochain envoi
-      if (gen - (s.elaguee || 0) >= ELAGUER_TOUTES) this.elaguer(s, salon);
+      if (gen - (s.elaguee || 0) >= ELAGUER_TOUTES || s.verrou.pour === "sauvegardes") this.elaguer(s, salon);
       await this.sauver();
       reponse = json({ ok: true, ...this.vue(s) });
     });

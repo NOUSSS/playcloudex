@@ -1,5 +1,5 @@
 // Banc du Worker cloudex-mcp (worker/mcp.js) : compte à phrase, OAuth, protocole MCP et outils sur un petit
-// monde fabriqué ici. Tout en mémoire ; le temps avance par Date.now. Usage : node banc-mcp.mjs <dépôt>
+// monde fabriqué ici. Tout en mémoire ; le temps avance par Date.now. Usage : node --import ./app/src/tests/wasm-loader.mjs banc-mcp.mjs <dépôt>
 import { gzipSync, deflateSync } from "node:zlib";
 import { createHash } from "node:crypto";
 const [, , depot] = process.argv;
@@ -153,6 +153,12 @@ const avecRegions = (gen) => ({
 });
 mettre("principal/mondes/1.json", { generation: 1, date: date1, par: "Kenzo92", fichiers: avecRegions(1) }, { par: "Kenzo92" }, date1);
 mettre("principal/mondes/2.json", { generation: 2, date: date2, par: "Kenzo92", base: 1, fichiers: avecRegions(2) }, { par: "Kenzo92" }, date2);
+// Le terrain de la génération 1 est gardé comme différence (regions.js), ici avec une région sans rapport.
+{
+  const { difference } = await import(depot + "/app/src/worker/regions.js"), date = Math.floor(date1 / 1000);
+  const vieille = region({ "0,0": chunk(false) }, date), base = region({ "5,5": poi }, date);
+  mettre("principal/objets/" + sha(vieille), Buffer.from(difference(base, vieille)), { base: fichier("principal", base).h, taille: String(vieille.length) });
+}
 mettre("principal/reperes.json", { reperes: [{ nom: "Base", type: "maison", dim: "overworld", x: 10, y: 64, z: -20, note: "la vraie" }] });
 
 const etats = { principal: { generation: 2, majMonde: date2, parQui: "Kenzo92", hebergeur: { pseudo: "Kenzo92", depuis: date1, signal: Date.now(), etat: "enligne", joueurs: ["Kenzo92"] },
@@ -446,7 +452,7 @@ verifie("chercher poi : lit pris", !t.erreur && /home \(1 65 4\)/.test(t.texte) 
 t = await outil("historique", { heures: 24 });
 verifie("historique : deux hébergements (3 h d'écart) et qui a joué", !t.erreur && /générations 1 à 1/.test(t.texte) && /générations 2 à 2/.test(t.texte) && /Qui a joué[^\n]*\n- Kenzo92 : \d\d-\d\d \d\d:\d\d à \d\d:\d\d/.test(t.texte), t.texte.slice(-400));
 t = await outil("differences", { de: 1, chunks: true });
-verifie("differences : région et chunk réécrits, fiche du joueur", !t.erreur && /overworld region r\.0\.0/.test(t.texte) && /Chunks réécrits[^\n]*: 0,0/.test(t.texte) && /Kenzo92/.test(t.texte), t.texte);
+verifie("differences : région (gardée en différence) et chunk réécrits, fiche du joueur", !t.erreur && /overworld region r\.0\.0/.test(t.texte) && /Chunks réécrits[^\n]*: 0,0/.test(t.texte) && /Kenzo92/.test(t.texte), t.texte);
 t = await outil("morts");
 verifie("morts (par cloudex-serveurs)", !t.erreur && /Kenzo92 : .*zombie/.test(t.texte), t.texte);
 t = await outil("reperes");

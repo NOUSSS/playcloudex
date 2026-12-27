@@ -60,7 +60,7 @@ $meta = [ordered]@{
         @{ type = 'ratelimit'; name = 'LIMITE_PUBLIC'; namespace_id = '1094'; simple = @{ limit = 120; period = 60 } }
     )
     # Les secrets ne sont pas renvoyés à chaque fois : Cloudflare garde ceux qui sont déjà là.
-    # Secrets gardés : ADMIN, CLE, CF_DNS, CLE_SITE, SANS_TRONCONS
+    # Secrets gardés : ADMIN, CLE, CF_DNS, CLE_SITE, SANS_TRONCONS, SANS_DIFFERENCES
     keep_bindings      = @('secret_text')
 }
 # Compte Workers gratuit : les calculs (Palworld, carte, envois) passent à côté des 10 ms, comme dans une

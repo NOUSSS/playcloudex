@@ -103,6 +103,18 @@ class EssaiMondes : EssaiCommun
             var erreur = Appel("Copier", a, s, rien, CancellationToken.None);
             Cas("copie : le monde dans world, son Nether à côté, sans le verrou", erreur == null && File.ReadAllBytes(Path.Combine(s, "world", "region", "r.0.0.mca")).SequenceEqual(File.ReadAllBytes(Path.Combine(a, "region", "r.0.0.mca")))
                 && File.Exists(Path.Combine(s, "world_nether", "level.dat")) && !File.Exists(Path.Combine(s, "world", "session.lock")));
+            // Deux tronçons, des restes derrière le premier et dans un secteur libre.
+            var sale = new byte[5 * 4096];
+            for (int i = 8192; i < sale.Length; i++) sale[i] = 7;
+            Action<int, int, int> troncon = (i, secteur, octets) => { sale[4 * i + 2] = (byte)secteur; sale[4 * i + 3] = 1; sale[4096 * secteur] = sale[4096 * secteur + 1] = 0; sale[4096 * secteur + 2] = (byte)(octets >> 8); sale[4096 * secteur + 3] = (byte)octets; };
+            troncon(0, 2, 1000); troncon(5, 4, 4092);
+            var propre = (byte[])sale.Clone();
+            Array.Clear(propre, 8192 + 1004, 2 * 4096 - 1004);
+            string region = Path.Combine(a, "region", "r.7.7.mca"), copiee = Path.Combine(s + "4", "world", "region", "r.7.7.mca");
+            Func<byte[], byte[]> copier = octets => { File.WriteAllBytes(region, octets); Appel("Copier", a, s + "4", rien, CancellationToken.None); var lue = File.ReadAllBytes(copiee); Directory.Delete(s + "4", true); File.Delete(region); return lue; };
+            Cas("copie : une région sans ses restes d'anciens tronçons", copier(sale).SequenceEqual(propre));
+            sale[4 * 5 + 2] = 2;
+            Cas("copie : deux tronçons au même endroit, région laissée telle quelle", copier(sale).SequenceEqual(sale));
             Cas("l'original n'a pas changé", avant.SequenceEqual(Directory.GetFiles(a, "*", SearchOption.AllDirectories).Select(f => f + File.GetLastWriteTimeUtc(f).Ticks + Convert.ToBase64String(File.ReadAllBytes(f)))));
             Action<long, long> rejoue = (x, y) => File.SetLastWriteTimeUtc(Path.Combine(a, "region", "r.0.0.mca"), DateTime.UtcNow);
             Cas("monde réécrit pendant la copie, même taille : refusé", (Appel("Copier", a, s + "2", rejoue, CancellationToken.None) as Exception ?? new Exception("")).Message.Contains("a changé"));

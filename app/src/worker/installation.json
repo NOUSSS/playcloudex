@@ -28,7 +28,7 @@
       "nom": "cloudex-agents",
       "dossier": "app/src/worker",
       "principal": "mcp.js",
-      "modules": { "mcp.js": "js", "mcp-outils.js": "js", "mcp-monde.js": "js", "mcp-mots.js": "js", "mcp-agents.js": "js", "mcp-images.js": "js" },
+      "modules": { "mcp.js": "js", "mcp-outils.js": "js", "mcp-monde.js": "js", "mcp-mots.js": "js", "mcp-agents.js": "js", "mcp-images.js": "js", "regions.js": "js", "troncons.wasm": "wasm" },
       "node": true,
       "cpu": 120000,
       "marque": "GARDIEN",

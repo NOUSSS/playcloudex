@@ -431,6 +431,7 @@ namespace Cloudex
 
         // Copie le monde dans <serveur>\world, avec le Nether et l'End rangés à côté avant la 26.1. Refusé
         // s'il a été rouvert dans Minecraft depuis la vérification ou pendant la copie.
+        const long RegionNettoyee = 64 << 20;   // tient en mémoire
         public static void Copier(string source, string serveur, Action<long, long> progression, CancellationToken annulation)
         {
             if (Ouvert(source)) throw new Exception(OuvertAilleurs);
@@ -451,7 +452,8 @@ namespace Cloudex
             {
                 annulation.ThrowIfCancellationRequested();
                 Directory.CreateDirectory(Path.GetDirectoryName(c[1]));
-                File.Copy(c[0], c[1], false);
+                if (c[0].EndsWith(".mca", StringComparison.OrdinalIgnoreCase) && new FileInfo(c[0]).Length <= RegionNettoyee) File.WriteAllBytes(c[1], Regions.SansRestes(File.ReadAllBytes(c[0])));
+                else File.Copy(c[0], c[1], false);
                 File.SetAttributes(c[1], FileAttributes.Normal);
                 long taille = new FileInfo(c[1]).Length;
                 fait += taille;

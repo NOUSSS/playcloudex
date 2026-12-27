@@ -62,6 +62,12 @@ différence de tronçons : chez Cloudflare, donner au Worker un secret
 SANS_TRONCONS (valeur au choix). Les applis ouvertes reviennent à l'ancien
 envoi au transfert suivant ; retirer le secret le remet à leur prochain lancement.
 
+Revenir à une version du Worker d'avant les anciennes versions gardées en
+différences : lui donner d'abord un secret SANS_DIFFERENCES (valeur au choix),
+et attendre que registre/stockage.json, dans R2, dise "differences": 0 pour
+chaque serveur : le ménage de nuit rend les fichiers entiers. Trop tôt, le
+monde actuel marche, mais d'anciennes versions sont perdues.
+
 Si "Réparer" dit que c'est impossible sur tous les PC :
     app\src\serveurs.ps1 -Id test -Reparer
   Quand personne n'héberge. Revient à la dernière version qui existe encore,
