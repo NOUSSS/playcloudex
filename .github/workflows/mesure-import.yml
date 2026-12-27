@@ -1,0 +1,22 @@
+# Temporaire : mesure sur le vrai Windows, branche inutile ensuite.
+name: Mesure import
+on:
+  push:
+    branches: ['claude/project-thread-37kuis-mesure-import']
+permissions:
+  contents: read
+jobs:
+  mesure:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        cas: [temps, reste]
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - shell: pwsh
+        run: ./mesure/import.ps1 -Cas ${{ matrix.cas }}
