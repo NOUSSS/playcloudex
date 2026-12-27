@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        quoi: [c4, c2, sat, pannes]
+        quoi: [c4a, c4b, c4c, c2a, c2b, c2c, sat1, sat2, sat3]
     name: ${{ matrix.quoi }}
     steps:
       - run: git config --global core.autocrlf false

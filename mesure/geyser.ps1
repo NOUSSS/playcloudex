@@ -27,19 +27,10 @@ Get-FileHash "$t\vieux.jar", "$t\neuf.jar" | ForEach-Object { Write-Host $_.Hash
 $c = Get-CimInstance Win32_Processor; Write-Host (Get-CimInstance Win32_OperatingSystem).Caption, $c.Name, $c.NumberOfLogicalProcessors
 function Lancer($jar, $nom, $coeurs = 4, $charge = 0) { Copy-Item "$t\$jar.jar" "$s\plugins\Cloudex.jar" -Force; python "$r\mesure\lancer.py" $s $nom $coeurs $charge }
 function Serie($nom, $n, $coeurs, $charge) { foreach ($i in 1..$n) { $o = 'vieux', 'neuf'; if ($i % 2 -eq 0) { $o = 'neuf', 'vieux' }; foreach ($q in $o) { Lancer $q "$nom-$q-$i" $coeurs $charge } } }
-Write-Host '== préparation'; Lancer 'vieux' 'prep1'; Lancer 'neuf' 'prep2'; Write-Host '== mesures'
-if ($quoi -eq 'c4') { Serie 'c4' 6 4 0 }
-if ($quoi -eq 'c2') { Serie 'c2' 5 2 0 }
-if ($quoi -eq 'sat') { $env:LIMITE = 240; Serie 'sat' 3 4 12 }
-if ($quoi -eq 'pannes') {
-    $env:MONTRE = '1'
-    Write-Host '== normal, puis /geyser reload'; $env:CAS = 'reload'; Lancer 'neuf' 'reload'; $env:CAS = ''
-    Write-Host '== port pris'; $o = Start-Process python "$r\mesure\tenir.py" -PassThru; Start-Sleep 2; Lancer 'neuf' 'pris'; $o.Kill()
-    Write-Host '== sans Internet'; $env:SANSNET = '1'; Lancer 'neuf' 'sansnet'; $env:SANSNET = ''
-    Write-Host '== arrêt pendant'; $env:CAS = 'arret'; $env:BOT = '0'; Lancer 'neuf' 'arret'; Lancer 'neuf' 'arret-charge' 4 12; $env:CAS = ''
-    Copy-Item "$s\plugins\Geyser-Spigot.jar" "$t\vrai.jar"; Remove-Item "$s\plugins\floodgate-spigot.jar"
-    foreach ($f in 'filjeu', 'rappelle', 'fige', 'deux', 'evenement') { $env:FORME = $f; $env:LIMITE = 45; Remove-Item "$s\plugins\Cloudex\geyser-essai.txt" -ErrorAction SilentlyContinue; Copy-Item "$r\mesure\faux.jar" "$s\plugins\Geyser-Spigot.jar" -Force
-        foreach ($i in 1, 2) { Write-Host "== Geyser changé : $f, lancement $i"; Lancer 'neuf' "f-$f-$i" } }
-    Write-Host '== vrai Geyser remis : le démarrage à part revient'; Copy-Item "$t\vrai.jar" "$s\plugins\Geyser-Spigot.jar" -Force; $env:LIMITE = 150; Lancer 'neuf' 'remis'
-}
+Write-Host '== préparation'; Lancer 'vieux' 'prep1'; Write-Host '== mesures'
+Copy-Item "$r\mesure\prio.jar" "$t\p5.jar"; Copy-Item "$r\mesure\prio.jar" "$t\p3.jar"
+$c, $h, $n = switch ($quoi.Substring(0, 2)) { 'c4' { 4, 0, 3 } 'c2' { 2, 0, 2 } 'sa' { 4, 6, 1 } }
+$env:LIMITE = 200
+foreach ($i in 1..$n) { $o = 'vieux', 'neuf', 'p5', 'p3'; if ($i % 2 -eq 0) { [array]::Reverse($o) }
+    foreach ($q in $o) { $env:GEYSER_PRIO = $q.Substring(1); Lancer $q "$($quoi.Substring(0, 2))-$q-$i" $c $h } }
 exit 0
