@@ -1,4 +1,4 @@
-<!-- Les joueurs d'un serveur : expulser, bannir, nommer opérateur quand il tourne sur ce PC (app/src/CanalJoueurs.cs) ; donner le
+<!-- Les joueurs d'un serveur : bannir, nommer opérateur, et expulser quand il tourne sur ce PC (app/src/CanalJoueurs.cs) ; donner le
      personnage d'un ancien pseudo au nouveau quand il est éteint (app/src/MemeJoueur.cs). Morceau ajouté après pilote.html
      (Cloudex.page). -->
 <style>
@@ -27,6 +27,7 @@
   .jo-choix button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 6px 8px; background: none; border: 0; border-radius: 4px; color: var(--texte); font: 14px/20px var(--police); text-align: left; cursor: pointer; }
   .jo-choix button:hover { background: var(--puits); } .jo-choix .tete { width: 40px; height: 40px; flex: none; } .jo-choix small { display: block; color: var(--texte-2); font-size: 13px; }
   .jo-quand { display: flex; align-items: baseline; gap: 8px; min-width: 0; } .jo-quand small { flex: none; }
+  .jo-avis { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; color: var(--texte-2); font-size: 14px; line-height: 20px; }
   .jo-haut { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; } .jo .jo-haut h2 { margin: 0 auto 0 0; }
   @media (max-width: 760px) {
     .jo-peut { flex-wrap: wrap; } .jo-peut .pl-bouton, .jo-haut .pl-bouton:not(.po-inviter) { width: 100%; justify-content: center; }
@@ -61,12 +62,16 @@
   const FLECHE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 
   function pageJoueurs(zone, depart) {
-    let transfert = false, c = depart, lus = null, refus = "", lecture = false, lueCle = "", dessinee = "", terme = "", fiche = null;
+    let transfert = false, c = depart, lus = null, refus = "", lecture = false, lueCle = "", attend = null, dessinee = "", terme = "", fiche = null;
     const occupes = new Set();
     const racine = el("div", { class: "jo" });
     zone.append(racine);
     const inviter = C.inviter.bouton();
-    const enLigne = () => !!c.etat && c.etat.mode === "moi" && c.etat.etat === "enligne";
+    const enLigne = () => !!c.etat && c.etat.mode === "moi" && c.etat.etat === "enligne" && !c.etat.reglages;
+    // Un changement serveur éteint prend la place un instant : la page reste la même.
+    const change = () => !!c.etat && c.etat.mode === "moi" && !!c.etat.reglages;
+    const eteint = () => !!c.etat && (change() || (c.etat.mode === "libre" && !!c.serveur && !c.serveur.hebergeur));
+    const gereEteint = () => eteint() && !!(c.etat.gestion || {}).joueursEteint;
 
     async function lire() {
       lecture = true;
@@ -76,7 +81,7 @@
     async function agir(j, action, motif) {
       if (occupes.has(j.id)) return;
       occupes.add(j.id); montrer();
-      try { const r = await c.ordre("joueurGerer", { action, joueur: j.nom, joueurId: j.id, motif }, 45000); lus = r.liste;
+      try { const r = await c.ordre("joueurGerer", { action, joueur: j.nom, joueurId: j.id, motif }, enLigne() ? 45000 : 170000); lus = r.liste;
         dire(FAIT[action](sansPoint(j.nom)) + (r.partage && r.partage.length ? " " + r.partage.join(", ") + " joue sur la même connexion, elle reste ouverte." : "")); }
       catch (e) { dire(e.message, true); }
       occupes.delete(j.id); montrer();
@@ -101,7 +106,6 @@
     }
     // Un joueur qui change de pseudo est un nouveau joueur pour Minecraft : l'admin lui rend son personnage, serveur éteint.
     const saitDonner = () => !palworld() && !!c.pc && c.pc.sait.includes("memeJoueur");
-    const eteint = () => !!c.etat && c.etat.mode === "libre" && !!c.serveur && !c.serveur.hebergeur;
     const nomme = (nom) => S.joueurs().find((j) => j.uuid && j.nom === nom) || null;
     const vuLe = (j) => (j.derniere ? "Vu " + S.ilYa(j.derniere) : "");
     const parDate = () => S.joueurs().filter((j) => j.uuid && !j.nom.startsWith(".")).sort((a, b) => (b.derniere || 0) - (a.derniere || 0));
@@ -128,32 +132,19 @@
       } catch (e) { dire(e.message, true); }
       transfert = false; montrer();
     }
+    const entrees = () => (c.etat && c.etat.entrees) || {};
     // Un pseudo neuf arrivé par la connexion d'un joueur connu : c'est peut-être lui.
     function peutEtre() {
       if (!saitDonner()) return null;
-      const l = ((c.etat.entrees || {}).peutEtre || []).map((p) => [nomme(p.ancien), nomme(p.nouveau)]).filter(([a, n]) => a && n);
+      const l = (entrees().peutEtre || []).map((p) => [nomme(p.ancien), nomme(p.nouveau)]).filter(([a, n]) => a && n);
       return l.length > 0 && el("section", {}, el("h2", { texte: "Pseudo changé ?" }), el("ul", {}, l.map(([a, n]) => el("li", { class: "jo-rang jo-peut" }, S.tete(n),
         el("span", { class: "jo-qui" }, el("b", { texte: n.nom }), el("small", { texte: "Joue sur la connexion de " + a.nom + ". C’est lui, ou quelqu’un d’autre chez lui ?" + (eteint() ? "" : " Si c’est " + a.nom + ", éteins le serveur pour transférer son personnage.") })),
         eteint() && el("button", { type: "button", class: "pl-bouton", clic: () => confirmer(a, n) }, image("Name_Tag"), "C’est " + a.nom)))));
     }
     function refuses() {
-      const l = ((c.etat.entrees || {}).essais || []).filter((e) => REFUS[e.raison]);
+      const l = (entrees().essais || []).filter((e) => REFUS[e.raison]);
       return l.length > 0 && el("section", {}, el("h2", { texte: "N’ont pas pu entrer" }), el("ul", {}, l.map((e) => el("li", { class: "jo-rang" }, S.tete(nomme(e.pseudo) || nomme(e.autre) || { nom: e.pseudo }),
         el("span", { class: "jo-qui" }, el("span", { class: "jo-quand" }, el("b", { texte: e.pseudo }), el("small", { texte: S.ilYa(e.quand) })), el("small", { texte: REFUS[e.raison](e) }))))));
-    }
-    // Serveur éteint : les joueurs déjà venus, pour rendre son personnage à qui a changé de pseudo.
-    function montrerEteint() {
-      const l = parDate();
-      const k = "eteint" + transfert + terme + JSON.stringify([l.map((j) => [j.uuid, j.nom, j.derniere]), c.etat.entrees]);
-      if (k === dessinee) return;
-      dessinee = k;
-      zone.querySelectorAll(".pl-vide").forEach((x) => x.remove()); racine.hidden = false;
-      if (transfert) { racine.replaceChildren(el("p", { class: "ge-attend-pc", role: "status" }, el("span", { class: "ge-roue" }), "Transfert du personnage. Garde Cloudex ouvert.")); return; }
-      const tape = document.activeElement === cherche, filtres = l.filter((j) => j.nom.toLowerCase().includes(terme.toLowerCase()));
-      racine.replaceChildren(...[peutEtre(), refuses(), el("section", {}, el("div", { class: "jo-haut" }, el("h2", { texte: "Déjà venus" }), inviter, l.length > 1 && el("button", { type: "button", class: "pl-bouton", clic: aChange }, image("Name_Tag"), "Transférer un personnage")),
-        el("small", { texte: "Allume le serveur pour expulser, bannir ou nommer opérateur." }),
-        l.length > 12 && cherche, el("ul", {}, filtres.map((j) => el("li", { class: "jo-rang" }, S.tete(j), el("span", { class: "jo-qui" }, el("b", { texte: j.nom }), vuLe(j) && el("small", { texte: vuLe(j) }))))))].filter(Boolean));
-      if (tape) cherche.focus();
     }
     function ouvrirFiche(j) {
       fiche = fenetre({ titre: sansPoint(j.nom), contenu: el("div", { class: "jo-fiche" }, gestes(j, () => fiche.close())), boutons: [{ texte: "Fermer" }] });
@@ -164,7 +155,7 @@
       const g = gestes(j);
       return el("li", { class: "jo-rang" }, S.tete(j), el("span", { class: "jo-qui" }, el("b", { texte: sansPoint(j.nom) }), sous && el("small", { texte: sous })),
         j.op && !j.banni && (() => { const i = C.image("blocsCommande"); i.className = "jo-op"; i.alt = "Opérateur"; return i; })(),
-        el("div", { class: "jo-gestes" }, g), g.length > 1 && el("button", { type: "button", class: "pl-bouton jo-gerer", disabled: occupes.has(j.id), texte: "Gérer", clic: () => ouvrirFiche(j) }));
+        occupes.has(j.id) && el("span", { class: "ge-roue", role: "status", "aria-label": "Changement en cours" }), el("div", { class: "jo-gestes" }, g), g.length > 1 && el("button", { type: "button", class: "pl-bouton jo-gerer", disabled: occupes.has(j.id), texte: "Gérer", clic: () => ouvrirFiche(j) }));
     }
 
     // Ce que dit le PC (en jeu, opérateurs, bannis), complété par la page publique (vu quand, joueurs plus anciens).
@@ -176,38 +167,56 @@
       if (!palworld()) for (const p of connus) if (p.uuid && !l.some((j) => j.uuid === p.uuid)) l.push({ id: p.uuid, uuid: p.uuid, nom: p.nom, derniere: p.derniere, bedrock: p.bedrock });
       for (const j of l) if (!palworld()) j.enJeu = jeu.has(j.nom.toLowerCase());
       // Bannis de la liste d'entrée seulement : le jeu ne les a pas dans la sienne.
-      for (const r of (c.etat.entrees || {}).refuses || []) if (!l.some((j) => j.banni && j.nom.toLowerCase() === r.pseudo.toLowerCase())) {
+      for (const r of entrees().refuses || []) if (!l.some((j) => j.banni && j.nom.toLowerCase() === r.pseudo.toLowerCase())) {
         const lui = l.find((j) => j.nom.toLowerCase() === r.pseudo.toLowerCase());
         if (lui) Object.assign(lui, { banni: true, quand: r.quand }); else l.push({ id: "entree:" + r.pseudo, nom: r.pseudo, banni: true, quand: r.quand, motif: r.motif });
       }
       return l.sort((a, b) => (b.derniere || 0) - (a.derniere || 0) || a.nom.localeCompare(b.nom));
     }
-    const section = (titre, l, vide, tete, geste) => (l.length || vide) && el("section", {}, geste ? el("div", { class: "jo-haut" }, el("h2", { texte: titre }), geste) : el("h2", { texte: titre }), tete, l.length ? el("ul", {}, l.map(rang)) : el("small", { texte: vide }));
+    const section = (titre, l, vide, tete, geste) => (l.length || vide) && el("section", {}, geste ? el("div", { class: "jo-haut" }, el("h2", { texte: titre }), geste.filter(Boolean)) : el("h2", { texte: titre }), tete, l.length ? el("ul", {}, l.map(rang)) : el("small", { texte: vide }));
+
+    // Pourquoi rien ne se change en ce moment, au-dessus de la liste.
+    function avis() {
+      const h = c.serveur && c.serveur.hebergeur, texte = (t, ...plus) => el("p", { class: "jo-avis" }, t, ...plus);
+      if (refus) return texte(refus, el("button", { type: "button", class: "pl-bouton", texte: "Réessayer", clic: () => { refus = ""; lire(); } }));
+      if (c.etat && c.etat.mode === "moi" && !change()) return texte("Tu pourras gérer les joueurs une fois le serveur en ligne.");
+      if (h && !change()) return texte("Le serveur tourne chez " + h.pseudo + ". Les joueurs se gèrent depuis ce PC-là.");
+      if (!c.pc || !c.pc.ouvert) return attend || (attend = C.reveil({ la: () => { const p = C.ctx().pc; return !!p && p.ouvert; }, nom: c.pc && c.pc.nom }));
+      return eteint() && !gereEteint() ? texte("Allume le serveur pour expulser, bannir ou nommer opérateur.") : texte(el("span", { class: "ge-roue" }), "Lecture des joueurs");
+    }
+    const simple = (j) => el("li", { class: "jo-rang" }, S.tete(j), el("span", { class: "jo-qui" }, el("b", { texte: sansPoint(j.nom) }), vuLe(j) && el("small", { texte: vuLe(j) })));
+    const cherches = (l) => l.filter((j) => j.nom.toLowerCase().includes(terme.toLowerCase()));
 
     function montrer() {
-      if (!zone.isConnected) return;
-      const h = c.serveur && c.serveur.hebergeur, la = enLigne();
-      if (!la) {
-        lueCle = ""; lus = null;
-        if (saitDonner() && (transfert || (eteint() && S.joueurs().length))) return montrerEteint();
-        const ici = c.etat && c.etat.mode === "moi";
-        const texte = !c.serveur ? "" : ici ? "Les joueurs arrivent une fois le serveur en ligne." : h ? "Le serveur tourne chez " + h.pseudo + ". Les joueurs se gèrent depuis ce PC-là." : "Les joueurs se gèrent quand le serveur tourne sur ton PC.";
-        if (dessinee !== texte) { dessinee = texte; racine.hidden = true; zone.querySelectorAll(".pl-vide").forEach((x) => x.remove()); zone.append(el("div", { class: "pl-vide" }, el("p", { texte }), inviter)); }
-        return;
-      }
-      // Relus quand quelqu'un entre ou sort.
-      const cle = c.pc.pc + (c.etat.joueurs || []).join("\n");
-      if (cle !== lueCle && !lecture) { lueCle = cle; lire(); }
-      const l = lus && reunir(), k = JSON.stringify([l, refus, [...occupes], terme, c.etat.pseudo, c.etat.entrees]);
+      if (!zone.isConnected || !c.serveur) return;
+      const la = enLigne(), gere = la || gereEteint(), h = c.serveur.hebergeur;
+      // Relus quand quelqu'un entre ou sort, ou quand le monde du cloud change. Un PC ouvert sur un autre serveur passe à celui-ci en répondant.
+      const cle = la ? c.pc.pc + (c.etat.joueurs || []).join("\n") : gere ? c.pc.pc + " " + c.etat.gestion.majMonde : c.pc && c.pc.ouvert && !c.etat && !h ? c.pc.pc : "";
+      if (!cle) { lueCle = refus = ""; lus = null; }
+      else if (cle !== lueCle && !lecture && !change() && !occupes.size) { lueCle = cle; lire(); }
+      if (c.pc && c.pc.ouvert) attend = null;
+      const l = gere && lus && reunir(), connus = l ? [] : S.joueurs().slice().sort((a, b) => (b.derniere || 0) - (a.derniere || 0));
+      const k = JSON.stringify([la, gere, l, connus.map((j) => [j.nom, j.derniere]), S.mondeLu(), refus, [...occupes], transfert, terme, c.etat && [c.etat.mode, c.etat.reglages, c.etat.pseudo, entrees()], h && h.pseudo, c.pc && [c.pc.pc, c.pc.ouvert]]);
       if (k === dessinee) return;
       dessinee = k;
-      zone.querySelectorAll(".pl-vide").forEach((x) => x.remove()); racine.hidden = false;
-      if (!l) { racine.replaceChildren(el("p", { class: "ge-attend-pc" }, refus || el("span", { class: "ge-roue" }), !refus && "Lecture des joueurs", refus && el("button", { type: "button", class: "pl-bouton", texte: "Réessayer", clic: () => { refus = ""; lire(); } }))); return; }
-      const libres = l.filter((j) => !j.banni), dehors = libres.filter((j) => !j.enJeu), filtres = dehors.filter((j) => j.nom.toLowerCase().includes(terme.toLowerCase()));
+      if (transfert) { racine.replaceChildren(el("p", { class: "ge-attend-pc", role: "status" }, el("span", { class: "ge-roue" }), "Transfert du personnage. Garde Cloudex ouvert.")); return; }
       const tape = document.activeElement === cherche;
-      racine.replaceChildren(...[peutEtre(), section("En jeu", libres.filter((j) => j.enJeu), "Personne en ce moment.", null, inviter),
-        !palworld() && dehors.length > 0 && section("Déjà venus", filtres, "Aucun joueur de ce nom.", dehors.length > 12 && cherche), refuses(), section("Bannis", l.filter((j) => j.banni))].filter(Boolean));
+      if (l) {
+        const libres = l.filter((j) => !j.banni), dehors = libres.filter((j) => !j.enJeu);
+        const transferer = eteint() && saitDonner() && parDate().length > 1 && el("button", { type: "button", class: "pl-bouton", clic: aChange }, image("Name_Tag"), "Transférer un personnage");
+        racine.replaceChildren(...[peutEtre(), la && section("En jeu", libres.filter((j) => j.enJeu), "Personne en ce moment.", null, [inviter]),
+          la ? !palworld() && dehors.length > 0 && section("Déjà venus", cherches(dehors), "Aucun joueur de ce nom.", dehors.length > 12 && cherche)
+            : palworld() ? venus(S.joueurs(), "Sur Palworld, un joueur se bannit quand il est en jeu.")
+            : section("Déjà venus", cherches(dehors), terme ? "Aucun joueur de ce nom." : "Personne pour l’instant.", dehors.length > 12 && cherche, [inviter, transferer]),
+          refuses(), section("Bannis", l.filter((j) => j.banni))].filter(Boolean));
+      } else racine.replaceChildren(...[avis(), refuses(), (connus.length > 0 || S.mondeLu()) && venus(connus)].filter(Boolean));
       if (tape) cherche.focus();
+    }
+    // La liste de la page publique, sans rien à y changer.
+    function venus(l, note) {
+      const vus = cherches(l);
+      return el("section", {}, el("div", { class: "jo-haut" }, el("h2", { texte: "Déjà venus" }), inviter), note && el("small", { texte: note }), l.length > 12 && cherche,
+        vus.length ? el("ul", {}, vus.map(simple)) : el("small", { texte: terme ? "Aucun joueur de ce nom." : "Personne pour l’instant." }));
     }
     const cherche = el("input", { class: "jo-cherche", type: "search", "aria-label": "Chercher un joueur", placeholder: "Chercher un joueur", autocomplete: "off" });
     cherche.addEventListener("input", () => { terme = cherche.value.trim(); montrer(); });

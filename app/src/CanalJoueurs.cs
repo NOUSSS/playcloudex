@@ -1,5 +1,5 @@
-// Ordres du site pour les joueurs d'un serveur qui tourne ici (voir Canal.cs) : la liste, expulser, bannir,
-// nommer opérateur. Chaque geste est vérifié dans les fichiers du serveur avant de dire que c'est fait.
+// Ordres du site pour les joueurs d'un serveur (voir Canal.cs) : la liste, expulser, bannir, nommer opérateur. Il tourne ici :
+// par sa console, vérifié dans ses fichiers avant de dire que c'est fait. Éteint : dans les listes du monde gardé au cloud.
 
 using System;
 using System.Collections.Generic;
@@ -57,6 +57,54 @@ namespace Cloudex
             }
             return tous.Values.ToList();
         }
+
+        static readonly Regex NiveauOp = new Regex(@"^\s*op-permission-level\s*=\s*([1-4])\s*$", RegexOptions.Multiline);
+
+        // Ce que la commande du jeu écrirait, serveur éteint : { fichier, contenu }. Vide : c'était déjà fait.
+        public static Dictionary<string, byte[]> Changer(Func<string, byte[]> lire, string action, string nom, string id, string motif)
+        {
+            bool ban = action == "bannir" || action == "debannir", ajouter = action == "bannir" || action == "operateur";
+            if (!ban && action != "operateur" && action != "retirer") throw new OrdreRefuse("Allume le serveur pour ça.");
+            string fichier = ban ? "banned-players.json" : "ops.json";
+            byte[] contenu = lire(fichier);
+            var faits = new Dictionary<string, byte[]>();
+            // Lire écarte les lignes qu'il ne comprend pas : ici elles restent.
+            object[] avant = new object[0];
+            if (contenu != null && Encoding.UTF8.GetString(contenu).Trim('\uFEFF', '\0', ' ', '\r', '\n', '\t') != "")
+            {
+                if (Lire(contenu) == null) throw new Exception(fichier + " est illisible");
+                avant = (object[])Json.Serialiseur.DeserializeObject(Encoding.UTF8.GetString(contenu).TrimStart('\uFEFF'));
+            }
+            bool connu = Uuid.IsMatch(id);
+            Func<object, bool> lui = o =>
+            {
+                var j = o as Dictionary<string, object>;
+                return j != null && (connu ? string.Equals(Json.Texte(j, "uuid"), id, StringComparison.OrdinalIgnoreCase) : string.Equals(Json.Texte(j, "name"), nom, StringComparison.OrdinalIgnoreCase));
+            };
+            if (avant.Any(lui) == ajouter) return faits;
+            var apres = avant.Where(o => !lui(o)).ToList();
+            if (ajouter)
+            {
+                if (!connu) throw new OrdreRefuse("Ce joueur n'est pas connu du serveur.");
+                var j = new Dictionary<string, object> { { "uuid", id.ToLowerInvariant() }, { "name", nom } };
+                if (ban)
+                {
+                    j["created"] = DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture).Remove(23, 1);   // +0100, comme le jeu
+                    j["source"] = "Server";
+                    j["expires"] = "forever";
+                    j["reason"] = motif == "" ? "Banned by an operator." : motif;
+                }
+                else
+                {
+                    var niveau = NiveauOp.Match(Encoding.UTF8.GetString(lire("server.properties") ?? new byte[0]));
+                    j["level"] = niveau.Success ? int.Parse(niveau.Groups[1].Value) : 4;
+                    j["bypassesPlayerLimit"] = false;
+                }
+                apres.Add(j);
+            }
+            faits[fichier] = new UTF8Encoding(false).GetBytes(Json.Serialiseur.Serialize(apres));
+            return faits;
+        }
     }
 
     partial class FenetrePrincipale
@@ -65,20 +113,27 @@ namespace Cloudex
 
         void OrdresJoueurs()
         {
-            ordres["joueursLire"] = async a => { ExigerEnLigne(); return Joueurs(await LireJoueurs()); };
+            ordres["joueursLire"] = async a =>
+            {
+                if (Mode() == "libre") return Joueurs(await LireJoueursCloud());
+                ExigerEnLigne();
+                return Joueurs(await LireJoueurs());
+            };
             ordres["joueurGerer"] = async a =>
             {
-                ExigerEnLigne();
+                bool eteint = Mode() == "libre" || reglagesEnCours;
+                if (!eteint) ExigerEnLigne();
                 for (int i = 0; gesteJoueur && i < 60; i++) await Task.Delay(200);
                 if (gesteJoueur) throw new OrdreRefuse("Le serveur finit autre chose…", OrdreRefuse.Attend);
                 gesteJoueur = true;
                 try
                 {
-                    ExigerEnLigne();
+                    if (!eteint) ExigerEnLigne();
                     string action = Json.Texte(a, "action"), nom = Json.Texte(a, "joueur") ?? "", id = Json.Texte(a, "joueurId") ?? "";
                     string motif = Regex.Replace(Json.Texte(a, "motif") ?? "", @"[\x00-\x1f\x7f§]+", " ").Trim();
                     if (motif.Length > 100) motif = motif.Substring(0, 100);
                     object partage = null;
+                    if (eteint) return Joueurs(await GererEteint(action, nom, id, motif));
                     if (EstPalworld) await GererPalworld(action, nom, id, motif);
                     else
                     {
@@ -91,6 +146,53 @@ namespace Cloudex
                 }
                 finally { gesteJoueur = false; }
             };
+        }
+
+        async Task<List<Dictionary<string, object>>> LireJoueursCloud()
+        {
+            long generation = Json.Nombre(distant, "generation");
+            if (generation <= 0) return new List<Dictionary<string, object>>();
+            var sync = synchro;
+            var connu = pluginsManifeste;
+            bool palworld = EstPalworld;
+            string cache = Path.Combine(Chemins.Cache, "reglages", actuel.Id);
+            return await Task.Run(() => JoueursDuMonde(FichesJoueurs.LecteurCloud(ManifesteDe(generation, sync, connu), sync.Arbre, cache, new HashSet<string>()), palworld));
+        }
+
+        static List<Dictionary<string, object>> JoueursDuMonde(Func<string, byte[]> lire, bool palworld)
+        {
+            if (palworld) return BannisPalworld.Lire(lire(BannisPalworld.Fichier)).Select(b => new Dictionary<string, object>(b) { { "banni", true } }).ToList();
+            var l = new[] { "usercache.json", "ops.json", "banned-players.json" }.Select(f => ListesMinecraft.Lire(lire(f))).ToList();
+            if (l.Contains(null)) throw new OrdreRefuse("La liste des joueurs de ce monde est illisible.");
+            return ListesMinecraft.Reunir(l[0], l[1], l[2]);
+        }
+
+        // Personne n'héberge : le changement part dans une nouvelle version du monde, que le prochain hôte lancera.
+        async Task<List<Dictionary<string, object>>> GererEteint(string action, string nom, string id, string motif)
+        {
+            bool palworld = EstPalworld;
+            if (action == "expulser") throw new OrdreRefuse(nom + " n'est plus en jeu.");
+            if (palworld && action != "debannir") throw new OrdreRefuse("Sur Palworld, un joueur se bannit quand il est en jeu.");
+            if (palworld ? IdJoueurPalworld(id) != id : !ListesMinecraft.NomPossible.IsMatch(nom)) throw new OrdreRefuse("Joueur inconnu.");
+            ExigerMondeLibre();
+            ExigerPseudo();
+            List<Dictionary<string, object>> liste = null;
+            Manifeste publie;
+            string temp = Ici.Envoi + "-bannis";
+            reglagesEnCours = true;        // même place que les réglages : personne d'autre n'héberge pendant ce temps
+            try
+            {
+                publie = await RemplacerAuCloud("joueurs", "Changement des joueurs…", (base_, lire) =>
+                {
+                    var faits = palworld ? BannisPalworld.Debannir(lire(BannisPalworld.Fichier), id, temp) : ListesMinecraft.Changer(lire, action, nom, id, motif);
+                    liste = JoueursDuMonde(f => faits.ContainsKey(f) ? faits[f] : lire(f), palworld);
+                    return faits;
+                }, () => "Le changement n'a pas été fait", "Recharge la page pour voir ce qui est passé.");
+            }
+            finally { reglagesEnCours = false; EnvoyerEtat(); FinMajPlugins(); }
+            if (publie != null) Journal("[Appli] " + nom + " : " + action + ", serveur éteint (génération " + publie.Generation + ").");
+            if (!palworld && (action == "bannir" || action == "debannir")) await PrevenirGarde(nom, action);
+            return liste;
         }
 
         static Dictionary<string, object> Joueurs(List<Dictionary<string, object>> liste)
@@ -265,7 +367,30 @@ namespace Cloudex
         public static List<Dictionary<string, object>> Lire(string dossier)
         {
             string f = Path.Combine(dossier, Fichier);
-            return File.Exists(f) ? Json.Dicos(Json.Lire(f), "bannis").Where(b => !string.IsNullOrEmpty(Json.Texte(b, "id"))).ToList() : new List<Dictionary<string, object>>();
+            return File.Exists(f) ? Lire(File.ReadAllBytes(f)) : new List<Dictionary<string, object>>();
+        }
+
+        public static List<Dictionary<string, object>> Lire(byte[] contenu)
+        {
+            return contenu == null ? new List<Dictionary<string, object>>()
+                : Json.Dicos(Json.Serialiseur.DeserializeObject(Encoding.UTF8.GetString(contenu).TrimStart('\uFEFF')) as Dictionary<string, object>, "bannis").Where(b => !string.IsNullOrEmpty(Json.Texte(b, "id"))).ToList();
+        }
+
+        // Serveur éteint : { fichier, contenu } sans lui. Vide : il n'était pas banni.
+        public static Dictionary<string, byte[]> Debannir(byte[] contenu, string id, string temp)
+        {
+            var faits = new Dictionary<string, byte[]>();
+            if (!Lire(contenu).Any(b => Json.Texte(b, "id") == id)) return faits;
+            Directory.CreateDirectory(temp);
+            try
+            {
+                string f = Path.Combine(temp, Fichier);
+                File.WriteAllBytes(f, contenu);
+                Noter(temp, id, null, null);
+                faits[Fichier] = File.ReadAllBytes(f);
+            }
+            finally { Directory.Delete(temp, true); }
+            return faits;
         }
 
         // Les bannis de ce PC avant que Cloudex ne tienne une liste par monde, mis de côté une fois.

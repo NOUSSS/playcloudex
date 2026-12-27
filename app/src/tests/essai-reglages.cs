@@ -124,6 +124,29 @@ class EssaiReglages : EssaiCommun
         Cas("transfert : personnage illisible, rien n'est rendu", (refus(A, B) ?? "").Contains("illisible"));
     }
 
+    // Bannir et nommer opérateur, serveur éteint (CanalJoueurs.cs) : ce qui part dans le monde du cloud.
+    static void JoueursEteint(Assembly exe)
+    {
+        const string A = "0a1b2c3d-1111-3222-8333-444455556666", B = "f0e0d0c0-7777-3888-9999-aaaabbbbcccc";
+        var type = exe.GetType("Cloudex.ListesMinecraft");
+        var monde = new Dictionary<string, string> { { "server.properties", "pvp=true\nop-permission-level=3\n" }, { "ops.json", "[{\"uuid\":\"" + A + "\",\"name\":\"Tom\",\"level\":4,\"bypassesPlayerLimit\":true}]" } };
+        Func<string, string, string, string, string> changer = (action, nom, id, motif) =>
+        {
+            var faits = (Dictionary<string, byte[]>)type.GetMethod("Changer").Invoke(null, new object[] { (Func<string, byte[]>)(f => monde.ContainsKey(f) ? Encoding.UTF8.GetBytes(monde[f]) : null), action, nom, id, motif });
+            foreach (var f in faits) monde[f.Key] = Encoding.UTF8.GetString(f.Value);
+            return string.Join(" ", faits.Keys);
+        };
+        Cas("serveur éteint : opérateur au niveau du serveur, les autres gardent le leur", changer("operateur", "Lina", B, "") == "ops.json" && monde["ops.json"] == "[{\"uuid\":\"" + A + "\",\"name\":\"Tom\",\"level\":4,\"bypassesPlayerLimit\":true},{\"uuid\":\"" + B + "\",\"name\":\"Lina\",\"level\":3,\"bypassesPlayerLimit\":false}]", monde["ops.json"]);
+        Cas("serveur éteint : déjà fait, rien n'est publié", changer("operateur", "Lina", B, "") == "" && changer("debannir", "Lina", B, "") == "");
+        changer("bannir", "Lina", B, "Il a \"tout\" cassé");
+        Cas("serveur éteint : bannissement écrit comme le jeu", System.Text.RegularExpressions.Regex.IsMatch(monde["banned-players.json"], "^\\[\\{\"uuid\":\"" + B + "\",\"name\":\"Lina\",\"created\":\"\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d [+-]\\d{4}\",\"source\":\"Server\",\"expires\":\"forever\",\"reason\":"), monde["banned-players.json"]);
+        Cas("serveur éteint : débannir, sans UUID aussi (banni de la liste d'entrée)", changer("debannir", "lina", "entree:Lina", "") == "banned-players.json" && monde["banned-players.json"] == "[]", monde["banned-players.json"]);
+        monde["ops.json"] = "[{\"uuid\":";
+        bool refuse = false;
+        try { changer("operateur", "Lina", B, ""); } catch (TargetInvocationException) { refuse = true; }
+        Cas("serveur éteint : liste illisible, elle n'est pas remplacée", refuse && monde["ops.json"] == "[{\"uuid\":");
+    }
+
     // Mise à jour d'un serveur PvP (Pvp.cs) : le plugin le plus récent gagne, ce que le groupe a choisi reste.
     static void Pvp(Assembly exe)
     {
@@ -232,6 +255,7 @@ class EssaiReglages : EssaiCommun
 
         Lanceur(exe);
         Transfert(exe);
+        JoueursEteint(exe);
         Pvp(exe);
 
         Console.WriteLine();

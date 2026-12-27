@@ -90,7 +90,7 @@ const DROITS = { heberger: true, reglages: true, sauvegardes: true, joueurs: tru
 const DROITS_NEUF = Object.fromEntries(Object.keys(DROITS).map((k) => [k, k === "heberger"]));
 const PANNE_COURTE = 60 * 60 * 1000;   // retirer la permission ne coupe pas une partie en cours
 // Ce pour quoi une appli prend la place (/prendre) : la permission qu'il faut, null si c'est l'entretien du serveur.
-const POUR = { heberger: "heberger", reglages: "reglages", sauvegardes: "sauvegardes", mods: "mods", plugins: null, rattrapage: null, reparation: null };
+const POUR = { heberger: "heberger", reglages: "reglages", sauvegardes: "sauvegardes", mods: "mods", joueurs: "joueurs", plugins: null, rattrapage: null, reparation: null };
 const PERSONNES_MAX = 200;
 // Offre gratuite de Cloudflare : 10 ms de calcul par requête dans un Worker, 30 s dans un Durable Object, et
 // 1 000 appels à R2 dans les deux. Une installation guidée (liaison CALCUL_A_PART) confie donc ce qui
