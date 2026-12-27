@@ -1200,29 +1200,35 @@ namespace Cloudex
         static void RecevoirPar(string hash, string temporaire, string salon, int silence, CancellationToken annulation, long maxi, Action recoit)
         {
             var req = Requete("GET", "/objet/" + hash, salon, silence);
-            string obtenu;
             using (annulation.Register(() => { try { req.Abort(); } catch { } }))
             using (var rep = Repondre(req, salon == null))
-            using (var gz = new GZipStream(rep.GetResponseStream(), CompressionMode.Decompress))
+            {
+                recoit();
+                double part = maxi == long.MaxValue ? 0 : (double)rep.ContentLength / Math.Max(1, maxi - MargeTaille);   // octets du réseau par octet décompressé
+                using (var passage = Descendant.Suivre(rep.ContentLength))
+                    Deballer(rep.GetResponseStream(), hash, temporaire, annulation, maxi, n => { recoit(); Interlocked.Add(ref octets, n); passage.Octets((long)(n * part)); });
+            }
+        }
+
+        // Décompresse un objet dans « temporaire » ; erreur si le contenu n'a pas cette empreinte.
+        public static void Deballer(Stream source, string hash, string temporaire, CancellationToken annulation, long maxi, Action<int> recoit = null)
+        {
+            string obtenu;
+            using (var gz = new GZipStream(source, CompressionMode.Decompress))
             using (var sortie = new FileStream(temporaire, FileMode.Create, FileAccess.Write))
             using (var sha = SHA256.Create())
             {
-                recoit();
-                using (var passage = Descendant.Suivre(rep.ContentLength))
                 using (var crypto = new CryptoStream(sortie, sha, CryptoStreamMode.Write))
                 {
                     var tampon = new byte[8192];   // GZipStream ne rend la main que plein : plus grand, une ligne lente a l'air muette
                     int n;
                     long recu = 0;
-                    double part = maxi == long.MaxValue ? 0 : (double)rep.ContentLength / Math.Max(1, maxi - MargeTaille);   // octets du réseau par octet décompressé
                     while ((n = gz.Read(tampon, 0, tampon.Length)) > 0)
                     {
                         annulation.ThrowIfCancellationRequested();
-                        recoit();
-                        Interlocked.Add(ref octets, n);
+                        if (recoit != null) recoit(n);
                         if ((recu += n) > maxi) throw new InvalidDataException("un fichier du cloud est plus gros que prévu");
                         crypto.Write(tampon, 0, n);
-                        passage.Octets((long)(n * part));
                     }
                 }
                 obtenu = Hex(sha.Hash);
@@ -2074,19 +2080,24 @@ namespace Cloudex
                     try { File.Delete(chemin); }
                     catch { }
                 }
-            long recus = 0;
+            long recus = 0, repris = 0;
             int refus = Nuage.TronconsRefuses;
             var ici = RegionsIci(aRecevoir, fichiers);
-            Nuage.EnParallele(objets, Nuage.TransfertsDAvance, f =>
-            {
-                annulation.ThrowIfCancellationRequested();
-                string recu = Path.Combine(Reception, f.H);
-                if (File.Exists(recu)) return;
-                RecevoirObjet(f, recu, ici, fichiers, annulation);
-                Interlocked.Add(ref recus, f.T);
-            });
+            Nuage.EnParallele(objets, Nuage.TransfertsDAvance, f => Obtenir(f, ici, fichiers, annulation, false, ref recus, ref repris));
             DireRefus(refus);
-            return recus;
+            return recus + repris;
+        }
+
+        // Met un contenu dans le dossier de réception, où il n'arrive qu'entier et vérifié : déjà là (essai annulé), repris d'une
+        // sauvegarde de ce PC (retour à une sauvegarde), sinon téléchargé.
+        void Obtenir(Fichier f, Dictionary<string, string> ici, Dictionary<string, Fichier> fichiers, CancellationToken annulation, bool insister, ref long recus, ref long repris)
+        {
+            annulation.ThrowIfCancellationRequested();
+            string recu = Path.Combine(Reception, f.H);
+            if (File.Exists(recu)) return;
+            if (SauvegardesLocales.Poser(Ici.Sauvegardes, f.H, recu, annulation)) { Interlocked.Add(ref repris, f.T); return; }
+            RecevoirObjet(f, recu, ici, fichiers, annulation, insister);
+            Interlocked.Add(ref recus, f.T);
         }
 
         void DireRefus(int avant)
@@ -2113,20 +2124,18 @@ namespace Cloudex
             string reception = Reception;
             Directory.CreateDirectory(reception);
             var objets = Objets(aTelecharger);
-            long total = objets.Sum(f => f.T), fait = 0;
+            long total = objets.Sum(f => f.T), fait = 0, recus = 0, repris = 0;
             dire("Récupération du monde…", 0, total);
             int refus = Nuage.TronconsRefuses;
             var ici = RegionsIci(aTelecharger, fichiers);
             Nuage.EnParallele(objets, Nuage.Transferts, f =>
             {
-                annulation.ThrowIfCancellationRequested();
-                string recu = Path.Combine(reception, f.H);
-                // Déjà reçu lors d'un essai annulé : un fichier n'y arrive qu'entier et vérifié.
-                if (!File.Exists(recu)) RecevoirObjet(f, recu, ici, fichiers, annulation, insister);
+                Obtenir(f, ici, fichiers, annulation, insister, ref recus, ref repris);
                 dire("Récupération du monde…", Interlocked.Add(ref fait, f.T), total);
             });
             annulation.ThrowIfCancellationRequested();
             DireRefus(refus);
+            if (repris > 0) Journal("[Appli] Monde repris en partie des sauvegardes de ce PC : " + (repris >> 10) + " Ko, et " + (recus >> 10) + " Ko du cloud.");
 
             // Mise en place. Un même contenu à plusieurs chemins : copié, le dernier déplacé.
             foreach (var groupe in aTelecharger.GroupBy(e => e.Value.H, StringComparer.OrdinalIgnoreCase))
