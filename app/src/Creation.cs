@@ -982,7 +982,7 @@ namespace Cloudex
                 // Ligne vide : absorbe un éventuel BOM, sinon « stop » ne serait pas reconnu.
                 try { entree.WriteLine(); }
                 catch { }
-                // Un monde importé peut être à convertir : un gros monde prend des minutes.
+                // Un monde importé peut être à convertir d'abord, sur un disque lent.
                 var limite = DateTime.Now.AddMinutes(importe ? 30 : mods != null ? 20 : 5);
                 while (!pret.IsSet && !p.HasExited && DateTime.Now < limite && !Annulation.IsCancellationRequested) pret.Wait(500);
                 bool ok = pret.IsSet;
