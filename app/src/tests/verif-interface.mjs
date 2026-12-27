@@ -92,7 +92,7 @@ for (const f of pages.filter((f) => f.startsWith("site/"))) {
 }
 // Une phrase qui demande à la personne de faire ce que Cloudex peut faire seul. Celles-ci restent : ne rien ajouter sans raison,
 // retirer d'ici celles qui partent.
-const A_FAIRE = /(?:[Rr]echarge|[Aa]ctualise) (?:la|ta) page|[Rr]econnecte-toi|[Cc]onnecte-toi de nouveau|\b(?:[Oo]uvre|[Rr]ouvre|[Ll]ance|[Rr]elance) Cloudex\b(?!\.exe| toi-même)|\b[Oo]uvre-le(?: là-bas)?, puis/;
+const A_FAIRE = /(?:[Rr]echarge|[Aa]ctualise) (?:la|ta) page|[Rr]econnecte-toi|[Cc]onnecte-toi de nouveau|\b(?:[Oo]uvre|[Rr]ouvre|[Ll]ance|[Rr]elance) Cloudex\b(?!\.(?:exe|zip)| toi-même)|\b[Oo]uvre-le(?: là-bas)?, puis/;
 const DEMANDEES = new Set([
   "Ton PC ne répond pas. Ouvre Cloudex dessus, puis réessaie.",
   "Ouvre Cloudex sur ton PC pour créer un serveur.",
