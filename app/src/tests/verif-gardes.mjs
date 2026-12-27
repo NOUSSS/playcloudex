@@ -12,7 +12,7 @@ const gardee = (source, marge) => (debut, garde, quoi) => { const c = corps(sour
 const appli = gardee(cs, "        "), worker = gardee(jeu, "");
 
 // Publier sans partir du dossier de ce PC passerait devant une partie pas encore envoyée.
-for (const m of ["async void MajPluginsSeule()", "async void ChangerReglages(Dictionary<string, object> message)", "async Task<string> FaireRetour(string id)", "public bool PartieAEnvoyer(long generation)"])
+for (const m of ["async void MajPluginsSeule()", "async void ChangerReglages(Dictionary<string, object> message)", "async Task<string> FaireRetour(string id)", "public bool PartieAEnvoyer(long generation)", "void ExigerMondeLibre()"])
   appli(m, /\bsync(hro)?\.EnvoiEnAttente/, "ne teste pas synchro.EnvoiEnAttente");
 
 // « save-all flush » fige le jeu jusqu'à la dernière écriture ; sans lui, la copie prend des tronçons à moitié écrits.

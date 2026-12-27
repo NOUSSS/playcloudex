@@ -141,6 +141,8 @@ await recent("Colocataire", "7.0.0.1"); await recent("Colocataire", "7.0.0.1");
 r = await appel("/acces/decider", { pseudo: "MaloTV", decision: "bannir" });
 t = [await recent("Colocataire", "7.0.0.1"), await recent("malotv", "7.0.0.4"), await recent("Autre", "7.0.0.4")];
 verifie("banni : son colocataire joue encore, et l'hôte le sait", t[0].entre === true && r.j.partage.includes("Colocataire"), [t, r.j.partage]);
+r = await appel("/acces/decider", { pseudo: "MaloTV", decision: "bannir" });
+verifie("déjà banni par le monde envoyé : l'hôte sait encore qui joue sur la même connexion", r.j.partage.includes("Colocataire"), r.j.partage);
 verifie("banni d'une autre connexion : elle se ferme aussi", t[1].raison === "refuse" && dit(t[1], "Tu es banni de Petit Bois") && t[2].raison === "refuse" && dit(t[2], "Ta connexion est bannie", "MaloTV"), t);
 await appel("/acces/decider", { pseudo: "MaloTV", decision: "debannir" });
 t = [await recent("MaloTV", "7.0.0.4"), await recent("MaloTV", "7.0.0.1"), await recent("Autre", "7.0.0.4")];

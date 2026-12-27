@@ -91,7 +91,7 @@ const DROITS = { heberger: true, reglages: true, sauvegardes: true, joueurs: tru
 const DROITS_NEUF = Object.fromEntries(Object.keys(DROITS).map((k) => [k, k === "heberger"]));
 const PANNE_COURTE = 60 * 60 * 1000;   // retirer la permission ne coupe pas une partie en cours
 // Ce pour quoi une appli prend la place (/prendre) : la permission qu'il faut, null si c'est l'entretien du serveur.
-const POUR = { heberger: "heberger", reglages: "reglages", sauvegardes: "sauvegardes", mods: "mods", plugins: null, rattrapage: null, reparation: null };
+const POUR = { heberger: "heberger", reglages: "reglages", sauvegardes: "sauvegardes", mods: "mods", joueurs: "joueurs", plugins: null, rattrapage: null, reparation: null };
 const PERSONNES_MAX = 200;
 // Offre gratuite de Cloudflare : 10 ms de calcul par requête dans un Worker, 30 s dans un Durable Object, et
 // 1 000 appels à R2 dans les deux. Une installation guidée (liaison CALCUL_A_PART) confie donc ce qui
@@ -4645,7 +4645,9 @@ export class Coordinateur {
         const decision = corps.decision;
         let partage = [];
         if (decision === "bannir") {
-          if (!refuse) partage = bannirAcces(a, cle, d ? d.pseudo : pseudo, t, { par });
+          // Banni serveur éteint : le monde envoyé l'a déjà fait refuser, sans dire par qui.
+          if (refuse) { partage = fermerConnexions(a, cle, Object.keys(refuse.ips || {}), t); refuse.par = refuse.par || par; }
+          else partage = bannirAcces(a, cle, d ? d.pseudo : pseudo, t, { par });
         } else if (decision === "debannir") debannirAcces(a, cle, par, t);
         // Le personnage de « ancien » vient de passer à « pseudo » (MemeJoueur.cs) : ses connexions aussi. L'ancien pseudo reste
         // pris et renvoie au nouveau.
