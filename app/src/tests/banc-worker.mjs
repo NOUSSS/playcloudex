@@ -1,7 +1,7 @@
 // Banc en mémoire pour le Worker cloudex-serveurs : R2 et Durable Objects factices, aucun réseau.
 import { createHash, randomBytes } from "node:crypto";
 import { syncBuiltinESMExports } from "node:module";
-import zlib, { deflateSync, gunzipSync, gzipSync, inflateSync } from "node:zlib";
+import zlib, { deflateRawSync, deflateSync, gunzipSync, gzipSync, inflateRawSync, inflateSync } from "node:zlib";
 const [, , chemin] = process.argv;
 const h = (c) => c.repeat(64);
 const mod = await import(chemin);
@@ -431,6 +431,29 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
   }
   r = await envoi("PUT", sha(Buffer.from("x")), hAncien, 1e9, morceaux(court, [10]));
   verifie("différence : taille hors bornes refusée", r.statut === 400, r);
+  // Par la différence des tronçons (/objet/<sha>/troncons, regions.js).
+  {
+    const { difference } = await import(new URL("regions.js", new URL(chemin, "file:///")));
+    const region = (graine) => { const r = Buffer.alloc(6 * S); for (let i = 0; i < 4; i++) { const z = deflateSync(Buffer.from("tronçon " + i + " " + "bloc ".repeat(500) + (i < 2 ? graine : ""))); r.writeUInt32BE((2 + i) << 8 | 1, 4 * i); r.writeUInt32BE(z.length + 1, (2 + i) * S); r[(2 + i) * S + 4] = 2; z.copy(r, (2 + i) * S + 5); } return r; };
+    const vieille = region("a"), jouee = region("b"), cible = sha(jouee), cle = "banc/objets/" + cible;
+    const troncons = (methode, corps, base = sha(vieille)) => W.fetch(new Request("https://banc/objet/" + cible + "/troncons", { method: methode, body: corps, headers: { ...qui, "x-base": base, "x-taille": String(jouee.length) } }), env, {});
+    objets.set("banc/objets/" + sha(vieille), new Uint8Array(gzipSync(vieille)));
+    const bonne = Buffer.from(difference(vieille, jouee)), ouverte = inflateRawSync(bonne), casse = [];
+    // Un octet changé ne donne jamais une autre région que la bonne.
+    const abimer = async (corps) => { const s = (await troncons("PUT", corps)).status, o = objets.get(cle); if (s === 200 ? sha(gunzipSync(o)) !== cible : s !== 400 && s !== 422 || o) casse.push(s); objets.delete(cle); return s; };
+    let refus = 0;
+    for (let k = 0; k < 300; k++) { const b = Buffer.from(ouverte); b[k % 2 ? 8 + k % 40 : (k * 7919) % b.length] ^= 1 + k % 255; refus += await abimer(deflateRawSync(b)) !== 200; }
+    for (const b of [randomBytes(500), bonne.subarray(0, 40), Buffer.alloc(0)]) refus += await abimer(b) === 400;
+    verifie("tronçons : une différence abîmée est refusée, rien de rangé (" + refus + " sur 303)", !casse.length && refus > 250, casse.slice(0, 5));
+    verifie("tronçons : version d'avant ou région absente → 404 base", (await troncons("PUT", bonne, "0".repeat(64))).status === 404 && (await troncons("GET")).status === 404);
+    objets.set(cle, new Uint8Array(gzipSync(jouee)));
+    const rendue = await troncons("GET"), dif = Buffer.from(await rendue.arrayBuffer());
+    verifie("tronçons : la différence se reçoit, bien plus petite", rendue.status === 200 && dif.equals(bonne) && dif.length < 200, [rendue.status, dif.length]);
+    env.SANS_TRONCONS = "1";
+    const coupes = await Promise.all([troncons("GET"), troncons("PUT", bonne)].map(async (x) => { const y = await x; return y.status + (await y.json()).erreur; }));
+    delete env.SANS_TRONCONS;
+    verifie("tronçons : le secret SANS_TRONCONS les coupe, comme un Worker d'avant", coupes.every((x) => x === "404route"), coupes);
+  }
   // Plusieurs à la fois : deux reconstructions au plus, les autres refusées tout de suite (429, l'appli
   // réessaie), jamais mises en attente sur une autre requête (workerd les couperait). Puis tout repasse.
   const lot = Array.from({ length: 6 }, () => { const o = Buffer.from(ancien); randomBytes(S).copy(o, 7 * S); return o; });
@@ -762,6 +785,7 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
     verifie("lectures de R2 : six à la fois au plus par requête (passe par aLaFois)", !large.length, large);
   } finally { SEAU.get = vraiGet; }
 }
+verifie("tronçons : calculés à part sur toutes les offres (2 s au pire, un Worker gratuit n'a que 10 ms)", instances.has("calcul:envoi:banc") && instances.has("calcul:reception:banc"), [...instances.keys()]);
 if (env.CALCUL_A_PART) verifie("installation guidée : envois et page calculés à part", instances.has("calcul:envoi:banc") && instances.has("calcul:page:banc"), [...instances.keys()]);
 console.log(`\n${ok} réussis, ${ko} en échec`);
 process.exit(ko ? 1 : 0);
