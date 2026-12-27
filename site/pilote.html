@@ -706,6 +706,7 @@
   window.Cloudex = { page, surCompte: (f) => surCompte.push(f), actions: ACTIONS, surRefus, refuser, avisRefus, ordre: ordreA, garder: () => { gardee = true; }, ctx, redessiner, fenetre, dire, LOGOS, avecLogos, el, poster, telephone, chemin, objet, PHRASE, APPAREIL };
   // Après les autres morceaux : leurs pages sont déjà inscrites. « interactive » passe avant le premier affichage.
   document.addEventListener("readystatechange", ouvrirDeMemoire, { once: true });
-  setTimeout(partirDici, 0);
+  // La page lue en entier : le ticket ne sert qu'une fois, et un morceau manquant (SECOURS, worker.js) la recharge avant.
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", partirDici, { once: true }); else setTimeout(partirDici, 0);
 })();
 </script>

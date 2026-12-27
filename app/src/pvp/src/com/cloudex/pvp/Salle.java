@@ -38,6 +38,7 @@ final class Salle {
     final Mode mode;
     final int ox, oz, couleur;
     final Parcours parcours;
+    boolean prete;    // bâtie (Travaux)
 
     Salle(Mode mode, int n, int ox, int oz) {
         this.mode = mode; this.ox = ox; this.oz = oz;

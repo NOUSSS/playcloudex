@@ -79,6 +79,14 @@ namespace Cloudex
                 && nom.Length == s.Length + 1 + FormatDate.Length);
         }
 
+        static bool DateDuNom(string nom, out DateTime date)
+        {
+            string sorte = SorteDe(nom);
+            date = DateTime.MaxValue;
+            return sorte != null && DateTime.TryParseExact(nom.Substring(sorte.Length + 1), FormatDate,
+                CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out date);
+        }
+
         static long Epoque(DateTime local)
         {
             return (long)(local.ToUniversalTime() - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds;
@@ -155,14 +163,12 @@ namespace Cloudex
                 foreach (var zip in Directory.GetFiles(dossier, "*.zip").OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
                 {
                     string nom = Path.GetFileNameWithoutExtension(zip);
-                    string sorte = SorteDe(nom);
                     DateTime date;
-                    if (sorte == null || !DateTime.TryParseExact(nom.Substring(sorte.Length + 1), FormatDate,
-                        CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out date)) continue;
+                    if (!DateDuNom(nom, out date)) continue;
                     try
                     {
                         Directory.CreateDirectory(Objets(dossier));
-                        var p = new PointSauvegarde { Nom = nom, Sorte = sorte, Date = Epoque(date) };
+                        var p = new PointSauvegarde { Nom = nom, Sorte = SorteDe(nom), Date = Epoque(date) };
                         using (var archive = ZipFile.OpenRead(zip))
                             foreach (var entree in archive.Entries)
                             {
@@ -428,11 +434,28 @@ namespace Cloudex
             catch (UnauthorizedAccessException) { return 0; }
         }
 
-        // Heure de la dernière sauvegarde de ce PC (sauvegarde sans doublons ou zip), ou null.
+        // Heure de la dernière sauvegarde de ce PC (sauvegarde sans doublons ou zip), ou null. Appelée sur le fil de la
+        // fenêtre : ne décode pas les listes dont le nom (l'heure de fin) dit déjà qu'elles sont plus anciennes.
         public static DateTime? Derniere(string dossier)
         {
-            var p = Lister(dossier).FirstOrDefault();
-            DateTime? d = p == null ? (DateTime?)null : new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(p.Date).ToLocalTime();
+            DateTime? d = null;
+            var noms = new List<KeyValuePair<DateTime, string>>();
+            if (Directory.Exists(Points(dossier)))
+                foreach (var f in Directory.GetFiles(Points(dossier), "*.json"))
+                {
+                    DateTime fin;
+                    noms.Add(new KeyValuePair<DateTime, string>(DateDuNom(Path.GetFileNameWithoutExtension(f), out fin) ? fin : DateTime.MaxValue, f));
+                }
+            foreach (var n in noms.OrderByDescending(n => n.Key))
+            {
+                if (n.Key <= d) break;
+                try
+                {
+                    var t = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(PointSauvegarde.Depuis(null, Json.Lire(n.Value)).Date).ToLocalTime();
+                    if (d == null || t > d) d = t;
+                }
+                catch { }
+            }
             if (Directory.Exists(dossier))
                 foreach (var z in new DirectoryInfo(dossier).GetFiles("*.zip"))
                     if (d == null || z.LastWriteTime > d) d = z.LastWriteTime;
