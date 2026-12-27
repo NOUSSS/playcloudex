@@ -873,9 +873,13 @@ async function routeCompte(action, requete, env, o) {
 
 const imagesOctets = {};
 
+// env.apresReponse(promesse) laisse un travail finir une fois la réponse partie, dans le Worker comme dans le Gardien.
+const avecSuite = (env, contexte) => ({ ...env, apresReponse: (p) => contexte.waitUntil(p) });
+
 // « autres » : les routes de ce Worker-ci ; sa réponse, ou rien.
 export const entree = (source, autres) => ({
-  async fetch(requete, env) {
+  async fetch(requete, envNu, contexte) {
+    const env = avecSuite(envNu, contexte);
     const url = new URL(requete.url), o = url.origin, chemin = url.pathname, post = requete.method === "POST";
     try {
       if (requete.method === "OPTIONS") return cors(new Response(null, { status: 204 }));
@@ -934,7 +938,7 @@ export class Gardien {
   constructor(etat, env) {
     this.etat = etat;
     this.st = etat.storage;
-    this.env = env;
+    this.env = avecSuite(env, etat);
     this.echecs = [];                 // dates des phrases fausses (tout le monde)
     this.alarmeVue = false;
   }
