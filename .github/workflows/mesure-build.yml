@@ -1,0 +1,33 @@
+# Temporaire : nouveau build de Paper sous le vrai Windows, cette branche seulement. Aucun secret, rien d'envoyé.
+name: Mesure build
+on:
+  push:
+    branches: ['claude/project-thread-37kuis-mesure-build']
+permissions:
+  contents: read
+concurrency:
+  group: mesure-build
+  cancel-in-progress: true
+jobs:
+  mesure:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        quoi: [temps, cas, gene]
+    name: ${{ matrix.quoi }}
+    env:
+      ANCIEN: 52d430a
+      QUOI: ${{ matrix.quoi }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - shell: pwsh
+        run: ./mesure/build.ps1
