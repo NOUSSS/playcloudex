@@ -340,7 +340,7 @@
     const visiteur = html.classList.contains("pl-visiteur"), code = (localStorage.getItem("cloudex-code-" + S.id) || "").trim().toUpperCase().replace(/[^0-9A-Z]+/g, "-"), heberge = !connecter && libre();
     const lien = "cloudex://" + (visiteur ? "relier/" : "fond/") + S.id + (CHEZ || (code && /^[a-z0-9.-]+$/.test("{{SITE}}") ? "@{{SITE}}" : "")) + (code ? "?code=" + encodeURIComponent(code) : "");
     oublier();
-    const f = fenetre({ titre: "Cloudex démarre" }), erreur = zoneErreur(), sansCode = !(CHEZ && code), INVITATION = "Il te faut un lien d’invitation. Demande-le à celui qui a créé ce serveur.";
+    const f = fenetre({ titre: "Cloudex démarre" }), erreur = zoneErreur(), sansCode = !(CHEZ && code), avecCode = code && (visiteur || installer), INVITATION = "Colle le lien d’invitation de ton pote. Cloudex se télécharge ensuite.";
     const appeler = () => { if (heberge) vouloir(); montrer("ouvre"); location.href = lien; };
     let suivi = "";   // la suite se passe ailleurs : « installe » (la fenêtre Cloudex), « ailleurs » (un autre onglet)
     const quitter = (e, ...contenu) => {
@@ -358,8 +358,8 @@
       if (e === "installe") return quitter(e, sansCode ? "Ça continue dans Cloudex" : "Installe Cloudex", el("ol", { class: "po-pas" },
         el("li", {}, "Dézippe Cloudex.zip.", el("small", { texte: "Il est dans tes téléchargements. Mets le dossier où tu veux, par exemple dans Documents." })),
         el("li", {}, "Ouvre Cloudex.exe.", el("small", { texte: "Si Windows a protégé ton PC : « Informations complémentaires », puis « Exécuter quand même »." })),
-        !sansCode ? el("li", {}, "Reviens ici.", el("small", {}, bouton("Ouvrir Cloudex", "principal", () => { suivi = ""; attend = 0; f.classList.remove("po-suite"); appeler(); }))) : !visiteur && el("li", { texte: "Choisis « Retrouver mes serveurs » et tape ta phrase." }),
-        sansCode && el("li", {}, "Suis sa fenêtre.", el("small", { texte: (heberge && visiteur && code ? "Elle démarre le serveur toute seule. " : "") + FERMER }))), erreur,
+        !sansCode ? el("li", {}, "Reviens ici.", el("small", {}, bouton("Ouvrir Cloudex", "principal", () => { suivi = ""; attend = 0; f.classList.remove("po-suite"); appeler(); }))) : !visiteur && CHEZ && el("li", { texte: "Choisis « Retrouver mes serveurs » et tape ta phrase." }),
+        sansCode && el("li", {}, "Suis sa fenêtre.", el("small", { texte: (CHEZ ? "" : !avecCode ? "Tes serveurs reviennent si Cloudex était déjà sur ce PC. Sinon, " + (visiteur ? "il te faudra le lien d’invitation de ton pote. " : "choisis « Retrouver mes serveurs » et tape ta phrase. ") : heberge ? "Elle démarre le serveur toute seule. " : "") + FERMER }))), erreur,
         el("button", { type: "button", class: "po-encore", texte: "Télécharger à nouveau", clic: (ev) => telecharger(ev.currentTarget) }));
       const fin = (...b) => el("div", { class: "pl-fin" }, bouton("Annuler", "", () => f.close()), ...b), suite = visiteur ? "La page se rouvre connectée" + (heberge ? ", et le serveur démarre tout seul." : ".") : "Reste ici, le serveur démarre tout seul juste après.";
       const contenu = e === "ouvre" ? ["Cloudex démarre", el("p", { texte: "Si le navigateur demande, accepte d’ouvrir Cloudex. " + suite }), roue("En attente de Cloudex…"), erreur, fin(bouton("Installer Cloudex", "", telecharger))]
@@ -388,7 +388,7 @@
       if (CHEZ) location.href = document.getElementById("lienTelecharger").href;   // installation guidée : Cloudex se prend dans ses versions publiques
       else {
         const r = await faire(b, erreur, async () => {
-          const rep = await fetch("/telecharger", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(visiteur || code ? { id: S.id, code: code || undefined, heberger: heberge } : {}) });
+          const rep = await fetch("/telecharger", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(visiteur || avecCode ? { id: S.id, code: code || undefined, heberger: heberge } : {}) });
           if (rep.status === 403) return "invitation";
           if (!rep.ok) throw new Error(rep.status === 429 ? "Trop d’essais. Attends une minute." : "Le téléchargement n’a pas marché. Réessaie.");
           return rep.blob();

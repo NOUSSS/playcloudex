@@ -113,7 +113,7 @@ function lirePhrase(texte) {
   const bouts = sansAccent(String(texte || "").slice(0, 300).replace(/@.*$/s, "")).split(/[^a-z]+/).filter(Boolean);
   if (bouts.length !== 4) return { erreur: "Il faut les 4 mots de ta phrase." };
   const inconnu = bouts.find((b) => !INDEX_MOTS.has(b));
-  if (inconnu) return { erreur: "« " + inconnu.slice(0, 30) + " » n'est pas un mot des phrases de Cloudex : vérifie l'orthographe." };
+  if (inconnu) return { erreur: "« " + inconnu.slice(0, 30) + " » n'est pas un mot des phrases de Cloudex. Vérifie l'orthographe." };
   return { mots: bouts.map((b) => MOTS[INDEX_MOTS.get(b)]), cle: bouts.join(" ") };
 }
 const empreintePhrase = (env, p) => empreinte(env, "phrase:" + p.cle);
