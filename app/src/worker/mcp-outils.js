@@ -77,7 +77,7 @@ async function serveurDe(ctx, demande, jeux) {
   const jeu = s.jeu || "minecraft";
   if (jeux && !jeux.includes(jeu)) throw new ErreurOutil((s.nom || id) + " est un serveur " + NOMS_JEU[jeu] + " : cet outil ne sert que pour " + jeux.map((j) => NOMS_JEU[j]).join(" et ") + ".");
   const srv = { id, s, nom: s.nom || id, jeu, masques: masquesDe(ctx, s) };
-  // Le choix de l'admin vaut pour tous les outils : aucun ne lit un serveur sans passer ici.
+  // Aucun outil ne lit un serveur sans passer ici : « Autoriser l'IA », ou l'agent de l'admin.
   srv.lien = await ordreJeu(ctx, srv, { quoi: "etat" });
   if (!srv.lien.ia) throw new ErreurOutil(srv.nom + " : " + PAS_AUTORISEE + ".");
   return srv;
@@ -913,21 +913,23 @@ async function appelerJeu(ctx, srv, ordre) {
       { method: "POST", headers: { "x-salon": srv.id, ...(compte ? { "x-compte": compte } : {}), "content-type": "application/json" }, body: JSON.stringify({ ...ordre, agent: ctx.agent || "" }) }))).json();
   } catch (e) { return { ok: false, erreur: "panne" }; }
 }
-function refusJeu(r) {
+function refusJeu(r, lit) {
   if (r.texte) return r.texte.replace(/\.$/, "");
-  if (r.erreur === "ia") return PAS_AUTORISEE;
+  if (r.erreur === "ia") return lit ? PAS_CONSTRUIRE : PAS_AUTORISEE;
   if (r.erreur === "direct") return r.heberge ? "le serveur démarre, ou l'hôte n'a pas le Cloudex qu'il faut (Paper seulement, ni Fabric, ni NeoForge, ni PvP)" : "personne n'héberge ce serveur en ce moment";
   return "le serveur ne répond pas en direct";
 }
 async function ordreJeu(ctx, srv, ordre) {
   const r = await appelerJeu(ctx, srv, ordre);
   if (r.ok) return r;
-  const t = refusJeu(r);
+  const t = refusJeu(r, srv.lien && srv.lien.ia);
   throw new ErreurOutil(t[0].toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? "" : "."));
 }
 
-const PAS_AUTORISEE = "l'IA n'est pas autorisée sur ce serveur : l'admin peut l'autoriser sur le site Cloudex, page du serveur, Réglages, « Autoriser l'IA »";
-const ligneDirect = (r) => (r.direct ? "Jeu en direct : ouvert, tu peux aussi y construire" : "Jeu en direct : fermé, " + refusJeu({ erreur: "direct", heberge: r.heberge }));
+const REGLAGE_IA = "sur le site Cloudex, page du serveur, Réglages, « Autoriser l'IA »";
+const PAS_AUTORISEE = "l'IA n'est pas autorisée sur ce serveur : l'admin peut l'autoriser " + REGLAGE_IA;
+const PAS_CONSTRUIRE = "tu peux lire ce serveur, pas y construire : l'admin peut l'autoriser " + REGLAGE_IA;
+const ligneDirect = (r) => (r.direct ? "Jeu en direct : ouvert" + (r.construit === false ? "" : ", tu peux aussi y construire") : "Jeu en direct : fermé, " + refusJeu({ erreur: "direct", heberge: r.heberge }));
 
 // Ce qui n'est pas le sol, pour le relief.
 const PLANTES = /_(leaves|log|stem|sapling|tulip|carpet|mushroom)$|^(vine|short_grass|tall_grass|short_dry_grass|tall_dry_grass|fern|large_fern|bush|firefly_bush|dead_bush|bamboo|sugar_cane|snow|cactus|cocoa|leaf_litter|wildflowers|dandelion|poppy|blue_orchid|allium|azure_bluet|oxeye_daisy|cornflower|lily_of_the_valley|sunflower|lilac|rose_bush|peony|lily_pad|pumpkin|melon|bee_nest|sweet_berry_bush|pink_petals|mangrove_roots)$/;

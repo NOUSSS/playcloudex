@@ -603,6 +603,8 @@
   .adresse-form .erreur:empty { display: none; }
   /* L'hôte n'est plus là : ce qui s'est passé et ce qu'on peut faire. */
   .absence { margin-bottom: 20px; padding: 12px 16px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; color: var(--texte-2); }
+  .cestmoi { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; } .cestmoi[hidden] { display: none; }
+  .cestmoi .tete { width: 40px; height: 40px; flex: none; } .cestmoi p { flex: 1 1 220px; margin: 0; } .cestmoi p b { display: block; }
   .absence b { color: var(--texte); font-weight: 600; }
   .absence.alerte { border-color: var(--attente); }
   .dans-appli .absence { display: none; }   /* l'appli a déjà ses bandeaux */
@@ -1038,7 +1040,8 @@
   </section>
   <div class="ap-haut" id="apHaut" hidden></div>
   <p class="absence" id="absence" role="status" hidden></p>
-  <p class="aide" id="aideAppli" hidden>Rien ne s’ouvre ? Il faut Cloudex sur ce PC, lancé au moins une fois depuis sa dernière mise à jour. <a id="lienTelecharger" href="https://{{SITE}}/#acces">Télécharger Cloudex</a></p>
+  <div class="absence cestmoi" id="cestMoi" role="status" hidden></div>
+  <p class="aide" id="aideAppli" hidden>Rien ne s’ouvre ? Il faut Cloudex sur ce PC, lancé au moins une fois depuis sa dernière mise à jour. <a id="lienTelecharger" href="/telecharger">Télécharger Cloudex</a></p>
   <div class="tuiles" aria-live="polite">
     <div class="tuile etat" id="tuileEtat" data-mode="off">
       <h2>Serveur</h2><p class="chiffre" id="etat">…</p><p class="sous" id="etatSous">&nbsp;</p>
@@ -1459,7 +1462,7 @@
     try {
       const r = await fetch("/api/adresses", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: ID, code: garde }) });
       const j = await r.json();
-      if (j.adresses) { adresses = j.adresses; mdpInvite = j.motDePasse || null; deMemoire = false; garderAdresses(adresses); if (code) localStorage.setItem(CLE_CODE, code); }
+      if (j.adresses) { adresses = j.adresses; mdpInvite = j.motDePasse || null; deMemoire = false; garderAdresses(adresses); if (code) { localStorage.setItem(CLE_CODE, code); lireEssais(true); } }
       // Code gardé que l'admin a changé depuis : la connexion ou le compte suffisent peut-être.
       else if (garde && !code && r.status === 403) { localStorage.removeItem(CLE_CODE); return lireAdresses(); }
       else if (deMemoire && !code && j.erreur === "code") { adresses = deMemoire = false; garderAdresses(); }
@@ -1471,6 +1474,42 @@
       return "Le site ne répond pas. Réessaie.";
     }
   }
+  // Un pseudo refusé il y a peu parce qu'il vient d'une autre connexion : « Laisser entrer » la lui ouvre. Avec le code gardé ici, ou le compte.
+  const ESSAI_RECENT = 30 * 60000, passes = new Set();
+  let essaisLus = 0, essaiMontre = "";
+  async function lireEssais(tout) {
+    if (!d || !adresses || d.jeu === "palworld" || document.hidden || (!tout && Date.now() - essaisLus < SONDAGE)) return;
+    essaisLus = Date.now();
+    const l = await cestMoi({}).then((j) => j.essais || [], () => []), e = l.find((x) => Date.now() - x.quand < ESSAI_RECENT && !enJeu(x.pseudo) && !passes.has(x.pseudo + x.quand)), n = $("cestMoi");
+    if (e && n.contains(document.activeElement) && essaiMontre === e.pseudo + e.quand) return;
+    essaiMontre = e ? e.pseudo + e.quand : "";
+    n.hidden = !e;
+    if (!e) return;
+    const dire = (b, t) => { const p = el("p", {}, el("b", { texte: b }), t); n.replaceChildren(tete({ nom: e.pseudo }), p); };
+    // Un inconnu a pu taper ce pseudo : d'une autre connexion que cette page, pas de bouton à cliquer par erreur.
+    if (e.ici === false) return dire("Quelqu’un a essayé d’entrer avec " + e.pseudo + ", " + ilYa(e.quand) + ".", e.plusieurs ? "Plusieurs connexions ont essayé. C’est toi ? Ouvre cette page sur celle où tu joues, ou Cloudex." : "C’est toi ? Ouvre cette page sur la connexion Internet où tu joues.");
+    dire(e.pseudo + " n’a pas pu entrer, " + ilYa(e.quand) + ".", "Ce pseudo joue d’habitude depuis une autre connexion. Si c’est bien " + e.pseudo + ", laisse entrer.");
+    const non = el("button", { classe: "bouton voile", type: "button", texte: "Ignorer" }), oui = el("button", { classe: "bouton principal", type: "button", texte: "Laisser entrer" });
+    n.append(non, oui);
+    non.addEventListener("click", () => { passes.add(e.pseudo + e.quand); lireEssais(true); });
+    oui.addEventListener("click", () => travail(oui, async () => {
+      try { await cestMoi({ pseudo: e.pseudo, quand: e.quand }); dire(e.pseudo + " peut entrer.", "Il faut maintenant se reconnecter dans Minecraft."); }
+      catch (x) { dire("Pas encore.", x.message); }
+      passes.add(e.pseudo + e.quand);
+    }));
+  }
+  const REFUS_CESTMOI = { essai: "Reconnecte-toi dans Minecraft, puis reviens ici.", banni: "Cette connexion est bannie. Demande à l’hôte.", trop: "Trop d’essais. Attends une minute.",
+    plusieurs: "Plusieurs connexions ont essayé ce pseudo. Il faut ouvrir Cloudex sur le PC où on joue, puis se reconnecter.",
+    garde: "Ce pseudo a les commandes du jeu. Ouvre Cloudex sur le PC où tu joues, puis reconnecte-toi." };
+  // Page Joueurs aussi (joueurs.html), pour l'hôte.
+  async function cestMoi(corps) {
+    const r = await fetch("/api/cestmoi", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...corps, id: ID, code: localStorage.getItem(CLE_CODE) || undefined }) }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : {};
+    if (!j.ok) throw new Error(REFUS_CESTMOI[j.erreur] || "Le site ne répond pas. Réessaie.");
+    return j;
+  }
+  addEventListener("focus", () => lireEssais());
+  document.addEventListener("visibilitychange", () => lireEssais());
   const codeDuLien = (t) => (/#invite\/([0-9A-Za-z@-]+)/.exec(t) || ["", t])[1].replace(/@.*/, "").trim();   // comme codeInvite (poste.html)
   function ouvrirAdresse() {
     const champ = el("input", { classe: "adresse-code", placeholder: "https://…", autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "300" });
@@ -1552,6 +1591,7 @@
   }
 
   function dessinerEtat() {
+    if (!essaisLus) lireEssais();
     const retourAppli = document.querySelector(".ap-retour");
     if (retourAppli && d) retourAppli.replaceChildren(svg("retour"), d.nom);
     const h = d.hebergeur;
@@ -3221,8 +3261,7 @@
   // Repères : ajoutés, changés ou retirés avec le code du serveur (celui qu'on tape dans l'appli),
   // gardé dans ce navigateur après le premier essai réussi.
   let repereEnCours = null;
-  // Connexion reconnue (appli Cloudex ouverte sur cette connexion, ou joueur accepté depuis là) :
-  // pas de code à taper.
+  // Serveur du compte connecté : pas de code à taper.
   let reconnu = false;
   fetch("/api/reperes/droit?id=" + encodeURIComponent(ID)).then((r) => r.json()).then((j) => {
     reconnu = !!j.reconnu;
@@ -3253,7 +3292,7 @@
       localStorage.removeItem(CLE_CODE);
       reconnu = false;
       $("formRepere").hidden = false; $("rCodeBloc").hidden = false;
-      $("rErreur").textContent = code ? "Cette invitation n’ouvre pas ce serveur." : "Ta connexion n’est pas reconnue. Colle le lien d’invitation.";
+      $("rErreur").textContent = code ? "Cette invitation n’ouvre pas ce serveur." : "Connecte-toi, ou colle le lien d’invitation.";
       $("rCode").focus();
       return null;
     }
@@ -4093,7 +4132,7 @@
     const adresse = adresseUtilitaire();
     for (const a of document.querySelectorAll("a.util")) { a.hidden = !adresse; if (adresse) a.href = adresse; }
   }
-  window.CloudexServeur = { id: ID, adresse: ADRESSE, sur: !!META.dataset.adresse, lire, donnees: () => d, pvp: estPvp, version: () => (d && d.mods && d.mods.minecraft) || (joueurs && joueurs.monde && joueurs.monde.version) || null, utilitaire: adresseUtilitaire, mondeLu: () => !!d && (jeuAttendu() !== "minecraft" || !!joueurs), relire: () => rafraichir(), joueurs: () => (joueurs && joueurs.joueurs) || [], tete, ilYa, adresses: (code) => lireAdresses(code), console: () => (adresses && adresses.console) || null, brancher: dansAppli,
+  window.CloudexServeur = { id: ID, cestMoi, adresse: ADRESSE, sur: !!META.dataset.adresse, lire, donnees: () => d, pvp: estPvp, version: () => (d && d.mods && d.mods.minecraft) || (joueurs && joueurs.monde && joueurs.monde.version) || null, utilitaire: adresseUtilitaire, mondeLu: () => !!d && (jeuAttendu() !== "minecraft" || !!joueurs), relire: () => rafraichir(), joueurs: () => (joueurs && joueurs.joueurs) || [], tete, ilYa, adresses: (code) => lireAdresses(code), console: () => (adresses && adresses.console) || null, brancher: dansAppli,
     avatarPal: (pseudo) => { const j = joueurNomme(pseudo); return j && j.meilleurs && j.meilleurs[0] ? avatarPal(j).src : null; } };
   function dansAppli(appli) {
     const clic = (cible) => appli({ cloudex: "clic", cible });

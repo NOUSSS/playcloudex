@@ -190,16 +190,13 @@ try {
       { id: "g:41", date: t - 7200000, par: "Kenzo92", cloud: true, actuelle: false },
     ] });
     await page.locator("#svListe button", { hasText: "Revenir ici" }).first().click();
-    // Le monde recule pour tout le monde : rien ne part tant que le nom du serveur (« Test ») n'est pas tapé.
-    await page.keyboard.type("Tes");
-    await page.keyboard.press("Enter");
-    verifier("sauvegardes : pas de retour sans le nom du serveur tapé",
-      (await actions(page, "revenir")).length === 0 && await page.locator("#modalBoutons button", { hasText: "Revenir à cette sauvegarde" }).isDisabled());
-    await page.keyboard.type("T ");
+    // Le monde recule pour tout le monde : Entrée annule, il faut cliquer.
     await page.keyboard.press("Enter");
     await dessiner(page);
-    verifier("sauvegardes : Entrée avec le bon nom ferme la fenêtre (le bouton qui l'a ouverte ne se reclique pas)",
-      await page.evaluate(() => document.getElementById("modal").hidden));
+    verifier("sauvegardes : Entrée annule le retour, et le bouton qui a ouvert la fenêtre ne se reclique pas",
+      (await actions(page, "revenir")).length === 0 && await page.evaluate(() => document.getElementById("modal").hidden));
+    await page.locator("#svListe button", { hasText: "Revenir ici" }).first().click();
+    await page.locator("#modalBoutons button", { hasText: "Revenir à cette sauvegarde" }).click();
     const retours = await actions(page, "revenir");
     verifier("action : « revenir » dit pour quel serveur", retours.length === 1 && retours[0].pour === "test" && retours[0].id === "g:41", JSON.stringify(retours));
     await page.click("#ongletReglages");
