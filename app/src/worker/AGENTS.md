@@ -62,6 +62,12 @@
 - `/compte/retrouver` est la seule réponse qui rend des codes : à l'appli, contre la phrase.
 - Se déploie après `cloudex-serveurs` (il en lit les liaisons) ; banc : `app/src/tests/banc-mcp.mjs`.
 
+# Worker `cloudex-commun` (adresse MCP commune, mcp.playcloudex.com)
+
+- Un seul pour tous (`commun.js`), jamais en installation guidée. À déployer avant `cloudex-mcp`.
+- Un cloud connaît les phrases des comptes qu'il porte : seule celle d'un compte de son propre cloud ouvre aussi ceux des potes.
+- Clouds anciens et neufs s'y croisent : une route `/commun/` garde sa forme.
+
 # Worker `cloudex-rapports` (rapports de plantage)
 
 - Un seul pour toutes les applis, quel que soit le cloud du groupe (`rapports.js`, `deployer-rapports.ps1`) : aucune installation

@@ -1,4 +1,5 @@
-// Outils du MCP de Cloudex, en lecture seule. Chaque outil reçoit ctx = { env, ids (serveurs permis), admin }
+// Outils du MCP de Cloudex, en lecture seule. Chaque outil reçoit ctx = { env, ids (serveurs permis), admin, chez (nom de
+// ce cloud à côté de ceux des autres, par l'adresse commune) }
 // et rend du texte (une image pour un .png). Le monde lu est la dernière génération envoyée par l'hôte, pas
 // le jeu en direct.
 import {
@@ -51,7 +52,7 @@ export async function lireRegistre(env, frais) {
 export const normaliserCode = (code) => String(code || "").replace(/@.*$/s, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 
 export const NOMS_JEU = { minecraft: "Minecraft", palworld: "Palworld" };
-const simplifier = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+export const simplifier = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 
 // Le serveur demandé par Claude (identifiant ou nom), parmi ceux que le compte peut lire.
 async function serveurDe(ctx, demande, jeux) {
@@ -689,7 +690,7 @@ outil({
     const l = ["Heure de Paris : " + heure(maintenant)];
     ids.forEach((id, i) => {
       const s = registre.serveurs[id], e = etats[i];
-      l.push("", (s.nom || id) + " (serveur « " + id + " ») · " + NOMS_JEU[s.jeu || "minecraft"]);
+      l.push("", (s.nom || id) + " (serveur « " + id + (ctx.chez ? "@" + ctx.chez : "") + " ») · " + NOMS_JEU[s.jeu || "minecraft"]);
       l.push("  " + (e ? ligneHebergeur(e, maintenant) : "État indisponible."));
       if (e && e.generation) l.push("  Monde : génération " + e.generation + (e.majMonde ? ", envoyée le " + heure(e.majMonde) + " (" + ilYa(e.majMonde, maintenant) + ")" : "") + (e.parQui ? " par " + e.parQui : ""));
       const adr = Object.values(s.adresses || {}).filter((v) => typeof v === "string" && !/^[\d.:]+$/.test(v));
