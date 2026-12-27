@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import fs from "node:fs";
 import { fauxSite } from "./faux-site.mjs";
 import { enMorceaux, tour } from "./morceaux.mjs";
-import { attendre, dessiner, fixe, jusqua, suivre } from "./attente.mjs";
+import { attendre, dessiner, fixe, jusqua, laisserPasser, suivre } from "./attente.mjs";
 
 const depot = process.argv[2], captures = process.argv[3] || null;
 let chromium;
@@ -52,6 +52,43 @@ for (const [chemin, jeu] of [["/test", "minecraft"], ["/pal", "palworld"]]) {
   const r = await p.evaluate(() => ({ jeu: document.body.dataset.jeu, cartes: document.querySelectorAll("#cartes > li:not(.squelette)").length, squelettes: [...document.querySelectorAll("#page .squelette")].filter((x) => x.offsetParent).length }));
   verifie(chemin + " : la page s'affiche (" + jeu + ")", r.jeu === jeu && r.cartes > 0 && r.squelettes === 0 && !p.erreurs.length, { ...r, erreurs: p.erreurs });
   await fermer(p);
+}
+
+// ---------- la fenêtre Cloudex garde les gros styles et scripts (RETENIR et SECOURS, worker.js) ----------
+for (const appli of [true, false]) {
+  if (!tour()) continue;
+  const c = await contexteNeuf({ viewport: { width: 1280, height: 900 } });
+  if (appli) await c.addInitScript(() => { window.chrome = { webview: { postMessage() {}, addEventListener() {} } }; });
+  const p = suivre(await c.newPage()), erreurs = [], reseau = await c.newCDPSession(p);
+  await reseau.send("Network.enable");
+  const couper = (...urls) => reseau.send("Network.setBlockedURLs", { urls: ["https://*", ...urls] });   // route() se passerait du cache
+  await couper();
+  p.on("pageerror", (e) => erreurs.push(e.message));
+  p.on("console", (m) => { if (/Content Security Policy/.test(m.text())) erreurs.push(m.text().slice(0, 200)); });
+  // Rouvrir l'adresse affichée la recharge, donc entière : une page vide entre les deux.
+  const lus = async () => { await p.goto("about:blank"); await p.goto(B + "/pal"); await attendre(p); return p.evaluate(() => ({ dedans: document.querySelectorAll("[data-m]").length, gardes: document.querySelectorAll('script[src^="/m/"], link[href^="/m/"]').length, recus: performance.getEntriesByType("resource").filter((r) => r.name.includes("/m/") && r.transferSize).length, cartes: document.querySelectorAll("#cartes > li:not(.squelette)").length })); };
+  const avant = await lus();
+  if (appli) await p.waitForFunction(() => [...document.querySelectorAll("[data-m]")].every((e) => document.cookie.includes(e.dataset.m)), null, { timeout: 20000 }).catch(() => {});
+  else await laisserPasser(p, 4000, "RETENIR (site/worker.js), qui range les morceaux après le chargement");
+  const apres = await lus();
+  if (appli) {
+    verifie("fenêtre Cloudex, page déjà vue : ses gros styles et scripts viennent du navigateur, et elle s'affiche pareil", avant.dedans > 1 && apres.dedans === 0 && apres.gardes === avant.dedans && apres.recus === 0 && apres.cartes === avant.cartes && !erreurs.length, { avant, apres, erreurs });
+    await couper(B + "/m/*");
+    await reseau.send("Network.clearBrowserCache");
+    const panne = await lus();
+    verifie("fenêtre Cloudex, un morceau n'arrive pas : la page revient entière d'elle-même", panne.dedans === avant.dedans && panne.gardes === 0 && panne.cartes === avant.cartes, { panne, erreurs });
+    // Le ticket ne sert qu'une fois : la page qu'on abandonne ne doit pas l'avoir pris.
+    await c.clearCookies(); await couper(); await reseau.send("Network.clearBrowserCache");
+    await p.goto("about:blank"); await p.goto(B + "/entrer#TICKET/pal"); await attendre(p);
+    const siens = await p.evaluate(() => [...document.querySelectorAll("script[data-m]")].map((e) => e.dataset.m));
+    await c.addCookies([{ name: "cloudex-m", value: siens.join("."), url: B }]);
+    await couper(B + "/m/" + siens.at(-1) + ".js");
+    const pages = [], tickets = [];
+    p.on("request", (q) => { if (q.isNavigationRequest()) pages.push(q.url()); if (q.url().endsWith("/api/compte/entrer")) tickets.push([pages.length, JSON.parse(q.postData()).ticket]); });
+    await p.goto("about:blank"); await p.goto(B + "/entrer#TICKET/pal"); await attendre(p);
+    verifie("fenêtre Cloudex, un morceau de /entrer n'arrive pas : le ticket sert à la page revenue entière", tickets.length === 1 && tickets[0][1] === "TICKET" && tickets[0][0] === 2, { siens, pages, tickets });
+  } else verifie("navigateur ordinaire : la page reste entière", apres.dedans === avant.dedans && apres.gardes === 0 && !(await c.cookies()).some((x) => x.name === "cloudex-m"), { avant, apres });
+  await c.close();
 }
 
 // ---------- du code glissé dans une page ne part pas, même là où un texte serait mal nettoyé ----------

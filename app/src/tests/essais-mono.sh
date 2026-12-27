@@ -34,6 +34,7 @@ worker() { faux --import "$ICI/wasm-loader.mjs" "$ICI/$1.mjs" "$2" "$D/app/src/w
 
 echo "== Compilation du C# (mcs)"
 sh "$ICI/compiler-linux.sh" "$D" "$2" "$T/Cloudex.exe"
+export MONO_PATH="$2"   # la fenêtre a un champ de WebView2
 
 mkdir -p "$T/reception/objets"
 faux "$ICI/essai-reception.mjs" $((P + 1)) "$T/reception/objets"

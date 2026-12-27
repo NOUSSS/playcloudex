@@ -82,6 +82,7 @@ class EssaiEnvoiDifference : EssaiCommun
             var local = synchroType.GetField("Local").GetValue(synchro);
             var connus = local == null ? new HashSet<string>() : (HashSet<string>)local.GetType().GetMethod("Hashes").Invoke(local, null);
             var envoi = synchroType.GetMethod("Preparer").Invoke(synchro, new object[] { fichiers, connus });
+            envoi.GetType().GetField("EnJeu").SetValue(envoi, true);
             object m;
             try { m = synchroType.GetMethod("Publier").Invoke(synchro, new object[] { envoi, jeton, generation, "Essai", true }); }
             catch (TargetInvocationException ex) { Cas(titre + " : publié (" + ex.InnerException.Message + ")", false); return envoi; }
@@ -154,6 +155,38 @@ class EssaiEnvoiDifference : EssaiCommun
         string ligne = journal.LastOrDefault(l => l.StartsWith("[Appli] Régions envoyées")) ?? "";
         Cas("secteurs changés : le journal le dit (" + ligne + ")", ligne.StartsWith("[Appli] Régions envoyées par différence : 1 (1 envoyée(s) en entier), "));
 
+        // Paper réécrit chaque tronçon chargé : ses secteurs changent tous pour quelques octets de monde. Ligne lente : c'est la
+        // différence des tronçons décompressés qui part, puis, à la moindre anomalie, les secteurs.
+        string jouee = "world/region/r.5.0.mca";
+        Func<int, byte[]> jouer = tour => Region(T("Regions"), 100 + tour).Concat(Hasard(1 << 20, 99)).ToArray();
+        foreach (var sens in new[] { "Montant", "Descendant" })
+        {
+            var ligneLente = nuage.GetField(sens, BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+            ligneLente.GetType().GetField("lente", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(ligneLente, long.MaxValue);
+            ligneLente.GetType().GetField("ms", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(ligneLente, 1000.0);
+        }
+        var tours = new[] {   // ce qui arrive, mode du faux Worker, par tronçons, par secteurs
+            Tuple.Create("neuve", "", 0, 0), Tuple.Create("sa version d'avant pas gardée ici", "", 0, 1), Tuple.Create("jouée", "", 1, 0),
+            Tuple.Create("tronçons abîmés en route, refusés", "corrompre-troncons", 1, 1), Tuple.Create("jouée encore", "", 1, 0),
+            Tuple.Create("Worker à court de mémoire", "memoire-troncons", 1, 1), Tuple.Create("encore", "memoire-troncons", 1, 1), Tuple.Create("encore", "memoire-troncons", 1, 1),
+            Tuple.Create("trois refus de suite : plus d'essai", "", 0, 1), Tuple.Create("appli relancée", "", 0, 1), Tuple.Create("Worker sans les tronçons", "sans-troncons", 0, 1), Tuple.Create("après lui : plus d'essai", "", 0, 1) };
+        for (int tour = 0; tour < tours.Length; tour++)
+        {
+            string quoi = "région, tronçons sur ligne lente, " + tours[tour].Item1;
+            if (tour == 9) nuage.GetField("refusDeSuite", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, 0);
+            Local("POST", "/essai/mode?m=" + tours[tour].Item2);
+            monde[jouee] = jouer(tour);
+            avant = compte();
+            envoyer(quoi);
+            apres = compte();
+            Local("POST", "/essai/mode?m=");
+            long secteurs = ecart(avant, apres, "morceaux"), troncons = ecart(avant, apres, "troncons"), partis = ecart(avant, apres, "octets");
+            if (tour == 0) continue;
+            Cas(quoi + " (" + troncons + " par tronçons, " + secteurs + " par secteurs, " + partis + " octets ; voir EnvoyerTroncons et GarderEnvoyees)",
+                troncons == tours[tour].Item3 && secteurs == tours[tour].Item4 && ecart(avant, apres, "entiers") == 0 && (secteurs > 0 || partis < 5000));
+        }
+        nuage.GetField("tronconsAbsents", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, false);
+
         // 3. Version d'avant absente du cloud : la région part entière.
         var h2 = Sha(Complete(grande, monde[grande]));
         Local("POST", "/essai/effacer?h=" + h2);
@@ -161,7 +194,8 @@ class EssaiEnvoiDifference : EssaiCommun
         avant = compte();
         envoyer("version d'avant absente");
         apres = compte();
-        Cas("version d'avant absente : refusé par le Worker, la région part entière", ecart(avant, apres, "empreintes") == 1 && ecart(avant, apres, "morceaux") == 0 && ecart(avant, apres, "entiers") == 1);
+        Cas("version d'avant absente : refusé par le Worker, la région part entière", ecart(avant, apres, "morceaux") == 1 && ecart(avant, apres, "entiers") == 1);
+        Cas("version d'avant connue de ce PC : ni empreintes ni liste des fichiers en trop", ecart(avant, apres, "empreintes") == 0 && ecart(avant, apres, "listes") == 1);
 
         // 4. Fichier refait faux (un octet changé en route) : le Worker le refuse, la région part entière.
         Local("POST", "/essai/mode?m=corrompre");
@@ -170,6 +204,13 @@ class EssaiEnvoiDifference : EssaiCommun
         envoyer("fichier refait faux");
         apres = compte();
         Cas("fichier refait faux : refusé par le Worker, la région part entière", ecart(avant, apres, "morceaux") == 1 && ecart(avant, apres, "entiers") == 1);
+
+        Local("POST", "/essai/mode?m=memoire");
+        monde[grande] = monde[grande].Take(4096 * 25).Concat(Hasard(4096, 15)).Concat(monde[grande].Skip(4096 * 26)).ToArray();
+        avant = compte();
+        envoyer("Worker à court de mémoire");
+        apres = compte();
+        Cas("Worker à court de mémoire : la région part entière", ecart(avant, apres, "morceaux") == 1 && ecart(avant, apres, "entiers") == 1);
 
         // 5. Worker d'avant cette route : la région part entière, et plus d'essai ensuite.
         Local("POST", "/essai/mode?m=ancien");
@@ -247,6 +288,7 @@ class EssaiEnvoiDifference : EssaiCommun
             return demander("POST", "/prendre", new object[] { "machine", pc, "pseudo", pc }).TryGetValue("jeton", out j) ? (string)j : null;
         };
         var recuperer = synchroType.GetMethod("Recuperer", new[] { typeDico, T("Manifeste"), typeof(System.Threading.CancellationToken) });
+        var arret = System.Threading.CancellationToken.None;
         // Reçoit la dernière génération sur un PC qui a ces fichiers-là, puis dit si son dossier est ce monde.
         Func<object, string, Dictionary<string, byte[]>, Dictionary<string, byte[]>, bool> recevoir = (s, dossierPc, avantLui, attendu) =>
         {
@@ -258,7 +300,7 @@ class EssaiEnvoiDifference : EssaiCommun
                 fs[e.Key] = x;
             }
             long derniere = Convert.ToInt64(demander("GET", "/etat", new object[0])["generation"]);
-            recuperer.Invoke(s, new object[] { fs, synchroType.GetMethod("Telecharger").Invoke(s, new object[] { derniere }), System.Threading.CancellationToken.None });
+            recuperer.Invoke(s, new object[] { fs, synchroType.GetMethod("Telecharger").Invoke(s, new object[] { derniere }), arret });
             Func<string, string> ou = rel => windows ? Path.Combine(dossierPc, rel.Replace('/', '\\')) : dossierPc.TrimEnd('\\') + "\\/" + rel.Replace('/', '\\');
             return attendu.All(e => File.Exists(ou(e.Key)) && Complete(e.Key, File.ReadAllBytes(ou(e.Key))).SequenceEqual(Complete(e.Key, e.Value)))
                 && avantLui.Keys.All(k => attendu.ContainsKey(k) || !File.Exists(ou(k)));
@@ -281,6 +323,7 @@ class EssaiEnvoiDifference : EssaiCommun
         racine = racinePote; etat = etatPote; jeton = jetonPote;
         monde[grande] = Complete(grande, monde[grande]).Take(4096 * 12).Concat(Hasard(4096, 21)).Concat(Complete(grande, monde[grande]).Skip(4096 * 13)).ToArray();
         monde["world/region/r.7.0.mca"] = Hasard(90000, 22);
+        monde[jouee] = jouer(6);
         monde["world/level.dat"] = Hasard(600, 23);
         monde.Remove(petite);
         File.Delete(chemin(petite));
@@ -296,20 +339,86 @@ class EssaiEnvoiDifference : EssaiCommun
         catch (TargetInvocationException ex) { refuse = ex.InnerException.GetType().Name == "VerrouPerduException"; }
         Cas("tour d'hôte : l'ancien hôte ne peut plus écraser la partie de l'autre",
             refuse && Convert.ToInt64(demander("GET", "/etat", new object[0])["generation"]) == finale);
+        avant = compte();
         Cas("tour d'hôte : ce PC retrouve le monde joué chez l'autre, fichier disparu compris", recevoir(synchroIci, racineIci, mondeIci, monde));
+        apres = compte();
+        Cas("tour d'hôte : la région jouée arrive par la différence de ses tronçons (" + ecart(avant, apres, "octetsRendus") + " octets reçus, sans elle 1,1 Mo de plus)",
+            ecart(avant, apres, "tronconsRendus") == 1 && ecart(avant, apres, "octetsRendus") < 600000);
 
         // Personne n'héberge : un fichier changé, un ajouté et un retiré dans le cloud seul (réglages, mods, transfert d'un joueur).
         string jetonHors = prendre("pc-essai"), prepare = Path.Combine(travail, "prepare");
         var avantHors = monde.ToDictionary(e => e.Key, e => Complete(e.Key, e.Value));
         File.WriteAllBytes(prepare, Hasard(700, 31));
+        File.WriteAllBytes(prepare + "-region", jouer(7));
         var hors = synchroType.GetMethod("PublierRemplacements").Invoke(synchroIci, new object[] { synchroType.GetMethod("Telecharger").Invoke(synchroIci, new object[] { finale }),
-            new Dictionary<string, string> { { "world/level.dat", prepare }, { "world/players/data/a.dat", prepare }, { "world/region/r.7.0.mca", null } }, jetonHors, "Essai" });
+            new Dictionary<string, string> { { "world/level.dat", prepare }, { "world/players/data/a.dat", prepare }, { "world/region/r.7.0.mca", null }, { jouee, prepare + "-region" } }, jetonHors, "Essai" });
         monde["world/level.dat"] = monde["world/players/data/a.dat"] = Hasard(700, 31);
         monde.Remove("world/region/r.7.0.mca");
+        monde[jouee] = jouer(7);
         demander("POST", "/liberer", new object[] { "jeton", jetonHors });
         Cas("hors marche : le dossier de ce PC n'a pas bougé", File.Exists(racineIci.TrimEnd('\\') + (windows ? "\\world\\region\\r.7.0.mca" : "\\/world\\region\\r.7.0.mca")));
+        Local("POST", "/essai/mode?m=corrompre-troncons");
+        avant = compte();
         Cas("hors marche : l'autre PC reçoit le fichier changé et l'ajouté, le retiré disparaît", (long)hors.GetType().GetField("Generation").GetValue(hors) == finale + 1
             && recevoir(synchro, racinePote, avantHors, monde));
+        Cas("hors marche : une différence de tronçons abîmée en route ne sert pas, la région arrive entière", ecart(avant, compte(), "tronconsRendus") == 1);
+
+        Local("POST", "/essai/mode?m=page-troncons");
+        var refusees = nuage.GetProperty("TronconsRefuses");
+        int refusAvant = (int)refusees.GetValue(null, null);
+        Cas("hors marche : une page à la place de la différence, la région arrive entière, le refus est compté et noté au journal (voir RecupererTroncons)",
+            recevoir(synchroIci, racineIci, avantHors, monde) && (int)refusees.GetValue(null, null) == refusAvant + 1 && journal.Any(t => t.Contains("tronçons refusée 1 fois")));
+
+        Local("POST", "/essai/mode?m=");
+
+        // 8. Ligne pas encore connue : une région de moins de 1 Mo compressée ne suffit pas à la juger. Celles d'après ne l'attendent
+        // pas sans fin, ni après une réception annulée puis reprise dans la même appli.
+        var prive = BindingFlags.NonPublic | BindingFlags.Static;
+        var descente = nuage.GetField("Descendant", prive).GetValue(null);
+        Action relancer = () =>   // l'appli relancée : la ligne n'est plus connue
+        {
+            foreach (var c in new[] { Tuple.Create("lente", (object)5000000L), Tuple.Create("octets", (object)0L), Tuple.Create("ms", (object)0.0) })
+                descente.GetType().GetField(c.Item1, BindingFlags.NonPublic | BindingFlags.Instance).SetValue(descente, c.Item2);
+            nuage.GetField("ligneEssayee", prive).SetValue(null, 0);
+        };
+        Func<bool> inconnue = () => descente.GetType().GetProperty("Lente").GetValue(descente, null) == null;
+        int graine = 1000;
+        Func<int, Dictionary<string, byte[]>> changer = combien =>   // dans le cloud seul ; rend le monde d'avant
+        {
+            var avantLui = monde.ToDictionary(e => e.Key, e => Complete(e.Key, e.Value));
+            var neuves = new Dictionary<string, string>();
+            for (int i = 0; i < combien; i++)
+            {
+                string rel = "world/region/r." + (20 + i) + ".0.mca";
+                monde[rel] = Hasard(700 << 10, graine++).Concat(new byte[452 << 10]).ToArray();
+                File.WriteAllBytes(neuves[rel] = prepare + "-" + i, monde[rel]);
+            }
+            string j = prendre("pc-essai");
+            long derniere = Convert.ToInt64(demander("GET", "/etat", new object[0])["generation"]);
+            synchroType.GetMethod("PublierRemplacements").Invoke(synchroIci, new object[] { synchroType.GetMethod("Telecharger").Invoke(synchroIci, new object[] { derniere }), neuves, j, "Essai" });
+            demander("POST", "/liberer", new object[] { "jeton", j });
+            return avantLui;
+        };
+        Func<Dictionary<string, byte[]>, int, string> recevoirEn = (avantLui, delai) =>
+        {
+            using (var fin = new System.Threading.CancellationTokenSource(delai))
+                try { arret = fin.Token; return recevoir(synchro, racinePote, avantLui, monde) ? "exact" : "faux"; }
+                catch (TargetInvocationException ex) { return ex.InnerException is OperationCanceledException ? "annulé" : ex.InnerException.Message; }
+        };
+        string recue = recevoirEn(changer(5), 60000);
+        relancer();
+        string premiere = recevoirEn(changer(1), 20000);
+        Cas("ligne inconnue : une première région de moins de 1 Mo ne la fait pas connaître (" + recue + ", " + premiere + ")", recue == "exact" && premiere == "exact" && inconnue());
+        recue = recevoirEn(changer(5), 20000);
+        Cas("ligne inconnue : les régions suivantes arrivent, sans attente sans fin (" + recue + " ; voir RecupererRegion)", recue == "exact");
+        relancer();
+        var avantArret = changer(5);
+        Local("POST", "/essai/mode?m=objets-lents");
+        string annulee = recevoirEn(avantArret, 400);
+        Local("POST", "/essai/mode?m=");
+        bool encore = inconnue();
+        recue = recevoirEn(avantArret, 20000);
+        Cas("ligne inconnue : réception annulée (" + annulee + ") puis reprise dans la même appli (" + recue + ")", annulee == "annulé" && encore && recue == "exact");
 
         Console.WriteLine();
         Console.WriteLine(ok + " réussis, " + ko + " en échec");
