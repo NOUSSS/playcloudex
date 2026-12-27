@@ -1,6 +1,6 @@
 # Site (<site>)
 
-Règles visuelles : `site/DESIGN.md`. Mise en ligne : `site/deployer.ps1` ; redéployer le site ne
+Règles visuelles : `site/DESIGN.md`. Mise en ligne : `app/src/mettre-en-ligne.mjs` ; redéployer le site ne
 touche pas aux serveurs.
 
 - L'accueil est la liste des serveurs (`liste.html`) : tous pour une installation guidée, reconnue à son nom
