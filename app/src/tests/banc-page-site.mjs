@@ -77,6 +77,16 @@ for (const appli of [true, false]) {
     await reseau.send("Network.clearBrowserCache");
     const panne = await lus();
     verifie("fenêtre Cloudex, un morceau n'arrive pas : la page revient entière d'elle-même", panne.dedans === avant.dedans && panne.gardes === 0 && panne.cartes === avant.cartes, { panne, erreurs });
+    // Le ticket ne sert qu'une fois : la page qu'on abandonne ne doit pas l'avoir pris.
+    await c.clearCookies(); await couper(); await reseau.send("Network.clearBrowserCache");
+    await p.goto("about:blank"); await p.goto(B + "/entrer#TICKET/pal"); await attendre(p);
+    const siens = await p.evaluate(() => [...document.querySelectorAll("script[data-m]")].map((e) => e.dataset.m));
+    await c.addCookies([{ name: "cloudex-m", value: siens.join("."), url: B }]);
+    await couper(B + "/m/" + siens.at(-1) + ".js");
+    const pages = [], tickets = [];
+    p.on("request", (q) => { if (q.isNavigationRequest()) pages.push(q.url()); if (q.url().endsWith("/api/compte/entrer")) tickets.push([pages.length, JSON.parse(q.postData()).ticket]); });
+    await p.goto("about:blank"); await p.goto(B + "/entrer#TICKET/pal"); await attendre(p);
+    verifie("fenêtre Cloudex, un morceau de /entrer n'arrive pas : le ticket sert à la page revenue entière", tickets.length === 1 && tickets[0][1] === "TICKET" && tickets[0][0] === 2, { siens, pages, tickets });
   } else verifie("navigateur ordinaire : la page reste entière", apres.dedans === avant.dedans && apres.gardes === 0 && !(await c.cookies()).some((x) => x.name === "cloudex-m"), { avant, apres });
   await c.close();
 }
@@ -576,10 +586,7 @@ for (const [largeur, hauteur, nombre] of [[1000, 820, 6], [1000, 560, 6], [1300,
     if (u.pathname === "/api/icone-serveur") return r.fulfill({ status: 404 });   // monde sans logo
     return r.continue();
   });
-  const p = suivre(await c.newPage()), erreurs = [], reseau = await c.newCDPSession(p);
-  await reseau.send("Network.enable");
-  const couper = (...urls) => reseau.send("Network.setBlockedURLs", { urls: ["https://*", ...urls] });   // route() se passerait du cache
-  await couper();
+  const p = suivre(await c.newPage()), erreurs = [];
   p.on("pageerror", (e) => erreurs.push(e.message));
   await p.goto(B + "/survie");
   await p.locator(".pl-bas .ms-ligne").first().waitFor({ state: "attached" });
