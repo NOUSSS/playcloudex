@@ -379,10 +379,9 @@ export const hebergerDuSite = (edge, adresse, code, captures) => ongletConnecte(
   await visite.getByRole("button", { name: "Ouvrir Cloudex", exact: true }).click();
 });
 
-// « Se connecter », puis « Ouvrir Cloudex ».
+// « Se connecter » ouvre Cloudex tout seul.
 export const connecter = (edge, adresse, code) => ongletConnecte(edge, adresse, code, async (visite) => {
   await visite.getByRole("button", { name: "Se connecter", exact: true }).click();
-  await visite.getByRole("button", { name: "Ouvrir Cloudex", exact: true }).click();
 });
 
 // Premier hébergement du serveur d'un pote : Cloudex demande un oui sur ce PC (ExigerConfiance). WM_COMMAND, IDYES.

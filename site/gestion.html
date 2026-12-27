@@ -313,8 +313,9 @@
     return { mode, enLigne, libre, enMarche: mode !== "libre" && !travaux, ouvert: !!(c.pc && c.pc.ouvert), g: (e && e.gestion) || {}, hote: mode === "autre" && h ? h.pseudo : null };
   }
   const nomDe = (c) => (c.serveur || {}).nom || "";
-  // Rien à lire tant que Cloudex est fermé : la page le dit, et se remplit dès qu'il s'ouvre.
-  const ferme = (c) => el("div", { class: "pl-vide" }, el("p", { texte: c.pc ? "Cloudex est fermé sur " + c.pc.nom + "." : "Cloudex est fermé." }));
+  // Rien à lire tant que Cloudex est fermé : il s'ouvre, et la page se remplit.
+  const revenir = (c, seul) => C.reveil({ la: () => { const p = C.ctx().pc; return !!p && p.ouvert; }, nom: c.pc && c.pc.nom, seul });
+  const ferme = (c) => el("div", { class: "pl-vide" }, revenir(c));
 
   // ---------- page Réglages ----------
   const nombre = (n) => String(n), chunks = (n) => n + " chunks";
@@ -531,8 +532,8 @@
       if (m.ouvert && k !== cle && !envoi && !lecture && (m.mode !== "moi" || m.enLigne || !lus)) { cle = k; lire(); }
       const neuf = !!lus && !!lus.vide, permis = c.peut("reglages"), actif = !!lus && m.ouvert && !envoi && permis && !!(m.libre || m.enLigne);
       page.classList.toggle("attente", !lus); page.classList.toggle("pl-sans-droit", !!lus && !permis);
-      const texte = refus && !lus ? refus : !m.ouvert ? "Cloudex est fermé sur " + c.pc.nom + "." : !permis ? "refus" : neuf ? "Les réglages du jeu arrivent après le premier démarrage." : lus && m.enMarche && !m.enLigne ? "Les réglages se changent une fois le serveur en ligne." : "";
-      if (note.dataset.dit !== texte) { note.dataset.dit = texte; note.replaceChildren(texte === "refus" ? C.avisRefus("reglages") : texte, ...(refus && !lus ? [bouton("Réessayer", () => { cle = null; montrer(); })] : [])); }
+      const texte = refus && !lus ? refus : !m.ouvert ? "ferme" : !permis ? "refus" : neuf ? "Les réglages du jeu arrivent après le premier démarrage." : lus && m.enMarche && !m.enLigne ? "Les réglages se changent une fois le serveur en ligne." : "";
+      if (note.dataset.dit !== texte) { note.dataset.dit = texte; note.replaceChildren(texte === "refus" ? C.avisRefus("reglages") : texte === "ferme" ? revenir(c, false) : texte, ...(refus && !lus ? [bouton("Réessayer", () => { cle = null; montrer(); })] : [])); }
       note.hidden = !texte;
       const combats = window.CloudexServeur.pvp();   // le même serveur PvP pour tous : rien du jeu ne s'y règle
       blocLigne.hidden = neuf; partie.hidden = combats || neuf || (!!lus && !lus.valeurs);
@@ -788,16 +789,17 @@
   // réponse de ce PC. « Nouveau serveur » est là tout de suite, et jamais chez quelqu'un qui ne crée pas.
   // { pcs : ceux qui créent, montre : le bouton était là la dernière fois }.
   const CREENT = "cloudex-peut-creer";
+  const souvenirCreent = () => { let m = null; try { m = JSON.parse(localStorage.getItem(CREENT)); } catch (e) {} return { avant: (m && Array.isArray(m.pcs) && m.pcs) || [], montre: !!m && m.montre === true }; };
+  const quiCree = () => { const { avant } = souvenirCreent(), creent = createurs(); return C.ctx().pcs.filter((p) => creent.includes(p) || (avant.includes(p.pc) && !(p.etat && p.etat.gestion))); };
+  const ouvrable = () => !!C.peutReveiller && C.peutReveiller();   // Cloudex fermé : le clic l'ouvre, le bouton reste
   function peutCreer() {
-    let m = null; try { m = JSON.parse(localStorage.getItem(CREENT)); } catch (e) {}
-    const { pcs, lu } = C.ctx(), avant = (m && Array.isArray(m.pcs) && m.pcs) || [];
-    if (!lu) return avant.length > 0 && m.montre === true;
-    const creent = createurs(), repondu = (p) => p.etat && p.etat.gestion;
-    const su = pcs.filter((p) => creent.includes(p) || (avant.includes(p.pc) && !repondu(p))), montre = su.some((p) => p.ouvert && p.sait.includes("creer"));
-    if (!montre && su.length && m.montre === true && attendPc()) return true;
+    const m = souvenirCreent();
+    if (!C.ctx().lu) return m.avant.length > 0 && (m.montre || ouvrable());
+    const su = quiCree(), montre = su.some((p) => p.ouvert && p.sait.includes("creer"));
+    if (!montre && su.length && m.montre && attendPc()) return true;
     const neuf = JSON.stringify({ pcs: su.map((p) => p.pc), montre });
     try { if (neuf !== localStorage.getItem(CREENT)) localStorage.setItem(CREENT, neuf); } catch (e) {}
-    return montre;
+    return montre || (su.length > 0 && ouvrable());
   }
   // De même pour « Ajouter un serveur » : arrivé après coup, il pousserait le menu.
   const AJOUTENT = "cloudex-peut-ajouter";
@@ -806,7 +808,7 @@
     let avant = false; try { avant = localStorage.getItem(AJOUTENT) === "1"; } catch (e) {}
     if (!lu) return avant;
     const oui = la.some((p) => p.etat && p.etat.gestion) || (la.length > 0 && avant);
-    if (!oui && avant && !pcs.some((p) => p.ouvert) && attendPc()) return true;
+    if (!oui && avant && !pcs.some((p) => p.ouvert) && (attendPc() || ouvrable())) return true;
     try { if (oui !== avant) localStorage.setItem(AJOUTENT, oui ? "1" : "0"); } catch (e) {}
     return oui;
   }
@@ -884,13 +886,16 @@
   }
   Object.assign(C, { modrinth, cataloguePacks, versionsPack, iconePack, packConnu: (projet) => PACKS.find((p) => p.projet === projet) });
   let feuille = null;
-  // Cliqué avant la réponse du PC : la feuille s'ouvre et l'attend.
+  // Cliqué avant la réponse du PC, ou Cloudex fermé : la feuille s'ouvre et l'attend.
   function attendrePc() {
+    const la = () => quiCree().some((p) => p.ouvert);
     const f = feuille = el("dialog", { class: "ge-feuille", "aria-label": "Nouveau serveur" }, el("header", {}, el("span", { texte: "Nouveau serveur" }), bouton("Fermer", () => fin())),
-      el("div", { class: "ge" }, el("p", { class: "ge-attend-pc", role: "status" }, el("span", { class: "ge-roue" }), "On demande à ton PC…")));
-    const debut = Date.now(), fin = (suite) => { if (feuille !== f) return; clearInterval(horloge); feuille = null; f.remove(); if (suite) suite(); };
+      el("div", { class: "ge" }, C.reveil({ la })));
+    let debut = Date.now();
+    const fin = (suite) => { if (feuille !== f) return; clearInterval(horloge); feuille = null; f.remove(); if (suite) suite(); };
     const horloge = setInterval(() => {
       if (createurs().length) fin(nouveauServeur);
+      else if (ouvrable() && !la()) debut = Date.now();   // la feuille dit où en est Cloudex
       else if (Date.now() - debut > 15000 || !peutCreer()) fin(() => dire("Ton PC ne répond pas. Ouvre Cloudex dessus, puis réessaie.", true));
     }, 150);
     f.addEventListener("close", () => fin());

@@ -201,7 +201,7 @@
     logo.innerHTML = '<use href="#logo"/>'; logo.setAttribute("aria-hidden", "true");
     return el("div", { class: "pl-chemin" }, pas(logo, "Cloudex"), pas(image(surPal() ? "/api/pal?id=SheepBall" : "https://mc-heads.net/avatar/MHF_Steve/32"), "Mon compte"), etape && pas(image(objet(...PHRASE)), etape));
   }
-  function seConnecter() {
+  function formPhrase() {
     const champ = el("input", { "aria-label": "Phrase de compte", autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "200", placeholder: "Ta phrase en entier" });
     const erreur = el("p", { class: "pl-erreur", role: "alert" }), bouton = el("button", { class: "pl-bouton principal", texte: "Se connecter" });
     const form = el("form", {}, champ, erreur, bouton);
@@ -214,15 +214,18 @@
       erreur.textContent = ERREURS[j.erreur] || "Le site ne répond pas : réessaie dans un instant.";
       champ.select();
     });
-    // Sur un PC, Cloudex connecte tout seul ; la phrase ne sert qu'aux autres appareils. Pour jouer, rien de tout ça.
-    const ouvrir = !ENTRER && window.Cloudex.connecterCePc, titre = (t, d) => el("p", { class: "pl-choix" }, t, el("small", { texte: d })), tactile = matchMedia("(pointer: coarse)").matches;
+    return { form, champ };
+  }
+  // Sur un PC, Cloudex connecte tout seul ; la phrase ne sert qu'aux autres appareils, ou quand il ne répond pas. Pour jouer, rien de tout ça.
+  function seConnecter() {
+    if (!ENTRER && window.Cloudex.connecterCePc) return window.Cloudex.connecterCePc();
+    const { form, champ } = formPhrase(), titre = (t, d) => el("p", { class: "pl-choix" }, t, el("small", { texte: d })), tactile = matchMedia("(pointer: coarse)").matches;
     const voie = (image, nom, quoi) => el("li", {}, el("img", { src: objet(...image), alt: "" }), el("span", {}, nom, el("small", { texte: quoi })));
     const f = fenetre({ titre: "Se connecter", texte: "Juste pour jouer ? Pas besoin de te connecter.", contenu: el("div", {},
-      ouvrir && titre("Cloudex est sur ce PC", "Il te connecte tout seul."), ouvrir && el("button", { type: "button", class: "pl-bouton principal pl-large", texte: "Ouvrir Cloudex", clic: () => { f.close(); ouvrir(); } }),
-      titre(ouvrir ? "Cloudex est sur un autre PC" : "Tu as Cloudex sur ton PC", tactile ? "Ouvre-le là-bas, puis choisis." : "Ta phrase de compte est là-bas."), chemin(!tactile && "Sécurité"),
+      titre("Tu as Cloudex sur ton PC", tactile ? "Ouvre-le là-bas, puis choisis." : "Ta phrase de compte est là-bas."), chemin(!tactile && "Sécurité"),
       tactile && el("ul", { class: "pl-pcs" }, voie(APPAREIL, "Relier un téléphone", "Un code à viser avec ton appareil photo"), voie(PHRASE, "Sécurité", "Ta phrase, à taper ici")), form,
-      titre("Tu n’as pas Cloudex", "Il ne sert qu’à héberger. " + (ouvrir ? "Clique sur Héberger pour l’installer." : "Depuis un PC, ouvre la page du serveur et clique sur Héberger."))) });
-    if (ouvrir) bouton.classList.remove("principal"); else champ.focus();
+      titre("Tu n’as pas Cloudex", "Il ne sert qu’à héberger. Depuis un PC, ouvre la page du serveur et clique sur Héberger.")) });
+    champ.focus();
     return f;
   }
   // Après /entrer : le serveur demandé, sinon le premier du compte.
@@ -263,8 +266,8 @@
   }
   const saitDistance = (p) => typeof p.distance === "boolean";
   function monCompte() {
-    const contenu = el("div", {}, el("ul", { class: "pl-pcs" }, pcs.map((p) => { const l = lignePc(p); if (saitDistance(p)) l.append(distance(p)); return l; })));
-    for (const f of surCompte) { const n = f(ctx()); if (n) contenu.append(n); }
+    const contenu = el("div"), remplir = () => contenu.replaceChildren(el("ul", { class: "pl-pcs" }, pcs.map((p) => { const l = lignePc(p); if (saitDistance(p)) l.append(distance(p)); return l; })), ...surCompte.map((f) => f(ctx(), remplir)).filter(Boolean));
+    remplir();
     fenetre({ titre: "Mon compte", contenu, boutons: [
       { texte: "Se déconnecter", action: () => { oublier(true); poster("/api/compte/sortir").catch(() => {}).then(() => location.reload()); } }, { texte: "Fermer" }] });
   }
@@ -703,7 +706,7 @@
     pcsLus();
     relier();
   }
-  window.Cloudex = { page, surCompte: (f) => surCompte.push(f), actions: ACTIONS, surRefus, refuser, avisRefus, ordre: ordreA, garder: () => { gardee = true; }, ctx, redessiner, fenetre, dire, LOGOS, avecLogos, el, poster, telephone, chemin, objet, PHRASE, APPAREIL };
+  window.Cloudex = { page, surCompte: (f) => surCompte.push(f), actions: ACTIONS, surRefus, refuser, avisRefus, ordre: ordreA, garder: () => { gardee = true; }, ctx, redessiner, fenetre, dire, LOGOS, avecLogos, el, poster, telephone, chemin, formPhrase, objet, PHRASE, APPAREIL };
   // Après les autres morceaux : leurs pages sont déjà inscrites. « interactive » passe avant le premier affichage.
   document.addEventListener("readystatechange", ouvrirDeMemoire, { once: true });
   // La page lue en entier : le ticket ne sert qu'une fois, et un morceau manquant (SECOURS, worker.js) la recharge avant.
