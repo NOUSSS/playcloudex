@@ -4400,6 +4400,7 @@ namespace Cloudex
             await MettreAJourPvp(dossier);
             var plusTard = new List<Plugins.AFaire>();
             bool? bedrock = actuel == null ? null : actuel.Bedrock;
+            string aot = DossierAot, jvm = ReglagesJvm();
             try { foreach (string fait in await Task.Run(() => Plugins.ReglerBedrock(dossier, bedrock, plusTard))) Journal("[Appli] Joueurs Bedrock : " + fait + "."); }
             catch (Exception ex) { Journal("[Appli] Joueurs Bedrock : choix pas appliqué cette fois : " + ex.Message); }
             try
@@ -4407,7 +4408,7 @@ namespace Cloudex
                 var muets = new List<string>();
                 var faits = await Task.Run(() =>
                 {
-                    var f = Plugins.MettreAJour(dossier, plusTard);
+                    var f = Plugins.MettreAJour(dossier, plusTard, aot, jvm);
                     if (Plugins.AMettreAJour(dossier)) muets = Plugins.DerniersEnCache(true).Muets.Where(m => File.Exists(Path.Combine(dossier, m))).Select(Path.GetFileNameWithoutExtension).ToList();
                     return f;
                 });
@@ -6673,7 +6674,7 @@ namespace Cloudex
                 || majEnCours || synchroEnCours || creationEnCours || fermetureDemandee || finServeurEnCours || (avance != null && !avance.IsCompleted)
                 || (allegement != null && !allegement.IsCompleted) || ConfianceAFaire()) return;
             string dossier = Ici.Dossier, aot = DossierAot, jvm = ReglagesJvm(), cle;
-            try { cle = dossier + "|" + jvm + "|" + File.GetLastWriteTimeUtc(Path.Combine(dossier, "server.jar")).Ticks; }
+            try { cle = dossier + "|" + jvm + "|" + File.GetLastWriteTimeUtc(Path.Combine(dossier, "server.jar")).Ticks + "|" + Directory.GetLastWriteTimeUtc(Paper.Reserve).Ticks; }
             catch { return; }
             // Autant de mémoire que le serveur lui-même : si elle manque, plus tard. Un jeu ouvert aussi.
             if (cle == cacheJavaVu || MemoireLibreGo() < MemoireJavaGo() + 1 || JeuOuvert.Maintenant()) return;
@@ -6681,8 +6682,12 @@ namespace Cloudex
             var annul = annulCacheJava = new CancellationTokenSource();
             try
             {
-                string note = await Task.Run(() =>
+                string note = await Task.Factory.StartNew(() =>
                 {
+                    Thread.CurrentThread.Priority = ThreadPriority.Lowest;   // hacher, copier et compresser aussi
+                    bool occupe;
+                    string prochain = ProchainPaper.Preparer(dossier, aot, Chemins.Java, jvm, annul.Token, out occupe);
+                    if (occupe) return prochain;
                     var l = DemarrageRapide.Preparer(dossier, aot, Chemins.Java, jvm);
                     if (l == null || l.Configuration == null) return null;
                     if (!DemarrageRapide.DejaHeberges(dossier, aot))
@@ -6696,7 +6701,7 @@ namespace Cloudex
                     Program.JournalFichier("[Appli] Démarrage rapide de Paper : cache en préparation (environ une minute, une fois par version de Paper).");
                     return DemarrageRapide.Entrainer(dossier, Chemins.Java, jvm, l, annul.Token)
                         ?? DemarrageRapide.Fabriquer(dossier, Chemins.Java, jvm, l, annul.Token);
-                });
+                }, TaskCreationOptions.LongRunning);
                 if (note != null) Journal("[Appli] " + char.ToUpper(note[0]) + note.Substring(1) + ".");
                 else cacheJavaVu = cle;
             }
