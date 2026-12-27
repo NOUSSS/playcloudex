@@ -943,6 +943,7 @@ namespace Cloudex
         // changé partent, et le Worker vérifie le sha256 du fichier refait. Il ne dit lesquels que si ce PC n'a plus les
         // empreintes de la version d'avant. Faux s'il ne l'a pas pris : le fichier part alors en entier.
         public const int Secteur = 4096;
+        const int DifferenceMax = 16 << 20;   // DIFFERENCE_MAX du Worker : au-delà, il refuse
         const int Empreinte = 8;   // octets gardés du sha256 de chaque secteur
         static volatile bool differenceAbsente;   // Worker d'avant cette route : plus d'essai jusqu'à la fermeture
         // Deux à la fois, comme le Worker (mémoire) ; les autres transferts continuent pendant ce temps.
@@ -971,6 +972,7 @@ namespace Cloudex
             differences.Wait();
             try
             {
+                if (new FileInfo(fichier).Length > DifferenceMax) return false;
                 byte[] contenu = File.ReadAllBytes(fichier);
                 int n = (contenu.Length + Secteur - 1) / Secteur;
                 var empreintes = new byte[n * Empreinte];
