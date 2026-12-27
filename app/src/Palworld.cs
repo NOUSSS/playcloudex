@@ -18,10 +18,12 @@ using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Net.WebSockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Cloudex
 {
@@ -118,7 +120,7 @@ namespace Cloudex
             throw new Exception("SteamCMD n'a pas pu installer le serveur dédié" + (erreur != null ? " (" + erreur + ")" : ""));
         }
 
-        // Demander sa version à Steam ne touche à aucun fichier : on peut l'arrêter sans risque. 5 s
+        // Demander sa version à SteamCMD ne touche à aucun fichier : on peut l'arrêter sans risque. 5 s
         // d'habitude, 33 au premier lancement ; sans réseau, SteamCMD écrit « Retrying… » pendant des
         // minutes, d'où une durée totale et pas un silence.
         static int SecondesVersion = 45;   // pas const : l'essai la raccourcit
@@ -129,10 +131,17 @@ namespace Cloudex
         // de se mettre à jour, forme inconnue) : la mise à jour habituelle tranche alors.
         static string DerniereVersion(Action<string> journal, out bool repondu)
         {
+            var depuis = Stopwatch.StartNew();
+            string souci;
+            var directe = VersionPublique.Match(FicheSteam.Lire(AppSteam, out souci) ?? "");
+            repondu = directe.Success;
+            if (repondu) return directe.Groups[1].Value;
+            journal("[Palworld] Version pas lue directement chez Steam (" + (souci ?? "réponse inconnue") + ") : SteamCMD la demande.");
             var sortie = new StringBuilder();
             bool muet;
             string erreur;
-            LancerSteamCmd("+login anonymous +app_info_update 1 +app_info_print " + AppSteam + " +quit", journal, null, SecondesVersion, sortie, out muet, out erreur);
+            int reste = Math.Max(1, SecondesVersion - (int)depuis.Elapsed.TotalSeconds);   // jamais 0, qui voudrait dire sans limite
+            LancerSteamCmd("+login anonymous +app_info_update 1 +app_info_print " + AppSteam + " +quit", journal, null, reste, sortie, out muet, out erreur);
             string texte;
             lock (sortie) texte = sortie.ToString();
             var m = VersionPublique.Match(texte);
@@ -958,6 +967,194 @@ namespace Cloudex
         {
             var d = Lire("players");
             return d == null ? null : Json.Dicos(d, "players");
+        }
+    }
+
+    // La fiche d'une application chez Steam (ce qu'affiche app_info_print), sans lancer SteamCMD : même connexion anonyme aux
+    // mêmes serveurs. Protocole pas documenté par Valve : au moindre imprévu, null, et l'appelant passe par SteamCMD.
+    static class FicheSteam
+    {
+        static string Annuaire = "https://api.steampowered.com/ISteamDirectory/GetCMListForConnect/v1/?cellid=0&cmtype=websockets&maxcount=20";
+        static string Serveur = "wss://{0}/cmsocket/";   // pas const, comme le délai : l'essai les change
+        static int Delai = 5000;
+        const int TailleMax = 4 << 20;
+
+        const uint Groupe = 1, Entree = 5514, Entre = 751, Bonjour = 9805, Demande = 8903, Reponse = 8904, Protobuf = 0x80000000;
+        const ulong Protocole = 65580, Anonyme = 1UL << 56 | 10UL << 52, Windows10 = 16;
+
+        class Message
+        {
+            public uint Type;
+            public Dictionary<int, object> Entete, Corps;
+        }
+
+        // souci : pourquoi il n'y a pas de fiche.
+        public static string Lire(string app, out string souci)
+        {
+            string raison = "Steam ne répond pas";
+            using (var fin = new CancellationTokenSource(Delai))
+            {
+                var jeton = fin.Token;
+                // L'attente est bornée ici aussi : une recherche DNS ne s'annule pas.
+                var t = Task.Run(async () =>
+                {
+                    try
+                    {
+                        foreach (var s in Serveurs())
+                        {
+                            try { return await Demander(s, app, jeton).ConfigureAwait(false); }
+                            catch (Exception ex) { if (!jeton.IsCancellationRequested) raison = ex.GetBaseException().Message; }
+                            if (jeton.IsCancellationRequested) break;
+                        }
+                    }
+                    catch (Exception ex) { raison = ex.Message; }
+                    return null;
+                });
+                string fiche = t.Wait(Delai) ? t.Result : null;
+                fin.Cancel();   // rien ne doit rester ouvert derrière SteamCMD
+                souci = fiche == null ? raison : null;
+                return fiche;
+            }
+        }
+
+        // Du moins chargé au plus chargé. Seulement le port 443, que toutes les box laissent passer.
+        static List<string> Serveurs()
+        {
+            var liste = (object[])Json.Dico(Json.Serialiseur.DeserializeObject(Web.Texte(Annuaire, Delai)) as Dictionary<string, object>, "response")["serverlist"];
+            return liste.Select(s => Json.Texte((Dictionary<string, object>)s, "endpoint")).Where(s => s.EndsWith(":443")).Take(3).ToList();
+        }
+
+        static async Task<string> Demander(string serveur, string app, CancellationToken fin)
+        {
+            using (var ws = new ClientWebSocket())
+            {
+                await ws.ConnectAsync(new Uri(string.Format(Serveur, serveur)), fin).ConfigureAwait(false);
+                await Envoyer(ws, Bonjour, new byte[0], Nombre(1, Protocole), fin).ConfigureAwait(false);
+                await Envoyer(ws, Entree, Fixe(1, Anonyme), Nombre(1, Protocole).Concat(Octets(6, Encoding.ASCII.GetBytes("english"))).Concat(Nombre(7, Windows10)), fin).ConfigureAwait(false);
+                while (true)
+                    foreach (var m in Messages(await Recevoir(ws, fin).ConfigureAwait(false)))
+                    {
+                        if (m.Type == Entre)
+                        {
+                            if (Val(m.Corps, 1) != 1) throw new Exception("Steam refuse la connexion, code " + Val(m.Corps, 1));
+                            await Envoyer(ws, Demande, Fixe(1, Val(m.Entete, 1)).Concat(Nombre(2, Val(m.Entete, 2))).Concat(Fixe(10, 1)),
+                                Octets(2, Nombre(1, ulong.Parse(app)).ToArray()).Concat(Nombre(7, 1)), fin).ConfigureAwait(false);
+                        }
+                        if (m.Type != Reponse) continue;
+                        var fiche = m.Corps.ContainsKey(1) ? Champs((byte[])m.Corps[1]) : null;
+                        if (fiche == null || !fiche.ContainsKey(5) || Val(fiche, 1).ToString() != app) throw new Exception("fiche absente de la réponse");
+                        return Encoding.UTF8.GetString((byte[])fiche[5]);
+                    }
+            }
+        }
+
+        static Task Envoyer(ClientWebSocket ws, uint type, IEnumerable<byte> entete, IEnumerable<byte> corps, CancellationToken fin)
+        {
+            var e = entete.ToArray();
+            var tout = BitConverter.GetBytes(type | Protobuf).Concat(BitConverter.GetBytes(e.Length)).Concat(e).Concat(corps).ToArray();
+            return ws.SendAsync(new ArraySegment<byte>(tout), WebSocketMessageType.Binary, true, fin);
+        }
+
+        static async Task<byte[]> Recevoir(ClientWebSocket ws, CancellationToken fin)
+        {
+            var tampon = new byte[16384];
+            using (var tout = new MemoryStream())
+                while (true)
+                {
+                    var r = await ws.ReceiveAsync(new ArraySegment<byte>(tampon), fin).ConfigureAwait(false);
+                    if (r.MessageType == WebSocketMessageType.Close) throw new Exception("Steam a fermé la connexion");
+                    tout.Write(tampon, 0, r.Count);
+                    if (tout.Length > TailleMax) throw new Exception("réponse trop grosse");
+                    if (r.EndOfMessage) return tout.ToArray();
+                }
+        }
+
+        // Un envoi de Steam peut en grouper plusieurs, compressés ou non.
+        static List<Message> Messages(byte[] d)
+        {
+            var liste = new List<Message>();
+            uint type = BitConverter.ToUInt32(d, 0);
+            if ((type & Protobuf) == 0) return liste;
+            type &= ~Protobuf;
+            int entete = BitConverter.ToInt32(d, 4);
+            var corps = d.Skip(8 + entete).ToArray();
+            if (type != Groupe)
+            {
+                if (type == Entre || type == Reponse) liste.Add(new Message { Type = type, Entete = Champs(d.Skip(8).Take(entete).ToArray()), Corps = Champs(corps) });
+                return liste;
+            }
+            var g = Champs(corps);
+            var dedans = (byte[])g[2];
+            if (Val(g, 1) > TailleMax) throw new Exception("réponse trop grosse");
+            if (Val(g, 1) > 0)
+                using (var z = new GZipStream(new MemoryStream(dedans), CompressionMode.Decompress))
+                {
+                    var clair = new byte[(int)Val(g, 1)];
+                    for (int n = 0, lu; n < clair.Length; n += lu)
+                        if ((lu = z.Read(clair, n, clair.Length - n)) == 0) throw new Exception("réponse coupée");
+                    dedans = clair;
+                }
+            for (int i = 0; i < dedans.Length; )
+            {
+                int n = BitConverter.ToInt32(dedans, i);
+                if (n < 8 || n > dedans.Length - i - 4) throw new Exception("réponse illisible");
+                liste.AddRange(Messages(dedans.Skip(i + 4).Take(n).ToArray()));
+                i += 4 + n;
+            }
+            return liste;
+        }
+
+        // Protobuf : ce que ces messages emploient. Un champ répété garde sa dernière valeur.
+        static IEnumerable<byte> Varint(ulong n)
+        {
+            for (; n > 127; n >>= 7) yield return (byte)(n & 127 | 128);
+            yield return (byte)n;
+        }
+
+        static IEnumerable<byte> Nombre(int champ, ulong n) { return Varint((ulong)champ << 3).Concat(Varint(n)); }
+        static IEnumerable<byte> Fixe(int champ, ulong n) { return Varint((ulong)champ << 3 | 1).Concat(BitConverter.GetBytes(n)); }
+        static IEnumerable<byte> Octets(int champ, byte[] o) { return Varint((ulong)champ << 3 | 2).Concat(Varint((ulong)o.Length)).Concat(o); }
+
+        static ulong Val(Dictionary<int, object> champs, int champ)
+        {
+            object v;
+            return champs.TryGetValue(champ, out v) && v is ulong ? (ulong)v : 0;
+        }
+
+        static Dictionary<int, object> Champs(byte[] d)
+        {
+            var champs = new Dictionary<int, object>();
+            int i = 0;
+            Func<ulong> varint = () =>
+            {
+                ulong n = 0;
+                for (int decale = 0; ; decale += 7)
+                {
+                    byte o = d[i++];
+                    n |= (ulong)(o & 127) << decale;
+                    if (o < 128) return n;
+                }
+            };
+            while (i < d.Length)
+            {
+                ulong cle = varint();
+                object v;
+                switch (cle & 7)
+                {
+                    case 0: v = varint(); break;
+                    case 1: v = BitConverter.ToUInt64(d, i); i += 8; break;
+                    case 5: v = (ulong)BitConverter.ToUInt32(d, i); i += 4; break;
+                    case 2:
+                        ulong n = varint();
+                        if (n > (ulong)(d.Length - i)) throw new Exception("réponse illisible");
+                        v = d.Skip(i).Take((int)n).ToArray();
+                        i += (int)n;
+                        break;
+                    default: throw new Exception("réponse illisible");
+                }
+                champs[(int)(cle >> 3)] = v;
+            }
+            return champs;
         }
     }
 }
