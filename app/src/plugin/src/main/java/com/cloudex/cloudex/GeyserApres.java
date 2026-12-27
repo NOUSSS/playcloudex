@@ -36,8 +36,8 @@ final class GeyserApres implements Listener, EventRegistrar {
     // null : rien à reporter.
     static GeyserApres reporter(Cloudex plugin, Plugin geyser) throws Exception {
         List<RegisteredListener> siens = Arrays.stream(ServerLoadEvent.getHandlerList().getRegisteredListeners()).filter(l -> l.getPlugin() == geyser).toList();
-        // À moins de quatre processeurs, Geyser et le jeu se gêneraient : bien plus long pour les Bedrock, saccadé pour les autres.
-        if (siens.size() != 1 || Runtime.getRuntime().availableProcessors() < 4) return null;
+        // À moins de six processeurs, Geyser et le jeu se gêneraient : bien plus long pour les Bedrock, saccadé pour les autres.
+        if (siens.size() != 1 || Runtime.getRuntime().availableProcessors() < 6) return null;
         Path essai = plugin.getDataFolder().toPath().resolve("geyser-essai.txt");
         String version = "" + new File(geyser.getClass().getProtectionDomain().getCodeSource().getLocation().toURI()).length();
         if (!Files.exists(essai) || !Files.readString(essai).equals(version)) return new GeyserApres(plugin, siens.get(0), essai, version);
@@ -64,7 +64,8 @@ final class GeyserApres implements Listener, EventRegistrar {
             lance = true;
             Thread fil = new Thread(() -> demarrer(e), "Démarrage de Geyser");
             fil.setDaemon(true);
-            fil.setPriority(Thread.NORM_PRIORITY - 2);   // sinon celle du fil du jeu : sous Windows, il passerait avant le joueur qui entre
+            // Sinon celle du fil du jeu : sous Windows, il passerait avant le joueur qui entre. Plus basse, un PC chargé le figerait.
+            fil.setPriority(Thread.NORM_PRIORITY);
             fil.start();
         });
     }
@@ -110,7 +111,6 @@ final class GeyserApres implements Listener, EventRegistrar {
     // dessus. Un instant : au-delà de 10 s, Paper se croirait planté.
     void retenirLeJeu() {
         if (!lance) return;
-        Thread.currentThread().setPriority(Thread.NORM_PRIORITY);
         try { plugin.getServer().getScheduler().runTask(plugin, () -> { jeuRetenu.countDown(); bloque = !attendre(fini, 8); }); }
         catch (IllegalPluginAccessException arret) { return; }   // arrêt en cours : finir() retient déjà le jeu
         attendre(jeuRetenu, 30);
