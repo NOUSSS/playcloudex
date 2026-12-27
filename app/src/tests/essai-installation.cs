@@ -328,6 +328,8 @@ class EssaiInstallation : EssaiCommun
         neuves = ((object[])e["ecritures"]).Cast<string>().Skip(ecritures).ToList();
         Cas("site refait : le cloud garde la clé qui nomme les comptes" + (p.Erreur == null ? "" : " (" + p.Erreur + ")"), p.Erreur == null && cleSite == (string)De(e, "scripts", "cloudex", "secrets", "CLE_SITE"));
         Cas("site refait : le cloud, d'abord mis à jour, le reconnaît", neuves.Contains("PUT /workers/scripts/cloudex") && !DuSite(cloud, (string)De(e, "scripts", "cloudex-web", "secrets", "CLE_SITE")).StartsWith("REFUS"));
+        Cas("site refait : la mise à jour des autres Workers reste à faire, et passe", retard() && appeler(installation, "MettreAJour", new object[] { sous }) == null && !retard()
+            && ((object[])Etat()["ecritures"]).Skip(((object[])e["ecritures"]).Length).Contains("PUT /workers/scripts/cloudex-agents") && !DuSite(cloud, (string)De(Etat(), "scripts", "cloudex-web", "secrets", "CLE_SITE")).StartsWith("REFUS"));
 
         Statique(versions, "DeLExe", 202601010000L); Statique(installation, "empreinte", "bbbbbbbbbbbb");
         Cas("autre PC de l'admin, appli plus vieille : pas de retour en arrière", !retard());

@@ -446,8 +446,8 @@ namespace Cloudex
                 }
                 string script = api + "/workers/scripts/" + nom;
                 if (!presents.Contains(nom)) Deployer(script, w, sous, secrets, true);
-                // Un cloud plus vieux ne connaît pas PREUVE_SITE.
-                else if (secrets.ContainsKey("PREUVE_SITE") && CloudEnRetard(VersionDe(enPlace[nom]))) Deployer(script, w, sous, new Dictionary<string, string>(), false);
+                // Un cloud plus vieux ne connaît pas PREUVE_SITE. Sa marque reste l'ancienne : MettreAJour passe ensuite sur tous les Workers.
+                else if (secrets.ContainsKey("PREUVE_SITE") && CloudEnRetard(VersionDe(enPlace[nom]))) Deployer(script, w, sous, new Dictionary<string, string>(), false, VersionDe(enPlace[nom]));
                 if (presents.Contains(nom)) foreach (var s in secrets)
                     CompteCloudflare.Appeler("PUT", script + "/secrets", new Dictionary<string, object> { { "name", s.Key }, { "text", s.Value }, { "type", "secret_text" } });
                 jeton.ThrowIfCancellationRequested();
@@ -680,12 +680,12 @@ namespace Cloudex
         }
 
         // neuf : pas encore là. Sinon les secrets en place sont gardés, et les classes existent déjà.
-        static void Deployer(string script, Dictionary<string, object> w, string sous, Dictionary<string, string> secrets, bool neuf)
+        static void Deployer(string script, Dictionary<string, object> w, string sous, Dictionary<string, string> secrets, bool neuf, string marque = null)
         {
             var liaisons = Json.Dicos(w, "liaisons");
             foreach (var l in liaisons.Where(l => Json.Texte(l, "text") != null)) l["text"] = Json.Texte(l, "text").Replace("{{SOUS}}", sous);
             liaisons.AddRange(secrets.Select(s => new Dictionary<string, object> { { "type", "secret_text" }, { "name", s.Key }, { "text", s.Value } }));
-            liaisons.Add(new Dictionary<string, object> { { "type", "plain_text" }, { "name", "VERSION" }, { "text", Marque } });
+            liaisons.Add(new Dictionary<string, object> { { "type", "plain_text" }, { "name", "VERSION" }, { "text", marque ?? Marque } });
             var meta = new Dictionary<string, object>
             {
                 { "main_module", Json.Texte(w, "principal") }, { "compatibility_date", "2026-06-01" }, { "bindings", liaisons }
