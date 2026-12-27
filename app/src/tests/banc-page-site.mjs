@@ -689,6 +689,19 @@ for (const largeur of [1300, 390]) {
   lien.send(JSON.stringify({ t: "pcs", pcs: [{ ...pc, ouvert: true }] })); demandes.length = 0; await attendre(p);
   await p.locator("#poInviter").click(); await f.waitFor();
   verifie("inviter, PC coupé net, " + largeur + " px : le site prend le relais", (await f.innerText()).includes("#invite/ABCD-EFGH-JKMN") && demandes.join() === "pc,survie", demandes);
+  // Aucun PC de ce compte ne s'est relié : Cloudex rouvre la page sur le compte de ce PC, et le lien s'y affiche. Une seule fois.
+  await f.locator("button", { hasText: "Fermer" }).click();
+  lien.send(JSON.stringify({ t: "pcs", pcs: [pc] })); reponse = { ok: false, erreur: "inconnu" }; await attendre(p);
+  const voulu = () => p.evaluate(() => localStorage.getItem("cloudex-heberger")), appels = [], cdp = await c.newCDPSession(p);
+  await cdp.send("Page.enable"); cdp.on("Page.frameRequestedNavigation", (e) => appels.push(e.url));
+  await p.locator("#poInviter").click(); await f.locator("li", { hasText: "La page se rouvre" }).waitFor();
+  const garde = await voulu();
+  await p.evaluate((v) => addEventListener("pagehide", () => localStorage.setItem("cloudex-heberger", v)), garde);
+  reponse = { ok: true, code: "ABCD-EFGH-JKMN", motDePasse: null }; await p.goto(B + "/survie"); await f.waitFor();
+  const affiche = await f.innerText(), reste = await voulu();
+  await p.evaluate((v) => addEventListener("pagehide", () => localStorage.setItem("cloudex-heberger", v)), garde);
+  reponse = { ok: false, erreur: "inconnu" }; await p.goto(B + "/survie"); await p.locator("text=reconnecte-toi depuis Mon compte").waitFor();
+  verifie("inviter, navigateur sur un autre compte, " + largeur + " px : la page rouverte montre le lien, sans rouvrir Cloudex en boucle", JSON.parse(garde)[2] === "inviter" && affiche.includes("#invite/ABCD-EFGH-JKMN") && !reste && !(await f.count()) && appels.filter((x) => x.startsWith("cloudex:")).map((x) => x.split("@")[0]).join() === "cloudex://relier/survie", { garde, affiche, reste, appels });
   await c.close();
 }
 
@@ -886,6 +899,58 @@ for (const largeur of [1920, 1000, 390]) {
   await p.goto(B + "/survie"); await p.locator(".pl-entrer").waitFor({ timeout: 10000 }).catch(() => {}); await attendre(p);
   const r = await p.evaluate(() => ({ menu: !!document.querySelector(".pl-menu"), entrer: !!document.querySelector(".pl-entrer"), adresse: document.getElementById("adresses").textContent, garde: localStorage.getItem("cloudex-compte") }));
   verifie("compte coupé, " + largeur + " px : ni menu ni adresse gardés", !r.menu && r.entrer && r.garde === null && !r.adresse.includes("exemple.fr"), r);
+  await c.close();
+}
+
+// ---------- « Héberger », Cloudex fermé sur un PC connu : ses étapes, sa mise à jour, et quoi faire s'il ne vient pas ----------
+for (const largeur of [1100, 800]) {
+  if (!tour()) continue;
+  const c = await contexteNeuf({ viewport: { width: largeur, height: 820 }, deviceScaleFactor: captures ? 2 : 1 });
+  const base = { pc: "a".repeat(16), nom: "PC", pseudo: "Tom", version: "1", sait: ["heberger"], serveurs: ["survie"] }, ferme = { ...base, ouvert: false, parti: "quitte", vu: Date.now() - 864e5 };
+  await c.route("**/*", (r) => { const u = new URL(r.request().url()); return u.origin !== B ? r.abort() : u.pathname === "/api/compte" ? r.fulfill({ json: { relie: true, pseudo: "Tom", serveurs: ["survie"], pcs: [ferme] } }) : r.continue(); });
+  await c.route(B + "/api/serveur?**", async (r) => { const rep = await r.fetch(); return r.fulfill({ response: rep, json: { ...await rep.json(), hebergeur: null } }); });   // éteint
+  const ordres = []; let prise, dit; const canalDit = new Promise((vu) => { dit = vu; });
+  const envoyer = (pc) => prise.send(JSON.stringify({ t: "pcs", pcs: [pc] }));
+  await c.routeWebSocket("**/api/canal", (w) => { prise = w; setTimeout(() => { envoyer(ferme); dit(); }, 100); w.onMessage((brut) => { if (brut !== "ping") ordres.push(JSON.parse(brut).nom); }); });
+  const p = suivre(await c.newPage()), erreurs = [], f = p.locator("dialog[open]"), nom = "« Héberger », Cloudex fermé, " + largeur + " px : ";
+  p.on("pageerror", (e) => erreurs.push(e.message));
+  await p.clock.install();
+  await p.goto(B + "/survie"); await canalDit; await p.locator(".ap-poste button:visible", { hasText: "Héberger" }).click();
+  await f.locator(".encours", { hasText: "Cloudex s’ouvre" }).waitFor();
+  verifie(nom + "les étapes, rien à installer", !/install/i.test(await f.innerText()) && await f.locator("li").count() === 2, await f.innerText());
+  await capture(p, "ouvrir-etapes-" + largeur);
+  await p.clock.runFor(26000);
+  await f.locator("h2", { hasText: "Cloudex ne répond pas" }).waitFor();
+  await capture(p, "ouvrir-bloque-" + largeur);
+  await f.locator("button", { hasText: "Réessayer" }).click(); await f.locator(".encours", { hasText: "Cloudex s’ouvre" }).waitFor();
+  await p.clock.runFor(26000); await f.locator("h2", { hasText: "Cloudex ne répond pas" }).waitFor();   // il vient après
+  envoyer({ ...base, ouvert: true, etat: { mode: "libre", maj: true, progression: { texte: "Mise à jour", fait: 40, total: 100 } } });
+  await p.clock.runFor(40000);
+  const maj = await f.locator(".encours", { hasText: "se met à jour" }).locator("progress").evaluate((x) => x.value);
+  await capture(p, "ouvrir-maj-" + largeur);
+  envoyer({ ...base, ouvert: true, etat: { mode: "libre", serveur: { id: "survie", nom: "Survie" } } });
+  await p.clock.runFor(3000); await jusqua(() => ordres.includes("heberger"));
+  verifie(nom + "la mise à jour se voit et n'est pas prise pour une panne, puis le serveur démarre une fois", maj === 40 && ordres.filter((x) => x === "heberger").length === 1 && !(await f.count()) && !erreurs.length, { maj, ordres, erreurs });
+  await c.close();
+}
+
+// ---------- « Héberger », navigateur sur un autre compte que le PC : l'autre onglet prend la suite, et un pote qui héberge ferme la fenêtre ----------
+for (const suite of ["autre compte", "pote"]) {
+  if (!tour()) continue;
+  const c = await contexteNeuf({ viewport: { width: 1100, height: 820 } }), id = (x, ouvert) => ({ pc: x.repeat(16), nom: "PC", pseudo: "Tom", version: "1", sait: ["heberger"], serveurs: ["survie"], ouvert, parti: ouvert ? undefined : "quitte", vu: 1 });
+  let pcs = [id("a", false)], hote = null, dit; const canalDit = new Promise((vu) => { dit = vu; });
+  await c.route("**/*", (r) => { const u = new URL(r.request().url()); return u.origin !== B ? r.abort() : u.pathname === "/api/compte" ? r.fulfill({ json: { relie: true, pseudo: "Tom", serveurs: ["survie"], pcs } }) : r.continue(); });
+  await c.route(B + "/api/serveur?**", async (r) => { const rep = await r.fetch(), j = await rep.json(); return r.fulfill({ response: rep, json: { ...j, hebergeur: hote && j.hebergeur } }); });
+  await c.routeWebSocket("**/api/canal", (w) => { setTimeout(() => { w.send(JSON.stringify({ t: "pcs", pcs: [id("a", false)] })); dit(); }, 100); });
+  const p = suivre(await c.newPage()), f = p.locator("dialog[open]");
+  await p.clock.install();
+  await p.goto(B + "/survie"); await canalDit; await p.locator(".ap-poste button:visible", { hasText: "Héberger" }).click();
+  await f.locator(".encours").waitFor(); await p.clock.runFor(26000);
+  await f.locator("button", { hasText: "Réessayer" }).click(); await f.locator("li", { hasText: "La page se rouvre" }).waitFor();
+  if (suite === "pote") { hote = true; await sonder(p); } else pcs = [id("b", true)];
+  await p.clock.runFor(4000);
+  if (suite === "pote") await f.waitFor({ state: "detached" }); else await f.locator("h2", { hasText: "Ça continue dans l’autre onglet" }).waitFor();
+  verifie("« Héberger », " + suite + " : la fenêtre suit", true);
   await c.close();
 }
 

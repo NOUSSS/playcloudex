@@ -306,7 +306,7 @@ namespace Cloudex
                 try { Process.Start(new ProcessStartInfo(Instance.PageSite("entrer#" + ticket + "/" + id)) { UseShellExecute = true }); }
                 catch (Exception ex) { Journal("[Appli] Site pas ouvert : " + ex.Message); return; }
                 // Fenêtre montrée seulement pour demander d'ajouter ce serveur : la suite est dans l'onglet.
-                if (rangerApresLien) { RangerPresDeLHorloge(); AttendreOnglet("cloudex://fond/" + id); }
+                if (rangerApresLien) { RangerPresDeLHorloge(); AttendreOnglet("cloudex://fond/" + id, false); }
             });
         }
 
