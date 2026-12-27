@@ -1,6 +1,13 @@
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
+if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'machine jetable seulement' }
 $racine = (Resolve-Path "$PSScriptRoot\..").Path
 $d = 'C:\mesure'; New-Item -ItemType Directory -Force $d | Out-Null
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$w = '1.0.4258.31'; Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$w/microsoft.web.webview2.$w.nupkg" -OutFile "$d\wv.zip" -UseBasicParsing
+if ((Get-FileHash "$d\wv.zip").Hash -ne '56f7f4b8bf9aee4b8efefbbdd4f67d5f74ebd1b100ed0806da71bf76af481aa9') { throw 'webview2' }
+[IO.Compression.ZipFile]::ExtractToDirectory("$d\wv.zip", "$d\wv")
+New-Item -ItemType Directory -Force "$racine\app\bin" | Out-Null
+Copy-Item "$d\wv\lib\net462\*.dll" "$racine\app\bin"
 & "$racine\app\src\compiler.ps1" -Sortie "$d\apres.exe"; if ($LASTEXITCODE) { throw 'compilation' }
 git -C $racine checkout -q 52d430a -- app/src/Palworld.cs
 & "$racine\app\src\compiler.ps1" -Sortie "$d\avant.exe"; if ($LASTEXITCODE) { throw 'compilation' }
