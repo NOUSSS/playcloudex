@@ -86,12 +86,11 @@ function choisir(serveurs, demande) {
 }
 
 const TOUS = {
-  exemple: "Ta phrase entière, copiée depuis Cloudex",
   async ouvrir(env, texte, reseau, ticket) {
     const p = lirePhrase(texte);
     if (p.erreur) return p;
     const chez = ((/@\s*(\S+)\s*$/.exec(texte) || [])[1] || CHEZ_MAISON).toLowerCase();
-    const inconnue = "Cette phrase n'ouvre aucun compte. Copie-la en entier depuis Cloudex, Mon compte, avec ce qui suit le @ s'il y en a un.";
+    const inconnue = "Cette phrase n'ouvre aucun compte. Copie-la en entier depuis Cloudex, avec la fin après @ s'il y en a une.";
     if (chez !== CHEZ_MAISON && !INSTALLATION.test(chez)) return { erreur: inconnue };
     if ((await gardien(env, "echecs", { reseau })).trop) return { erreur: "trop" };
     const passe = [...crypto.getRandomValues(new Uint8Array(24))].map((x) => x.toString(16).padStart(2, "0")).join("");

@@ -191,13 +191,12 @@ export async function gardien(env, action, donnees) {
 
 // Ce que la page d'autorisation et le protocole demandent au compte ; l'adresse commune a le sien (commun.js).
 const CE_CLOUD = {
-  exemple: "Les 4 mots de ta phrase",
   // { erreur (« trop » : trop d'essais) } ou { mots, serveurs } ; le ticket ouvre l'étape suivante de la page.
   async ouvrir(env, texte, reseau, ticket) {
     const p = lirePhrase(texte);
     if (p.erreur) return p;
     const r = await gardien(env, "lire", { phrase: await empreintePhrase(env, p), ticket, reseau });
-    if (r.erreur) return { erreur: r.erreur === "trop" ? "trop" : "Cette phrase n'ouvre aucun compte. Elle est dans l'appli Cloudex, Mon compte." };
+    if (r.erreur) return { erreur: r.erreur === "trop" ? "trop" : "Cette phrase n'ouvre aucun compte. Vérifie-la dans Cloudex." };
     return { mots: p.mots, serveurs: await serveursLus(env, r.compte) };
   },
   async session(env, r) {
@@ -354,6 +353,7 @@ label{font-size:15px}
 .second{display:inline-flex;align-items:center;height:40px;padding:0 16px;border-radius:4px;border:2px solid #5e5850;color:#f4f1ea;text-decoration:none;font-size:15px}
 .second:hover{background:#322f2b;color:#f4f1ea}
 .erreur{margin:0;font-size:15px;color:#ff7b6b}
+.chemin{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0;font-size:15px;color:#b0a99e}.chemin i{width:7px;height:7px;border:solid #8f887e;border-width:2px 2px 0 0;transform:rotate(45deg)}
 .gris{margin:0;font-size:16px;line-height:1.5;color:#b0a99e}
 .liste{border:2px solid #3d3934;border-bottom:0;border-radius:4px;background:#242220;overflow:hidden}
 .ligne{position:relative;display:flex;align-items:center;gap:12px;min-height:52px;padding:0 14px;border-bottom:2px solid #3d3934;cursor:pointer}
@@ -425,12 +425,16 @@ const enTete = (qui) => `<div class="logos">${logoAgent(qui, 48)}${LIEN}${LOGO_C
 const CHAMPS_DEMANDE = ["client_id", "redirect_uri", "state", "code_challenge", "code_challenge_method", "scope", "resource", "response_type"];
 const caches = (demande) => CHAMPS_DEMANDE.filter((k) => demande[k]).map((k) => `<input type="hidden" name="${k}" value="${h(demande[k])}">`).join("");
 
-function pagePhrase(source, qui, demande, { erreur, phrase } = {}) {
+// Où la phrase se trouve (Mon compte du site, poste.html).
+const CHEMIN = `<p class="chemin">${LOGO_CLOUDEX(18, 24)}Cloudex<i></i>Mon compte<i></i>Sécurité</p>`;
+
+function pagePhrase(qui, demande, { erreur, phrase } = {}) {
   return page("Relier " + qui.nom + " à Cloudex", `${enTete(qui)}
 <form method="post" action="/autoriser">${caches(demande)}<input type="hidden" name="etape" value="phrase">
 <div class="champ-bloc">
 <label for="phrase">Ta phrase de compte</label>
-<div class="rang"><input id="phrase" name="phrase" class="champ${erreur ? " faux" : ""}" placeholder="${h(source.exemple)}" autocomplete="off" autocapitalize="none" spellcheck="false" autofocus required maxlength="200" value="${h(phrase || "")}"><button type="submit" class="principal">Continuer</button></div>
+<div class="rang"><input id="phrase" name="phrase" class="champ${erreur ? " faux" : ""}" placeholder="Ta phrase en entier" autocomplete="off" autocapitalize="none" spellcheck="false" autofocus required maxlength="200" value="${h(phrase || "")}"><button type="submit" class="principal">Continuer</button></div>
+${CHEMIN}
 ${erreur ? `<p class="erreur" role="alert">${h(erreur)}</p>` : ""}
 </div>
 </form>`, { statut: erreur ? 400 : 200 });
@@ -472,7 +476,8 @@ function pageAccueil(o) {
 <h1>Cloudex pour les agents</h1>
 <p class="gris">Adresse du connecteur MCP, pour Claude, ChatGPT, Cursor ou tout agent compatible :</p>
 <code>${h(o)}/mcp</code>
-<p class="gris">L'agent demande ensuite ta phrase de compte : elle est dans l'appli Cloudex, Mon compte.</p>`);
+<p class="gris">L'agent demande ensuite ta phrase de compte :</p>
+${CHEMIN}`);
 }
 
 // ------------------------------------------------------------------ autorisation (OAuth)
@@ -517,8 +522,8 @@ async function autoriser(requete, env, o, source) {
   if (!env.POIVRE) return pageErreur("Cloudex n'est pas prêt", "Le secret POIVRE de cloudex-mcp manque (deployer-mcp.ps1).");
 
   const demande = { client_id: client.id, redirect_uri: retour, state, code_challenge: defi, code_challenge_method: "S256", scope: lire("scope"), resource: ressource, response_type: "code" };
-  if (get) return pagePhrase(source, qui, demande);
-  if (!(await limite(env.LIMITE, "autoriser:" + ipDe(requete)))) return pagePhrase(source, qui, demande, { erreur: "Trop d'essais d'un coup : attends une minute." });
+  if (get) return pagePhrase(qui, demande);
+  if (!(await limite(env.LIMITE, "autoriser:" + ipDe(requete)))) return pagePhrase(qui, demande, { erreur: "Trop d'essais d'un coup : attends une minute." });
 
   if (lire("etape") === "serveurs") {
     const ticket = lire("ticket") || "";
@@ -529,13 +534,13 @@ async function autoriser(requete, env, o, source) {
       ticket: await sha256(ticket), code: await sha256(code),
       donnees: { client: client.id, retour, defi, qui, exclus, ressource: ressource || null },
     });
-    if (r.erreur) return pagePhrase(source, qui, demande, { erreur: "Cette page a expiré : retape ta phrase." });
+    if (r.erreur) return pagePhrase(qui, demande, { erreur: "Cette page a expiré : retape ta phrase." });
     return pageRelie(qui, urlRetour(retour, { code, state, iss: o }));
   }
 
   const ticket = aleatoire(24);
   const r = await source.ouvrir(env, lire("phrase"), reseauDe(requete), await sha256(ticket));
-  if (r.erreur) return pagePhrase(source, qui, demande, { erreur: r.erreur === "trop" ? TROP : r.erreur, phrase: lire("phrase") });
+  if (r.erreur) return pagePhrase(qui, demande, { erreur: r.erreur === "trop" ? TROP : r.erreur, phrase: lire("phrase") });
   return pageServeurs(qui, demande, ticket, r.mots, r.serveurs);
 }
 
