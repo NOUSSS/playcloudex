@@ -557,6 +557,20 @@ verifie("... ni à un membre sans permission : exige-en une (droits), la clé d'
 r = await demander("/dns", { bedrock: "voleur.wdn.gg", console: "Voleur" }, sansDroit);
 verifie("... et l'adresse Bedrock ne se note que de qui peut héberger", r.statut === 200 && r.j.bedrockNote === false && r.j.consoleNote === false, r.j);
 
+// Des robots prennent toutes les places et toute la liste : un habitué et un nouveau entrent quand même.
+{
+  const venir = async (pseudo, ip) => (await demander("/direct/entree", { pseudo, ip, nom: NOM, verifie: false }, neuf)).j;
+  const premier = await venir("Fidele", "9.0.0.1");
+  Date.now = () => vrai() + 25 * 3600000;
+  const lendemain = await venir("Fidele", "9.0.0.1");
+  verifie("revenu un autre jour : le serveur de jeu sait que c'est un habitué", premier.entre && !premier.habitue && lendemain.habitue === true, [premier, lendemain]);
+  let robots = 0, privilegies = 0;
+  for (let i = 0; i < 160; i++) for (const p of ["a", "b", "b"]) { const x = await venir("Bot" + i + p, "2001:db8:" + i.toString(16) + "::1"); if (x.entre) robots++; if (x.habitue) privilegies++; }
+  t = [await venir("ToutNeuf", "9.0.0.2"), await venir("Fidele", "9.0.0.1")];
+  verifie("liste remplie de robots : un nouveau entre, l'habitué est resté", robots > 300 && !privilegies && t[0].entre === true && t[1].habitue === true, [robots, privilegies, t]);
+  Date.now = vrai;
+}
+
 api.close();
 console.log("\n" + ok + " réussis, " + ko + " en échec");
 process.exit(ko ? 1 : 0);

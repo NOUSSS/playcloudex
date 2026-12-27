@@ -79,6 +79,8 @@ public final class Cloudex extends JavaPlugin implements Listener {
     // Pseudo + IP déjà entrés : si le Worker ne répond pas, ils passent quand même (7 jours, comme l'aiguilleur).
     final Map<String, Long> entres = new ConcurrentHashMap<>();
     static final long MEMOIRE_ENTREES = 7L * 24 * 3600 * 1000;
+    // Entrent même si toutes les places sont prises : des robots ne laissent pas les joueurs du serveur dehors.
+    final Set<String> habitues = ConcurrentHashMap.newKeySet();
     String worker, serveur, nom, site;
     volatile String code;
     Fermes fermes;
@@ -188,8 +190,8 @@ public final class Cloudex extends JavaPlugin implements Listener {
 
     void ajouter(Player joueur, String n) {
         if (tropTot(joueur)) return;
-        // Quinze repères d'affilée, puis un par minute.
-        if (tropDe(joueur.getUniqueId(), 60_000, 15)) { joueur.sendMessage(cloudex().append(gris("Beaucoup de repères d'un coup : réessaie dans une minute."))); return; }
+        // Quinze repères d'affilée par connexion, puis un par minute : changer de pseudo n'en donne pas quinze de plus.
+        if (tropDe("repères " + box(joueur.getAddress().getAddress()), 60_000, 15)) { joueur.sendMessage(cloudex().append(gris("Beaucoup de repères d'un coup : réessaie dans une minute."))); return; }
         Location p = joueur.getLocation();
         JsonObject repere = new JsonObject();
         repere.addProperty("nom", n);
@@ -351,10 +353,12 @@ public final class Cloudex extends JavaPlugin implements Listener {
     public void avantConnexion(AsyncPlayerPreLoginEvent e) {
         if (!pret() || e.getLoginResult() != AsyncPlayerPreLoginEvent.Result.ALLOWED) return;
         InetAddress a = e.getAddress();
+        habitues.add(e.getName());
         if (a == null || a.isLoopbackAddress() || a.isSiteLocalAddress() || a.isLinkLocalAddress() || a.isAnyLocalAddress()) return;
         if (a instanceof Inet6Address && (a.getAddress()[0] & 0xfe) == 0xfc) return;   // IPv6 privée (fc00::/7)
         String ip = a.getHostAddress().replaceAll("%.*$", "");
         String pseudo = e.getName();
+        habitues.remove(pseudo);
         if (tropDe(box(a), 5000, 20)) { e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, messageGarde("erreur")); return; }
         // Joueurs Bedrock (Floodgate) : reconnus à l'identifiant tiré du compte Xbox (00000000-0000-0000-…), pas au seul
         // « . », qu'un client Java peut prendre. Refusés si le Worker le dit, sinon l'appli les vérifie à leur arrivée.
@@ -377,7 +381,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
             if (r.statusCode() >= 500 || !j.isJsonObject()) throw new IllegalStateException("réponse " + r.statusCode());
             JsonObject o = j.getAsJsonObject();
             // « provisoire » : le Worker n'avait pas encore la liste.
-            if (vrai(o, "entre")) { if (!vrai(o, "provisoire")) entres.put(cle, System.currentTimeMillis()); return; }
+            if (vrai(o, "entre")) { if (vrai(o, "habitue")) habitues.add(pseudo); if (!vrai(o, "provisoire")) entres.put(cle, System.currentTimeMillis()); return; }
             raison = texte(o, "raison");
             if (raison.isEmpty()) throw new IllegalStateException("réponse " + o);
             entres.remove(cle);
@@ -393,6 +397,12 @@ public final class Cloudex extends JavaPlugin implements Listener {
         e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, dit == null ? messageGarde(raison) : Component.text()
             .append(Component.text(texte(dit, "titre"), NamedTextColor.YELLOW)).append(Component.text("\n\n" + texte(dit, "texte"), NamedTextColor.WHITE))
             .append(Component.text("\n\n" + texte(dit, "faire"), NamedTextColor.GREEN)).asComponent());
+    }
+
+    // Au double des places, plus personne : ce PC doit tenir.
+    @EventHandler
+    public void plein(io.papermc.paper.event.player.PlayerServerFullCheckEvent e) {
+        if (!e.isAllowed() && habitues.contains(e.getPlayerProfile().getName()) && getServer().getOnlinePlayers().size() < 2 * getServer().getMaxPlayers()) e.allow(true);
     }
 
     // Expulsé ou banni (l'appli le tape dans la console) : son entrée d'avant ne compte plus.

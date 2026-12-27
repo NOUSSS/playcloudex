@@ -1553,14 +1553,20 @@ function bornerAcces(a) {
   }
 }
 
-// La liste est-elle pleine ? Un pseudo entré seul, venu une seule fois et pas aujourd'hui, laisse d'abord sa place.
+const dernierPassage = (j) => Math.max(0, ...Object.values(j.ips || {}));
+// Entré seul, et jamais revenu un autre jour : un robot, ou un joueur tout neuf.
+const dePassage = (j) => j.par == null && !j.renomme && dernierPassage(j) - (j.quand || 0) < ACCES_PASSAGE;
+
+// La liste est-elle pleine ? Ceux de passage laissent leur place : d'abord les absents depuis un jour, puis ceux dont la connexion
+// a créé le plus de pseudos. Des robots ne ferment donc jamais la porte à un nouveau.
 function listePleine(s, t) {
   const a = s.acces, trop = Object.keys(a.joueurs).length - ACCES_JOUEURS_MAX + 1;
   if (trop <= 0) return false;
   const enJeu = new Set(((s.verrou && s.verrou.joueurs) || []).map((x) => String(x).toLowerCase()));
-  const passage = Object.entries(a.joueurs).map(([k, j]) => ({ k, j, vu: Math.max(0, ...Object.values(j.ips || {})) }))
-    .filter(({ k, j, vu }) => j.par == null && !j.renomme && !enJeu.has(k) && vu && vu - (j.quand || 0) < ACCES_PASSAGE && t - vu > ACCES_PASSAGE)
-    .sort((x, y) => x.vu - y.vu).slice(0, trop);
+  const passage = Object.entries(a.joueurs).filter(([k, j]) => dernierPassage(j) && dePassage(j) && !enJeu.has(k)).map(([k, j]) => {
+    const vu = dernierPassage(j), crees = Math.max(0, ...Object.keys(j.ips).map((ip) => (propre(a.nouveaux, ip) || { nb: 0 }).nb));
+    return { k, vu, rang: t - vu > ACCES_PASSAGE ? Infinity : crees };
+  }).sort((x, y) => (x.rang === y.rang ? x.vu - y.vu : y.rang - x.rang)).slice(0, trop);
   for (const { k } of passage) delete a.joueurs[k];
   return passage.length < trop;
 }
@@ -4493,9 +4499,12 @@ export class Coordinateur {
           if (garde && parNotreNom && !bedrock && noterProvisoire(s, pseudo, prefixeIp(ip), t)) await this.sauver();
           return json({ entre: true, provisoire: true });
         }
+        // Un habitué entre même si toutes les places sont prises (plugins) : des robots ne le laissent pas dehors.
+        const lui = propre(s.acces.joueurs, pseudo.toLowerCase());
         const r = this.entree(garde ? s : structuredClone(s), pseudo, ip, !parNotreNom, typeof corps.verifie === "boolean" ? corps.verifie : undefined, bedrock);
+        const habitue = !!lui && (bedrock || corps.verifie === true || cleConnexion(s.acces.applis, prefixeIp(ip)) !== undefined || !dePassage(lui));
         if (garde) await this.sauver();
-        return json(r.entre ? r : { ...r, message: messageEntree(r, pseudo, (registre.serveurs[salon] || {}).nom) });
+        return json(r.entre ? { ...r, ...(habitue ? { habitue } : {}) } : { ...r, message: messageEntree(r, pseudo, (registre.serveurs[salon] || {}).nom) });
       }
 
       // L'hôte reçoit les joueurs Java chez lui : port ouvert sur sa box (« port »), IPv4 de sa box
