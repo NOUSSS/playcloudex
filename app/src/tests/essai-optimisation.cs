@@ -390,6 +390,7 @@ static class EssaiOptimisation
                 try { c = cloud.GetContext(); } catch (Exception) { return; }
                 Interlocked.Increment(ref appels);
                 var corps = Encoding.UTF8.GetBytes("{\"generation\":1}");
+                c.Response.ContentLength64 = corps.Length;   // sinon elle part en morceaux, et chaque appel attend 40 ms
                 c.Response.OutputStream.Write(corps, 0, corps.Length);
                 c.Response.Close();
             }
@@ -509,7 +510,7 @@ static class EssaiOptimisation
             else if (chemin.EndsWith("/builds")) corps = Encoding.UTF8.GetBytes(Builds);
             else if (hote == "fill.papermc.io" && !chemin.EndsWith("/jar")) corps = Encoding.UTF8.GetBytes("{\"version\":{\"java\":{\"version\":{\"minimum\":25}}}}");
             else if (hote == "api.github.com") c.Response.StatusCode = 403;
-            try { c.Response.OutputStream.Write(corps, 0, corps.Length); c.Response.Close(); } catch (Exception) { }
+            try { c.Response.ContentLength64 = corps.Length; c.Response.OutputStream.Write(corps, 0, corps.Length); c.Response.Close(); } catch (Exception) { }
         }
     }
 
