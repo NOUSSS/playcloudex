@@ -213,6 +213,14 @@ verifie("PC passé dans un autre compte : plus dans l'ancien, plus d'ordre", (aw
 }
 // L'admin change le code : ce compte perd le serveur tout de suite.
 Object.assign(e, await entrer({ phrase: TOM })); page = await ouvrir(e.session);
+// Site refait sous un cloud en place : il entre par PREUVE_SITE, et le navigateur connecté avant garde son compte.
+{
+  env.PREUVE_SITE = "neuve";
+  const tour = await relier(TOM, CODES.survie); await dire(tour, bonjour(A, [CODES.survie]));
+  const voir = async (cle) => (await site("/site/compte", { headers: { "x-session": e.session, "x-site-cle": cle } })).json(), neuf = await voir("neuve"), vieux = await voir("cle");
+  verifie("site refait : même compte, son PC s'y voit, et l'ancienne clé n'ouvre plus", neuf.relie && neuf.pcs.some((p) => p.pc === A && p.ouvert) && vieux.erreur === "site", [neuf, vieux]);
+  delete env.PREUVE_SITE;
+}
 registre.serveurs.survie.code = "NEUF-NEUF-NEUF"; await relier(TOM, "NEUF-NEUF-NEUF");
 const c = await (await site("/site/compte", { headers: { "x-session": e.session } })).json();
 verifie("code changé par l'admin : plus d'ordre, plus dans le compte", (await ordre(page, A, "arreter", "survie")).erreur === "serveur" && c.relie && !c.serveurs.length, c);

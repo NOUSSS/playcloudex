@@ -426,7 +426,7 @@ namespace Cloudex
             var presents = new HashSet<string>(Json.Dicos(CompteCloudflare.Appeler("GET", api + "/workers/scripts"), "result").Select(s => Json.Texte(s, "id")));
             var workers = Json.Dicos(plan, "workers");
             // Avant de toucher à quoi que ce soit : un Worker qui porte déjà un de ces noms est bien à Cloudex.
-            foreach (var w in workers.Where(w => presents.Contains(Json.Texte(w, "nom")))) Reconnaitre(api, w);
+            var enPlace = workers.Where(w => presents.Contains(Json.Texte(w, "nom"))).ToDictionary(w => Json.Texte(w, "nom"), w => Reconnaitre(api, w));
             string admin = CleInstallee.LireOuCreer(sous);
             string cleSite = workers.Where(w => Json.Textes(w, "secrets").Contains("CLE_SITE")).All(w => presents.Contains(Json.Texte(w, "nom"))) ? null : CompteCloudflare.Hasard(32);
             string cloud = null;
@@ -438,14 +438,17 @@ namespace Cloudex
                 foreach (var s in Json.Textes(w, "secrets"))
                 {
                     if (s == "ADMIN") secrets[NomCleAdmin()] = admin;
-                    // Partagée par le cloud et le site : refaite pour les deux tant qu'il en manque un.
-                    else if (s == "CLE_SITE") { if (cleSite != null) secrets[s] = cleSite; }
+                    // Partagée par le cloud et le site, refaite tant qu'il en manque un. Un cloud en place garde la sienne, qui nomme
+                    // ses comptes (canal.js), et reçoit celle du site neuf à part.
+                    else if (s == "CLE_SITE") { if (cleSite != null) secrets[Json.Texte(w, "etape") == "cloud" && presents.Contains(nom) ? "PREUVE_SITE" : s] = cleSite; }
                     // POIVRE : tous les comptes Cloudex en dépendent, jamais refait une fois en ligne.
                     else if (!presents.Contains(nom)) secrets[s] = CompteCloudflare.Hasard(32);
                 }
                 string script = api + "/workers/scripts/" + nom;
                 if (!presents.Contains(nom)) Deployer(script, w, sous, secrets, true);
-                else foreach (var s in secrets)
+                // Un cloud plus vieux ne connaît pas PREUVE_SITE.
+                else if (secrets.ContainsKey("PREUVE_SITE") && CloudEnRetard(VersionDe(enPlace[nom]))) Deployer(script, w, sous, new Dictionary<string, string>(), false);
+                if (presents.Contains(nom)) foreach (var s in secrets)
                     CompteCloudflare.Appeler("PUT", script + "/secrets", new Dictionary<string, object> { { "name", s.Key }, { "text", s.Value }, { "type", "secret_text" } });
                 jeton.ThrowIfCancellationRequested();
                 Ouvrir(script, w);
@@ -606,6 +609,11 @@ namespace Cloudex
             return m.Success && Versions.DeLExe > long.Parse(m.Groups[1].Value) && !Marque.EndsWith("-" + m.Groups[2].Value);
         }
 
+        static string VersionDe(List<Dictionary<string, object>> liaisons)
+        {
+            return liaisons.Where(l => Json.Texte(l, "name") == "VERSION").Select(l => Json.Texte(l, "text")).FirstOrDefault();
+        }
+
         // Un des serveurs de l'installation, y compris ceux que ce PC n'affiche pas.
         public static bool QuelquunHeberge()
         {
@@ -628,8 +636,8 @@ namespace Cloudex
             string api = "/accounts/" + CompteCloudflare.Compte;
             var workers = Json.Dicos(LirePlan(Ressource("installation.json")), "workers");
             // La version vraiment en place : juste après une mise à jour, /etat peut encore donner celle d'avant.
-            var enPlace = workers.Select(w => Reconnaitre(api, w)).ToList()[0].FirstOrDefault(l => Json.Texte(l, "name") == "VERSION");
-            if (enPlace != null && !CloudEnRetard(Json.Texte(enPlace, "text"))) return;
+            string enPlace = VersionDe(workers.Select(w => Reconnaitre(api, w)).ToList()[0]);
+            if (enPlace != null && !CloudEnRetard(enPlace)) return;
             foreach (var w in workers.Skip(1).Concat(workers.Take(1)))
             {
                 string script = api + "/workers/scripts/" + Json.Texte(w, "nom");
