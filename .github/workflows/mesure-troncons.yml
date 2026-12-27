@@ -1,0 +1,25 @@
+# Branche de mesure, jamais fusionnée : les tronçons du monde sur le vrai Windows, avec un vrai Paper.
+name: Mesure troncons
+on:
+  push:
+    branches: ['claude/project-thread-37kuis-mesure-troncons']
+permissions:
+  contents: read
+jobs:
+  mesurer:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        commande:
+          - "-Quoi essais"
+          - "-Quoi jeu -Appli apres -Paper 1.21.11-133 -Java JAVA_HOME_21_X64"
+          - "-Quoi jeu -Appli avant -Paper 1.21.11-133 -Java JAVA_HOME_21_X64"
+          - "-Quoi jeu -Appli apres -Paper 26.2-135 -Java JAVA_HOME_25_X64 -Guidee 1"
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - shell: pwsh
+        run: ./mesure-troncons/lancer.ps1 ${{ matrix.commande }}
