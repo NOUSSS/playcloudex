@@ -113,7 +113,7 @@ function lirePhrase(texte) {
   const bouts = sansAccent(String(texte || "").slice(0, 300).replace(/@.*$/s, "")).split(/[^a-z]+/).filter(Boolean);
   if (bouts.length !== 4) return { erreur: "Il faut les 4 mots de ta phrase." };
   const inconnu = bouts.find((b) => !INDEX_MOTS.has(b));
-  if (inconnu) return { erreur: "« " + inconnu.slice(0, 30) + " » n'est pas un mot des phrases de Cloudex : vérifie l'orthographe." };
+  if (inconnu) return { erreur: "« " + inconnu.slice(0, 30) + " » n'est pas un mot des phrases de Cloudex. Vérifie l'orthographe." };
   return { mots: bouts.map((b) => MOTS[INDEX_MOTS.get(b)]), cle: bouts.join(" ") };
 }
 const empreintePhrase = (env, p) => empreinte(env, "phrase:" + p.cle);
@@ -716,6 +716,8 @@ async function estAdmin(requete, env) {
   return !!cle && !!env.JEU && (await env.JEU.fetch(new Request("https://jeu/admin/serveurs", { headers: { "x-admin": cle } }))).ok;
 }
 
+const PC_ID = /^[0-9a-f]{64}$/;
+
 async function routeCompte(action, requete, env, o) {
   if (!env.POIVRE) return json({ erreur: "Le secret POIVRE de cloudex-mcp manque." }, 500);
   if (!(await limite(env.LIMITE, "compte:" + ipDe(requete)))) return json({ erreur: "Trop d'appels : réessaie dans une minute." }, 429);
@@ -735,12 +737,18 @@ async function routeCompte(action, requete, env, o) {
     }
     return json({ erreur: "Impossible de créer le compte, réessaie." }, 500);
   }
+  // { id } : la phrase chiffrée que ce PC a laissée (pc, dans synchro), seul lui sait la lire (Compte.cs).
+  if (action === "reprendre") {
+    const r = PC_ID.test(d.id || "") ? await gardien(env, "reprendre", { pc: await empreinte(env, "pc:" + d.id) }) : {};
+    return r.boite ? json({ boite: r.boite }, 200, SANS_CACHE) : json({ erreur: "Ce PC n'a pas de compte ici." }, 404);
+  }
   const p = lirePhrase(d.phrase);
   if (p.erreur) return json({ erreur: p.erreur }, 400);
   const phrase = await empreintePhrase(env, p);
+  const pc = d.pc && PC_ID.test(d.pc.id || "") && /^[A-Za-z0-9+/=]{24,400}$/.test(d.pc.boite || "") ? { id: await empreinte(env, "pc:" + d.pc.id), boite: d.pc.boite } : null;
   let r;
   const reseau = reseauDe(requete);
-  if (action === "synchro" || action === "retrouver") r = await gardien(env, action, { phrase, reseau, appli, serveurs: await serveursDesCodes(env, d.codes) });
+  if (action === "synchro" || action === "retrouver") r = await gardien(env, action, { phrase, reseau, appli, pc, serveurs: await serveursDesCodes(env, d.codes) });
   else if (action === "couper") r = await gardien(env, "couper", { phrase, reseau, agent: String(d.agent || "") });
   else if (action === "quitter") r = await gardien(env, "quitter", { phrase, reseau, appli });
   else if (action === "changer") {
@@ -802,7 +810,7 @@ export default {
 
 // Un seul exemplaire (« comptes »). Clés : p:<empreinte phrase> → id du compte ; c:<id> → compte
 // { id, cree, avant (empreinte de la phrase d'avant), applis: { <appli>: { quand, serveurs: { id: empreinte du code } } }, agents, reseaux } ;
-// g:<id> → agent { id, compte, client, qui, exclus, cree, vu } ; o:<code> code d'autorisation ; t:<ticket>
+// m:<PC> → { boite, compte, phrase (empreinte) } ; g:<id> → agent { id, compte, client, qui, exclus, cree, vu } ; o:<code> code d'autorisation ; t:<ticket>
 // page d'autorisation en cours ; a:<jeton> accès ; r:<jeton> renouvellement ; e:<réseau> dates de ses phrases
 // fausses. Codes, tickets, jetons et réseaux : par leur empreinte.
 export class Gardien {
@@ -860,6 +868,11 @@ export class Gardien {
     return { acces, renouvellement };
   }
 
+  // Un PC passé depuis dans un autre compte y reste.
+  async oublierPcs(compte, pcs) {
+    for (const id of pcs) if (((await this.st.get("m:" + id)) || {}).compte === compte) await this.st.delete("m:" + id);
+  }
+
   async supprimerAgent(id) {
     const g = await this.st.get("g:" + id);
     if (!g) return;
@@ -899,8 +912,23 @@ export class Gardien {
         const avant = action === "retrouver" && compte.applis[d.appli] ? compte.applis[d.appli].serveurs : {};
         compte.applis[d.appli] = { quand: maintenant, serveurs: { ...avant, ...d.serveurs } };
         for (const vieille of Object.keys(compte.applis).sort((x, y) => compte.applis[y].quand - compte.applis[x].quand).slice(APPLIS_MAX)) delete compte.applis[vieille];
+        let trop = [];
+        if (d.pc) {
+          const pcs = [...(compte.pcs || []).filter((x) => x !== d.pc.id), d.pc.id];
+          trop = pcs.slice(0, -APPLIS_MAX);
+          compte.pcs = pcs.slice(-APPLIS_MAX);
+          await this.st.put("m:" + d.pc.id, { boite: d.pc.boite, compte: compte.id, phrase: d.phrase });
+        }
         await this.st.put("c:" + compte.id, compte);
+        await this.oublierPcs(compte.id, trop);
         return this.vue(compte);
+      }
+      // Phrase changée depuis (PC perdu) : celle de la boîte n'ouvre plus rien, le PC repart de zéro.
+      case "reprendre": {
+        const m = await this.st.get("m:" + d.pc);
+        if (m && await this.st.get("p:" + m.phrase) === m.compte) return { boite: m.boite };
+        if (m) await this.st.delete("m:" + d.pc);
+        return {};
       }
       case "quitter": {
         const { compte, erreur } = await this.compteDe(d.phrase, d.reseau);
@@ -915,10 +943,11 @@ export class Gardien {
         const { compte, lieu, erreur } = await this.compteDe(d.phrase, d.reseau);
         if (erreur) return { erreur };
         const serveurs = Object.assign({}, ...Object.values(compte.applis || {}).sort((x, y) => x.quand - y.quand).map((a) => a.serveurs), d.serveurs);
-        const neuf = { ...compte, avant: d.phrase, applis: { [d.appli]: { quand: maintenant, serveurs } }, agents: [], reseaux: [lieu] };
+        const neuf = { ...compte, avant: d.phrase, applis: { [d.appli]: { quand: maintenant, serveurs } }, agents: [], reseaux: [lieu], pcs: [] };
         await this.st.put({ ["p:" + d.nouvelle]: compte.id, ["c:" + compte.id]: neuf });
         await this.st.delete("p:" + d.phrase);
         for (const agent of compte.agents || []) await this.st.delete("g:" + agent);
+        await this.oublierPcs(compte.id, compte.pcs || []);
         return this.vue(neuf);
       }
       case "couper": {
