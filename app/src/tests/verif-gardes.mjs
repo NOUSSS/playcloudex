@@ -73,6 +73,10 @@ for (const f of fichiers("site", /\.html$/)) {
   dire(f + " : scripts", !poses.length, "un onclick= ne part pas (servirPage) : addEventListener, dans un <script> de la page (" + poses + ")");
 }
 
+// Paper laisse 30 s pour couper avant de convertir un monde : sautées sur la copie d'un import, gardées partout ailleurs.
+dire("import d'un monde", (cs.match(/disableMigrationDelay/g) || []).length === 1 && /bool importe = SourceMinecraft != null;(?:.|\n)*\(importe \? "-Dpaper\.disableMigrationDelay=true " : ""\)/.test(corps(cs, "void PremierLancement(string temp, ListeMods mods)", "        "))
+  && /MondesSolo\.Copier\(SourceMinecraft, temp,(?:.|\n)*PremierLancement\(temp, mods\)/.test(corps(cs, "Dictionary<string, object> LancerMinecraft(", "        ")), "-Dpaper.disableMigrationDelay=true au premier lancement d'un monde importé, après sa copie, et nulle part ailleurs");
+
 // Publication : dépôt public, une PR d'inconnu lance ces workflows.
 for (const f of fichiers(".github/workflows", /\.ya?ml$/)) {
   const y = lire(f).replace(/(^|\s)#.*$/gm, ""), nom = f.split("/").pop(), pr = /\bpull_request\b/.test(y.slice(0, y.indexOf("\njobs:\n")));

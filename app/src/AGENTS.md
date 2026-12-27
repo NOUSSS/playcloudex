@@ -58,7 +58,7 @@ Commentaires, partout : ce que le code ne dit pas, sans récit (`verif-ecrits.mj
   à l'entrée y est un agent de Java (`garde/construire.sh` refait `Garde.jar`), lancé à part si le jeu veut Java 21
   (`Java21`). Côté d'un mod : l'API v3 de Modrinth ; `client_side` (v2) et les modpacks se trompent.
 - Importer une survie (`Mondes.cs`) la copie en `world/`, l'original n'est jamais touché ; Paper la
-  convertit seul au 1er lancement (30 s d'attente en 26.x, d'où 30 min au plus). Version du serveur
+  convertit seul au 1er lancement, sans ses 30 s d'attente (30 min au plus). Version du serveur
   jamais sous celle du monde. La marque « fabric » ne dit pas si le monde a des blocs de mods : on lit
   les tronçons.
 - La pré-génération (Chunky) ne tourne que serveur vide et s'arrête dès qu'un joueur arrive, qu'un
