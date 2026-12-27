@@ -89,29 +89,28 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   avant chaque version à télécharger, jamais sur une PR. Son compte Cloudflare est vidé à chaque
   passage : jamais celui de l'admin. Un texte ou un identifiant de l'accueil, de la création ou des boutons qui change
   se change aussi là.
-- Worker : `$env:CLOUDFLARE_API_TOKEN = '<jeton>'; app\src\worker\deployer.ps1`.
-- Site : `$env:CLOUDFLARE_API_TOKEN = '<jeton>'; site\deployer.ps1` (`-SansZip` : page et code seuls).
+- Mettre en ligne un Worker ou le site : `node app/src/mettre-en-ligne.mjs <worker>`, par le connecteur
+  Cloudflare, sans jeton (n'en demander aucun). `.wasm`, images, très gros changement : `deployer.ps1`, PC de l'admin.
 - Serveurs et codes : `app\src\serveurs.ps1` (options dans son en-tête).
 - Paquet pour les potes : `app\src\paquet.ps1` (`Cloudex.zip`, sans secret).
-- Mesurer ce que l'appli consomme (processeur, RAM, GPU, disque, ce qu'elle charge), à refaire après
-  un changement lourd : `app\src\mesures\mesurer-appli.ps1` (Windows, `-Lancer` chronomètre le
-  démarrage) et `node app/src/mesures/mesurer-interface.mjs` (Chromium) ; chacun compare à sa
-  mesure précédente (`app/mesures/`, hors dépôt).
+- Mesurer ce que l'appli consomme, après un changement lourd : `app\src\mesures\mesurer-appli.ps1`
+  (Windows, `-Lancer` chronomètre le démarrage) et `node app/src/mesures/mesurer-interface.mjs` (Chromium).
 - Interface remplie d'exemples sans rien lancer : `Cloudex.exe --apercu` ; autres options de test
   dans l'en-tête de `Cloudex.cs`. Avant `--auto` ou `--synchro-seule`, vérifier que le serveur de
   `--serveur=<id>` est connu de ce PC (sinon l'appli ne fait rien).
 
 ## Prudence
 
+- CI verte et relecture faite : fusionner et mettre en ligne soi-même, sans demander, puis le dire.
+  Demander seulement avant d'effacer ou convertir des données, ou pour un écran pas encore montré.
 - Fusionner sur main un changement de l'appli la publie chez tous les joueurs : seulement ce qui
   est testé. Appli, site, Workers et plugin PvP se publient même quand quelqu'un héberge.
-- Redéployer le Worker : garder la version en ligne sous la main, et relire `/etat` dans la minute. S'il ne
-  répond pas, ou si l'hôte n'y est plus, remettre la version d'avant. Un Worker neuf doit marcher avec
+- Worker en ligne : relire `/etat` dans la minute (401 sans code : il répond). En 5xx, ou l'hôte disparu,
+  remettre la version d'avant (`--retour`). Un Worker neuf doit marcher avec
   l'état écrit par l'ancien, et l'ancien avec le sien (retour en arrière en pleine partie).
 - Ce qui change les données d'un serveur (monde, registre, format) : sauvegarder, et attendre que personne
   n'héberge.
-- Ordre quand plusieurs morceaux changent : Worker, puis appli. Le Worker se déploie
-  donc avant de fusionner une PR qui change aussi l'appli.
+- Le Worker se met en ligne avant de fusionner une PR qui change aussi l'appli.
 - Aucun essai ni mesure sur le PC de quelqu'un qui joue ou héberge : ça fait saccader sa partie.
 - Après une publication, relire la version vraiment en ligne avant de dire que c'est publié.
 - Essayer sans toucher au vrai monde : serveur `test`, dans une copie de l'appli. La création se
