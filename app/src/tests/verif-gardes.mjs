@@ -21,6 +21,8 @@ appli("async Task<bool> CommencerPremierEnvoi()", /Cadence\.Joueurs = \(\) => [^
 appli("async Task<bool> CommencerPremierEnvoi()", /\bpremierEnvoi = FinirPremierEnvoi\([^\n]*\);\n\s*return true;/, "attend la fin du premier envoi : le jeu attendrait avec lui");
 appli("async Task<bool> CommencerPremierEnvoi()", /\.Modde\) return null;/, "ne met plus Fabric et NeoForge à part : les joueurs n'auraient pas de mods à installer pendant l'envoi");
 appli("void SynchroniserAvantDemarrage(", /synchro\.Reconnaitre\(generation\);(?:.|\n)*synchro\.Local;/, "ne reconnaît plus un envoi de ce PC dont la réponse s'est perdue : la partie serait mise de côté");
+appli("public Manifeste Publier(", /sansReponse\.Add\(/, "ne note plus ce qu'il publie : une réponse perdue ne serait jamais reconnue");
+appli("public static void EnvoyerObjet(", /Cadence\.Attendre\(bloc\)/, "envoie sans limite pendant une partie : le ping des joueurs monte à plusieurs secondes");
 appli("async Task Liberer(bool passer, bool ajour = false)", /await premierEnvoi;\n(?:.|\n)*jeton = null;/, "rend la place avant la fin du premier envoi : le serveur ne serait que sur ce PC");
 
 // Le serveur d'un autre cloud ne lance ni ne pose rien ici sans un oui donné sur ce PC.
