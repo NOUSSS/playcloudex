@@ -157,9 +157,10 @@ mettre("principal/reperes.json", { reperes: [{ nom: "Base", type: "maison", dim:
 
 const etats = { principal: { generation: 2, majMonde: date2, parQui: "Kenzo92", hebergeur: { pseudo: "Kenzo92", depuis: date1, signal: Date.now(), etat: "enligne", joueurs: ["Kenzo92"] },
   reserve: { machine: "machine-secrete-41", pseudo: "Malo481", jusqua: Date.now() + 600000 }, coupure: { machine: "machine-secrete-42", pseudo: "Malo481", quand: date1, envoi: date1 } } };
+let iaAutorisee = true;
 const env = {
   SEAU, POIVRE: "poivre-du-banc",
-  COORD: { idFromName: (n) => n, get: (id) => ({ fetch: async () => (etats[id] ? Response.json({ ...etats[id], maintenant: Date.now() }) : new Response("{}", { status: 404 })) }) },
+  COORD: { idFromName: (n) => n, get: (id) => ({ fetch: async (r) => (new URL(r.url).pathname === "/ia" ? Response.json((await r.json()).quoi === "etat" ? { ok: true, ia: iaAutorisee, direct: false, heberge: true } : { ok: false, erreur: "direct", heberge: true }) : etats[id] ? Response.json({ ...etats[id], maintenant: Date.now() }) : new Response("{}", { status: 404 })) }) },
   JEU: { fetch: async (r) => {
     const u = new URL(r.url);
     if (u.pathname === "/admin/serveurs") return new Response("{}", { status: r.headers.get("x-admin") === "cle-admin" ? 200 : 403 });
@@ -333,7 +334,7 @@ r = await appel("/mcp", { methode: "POST", entetes: { Authorization: "Bearer " +
 verifie("notification : 202 sans corps", r.statut === 202 && r.texte === "", r.statut);
 r = await rpc("tools/list");
 const outils = r.j && r.j.result && r.j.result.tools;
-verifie("tools/list : outils tous en lecture seule", Array.isArray(outils) && outils.length > 0 && outils.every((o) => o.annotations.readOnlyHint === true && o.inputSchema.type === "object"), outils && outils.map((o) => o.name));
+verifie("tools/list : seuls les outils qui construisent changent le monde", Array.isArray(outils) && outils.length > 0 && outils.every((o) => o.annotations.readOnlyHint !== /^(construire|annuler_construction)$/.test(o.name) && o.inputSchema.type === "object"), outils && outils.map((o) => o.name));
 r = await rpc("tools/list", { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": { name: "banc", version: "1" } } }, { entetes: { "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/list" } });
 verifie("2026-07-28 : tools/list complet avec ttlMs et serverInfo", r.statut === 200 && r.j.result.resultType === "complete" && r.j.result.tools.length === outils.length && r.j.result.ttlMs > 0 && r.j.result._meta["io.modelcontextprotocol/serverInfo"].name === "cloudex", r.j && r.j.result && Object.keys(r.j.result));
 r = await rpc("server/discover", { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } });
@@ -360,6 +361,10 @@ verifie("faux jeton : 401 invalid_token", r.statut === 401 && /invalid_token/.te
 const outil = async (nom, args = {}) => { const x = await rpc("tools/call", { name: nom, arguments: args }); const res = x.j && x.j.result; return { erreur: !res || res.isError, texte: res && res.content ? res.content.map((c) => c.text || "").join("\n") : JSON.stringify(x.j), contenu: res && res.content }; };
 let t = await outil("serveurs");
 verifie("serveurs : seulement ceux cochés (pas Lagon Palworld), état en direct", !t.erreur && /Survie Lagon/.test(t.texte) && !/Palworld/.test(t.texte) && /Hébergé par Kenzo92/.test(t.texte) && /génération 2/.test(t.texte), t.texte);
+iaAutorisee = false;
+t = [await outil("serveurs"), await outil("zone", { serveur: "principal", x1: 0, z1: 0, x2: 1, z2: 1 }), await outil("fichiers", { serveur: "principal" })];
+verifie("IA pas autorisée : rien ne se lit, et l'agent sait quoi dire", t.every((x) => /Autoriser l'IA/.test(x.texte) && !/Kenzo92/.test(x.texte)) && t[1].erreur && t[2].erreur, t);
+iaAutorisee = true;
 t = await outil("etat_serveur", { serveur: "pal" });
 verifie("serveur décoché à la connexion : refusé", t.erreur && /inconnu de ce compte/.test(t.texte), t.texte);
 t = await outil("monde", { serveur: "survie lagon" });

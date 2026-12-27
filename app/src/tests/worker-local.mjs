@@ -57,7 +57,7 @@ const code = crees.essai.code;
 
 const compte = { entiers: 0, empreintes: 0, morceaux: 0, troncons: 0, tronconsRendus: 0, octets: 0, octetsRendus: 0, listes: 0 };   // entiers : PUT /objet ; morceaux : PUT …/difference ; listes : POST /monde
 // Modes : « ancien » (Worker sans aucune différence), « sans-troncons », « corrompre » et « corrompre-troncons » (un octet changé en
-// route : la région refaite n'est pas la bonne).
+// route : la région refaite n'est pas la bonne), « objets-lents » (une seconde avant chaque objet).
 let mode = "";
 http.createServer(async (req, res) => {
   const morceaux = [];
@@ -88,6 +88,7 @@ http.createServer(async (req, res) => {
     if (mode === "memoire") { res.writeHead(503); return res.end("error code: 1102"); }
     if (mode === "corrompre") { const b = gunzipSync(corps); b[b.length - 1] ^= 1; corps = gzipSync(b); }
   }
+  if (mode === "objets-lents" && req.method === "GET" && url.pathname.startsWith("/objet/")) await new Promise((f) => setTimeout(f, 1000));
   const entetes = new Headers();
   for (const [n, v] of Object.entries(req.headers)) if (typeof v === "string") entetes.set(n, v);
   if ((entetes.get("x-code") || "ESSAI") === "ESSAI") entetes.set("x-code", code);

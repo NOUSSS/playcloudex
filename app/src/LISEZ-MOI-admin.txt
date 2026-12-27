@@ -94,7 +94,7 @@ Le Worker :
   jeton limité au DNS de <domaine> et le donne au Worker (secret CF_DNS) : une
   fois suffit.
 
-Le MCP (agents IA, lecture seule), après cloudex-serveurs :
+Le MCP (agents IA), après cloudex-serveurs :
     $env:CLOUDFLARE_API_TOKEN = '<jeton>'; app\src\worker\deployer-mcp.ps1
   Crée une fois le secret POIVRE, à ne jamais changer : toutes les phrases de
   compte en dépendent.

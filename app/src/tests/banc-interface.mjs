@@ -360,10 +360,10 @@ try {
       await page.goto("http://localhost:" + port + "/?vide&invitation=" + cas);
       const attente = page.locator(".attente-navigateur", { hasText: "On ouvre" });
       await attente.waitFor();
-      const muet = await page.locator(".tuiles").isHidden();
+      const muet = await page.locator("#btnRejoindreDes").isHidden();
       await attente.waitFor({ state: "hidden", timeout: 45000 });
       verifier("invitation (" + cas + ") : rien à choisir, puis " + (cas === "oui" ? "le serveur" : "le menu et l'erreur"),
-        muet && (cas === "oui" ? await page.locator("#accueil").isHidden() : await page.locator(".tuiles").isVisible() && (await page.innerText("#aideCode")).includes("lien")));
+        muet && (cas === "oui" ? await page.locator("#accueil").isHidden() : await page.locator("#btnRejoindreDes").isVisible() && (await page.innerText("#aideCode")).includes("lien")));
     }
     await page.close();
   }
@@ -424,7 +424,14 @@ try {
   if (tour()) {
     const page = await neuf("retrouvee", 520);
     verifier("installation : rien ne dépasse dans une fenêtre étroite", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.getElementById("accueil").scrollWidth <= innerWidth));
-    await page.click("#btnCreerMes");
+    await page.click("#btnRetrouver");
+    await page.click("#btnRejoints");
+    await page.fill("#champCode", "loup lune sable vent");
+    const manque = await page.locator("#casesPhrase .vide").count();
+    await page.fill("#champCode", "loup lune sable vent@cloudex-7f3k2p");
+    verifier("PC neuf : la fin de la phrase manque, et l'écran le montre", manque === 1 && await page.locator("#casesPhrase .vide").count() === 0);
+    await page.click("#btnRetourAccueil");
+    await page.click("#btnLesMiens");
     await page.click("#btnConnecter");
     await page.waitForFunction(() => document.getElementById("accueil").hidden, null, { timeout: 45000 }).catch(() => {});
     verifier("installation retrouvée : ses serveurs reviennent tout seuls", await page.locator("#accueil").isHidden());
