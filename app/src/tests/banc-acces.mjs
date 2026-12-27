@@ -560,10 +560,13 @@ verifie("... et l'adresse Bedrock ne se note que de qui peut héberger", r.statu
 // Des robots prennent toutes les places et toute la liste : un habitué et un nouveau entrent quand même.
 {
   const venir = async (pseudo, ip) => (await demander("/direct/entree", { pseudo, ip, nom: NOM, verifie: false }, neuf)).j;
-  const premier = await venir("Fidele", "9.0.0.1");
+  const premier = await venir("Fidele", "9.0.0.1"), bande = async () => { const l = []; for (let i = 0; i < 8; i++) l.push(await venir("Bande" + i, "9.0.3.1")); return l; };
+  await bande();
   Date.now = () => vrai() + 25 * 3600000;
   const lendemain = await venir("Fidele", "9.0.0.1");
   verifie("revenu un autre jour : le serveur de jeu sait que c'est un habitué", premier.entre && !premier.habitue && lendemain.habitue === true, [premier, lendemain]);
+  t = await bande();
+  verifie("huit pseudos d'une même connexion, revenus le lendemain : pas des habitués", t.every((x) => x.entre && !x.habitue), t);
   await venir("DuJour", "9.0.1.1");
   let robots = 0, privilegies = 0;
   const flot = async () => { for (let i = 0; i < 160; i++) for (const p of ["a", "b"]) { const q = () => venir("Bot" + i + p, "2001:db8:" + (i >> 4) + ":" + i + "::1"); let x = await q(); if (x.raison === "nouveau") x = await q(); if (x.entre) robots++; if (x.habitue) privilegies++; } };
@@ -575,6 +578,9 @@ verifie("... et l'adresse Bedrock ne se note que de qui peut héberger", r.statu
   await flot();
   t = await venir("EncoreNeuf", "9.0.0.3");
   verifie("des robots revenus le lendemain ne sont pas des habitués, et un nouveau entre", !privilegies && t.entre === true, [privilegies, t]);
+  for (let i = 0; i < 320; i++) await venir("Seul" + i, "2001:dba:" + i + "::1");
+  t = await venir("EncoreNeuf", "9.0.2.1");
+  verifie("un robot par réseau : le pseudo d'un joueur du jour n'est toujours pas libéré", t.raison === "pris", t);
   Date.now = vrai;
 }
 
