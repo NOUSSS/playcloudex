@@ -124,7 +124,7 @@ namespace Cloudex
                     { "dernier", Dernier }, { "serveurs", Liste.Select(s => s.VersJson()).ToArray() }
                 });
             }
-            catch { }
+            catch (Exception ex) { Program.JournalFichier("[Appli] La liste des serveurs n'a pas pu être enregistrée : " + ex.Message); }
         }
 
         public static InfosServeur Trouver(string id)

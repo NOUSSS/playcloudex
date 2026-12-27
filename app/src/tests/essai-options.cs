@@ -1,5 +1,5 @@
 // Essai de la garde des actions lancées toutes seules : avec --serveur=<id>, elles ne visent que ce serveur
-// (Options.ActionPermise).
+// (Options.ActionPermise) ; et du refus de démarrer depuis un zip pas extrait (Chemins.DansUneArchive).
 // Usage : mcs -codepage:utf8 -out:/tmp/build/essai-options.exe essai-options.cs && mono /tmp/build/essai-options.exe <Cloudex.exe>
 using System;
 using System.Reflection;
@@ -23,6 +23,14 @@ class EssaiOptions : EssaiCommun
         Cas("pas de --serveur, --maj-plugins : refusé", !permise(null, "principal", true));
         Cas("--serveur=test, test affiché, --maj-plugins : permis", permise("test", "test", true));
         Cas("--serveur=test, principal affiché, --maj-plugins : refusé", !permise("test", "principal", true));
+
+        var archive = Assembly.LoadFrom(args[0]).GetType("Cloudex.Chemins").GetMethod("DansUneArchive");
+        const string temp = @"C:\Users\Zoe\AppData\Local\Temp\";
+        Func<string, bool> dedans = d => (bool)archive.Invoke(null, new object[] { d, temp });
+        foreach (var d in new[] { @"Rar$EXa12345.6789\Cloudex", "7zO4A2B1C3D", @"Temp1_Cloudex.zip\Cloudex", @"3f0c_Cloudex.zip.b1c\Cloudex" })
+            Cas("ouvert dans le zip, " + d + " : refusé", dedans(temp + d));
+        foreach (var d in new[] { @"C:\Users\Zoe\Documents\Cloudex", @"C:\Users\Zoe\Downloads\Cloudex.zip\Cloudex", temp + "essai-cloudex", temp.TrimEnd('\\') })
+            Cas("dossier extrait, " + d + " : permis", !dedans(d));
 
         Console.WriteLine();
         Console.WriteLine(ok + " réussis, " + ko + " en échec");
