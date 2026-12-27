@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 8
+          fetch-depth: 12
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
@@ -129,7 +129,7 @@ jobs:
     #         B("/essai/reglages?rtt=0"); foreach(var l in ((IEnumerable<string>)G("historique")).Where(x=>x.Contains("Durées"))) Console.WriteLine("  "+l); await (Task)A("Arreter",null,false); await Att("arret",Arretee,60); Entier("mesure"); if(Environment.GetEnvironmentVariable("V")!=null) Journal(); Environment.Exit(ko); }
     #       if(cas=="jouer"){ // un joueur est là pendant l'envoi : « tick query » toutes les 3 s jusqu'à $APRES s après la fin
     #         B("/essai/reglages?"+Environment.GetEnvironmentVariable("RESEAU")); S0.Start(); A("Demarrer"); if(!await Att("ligne",Ligne,300)){ Journal(); Environment.Exit(1); } Action<string> dire=x=>{ Console.WriteLine("{0} {1:0.0} s",x,S0.Elapsed.TotalSeconds); File.AppendAllText("reperes.txt",(DateTime.UtcNow-new DateTime(1970,1,1)).TotalMilliseconds.ToString("0")+" "+x+"\n"); }; dire("LIGNE"); double ligne=S0.Elapsed.TotalSeconds; int court=int.Parse(Environment.GetEnvironmentVariable("COURT")??"0");
-    #         bool fini=false; var fin=DateTime.MaxValue; while(DateTime.Now<fin&&Ligne()){ if(!fini&&Gen()>0&&!(bool)G("synchroEnCours")){ fini=true; dire("ENVOYE"); fin=DateTime.Now.AddSeconds(int.Parse(Environment.GetEnvironmentVariable("APRES")??"40")); } ((StreamWriter)G("entreeServeur")).WriteLine("tick query"); ((StreamWriter)G("entreeServeur")).WriteLine("execute as Joueur at @s run tp @s ~20 ~ ~"); await Task.Delay(3000); if(court>0&&(S0.Elapsed.TotalSeconds-ligne)>court){ dire("COURT"); Console.WriteLine("  monté {0:0.0} Mo",Convert.ToDouble(B("/essai/compte")["recus"])/1e6); Environment.Exit(0); } }
+    #         bool fini=false; var fin=DateTime.MaxValue; while(DateTime.Now<fin&&Ligne()){ if(!fini&&Gen()>0&&!(bool)G("synchroEnCours")){ fini=true; dire("ENVOYE"); fin=DateTime.Now.AddSeconds(int.Parse(Environment.GetEnvironmentVariable("APRES")??"40")); } ((StreamWriter)G("entreeServeur")).WriteLine("tick query"); ((StreamWriter)G("entreeServeur")).WriteLine("execute as @a at @s run tp @s ~20 ~ ~"); await Task.Delay(3000); if(court>0&&(S0.Elapsed.TotalSeconds-ligne)>court){ dire("COURT"); Console.WriteLine("  monté {0:0.0} Mo",Convert.ToDouble(B("/essai/compte")["recus"])/1e6); Environment.Exit(0); } }
     #         Cas("toujours en ligne",Ligne()); dire("FIN"); foreach(var l in ((IEnumerable<string>)G("historique")).Where(x=>x.Contains("Durées de l'envoi")||x.Contains("cadence"))) Console.WriteLine("  "+l); if(Environment.GetEnvironmentVariable("V")!=null) Journal(); await (Task)A("Arreter",null,false); await Att("arret",Arretee,90); Entier("jouer"); Environment.Exit(ko); }
     #       if(cas=="ami"){ A("Demarrer"); await Task.Delay(500); await Att("fin",Arretee,40); Console.WriteLine("  l'ami lit : "+G("detail")); Cas("l'ami ne lance rien",G("serveur")==null); S("finAnnulation",DateTime.MinValue); S("malgreCoupure",true); Console.WriteLine("  il confirme quand même");
     #          // ancienne ou nouvelle appli d'un pote, sans monde, sur un serveur jamais arrivé au cloud
@@ -227,8 +227,8 @@ jobs:
     # const code = (await (await appeler("/admin/serveurs", { headers: { "x-admin": "admin-essai" } })).json()).serveurs.essai.code;
     # const neuves = new WeakSet(), prises = new Set(); let coupe = false, perdre = 0, apres = 0, refuser = 0, avance = 0; const heure = Date.now; Date.now = () => heure() + avance;
     # const s = http.createServer(async (req, res) => {
-    #   const m = []; let lus = 0; for await (const x of req) { m.push(x); lus += x.length;   // lu au débit de la ligne, tous envois confondus : l'appli attend pour écrire
-    #     if (debit && lus > 65536) { const t = Date.now(); libreA = Math.max(libreA, t) + x.length / debit * 1000; await dormir(libreA - t); } }
+    #   const m = []; let lus = 0; try { for await (const x of req) { m.push(x); lus += x.length;   // lu au débit de la ligne, tous envois confondus : l'appli attend pour écrire
+    #     if (debit && lus > 65536) { const t = Date.now(); libreA = Math.max(libreA, t) + x.length / debit * 1000; await dormir(libreA - t); } } } catch { return; }   // l'appli est morte ou le réseau coupé en plein envoi
     #   const corps = Buffer.concat(m), url = new URL(req.url, "http://local");
     #   const dire = (j) => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(j)); };
     #   if (url.pathname === "/essai/compte") { const u = process.cpuUsage(c.cpu0), r = { ...c, cpuMs: (u.user + u.system) / 1000 }; delete r.cpu0; dire(r); if (url.searchParams.get("zero")) zero(); return; }
@@ -268,7 +268,7 @@ jobs:
     # const [hote, port, journal] = process.argv.slice(2); const f = fs.openSync(journal, "w"); let essais = 0;
     # const noter = (...x) => fs.writeSync(f, Date.now() + " " + x.join(" ") + "\n");
     # function entrer() {
-    #   const c = mc.createClient({ host: hote, port: +port, username: "Joueur", version: process.env.VERSION || "26.1", auth: "offline", keepAlive: true, checkTimeoutInterval: 60000 }); let pos, n = 0, ouvert = true; const d = Date.now(), partis = new Map();
+    #   const c = mc.createClient({ host: hote, port: +port, username: process.env.NOM || "Joueur", version: process.env.VERSION || "26.1", auth: "offline", keepAlive: true, checkTimeoutInterval: 60000 }); let pos, n = 0, ouvert = true; const d = Date.now(), partis = new Map();
     #   const fin = (r) => { if (!ouvert) return; ouvert = false; clearInterval(t); if (pos) { noter("sorti", r); console.log("sorti", r); process.exit(1); } if (++essais > 400) process.exit(1); setTimeout(entrer, 1000); };
     #   c.on("error", (e) => fin(e.message)); c.on("end", fin); c.on("kick_disconnect", (p) => console.log(JSON.stringify(p).slice(0, 300)));
     #   c.on("position", (p) => { if (!pos) { c.write("abilities", { flags: 2 }); noter("entre", Date.now() - d); console.log("entré en", Date.now() - d, "ms"); } pos = { x: p.x, y: p.y, z: p.z }; c.write("teleport_confirm", { teleportId: p.teleportId }); try { c.write("player_loaded", {}); } catch {} });
