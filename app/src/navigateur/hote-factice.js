@@ -565,7 +565,7 @@
     { id: "a1", nom: "Claude", domaine: "claude.ai", logo: CLAUDE, relie: maintenant() - 40 * 60000, vu: maintenant() - 5 * 60000, serveurs: 4 },
     { id: "a2", nom: "Mon agent", domaine: "agent.exemple.net", logo: null, relie: maintenant() - 3 * 86400000, vu: maintenant() - 86400000, serveurs: 2 },
   ];
-  const vueCompte = () => ({ type: "compte", phrase: phraseCompte, mcp: "https://cloudex-mcp.exemple.workers.dev/mcp", agents: agentsCompte,
+  const vueCompte = () => ({ type: "compte", phrase: phraseCompte, mcp: "https://mcp.playcloudex.com/mcp", agents: agentsCompte,
     exemples: [Object.assign({ nom: "Claude" }, CLAUDE)].map((a) => ({ nom: a.nom, logo: { couleur: a.couleur, d: a.d } })),
     serveurs: serveurs.map((s) => ({ id: s.id, nom: s.nom, jeu: s.jeu })) });
 

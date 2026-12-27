@@ -246,10 +246,10 @@ r = await admin("/admin/serveur", { id: "neuf", nom: "Neuf", nouveau: true, dns:
 verifie("un nouveau serveur prend le premier numéro libre", r.j.ok && r.j.relais === "e1", r.j);
 {
   const sien = { "x-code": r.j.code, "x-compte": "f".repeat(64) }, donnees = async () => Object.entries((await demander("/etat", null, sien)).j.droits).filter(([, v]) => v).map(([k]) => k).join();
-  verifie("serveur neuf : un pote peut seulement l'héberger", await donnees() === "heberger", await donnees());
+  verifie("serveur neuf : un pote peut seulement l'héberger", await donnees() === "heberger,iaVoir", await donnees());
   await admin("/admin/droits", { id: "neuf", qui: "tous", droits: { reglages: true } });
   await admin("/admin/serveur", { id: "neuf", nom: "Neuf" });
-  verifie("... et le renommer ne touche pas à ses permissions", await donnees() === "heberger,reglages", await donnees());
+  verifie("... et le renommer ne touche pas à ses permissions", await donnees() === "heberger,reglages,iaVoir", await donnees());
 }
 r = await admin("/admin/serveur", { id: "neuf", dns: "minecraft" });
 verifie("« minecraft » reste réservé à Survie Lagon", r.statut === 400 && r.j.erreur === "sous-domaine", r.j);
@@ -417,6 +417,8 @@ verifie("autre port que celui de l'emplacement : refusé, rien d'écrit", r.j.di
 await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.2" });
 r = await appel("/direct/cible");
 verifie("/direct/cible fermée de l'extérieur", r.statut === 404 && !JSON.stringify(r.j).includes("82.66.1.2"), r);
+r = [await appel("/ia", { quoi: "etat" }), await appel("/ia/lien")];
+verifie("/ia fermée de l'extérieur, /ia/lien seulement en WebSocket", r[0].statut === 404 && r[1].statut === 426, r);
 r = await sansCode("/public/serveur?id=petit-bois");
 verifie("/public/serveur sans l'IP de l'hôte", r.statut === 200 && !JSON.stringify(r.j).includes("82.66.1.2"), r);
 r = await admin("/admin/dns", { id: "petit-bois" });
