@@ -3651,6 +3651,8 @@ namespace Cloudex
         void LienDuSite(string lien, bool dansLaFenetre = false)
         {
             bool onglet = !dansLaFenetre && initialise && SuiviDansLOnglet(lien);
+            // relier/ vient d'une page pas connectée, qui ne voit jamais ce PC : son lien peut être bon.
+            if (!canalPret || (onglet && !LienCloudex.Relie(lien))) RelierMaintenant();
             if (onglet)
             {
                 finRangee = DateTime.MinValue;
