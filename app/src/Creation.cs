@@ -2047,7 +2047,14 @@ namespace Cloudex
         static bool Pret(DemarrageRapide.Lancement l, string dossierAot)
         {
             string f = Essaye(dossierAot);
-            return l != null && l.Note != null && File.Exists(f) && File.ReadAllText(f) == l.Cle;
+            return l != null && l.Note != null && File.Exists(f) && File.ReadAllLines(f).FirstOrDefault() == l.Cle;
+        }
+
+        // Fait-il avancer ce serveur ? PaperMC muet : oui si le server.jar est encore celui qu'il devait remplacer.
+        static bool Avance(string dossier, string dossierAot)
+        {
+            return Paper.Convient(dossier, Paper.Empreinte(Serveur(dossierAot)))
+                ?? File.ReadAllLines(Essaye(dossierAot)).Skip(1).FirstOrDefault() == Paper.Empreinte(dossier);
         }
 
         static void Effacer(string dossierAot)
@@ -2064,19 +2071,26 @@ namespace Cloudex
             lock (verrou)
             {
                 string serveur = Serveur(dossierAot), aot = Aot(dossierAot), pret = Paper.Empreinte(serveur);
-                bool suivi = Plugins.AMettreAJour(dossier);
+                bool suivi = Plugins.AMettreAJour(dossier), deja = pret != "" && Pret(DemarrageRapide.Preparer(serveur, aot, java, jvm), dossierAot);
                 var paper = suivi ? Paper.MiseAJour(dossier) : null;
                 if (paper == null)
                 {
                     // Plus suivi, retiré par PaperMC, ou déjà en service ici.
                     if (pret != "" && (!suivi || Paper.Convient(dossier, pret) == false
                         || (pret == Paper.Empreinte(dossier) && DemarrageRapide.Preparer(dossier, dossierAot, java, jvm) != null))) Effacer(dossierAot);
+                    else occupe = deja && Avance(dossier, dossierAot);
                     return null;
                 }
+                if (occupe = deja && pret == paper.Sha256) return null;
                 string reserve = Plugins.EnReserve(paper);
                 // Hors hébergement, seulement les plugins déjà hébergés ici.
                 if (!File.Exists(reserve) || !DemarrageRapide.DejaHeberges(dossier, dossierAot)) return null;
-                if (new DriveInfo(Path.GetPathRoot(Path.GetFullPath(dossierAot))).AvailableFreeSpace < PlaceLibre) { Effacer(dossierAot); return null; }
+                if (new DriveInfo(Path.GetPathRoot(Path.GetFullPath(dossierAot))).AvailableFreeSpace < PlaceLibre)
+                {
+                    // Un build prêt reste, même si un autre est sorti depuis.
+                    if (!(occupe = deja && Avance(dossier, dossierAot))) Effacer(dossierAot);
+                    return null;
+                }
                 if (pret != paper.Sha256)
                 {
                     Effacer(dossierAot);
@@ -2093,7 +2107,6 @@ namespace Cloudex
                     if (l == null) return null;   // pas extrait, ou abandonné
                 }
                 occupe = true;
-                if (Pret(l, dossierAot)) return null;
                 Program.JournalFichier("[Appli] " + paper.Nom + " : démarrage rapide préparé avant de le mettre.");
                 // Ce Paper n'a jamais été hébergé ici : PaperMC donne son empreinte.
                 File.WriteAllLines(Path.Combine(aot, DemarrageRapide.FichierHeberges), File.ReadAllLines(Path.Combine(dossierAot, DemarrageRapide.FichierHeberges)).Concat(new[] { paper.Sha256 }));
@@ -2108,9 +2121,15 @@ namespace Cloudex
                 }
                 rate = DemarrageRapide.Essayer(serveur, java, jvm, l, annul, plugins);
                 if (rate != null) return rate;
-                File.WriteAllText(Essaye(dossierAot), l.Cle);
-                // Le cache du build d'ici ne servira plus : un seul à la fois sur le disque.
-                foreach (var f in Directory.GetFiles(dossierAot, "paper-*.aot")) File.Delete(f);
+                File.WriteAllLines(Essaye(dossierAot), new[] { l.Cle, Paper.Empreinte(dossier) });
+                // Le cache du build d'ici ne servira plus, ni son serveur jetable s'il a été coupé : un seul à la fois sur le disque.
+                try
+                {
+                    foreach (var f in Directory.GetFiles(dossierAot, "paper-*.aot")) File.Delete(f);
+                    string essai = Path.Combine(dossierAot, "essai");
+                    if (Directory.Exists(essai)) Directory.Delete(essai, true);
+                }
+                catch { }
                 return paper.Nom + " prêt avec son démarrage rapide, mis au prochain lancement";
             }
         }
@@ -2147,7 +2166,7 @@ namespace Cloudex
             try
             {
                 string serveur = Serveur(dossierAot), aot = Aot(dossierAot);
-                if (!File.Exists(Essaye(dossierAot)) || Paper.Convient(dossier, Paper.Empreinte(serveur)) != true) return null;
+                if (!File.Exists(Essaye(dossierAot)) || !Avance(dossier, dossierAot)) return null;
                 var l = DemarrageRapide.Preparer(serveur, aot, java, jvm);
                 if (!Pret(l, dossierAot)) return null;
                 var jars = Task.Run(() => DemarrageRapide.JarFaux(serveur, l));

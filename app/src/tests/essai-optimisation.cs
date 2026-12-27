@@ -505,7 +505,7 @@ static class EssaiOptimisation
                 build(s, "2", true);
                 foreach (var f in new[] { version, biblio }) File.SetLastWriteTimeUtc(Path.Combine(s, f), date);
                 File.WriteAllText(champ(preparer(s, sa), "Cache"), prepare);
-                File.WriteAllText(Path.Combine(sa, "essaye.txt"), champ(preparer(s, sa), "Cle"));
+                File.WriteAllLines(Path.Combine(sa, "essaye.txt"), new[] { champ(preparer(s, sa), "Cle"), shas[0] });
                 foreach (var f in Directory.GetFiles(a, "*.aot")) File.Delete(f);   // un seul cache sur le disque
             }
             if (avant != null) avant(d, a);
@@ -532,6 +532,13 @@ static class EssaiOptimisation
         sorti(-1);
         r = lancer("paper-retire", "cache", null);
         Cas("build préparé puis retiré par PaperMC : pas mis", r == "1, sans cache, prochain", r);
+        sites.EnPanne.Add("fill.papermc.io");
+        Appel(T("Paper"), "Lire", "26.5");
+        r = lancer("paper-muet", "cache", null);
+        Cas("nouveau build préparé, PaperMC muet au lancement : mis avec son cache", r == "2, cache", r);
+        r = lancer("paper-muet-autre", "cache", (d, a) => File.AppendAllText(Path.Combine(d, "server.jar"), " "));
+        Cas("PaperMC muet, et le serveur n'a plus le même Paper : pas mis", r == "0, sans cache, prochain", r);
+        sites.EnPanne.Remove("fill.papermc.io");
     }
 
     static void Entonnoirs(string tmp)
