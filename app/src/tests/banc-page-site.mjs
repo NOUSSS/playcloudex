@@ -1006,7 +1006,8 @@ for (const largeur of [1100, 800]) {
   const p = suivre(await c.newPage()), erreurs = [], f = p.locator("dialog[open]"), nom = "« Héberger », Cloudex fermé, " + largeur + " px : ";
   p.on("pageerror", (e) => erreurs.push(e.message));
   await p.clock.install();
-  await p.goto(B + "/survie"); await canalDit; await p.locator(".ap-poste button:visible", { hasText: "Héberger" }).click();
+  await p.goto(B + "/survie"); await canalDit; await attendre(p); await p.clock.runFor(1000);   // passé GARDE_CLIC : un bouton qui vient de bouger ignore les clics
+  await p.locator(".ap-poste button:visible", { hasText: "Héberger" }).click();
   await f.locator(".encours", { hasText: "Cloudex s’ouvre" }).waitFor();
   verifie(nom + "les étapes, rien à installer", !/install/i.test(await f.innerText()) && await f.locator("li").count() === 2, await f.innerText());
   await capture(p, "ouvrir-etapes-" + largeur);
@@ -1035,7 +1036,8 @@ for (const suite of ["autre compte", "pote"]) {
   await c.routeWebSocket("**/api/canal", (w) => { setTimeout(() => { w.send(JSON.stringify({ t: "pcs", pcs: [id("a", false)] })); dit(); }, 100); });
   const p = suivre(await c.newPage()), f = p.locator("dialog[open]");
   await p.clock.install();
-  await p.goto(B + "/survie"); await canalDit; await p.locator(".ap-poste button:visible", { hasText: "Héberger" }).click();
+  await p.goto(B + "/survie"); await canalDit; await attendre(p); await p.clock.runFor(1000);   // passé GARDE_CLIC : un bouton qui vient de bouger ignore les clics
+  await p.locator(".ap-poste button:visible", { hasText: "Héberger" }).click();
   await f.locator(".encours").waitFor(); await p.clock.runFor(26000);
   await f.locator("button", { hasText: "Réessayer" }).click(); await f.locator("li", { hasText: "La page se rouvre" }).waitFor();
   if (suite === "pote") { hote = true; await sonder(p); } else pcs = [id("b", true)];
