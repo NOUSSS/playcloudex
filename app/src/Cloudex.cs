@@ -1067,6 +1067,7 @@ namespace Cloudex
         // Partage avec les potes
         readonly Moi moi = Moi.Charger();
         readonly SemaphoreSlim verrouEnvoi = new SemaphoreSlim(1, 1);
+        Task premierEnvoi;                      // tout premier envoi d'un serveur neuf, pendant que le jeu se lance
         // Monde reçu d'avance pendant que personne n'héberge (RecevoirDAvance).
         Task avance;
         CancellationTokenSource annulAvance;
@@ -3952,6 +3953,8 @@ namespace Cloudex
         // « ajour » : ce PC et le cloud ont le même monde (rattrapage d'une partie coupée fini).
         async Task Liberer(bool passer, bool ajour = false)
         {
+            // Place rendue avant la fin du premier envoi : le serveur n'existerait que sur ce PC.
+            if (premierEnvoi != null) await premierEnvoi;
             string j = jeton;
             jeton = null;
             passage = false;
@@ -4055,7 +4058,9 @@ namespace Cloudex
                 // Le monde récupéré en avance (passage de main) : on le laisse finir, la place est à nous.
                 while (prechargeEnCours) await Task.Delay(500);
                 if (await DemarrageAbandonne()) return;
-                if (!await SynchroniserAvant(generation, annulation.Token) || VerrouLache() || await DemarrageAbandonne()) return;
+                bool neuf = generation == 0 && !EstPalworld && synchro.Local == null;
+                if (!(neuf && await CommencerPremierEnvoi()) && !await SynchroniserAvant(generation, annulation.Token)) return;
+                if (VerrouLache() || await DemarrageAbandonne()) return;
                 NoterDuree("monde");
                 if (EstPalworld)
                 {
@@ -4827,6 +4832,65 @@ namespace Cloudex
             ChangerEtat(Etat.Arrete, absent && await ChercherManques() ? "Il manque des fichiers à ce monde : clique sur Réparer."
                 : "La synchro avec le cloud a échoué (" + erreur + "). Réessaie dans un moment.");
             return false;
+        }
+
+        // Serveur neuf : tout est copié avant que le jeu n'y écrive, puis part pendant qu'il se lance. Rien n'est publié avant que
+        // tout soit arrivé : la génération reste 0, et aucun autre PC, même d'une appli d'avant, ne lance un serveur incomplet.
+        // Faux : l'envoi se fait avant de lancer (SynchroniserAvant), qui dit ce qui ne va pas.
+        async Task<bool> CommencerPremierEnvoi()
+        {
+            var sync = synchro;
+            string j = jeton;
+            Envoi envoi = null;
+            await ArreterAvance();
+            await verrouEnvoi.WaitAsync();
+            try
+            {
+                envoi = await Task.Run(() =>
+                {
+                    var fichiers = sync.Analyser();
+                    if (!SynchroServeur.AUnMonde(fichiers)) return null;
+                    // Le Worker réserve les pseudos des opérateurs à la publication : d'ici là, un autre joueur pourrait les prendre.
+                    string ops = Path.Combine(sync.Ici.Dossier, "ops.json");
+                    var operateurs = ListesMinecraft.Lire(File.Exists(ops) ? File.ReadAllBytes(ops) : null);
+                    if (operateurs == null) throw new Exception("ops.json illisible");
+                    foreach (var o in operateurs)
+                    {
+                        var r = Nuage.Appeler("POST", "/acces/demande", new Dictionary<string, object> { { "pseudo", Json.Texte(o, "name") } });
+                        if (!r.Ok) throw new Exception("opérateur pas réservé (" + r.Brut + ")");
+                    }
+                    return sync.Preparer(fichiers, new HashSet<string>());
+                });
+            }
+            catch (Exception ex) { Journal("[Appli] Premier envoi pas préparé, il se fera avant de lancer le serveur : " + ex.Message); }
+            if (envoi == null)
+            {
+                verrouEnvoi.Release();
+                Progression(null, 0, 0);
+                return false;
+            }
+            premierEnvoi = FinirPremierEnvoi(sync, envoi, j);
+            return true;
+        }
+
+        // Raté : rien n'est publié, et l'envoi en jeu ou celui de l'arrêt repart de tout le dossier (synchro.Local est encore null).
+        async Task FinirPremierEnvoi(SynchroServeur sync, Envoi envoi, string j)
+        {
+            synchroEnCours = true;
+            Journal("[Appli] Premier envoi du serveur vers le cloud (ça peut prendre quelques minutes).");
+            try
+            {
+                await Task.Run(() => sync.Publier(envoi, j, 0, PseudoIci));
+                Journal("[Appli] Serveur envoyé au cloud.");
+            }
+            catch (VerrouPerduException) { if (jeton == j) VerrouPerdu(); }
+            catch (Exception ex) { Journal("[Appli] Envoi du monde raté : " + ex.Message); }
+            finally
+            {
+                synchroEnCours = false;
+                verrouEnvoi.Release();
+                Progression(null, 0, 0);
+            }
         }
 
         // Avant de lancer le serveur : mettre ce PC et le cloud d'accord sur le monde.
@@ -5655,7 +5719,7 @@ namespace Cloudex
         {
             if (synchroEnCours) return;
             prochaineSynchro = DateTime.Now.Add(IntervalleEnvois());
-            if (!activite && joueurs.Count == 0 && options.TestEnvoi == 0) return;   // personne n'a joué : rien de neuf
+            if (!activite && joueurs.Count == 0 && options.TestEnvoi == 0 && synchro.Local != null) return;   // personne n'a joué : rien de neuf
             if (!await EnvoyerEnJeu() && etat == Etat.EnLigne && jeton != null)
                 Journal("[Appli] Nouvel essai d'envoi dans " + MinutesEntreEnvois + " min.");
         }
@@ -5674,9 +5738,9 @@ namespace Cloudex
                 await verrouEnvoi.WaitAsync();
                 try
                 {
-                    if (etat != Etat.EnLigne || jeton == null || synchro.Local == null) return false;
+                    if (etat != Etat.EnLigne || jeton == null) return false;
                     activite = joueurs.Count > 0;
-                    var connus = synchro.Local.Hashes();
+                    var connus = synchro.Local == null ? new HashSet<string>() : synchro.Local.Hashes();   // null : premier envoi raté
                     Envoi envoi;
                     if (EstPalworld)
                     {
@@ -5708,7 +5772,7 @@ namespace Cloudex
                     }
                     }
                     string j = jeton;
-                    long generationBase = synchro.Local.Generation;
+                    long generationBase = synchro.Local == null ? 0 : synchro.Local.Generation;
                     if (j == null) return false;
                     envoi.EnJeu = true;
                     await Task.Run(() => synchro.Publier(envoi, j, generationBase, PseudoIci));
@@ -5747,11 +5811,11 @@ namespace Cloudex
                 for (int essai = 1; essai <= 3; essai++)
                 {
                     string j = jeton;
-                    if (j == null || synchro.Local == null) return false;
+                    if (j == null) return false;
                     try
                     {
                         var base_ = synchro.Local;
-                        await Task.Run(() => synchro.EnvoyerTout(j, base_.Generation, base_, PseudoIci));
+                        await Task.Run(() => synchro.EnvoyerTout(j, base_ == null ? 0 : base_.Generation, base_, PseudoIci));
                         synchro.EnvoiEnAttente = false;
                         synchro.SauverEtat();
                         envoiRate = false;
@@ -6243,7 +6307,7 @@ namespace Cloudex
         {
             var local = synchro != null ? synchro.Local : null;
             if (etat != Etat.Demarrage || aEteEnLigne || jeton == null || perdu || joueurs.Count > 0 || activite
-                || local == null || !SynchroServeur.AUnMonde(local.Fichiers)) return false;
+                || (premierEnvoi != null && !premierEnvoi.IsCompleted) || local == null || !SynchroServeur.AUnMonde(local.Fichiers)) return false;
             lancementCoupe = true;
             // Noté avant de tuer le serveur : même si l'appli est fermée avant la remise, rien n'est envoyé
             // et le prochain démarrage reprend le monde du cloud.

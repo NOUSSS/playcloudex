@@ -15,6 +15,10 @@ const appli = gardee(cs, "        "), worker = gardee(jeu, "");
 for (const m of ["async void MajPluginsSeule()", "async void ChangerReglages(Dictionary<string, object> message)", "async Task<string> FaireRetour(string id)", "public bool PartieAEnvoyer(long generation)"])
   appli(m, /\bsync(hro)?\.EnvoiEnAttente/, "ne teste pas synchro.EnvoiEnAttente");
 
+// Serveur neuf : le jeu se lance pendant le premier envoi, et la place n'est rendue qu'une fois tout arrivé.
+appli("async void Demarrer()", /generation == 0 && (?:.|\n)*await CommencerPremierEnvoi\(\)(?:.|\n)*LancerServeur\(\);/, "fait attendre le premier envoi (des jars, surtout) avant de lancer le jeu");
+appli("async Task Liberer(bool passer, bool ajour = false)", /await premierEnvoi;\n(?:.|\n)*jeton = null;/, "rend la place avant la fin du premier envoi : le serveur ne serait que sur ce PC");
+
 // Le serveur d'un autre cloud ne lance ni ne pose rien ici sans un oui donné sur ce PC.
 for (const m of ["async void Demarrer()", "async void PrendreRelais()", "async void RevenirA(string id)", "async void Reparer(string accord)", "async void Rattraper()", "void RecevoirDAvance(DateTime t)",
   "async void SuivrePack()", "async Task<Dictionary<string, object>> PackInstaller(", "async void CacheJavaEnAttente()", "bool LancementRefuse()"])

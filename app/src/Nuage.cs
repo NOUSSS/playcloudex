@@ -1374,16 +1374,20 @@ namespace Cloudex
             catch { }
         }
 
+        // La fin d'un envoi l'écrit aussi, hors du fil de la fenêtre : la dernière valeur lue doit être la dernière écrite.
+        readonly object verrouEtat = new object();
+
         public void SauverEtat()
         {
-            try
-            {
-                Json.Ecrire(Ici.EtatLocal, new Dictionary<string, object>
+            lock (verrouEtat)
+                try
                 {
-                    { "envoiEnAttente", EnvoiEnAttente }, { "ignorerChangements", IgnorerChangements }, { "jeton", DernierJeton }
-                });
-            }
-            catch { }
+                    Json.Ecrire(Ici.EtatLocal, new Dictionary<string, object>
+                    {
+                        { "envoiEnAttente", EnvoiEnAttente }, { "ignorerChangements", IgnorerChangements }, { "jeton", DernierJeton }
+                    });
+                }
+                catch { }
         }
 
         void SauverLocal(Manifeste m)
