@@ -1429,7 +1429,7 @@
     $("tousJoueurs").style.visibility = cartes.length && cartes[0].classList.contains("squelette") ? "hidden" : "";
   }
   let attenteLargeur = 0;
-  window.addEventListener("resize", () => { cancelAnimationFrame(attenteLargeur); attenteLargeur = requestAnimationFrame(limiterJoueurs); });
+  window.addEventListener("resize", () => { cancelAnimationFrame(attenteLargeur); attenteLargeur = requestAnimationFrame(() => { if ($("cartes")) limiterJoueurs(); }); });   // « Serveur introuvable » : plus de cartes
   $("hebergerHaut").href = lienAppli;
   $("hebergerHaut").addEventListener("click", () => { $("aideAppli").hidden = false; });
 

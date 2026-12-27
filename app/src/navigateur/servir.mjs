@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const ici = dirname(fileURLToPath(import.meta.url));
 const ui = join(ici, "..", "..", "ui");
-const port = Number(process.argv[2]) || 8137;
+const port = Number(process.argv[2] ?? 8137);   // 0 : un port libre
 const types = { ".html": "text/html; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml", ".js": "text/javascript; charset=utf-8" };
 
 createServer(async (req, res) => {
@@ -28,4 +28,4 @@ createServer(async (req, res) => {
   } catch {
     res.writeHead(404); res.end("introuvable");
   }
-}).listen(port, () => console.log("Interface de Cloudex : http://localhost:" + port + "/"));
+}).listen(port, function () { console.log("Interface de Cloudex : http://localhost:" + this.address().port + "/"); });
