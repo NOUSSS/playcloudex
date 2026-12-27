@@ -194,7 +194,7 @@
       };
       f.relire(); fiche = f;
     }
-    const pourquoi = () => { const h = c.serveur && c.serveur.hebergeur; return !c.pc || !c.pc.ouvert ? "Ouvre Cloudex sur ton PC pour le changer." : h && !eteint() && !enLigne() && c.etat && c.etat.mode !== "moi" ? "Le serveur tourne chez " + h.pseudo + ". Les joueurs se gèrent depuis ce PC-là." : (enLigne() || gereEteint()) && !lus ? refus || "Lecture des joueurs" : palworld() ? "Sur Palworld, un joueur se bannit quand il est en jeu." : "Possible une fois le serveur en ligne."; };
+    const pourquoi = () => { const h = c.serveur && c.serveur.hebergeur; return !c.pc || !c.pc.ouvert ? "Cloudex est fermé sur ce PC." : h && !eteint() && !enLigne() && c.etat && c.etat.mode !== "moi" ? "Le serveur tourne chez " + h.pseudo + ". Les joueurs se gèrent depuis ce PC-là." : (enLigne() || gereEteint()) && !lus ? refus || "Lecture des joueurs" : palworld() ? "Sur Palworld, un joueur se bannit quand il est en jeu." : "Possible une fois le serveur en ligne."; };
     function ouvrirTous() {
       fiche = fenetre({ titre: "Tout le monde", texte: "Pour ceux que tu ne règles pas à part, et les nouveaux.", contenu: el("div", { class: "jo-fiche" }, perm.regler(null)), boutons: [{ texte: "Fermer", style: "principal" }] });
     }
