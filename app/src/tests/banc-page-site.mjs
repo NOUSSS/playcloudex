@@ -754,6 +754,23 @@ for (const [fiche, largeur] of [[true, 800], [true, 390], [false, 1101], [false,
   await p.context().close();
 }
 
+// ---------- reconnu à sa connexion, sans invitation dans ce navigateur : « Installer » la demande, puis télécharge ----------
+for (const largeur of [1280, 800]) {
+  if (!tour()) continue;
+  const p = await ouvrir("/survie", largeur), demandes = [];
+  await p.context().route("https://github.com/**/Cloudex.zip", (r) => { demandes.push(1); return r.fulfill({ status: 204 }); });   // 204 : la page reste
+  await p.locator("#hebergerHaut").click();
+  await p.locator("dialog[open] button", { hasText: /^Installer$/ }).click();
+  const champ = p.locator("dialog[open] input"), envoyer = p.locator("dialog[open] form button");
+  await champ.fill("ZZZZ-ZZZZ-ZZZZ"); await envoyer.click();
+  await p.locator("dialog[open] .po-erreur", { hasText: "ne marche pas" }).waitFor();
+  await capture(p, "installer-invitation-" + largeur);
+  await champ.fill(B + "/survie#invite/ABCD-EFGH-JKMN"); await envoyer.click();
+  await p.locator("dialog[open] h2", { hasText: "Installe Cloudex" }).waitFor();
+  verifie("« Installer » sans invitation, " + largeur + " px : le lien collé télécharge Cloudex", demandes.length === 1 && await p.evaluate(() => localStorage.getItem("cloudex-code-survie")) === "ABCD-EFGH-JKMN" && !p.erreurs.length, { demandes, erreurs: p.erreurs });
+  await p.context().close();
+}
+
 // ---------- accueil d'une installation guidée : la liste de ses serveurs ----------
 for (const largeur of [1100, 390]) {
   if (!tour()) continue;
