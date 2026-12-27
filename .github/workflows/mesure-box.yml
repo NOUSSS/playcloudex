@@ -18,7 +18,7 @@ jobs:
         quoi: [boxes, nat, parcours]
     name: ${{ matrix.quoi }}
     env:
-      VERSIONS: avant=a10678e apres=e5edb0f
+      VERSIONS: avant=a10678e apres=2cadfa9
       QUOI: ${{ matrix.quoi }}
     steps:
       - run: git config --global core.autocrlf false
