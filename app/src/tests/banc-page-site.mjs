@@ -701,7 +701,7 @@ for (const largeur of [1300, 390]) {
   const affiche = await f.innerText(), reste = await voulu();
   await p.evaluate((v) => addEventListener("pagehide", () => localStorage.setItem("cloudex-heberger", v)), garde);
   reponse = { ok: false, erreur: "inconnu" }; await p.goto(B + "/survie"); await p.locator("text=reconnecte-toi depuis Mon compte").waitFor();
-  verifie("inviter, navigateur sur un autre compte, " + largeur + " px : la page rouverte montre le lien, sans rouvrir Cloudex en boucle", JSON.parse(garde)[2] === "inviter" && affiche.includes("#invite/ABCD-EFGH-JKMN") && !reste && !(await f.count()) && appels.filter((x) => x.startsWith("cloudex:")).join() === "cloudex://relier/survie", { garde, affiche, reste, appels });
+  verifie("inviter, navigateur sur un autre compte, " + largeur + " px : la page rouverte montre le lien, sans rouvrir Cloudex en boucle", JSON.parse(garde)[2] === "inviter" && affiche.includes("#invite/ABCD-EFGH-JKMN") && !reste && !(await f.count()) && appels.filter((x) => x.startsWith("cloudex:")).map((x) => x.split("@")[0]).join() === "cloudex://relier/survie", { garde, affiche, reste, appels });
   await c.close();
 }
 

@@ -449,7 +449,8 @@
       if (ecran === "bloque" && pcEnMaj()) montrer("ouvre");   // il est venu tard, et se met à jour
       if (ecran === "ouvre" && f.querySelector(".po-etapes")) { etapes(); if (++attend >= PATIENCE) montrer("bloque"); }
       // Pas pendant sa mise à jour : il se relance, et refuserait d'héberger.
-      if (!visiteur) { if (C.ctx().pcs.some((p) => p.ouvert && p.etat && !p.etat.maj && p.serveurs.includes(S.id))) { f.close(); if (!html.classList.contains("pl")) location.reload(); else if (heberge) heberger(); else if (invite) inviter(document.getElementById("poInviter"), true); return; } }
+      // Inviter : la page qu'il rouvre passe devant celle-ci, et montre le lien.
+      if (!visiteur) { if (C.ctx().pcs.some((p) => p.ouvert && p.etat && !p.etat.maj && p.serveurs.includes(S.id))) { if (invite) return quitter("ailleurs", "Ça continue dans l’autre onglet", el("p", { texte: FERMER })); f.close(); if (!html.classList.contains("pl")) location.reload(); else if (heberge) heberger(); return; } }
       // Cloudex a ouvert la page connectée dans un autre onglet : tout se suit là-bas.
       if (++tour % 3) return;
       // Un PC gardé par les deux comptes a le même nom des deux côtés : ouvert là-bas, fermé ici, deux fois de suite.
