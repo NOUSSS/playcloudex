@@ -64,7 +64,7 @@ final class Garde implements Listener {
         if (a == null || a.isLoopbackAddress() || a.isSiteLocalAddress() || a.isLinkLocalAddress() || a.isAnyLocalAddress()) return;
         if (a instanceof Inet6Address && (a.getAddress()[0] & 0xfe) == 0xfc) return;
         String ip = a.getHostAddress().replaceAll("%.*$", ""), pseudo = e.getName(), cle = pseudo.toLowerCase(Locale.ROOT) + "|" + ip, raison, dit = null;
-        habitues.remove(pseudo);
+        boolean habitue = habitues.remove(pseudo);
         // Un pseudo que Minecraft n'accepte pas : rien à demander, ni à écrire dans la console.
         if (!pseudo.matches("[A-Za-z0-9_]{1,16}")) { e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, message("refuse")); return; }
         if (!essais.passe(box(a))) { e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, message("erreur")); return; }
@@ -92,7 +92,7 @@ final class Garde implements Listener {
             }
         } catch (Exception ex) {
             Long avant = entres.get(cle);
-            if (avant != null && System.currentTimeMillis() - avant < MEMOIRE_ENTREES) return;
+            if (avant != null && System.currentTimeMillis() - avant < MEMOIRE_ENTREES) { if (habitue) habitues.add(pseudo); return; }
             pvp.getLogger().warning("Connexion de " + pseudo + " pas vérifiée : " + ex.getMessage());
             raison = "erreur";
         }

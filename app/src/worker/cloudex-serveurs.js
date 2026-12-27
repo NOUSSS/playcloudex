@@ -1568,19 +1568,27 @@ function bornerAcces(a) {
 }
 
 const dernierPassage = (j) => Math.max(0, ...Object.values(j.ips || {}));
-// Entré seul, et jamais revenu un autre jour : un robot, ou un joueur tout neuf.
-const dePassage = (j) => j.par == null && !j.renomme && dernierPassage(j) - (j.quand || 0) < ACCES_PASSAGE;
+// Le réseau d'une connexion : en IPv6, le /48 qu'une même personne obtient sans peine.
+const reseau = (ip) => (ip.includes(":") ? groupesIpv6(ip).slice(0, 3).join(":") : ip);
+// Par réseau, combien de pseudos entrés seuls : beaucoup, ce sont des robots.
+function compterReseaux(a) {
+  const n = new Map();
+  for (const j of Object.values(a.joueurs)) if (j.par == null) for (const r of new Set(Object.keys(j.ips || {}).map(reseau))) n.set(r, (n.get(r) || 0) + 1);
+  return n;
+}
+const voisins = (j, reseaux) => Math.max(0, ...Object.keys(j.ips || {}).map((ip) => reseaux.get(reseau(ip)) || 0));
+// Entré seul, et jamais revenu un autre jour ou venu d'un réseau de robots.
+const dePassage = (j, n) => j.par == null && !j.renomme && (dernierPassage(j) - (j.quand || 0) < ACCES_PASSAGE || n > 5);
 
-// La liste est-elle pleine ? Ceux de passage laissent leur place : d'abord les absents depuis un jour, puis ceux dont la connexion
-// a créé le plus de pseudos. Des robots ne ferment donc jamais la porte à un nouveau.
+// La liste est-elle pleine ? Ceux de passage laissent leur place, les réseaux de robots d'abord. Venu aujourd'hui d'un réseau
+// calme, un joueur garde la sienne : son pseudo serait libre pour un autre.
 function listePleine(s, t) {
   const a = s.acces, trop = Object.keys(a.joueurs).length - ACCES_JOUEURS_MAX + 1;
   if (trop <= 0) return false;
-  const enJeu = new Set(((s.verrou && s.verrou.joueurs) || []).map((x) => String(x).toLowerCase()));
-  const passage = Object.entries(a.joueurs).filter(([k, j]) => dernierPassage(j) && dePassage(j) && !enJeu.has(k)).map(([k, j]) => {
-    const vu = dernierPassage(j), crees = Math.max(0, ...Object.keys(j.ips).map((ip) => (propre(a.nouveaux, ip) || { nb: 0 }).nb));
-    return { k, vu, rang: t - vu > ACCES_PASSAGE ? Infinity : crees };
-  }).sort((x, y) => (x.rang === y.rang ? x.vu - y.vu : y.rang - x.rang)).slice(0, trop);
+  const enJeu = new Set(((s.verrou && s.verrou.joueurs) || []).map((x) => String(x).toLowerCase())), reseaux = compterReseaux(a);
+  const passage = Object.entries(a.joueurs).map(([k, j]) => ({ k, j, vu: dernierPassage(j), n: voisins(j, reseaux) }))
+    .filter(({ k, j, vu, n }) => vu && !enJeu.has(k) && dePassage(j, n) && (n > 2 || t - vu > ACCES_PASSAGE))
+    .sort((x, y) => y.n - x.n || x.vu - y.vu).slice(0, trop);
   for (const { k } of passage) delete a.joueurs[k];
   return passage.length < trop;
 }
@@ -4528,7 +4536,7 @@ export class Coordinateur {
         // Un habitué entre même si toutes les places sont prises (plugins) : des robots ne le laissent pas dehors.
         const lui = propre(s.acces.joueurs, pseudo.toLowerCase());
         const r = this.entree(garde ? s : structuredClone(s), pseudo, ip, !parNotreNom, typeof corps.verifie === "boolean" ? corps.verifie : undefined, bedrock);
-        const habitue = !!lui && (bedrock || corps.verifie === true || cleConnexion(s.acces.applis, prefixeIp(ip)) !== undefined || !dePassage(lui));
+        const habitue = !!lui && (bedrock || corps.verifie === true || cleConnexion(s.acces.applis, prefixeIp(ip)) !== undefined || !dePassage(lui, voisins(lui, compterReseaux(s.acces))));
         if (garde) await this.sauver();
         return json(r.entre ? { ...r, ...(habitue ? { habitue } : {}) } : { ...r, message: messageEntree(r, pseudo, (registre.serveurs[salon] || {}).nom) });
       }

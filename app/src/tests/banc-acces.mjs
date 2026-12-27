@@ -564,10 +564,17 @@ verifie("... et l'adresse Bedrock ne se note que de qui peut héberger", r.statu
   Date.now = () => vrai() + 25 * 3600000;
   const lendemain = await venir("Fidele", "9.0.0.1");
   verifie("revenu un autre jour : le serveur de jeu sait que c'est un habitué", premier.entre && !premier.habitue && lendemain.habitue === true, [premier, lendemain]);
+  await venir("DuJour", "9.0.1.1");
   let robots = 0, privilegies = 0;
-  for (let i = 0; i < 160; i++) for (const p of ["a", "b", "b"]) { const x = await venir("Bot" + i + p, "2001:db8:" + i.toString(16) + "::1"); if (x.entre) robots++; if (x.habitue) privilegies++; }
-  t = [await venir("ToutNeuf", "9.0.0.2"), await venir("Fidele", "9.0.0.1")];
-  verifie("liste remplie de robots : un nouveau entre, l'habitué est resté", robots > 300 && !privilegies && t[0].entre === true && t[1].habitue === true, [robots, privilegies, t]);
+  const flot = async () => { for (let i = 0; i < 160; i++) for (const p of ["a", "b"]) { const q = () => venir("Bot" + i + p, "2001:db8:" + (i >> 4) + ":" + i + "::1"); let x = await q(); if (x.raison === "nouveau") x = await q(); if (x.entre) robots++; if (x.habitue) privilegies++; } };
+  await flot();
+  t = [await venir("ToutNeuf", "9.0.0.2"), await venir("Fidele", "9.0.0.1"), await venir("DuJour", "9.0.2.1")];
+  verifie("liste remplie de robots : un nouveau entre, l'habitué est resté", robots > 300 && t[0].entre === true && t[1].habitue === true, [robots, t]);
+  verifie("... et le pseudo d'un joueur venu aujourd'hui n'est pas libéré", t[2].raison === "pris", t[2]);
+  Date.now = () => vrai() + 51 * 3600000;
+  await flot();
+  t = await venir("EncoreNeuf", "9.0.0.3");
+  verifie("des robots revenus le lendemain ne sont pas des habitués, et un nouveau entre", !privilegies && t.entre === true, [privilegies, t]);
   Date.now = vrai;
 }
 

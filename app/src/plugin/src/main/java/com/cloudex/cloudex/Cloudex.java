@@ -358,7 +358,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
         if (a instanceof Inet6Address && (a.getAddress()[0] & 0xfe) == 0xfc) return;   // IPv6 privée (fc00::/7)
         String ip = a.getHostAddress().replaceAll("%.*$", "");
         String pseudo = e.getName();
-        habitues.remove(pseudo);
+        boolean habitue = habitues.remove(pseudo);
         if (tropDe(box(a), 5000, 20)) { e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, messageGarde("erreur")); return; }
         // Joueurs Bedrock (Floodgate) : reconnus à l'identifiant tiré du compte Xbox (00000000-0000-0000-…), pas au seul
         // « . », qu'un client Java peut prendre. Refusés si le Worker le dit, sinon l'appli les vérifie à leur arrivée.
@@ -389,7 +389,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
         } catch (Exception ex) {
             if (bedrock) return;
             Long avant = entres.get(cle);
-            if (avant != null && System.currentTimeMillis() - avant < MEMOIRE_ENTREES) return;
+            if (avant != null && System.currentTimeMillis() - avant < MEMOIRE_ENTREES) { if (habitue) habitues.add(pseudo); return; }
             getLogger().warning("Connexion de " + pseudo + " pas vérifiée : " + ex.getMessage());
             raison = "erreur";
         }
