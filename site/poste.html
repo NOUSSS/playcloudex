@@ -365,13 +365,14 @@
       montrerInvitation(r, "Ton serveur est créé", "Envoie ce lien à tes potes. Il leur donne l’adresse, et Cloudex s’ils veulent héberger.");
     } catch (e) {}   // le bouton « Inviter » reste là
   }
-  const lienInvitation = (code) => location.origin + "/" + S.id + "#invite/" + code + (/\.workers\.dev$/.test(location.hostname) ? "" : CHEZ);
+  const lienInvitation = (code) => location.origin + "/" + S.adresse + "#invite/" + code + (/\.workers\.dev$/.test(location.hostname) ? "" : CHEZ);
   const boutonInviter = () => { const b = bouton("Inviter", "po-inviter", inviter); b.prepend(icone.inviter()); return b; };
   C.inviter = { bouton: boutonInviter, apresCreation };   // pages Joueurs et gestion.html
   // Le lien reçu : le code est gardé dans ce navigateur, comme s'il l'avait tapé sous « Voir l'adresse », et quitte la barre d'adresse.
   async function lireInvitation() {
     const code = (/^#invite\/([0-9A-Za-z-]{4,40})(?:@[a-z0-9-]{1,63})?$/.exec(location.hash) || [])[1];
     if (!S || !code) return;
+    if (!S.sur) await S.lire("serveur").catch(() => {});
     history.replaceState(null, "", location.pathname + location.search);
     const cle = "cloudex-code-" + S.id;
     let rate = await S.adresses(code);   // gardé par lireAdresses (serveur.html) seulement s'il est bon

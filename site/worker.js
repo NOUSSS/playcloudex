@@ -265,10 +265,10 @@ async function vueServeur(env, id) {
 function description(s) {
   return "Serveur Minecraft sur Cloudex : joueurs, classements et stuff.";   // jamais l'adresse : elle demande le code
 }
-function pageDe(modele, id, s, url, chemin) {
+function pageDe(modele, id, s, url, adresse) {
   const origine = url.origin;
   // Sans theme-color : Discord en ferait la couleur du liseré de l'aperçu.
-  let html = modele.replace('<meta name="cloudex-serveur" content="">', '<meta name="cloudex-serveur" content="' + id + '">')
+  let html = modele.replace('<meta name="cloudex-serveur" content="">', '<meta name="cloudex-serveur" content="' + id + '"' + (adresse ? ' data-adresse="' + adresse + '"' : "") + ">")
     .replace(/<meta name="theme-color"[^>]*>\n?/, "");
   if (!s) return html;
   const nom = s.nom || id, desc = description(s);
@@ -279,7 +279,7 @@ function pageDe(modele, id, s, url, chemin) {
     '<meta property="og:locale" content="fr_FR">',
     '<meta property="og:title" content="' + echapper(nom) + '">',
     '<meta property="og:description" content="' + echapper(desc) + '">',
-    '<meta property="og:url" content="' + echapper(origine + chemin) + '">',
+    '<meta property="og:url" content="' + echapper(origine + "/" + (adresse || id)) + '">',
     '<meta name="twitter:card" content="summary">',
     '<meta name="twitter:title" content="' + echapper(nom) + '">',
     '<meta name="twitter:description" content="' + echapper(desc) + '">',
@@ -288,10 +288,14 @@ function pageDe(modele, id, s, url, chemin) {
   const etat = '<script type="application/json" id="etatServeur">' + JSON.stringify(s).replace(/</g, "\\u003c") + "</script>";
   return html.replace("<title>Serveur · Cloudex</title>", () => "<title>" + echapper(nom) + " · Cloudex</title>\n" + balises + "\n" + etat);
 }
-async function reponsePage(req, env, id, url, chemin) {
-  // Trop de demandes : la page sans son état, qu'elle ira lire elle-même.
-  const modele = reglee("serveur", pageServeur, env, url), s = req.method === "HEAD" || await trop(req, env) ? null : await vueServeur(env, id);
-  return servirPage(req, modele, CSP_SERVEUR, { leger: true, html: pageDe(modele, id, s, url, chemin), "X-Robots-Tag": "noindex" });
+// L'adresse d'une page est l'identifiant du serveur ou son nom (serveurDeLaPage, cloudex-serveurs.js) ; la page, elle, ne se sert que de l'identifiant.
+const pagesConnues = new Map();   // adresse demandée -> { id, adresse }
+async function reponsePage(req, env, demandee, url) {
+  // Trop de demandes : la page sans son état, qu'elle ira lire elle-même. Une adresse jamais vue se demande quand même, pour savoir de quel serveur il s'agit.
+  const modele = reglee("serveur", pageServeur, env, url), s = req.method === "HEAD" || (await trop(req, env) && pagesConnues.has(demandee)) ? null : await vueServeur(env, demandee);
+  if (s) pagesConnues.set(demandee, { id: s.id, adresse: s.adresse && !PAGES_RESERVEES.has(s.adresse) ? s.adresse : s.id });
+  const { id, adresse } = pagesConnues.get(demandee) || { id: demandee };   // sans adresse : la page demandera elle-même qui c'est
+  return servirPage(req, modele, CSP_SERVEUR, { leger: true, html: pageDe(modele, id, s, url, adresse), "X-Robots-Tag": "noindex" });
 }
 const PAGES_RESERVEES = new Set(["presentation", "telecharger", "api", "apercu.jpg", "creation-pvp.jpg", "index.html", "utilitaire", "entrer"]);
 
@@ -701,7 +705,7 @@ export default {
       return servirPage(req, reglee("utilitaire", pageUtilitaire, env, url), CSP_UTILITAIRE);
     }
     const id = url.pathname.slice(1).replace(/\/$/, "");
-    if (ID.test(id) && !PAGES_RESERVEES.has(id)) return reponsePage(req, env, id, url, "/" + id);
+    if (ID.test(id) && !PAGES_RESERVEES.has(id)) return reponsePage(req, env, id, url);
     return new Response("Page introuvable.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
   },
 };

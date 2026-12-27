@@ -1621,11 +1621,17 @@ async function routesAdmin(req, env, url) {
     if (!idValide(corps.id)) return json({ erreur: "id" }, 400);
     // nouveau : création depuis l'appli, l'identifiant ne doit pas déjà servir. Celui d'un serveur
     // supprimé non plus : ses mondes sont encore là, le nouveau repartirait de sa dernière génération.
-    if (corps.nouveau && (registre.serveurs[corps.id] || (registre.supprimes || {})[corps.id])) return json({ erreur: "existe" }, 409);
+    // Ni la page d'un autre : ses liens déjà envoyés mèneraient au nouveau.
+    if (corps.nouveau && (serveurDeLaPage(registre, corps.id) || (registre.supprimes || {})[corps.id])) return json({ erreur: "existe" }, 409);
     if ((registre.supprimes || {})[corps.id] && !registre.serveurs[corps.id]) return json({ erreur: "supprime" }, 409);
     const avant = registre.serveurs[corps.id] || { cree: Date.now() };
     const s = { ...avant, maj: Date.now() };
     if (typeof corps.nom === "string" && corps.nom.trim()) s.nom = corps.nom.trim().slice(0, 40);
+    const page = nomEnAdresse(avant.nom), neuve = nomEnAdresse(s.nom);
+    if (page && page !== neuve) {
+      s.pages = { ...avant.pages, [page]: pageDepuis(avant, page) };
+      s.pages[neuve] = s.pages[neuve] || s.maj;
+    }
     if (!s.nom) return json({ erreur: "nom" }, 400);
     if (corps.jeu !== undefined) {
       if (!JEUX.includes(corps.jeu)) return json({ erreur: "jeu" }, 400);
@@ -1866,6 +1872,20 @@ const JOUEURS_PUBLICS_MAX = 60;
 function serveurPublic(registre, id) {
   const s = /^[a-z0-9-]{1,40}$/.test(id || "") ? propre(registre.serveurs, id) : null;
   return s && !s.prive ? s : null;
+}
+
+// La page d'un serveur sur le site répond à son identifiant, à son nom et aux noms d'avant : un lien déjà envoyé marche toujours.
+// Un nom va pour toujours au premier serveur qui l'a porté (pages : nom -> depuis quand, noté au premier changement de nom).
+const nomEnAdresse = (nom) => String(nom || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40).replace(/^-+|-+$/g, "");
+const pageDepuis = (s, page) => (s.pages ? propre(s.pages, page) : nomEnAdresse(s.nom) === page ? s.cree || 1 : undefined);
+function serveurDeLaPage(registre, adresse) {
+  const serveurs = registre.serveurs || {};
+  if (!adresse || propre(serveurs, adresse)) return adresse;
+  return Object.keys(serveurs).filter((id) => pageDepuis(serveurs[id], adresse)).sort((a, b) => pageDepuis(serveurs[a], adresse) - pageDepuis(serveurs[b], adresse))[0];
+}
+function pageDuServeur(registre, id) {
+  const adresse = nomEnAdresse(registre.serveurs[id].nom);
+  return serveurDeLaPage(registre, adresse) === id ? adresse : id;
 }
 
 const texteCourt = (v, n) => (typeof v === "string" ? v.slice(0, n) : null);
@@ -3319,10 +3339,11 @@ const sansCaches = (noms, tus) => noms.filter((n) => !tus.has(String(n).toLowerC
 
 async function routesPubliques(req, env, url) {
   if (req.method !== "GET") return json({ erreur: "methode" }, 405);
-  const id = url.searchParams.get("id");
-  const s = serveurPublic(await lireRegistre(env), id);
+  const registre = await lireRegistre(env), etat = url.pathname === "/public/serveur";
+  const id = etat ? serveurDeLaPage(registre, url.searchParams.get("id")) : url.searchParams.get("id");
+  const s = serveurPublic(registre, id);
   if (!s) return json({ erreur: "absent" }, 404);
-  if (url.pathname === "/public/serveur") return json(await vuePublique(env, id, s));
+  if (etat) return json({ ...(await vuePublique(env, id, s)), adresse: pageDuServeur(registre, id) });
   if (url.pathname === "/public/icone") return iconePublique(env, id, s);
   if (url.pathname === "/public/pack") {
     const p = await env.COORD.get(env.COORD.idFromName(id)).fetch(new Request("https://coordinateur/pack", { headers: { "x-salon": id } })).then((r) => r.json());
