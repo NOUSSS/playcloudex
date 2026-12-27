@@ -161,17 +161,26 @@ verifie("PC passé dans un autre compte : plus dans l'ancien, plus d'ordre", (aw
   const compteDe = (session) => objets.get("#compte:" + session.split(".")[0]).compte.c;
   env.CLE_SITE = "avant"; objets.delete("#compte:pcs");
   const site2 = (chemin, o = {}) => appel(chemin, { ...o, headers: { "x-site-cle": "avant", "x-ip-visiteur": "203.0.113.5" } });
-  const vieille = async (mots) => { const w = await relier(mots, CODES.survie); await dire(w, bonjour(P, [CODES.survie])); await dire(w, { t: "parti", raison: "quitte" }); const s = (await (await site2("/site/compte/entrer", { method: "POST", corps: { phrase: mots } })).json()).session; delete compteDe(s).sceau; return s; };
+  const vieille = async (mots, sceau) => { const w = await relier(mots, CODES.survie); await dire(w, bonjour(P, [CODES.survie])); await dire(w, { t: "parti", raison: "quitte" }); const s = (await (await site2("/site/compte/entrer", { method: "POST", corps: { phrase: mots } })).json()).session; if (!sceau) delete compteDe(s).sceau; return s; };
   const mien = await vieille(MOI), clique = await vieille(MOI), sien = await vieille(AUTRE);
+  const PERDU = "tapis cerf orge lampe", perdu = await vieille(PERDU, true), DEUX = "herbe tigre lune sel", deux = await vieille(DEUX, true), seul = await vieille("ours pain fil cle", true);
   objets.delete("#compte:pcs"); env.CLE_SITE = "cle";
   await passer(MOI);
-  await appel("/acces/jeton", { method: "POST", headers: { "x-code": CODES.survie, "x-admin": "admin", "x-compte": sha(MOI), "cf-connecting-ip": "203.0.113.7" }, corps: { pseudo: "Moi" } });
+  const enChef = (mots) => appel("/acces/jeton", { method: "POST", headers: { "x-code": CODES.survie, "x-admin": "admin", "x-compte": sha(mots), "cf-connecting-ip": "203.0.113.7" }, corps: { pseudo: "Moi" } });
+  await enChef(MOI);
   const etranger = await inviter(sien), avantPage = await ouvrir(mien), direct = await inviter(clique), page = await ouvrir(mien), w = await relier(MOI, CODES.survie);
   await dire(w, bonjour(P, [CODES.survie])); await dire(w, { t: "ticket" });
   const ticket = w.recus.find((m) => m.t === "ticket").ticket, meme = await lire(mien, { "x-ticket": ticket.split(".")[0] });
   verifie("clé du site renouvelée : « Inviter » donne le lien, la page ouverte se relie et voit le PC, et son ticket est du même compte",
     direct.code === CODES.survie && avantPage.ferme === 4006 && page.recus.at(-1).pcs[0].ouvert && meme.meme && meme.pcs[0].ouvert, [direct, avantPage.ferme, page.recus.at(-1), meme]);
   verifie("clé du site renouvelée : le même PC dans le compte d'un autre ne prouve rien", etranger.erreur === "inconnu" && !etranger.pcs && !compteDe(sien).suite && (await lire(sien, { "x-ticket": ticket.split(".")[0] })).meme === false, etranger);
+  await passer(DEUX); await enChef(DEUX);
+  const ensemble = await Promise.all([lire(deux), lire(deux), inviter(deux)]), apres = await relier(DEUX, CODES.survie);
+  verifie("clé du site renouvelée, ancien sceau, trois demandes à la fois : le compte marche toujours", ensemble[0].relie && ensemble[1].relie && ensemble[2].code === CODES.survie && (await lire(deux)).relie && apres !== 421, [ensemble, apres]);
+  verifie("clé du site renouvelée, PC pas encore revenu : « Inviter » le dit", (await inviter(seul)).erreur === "inconnu", await inviter(seul));
+  const la = await passer(PERDU); await new Promise((f) => setTimeout(f, 5));
+  await site("/site/compte/couper", { method: "POST", headers: { "x-session": la }, corps: { id: "autres" } });
+  verifie("clé du site renouvelée : « couper toutes les autres » vaut aussi pour celles d'avant", !(await lire(perdu)).relie && (await lire(la)).relie);
   await site("/site/compte/couper", { method: "POST", headers: { "x-session": mien }, corps: { id: "autres" } });
   verifie("clé du site renouvelée : une connexion coupée l'est aussi sous l'ancien nom", (await lire(mien)).relie && !(await lire(clique)).relie);
 }

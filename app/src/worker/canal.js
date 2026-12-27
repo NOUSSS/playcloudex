@@ -80,6 +80,8 @@ async function desceller(env, sceau) {
   const o = Uint8Array.from(sceau.match(/../g), (x) => parseInt(x, 16));
   return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: o.subarray(0, 12) }, await cleSceau(env), o.subarray(12)));
 }
+// null : pas de sceau, ou fait avec une CLE_SITE d'avant.
+const ouvreSceau = async (env, sceau) => (sceau ? desceller(env, sceau).catch(() => null) : null);
 const appelerCeNom = (env, h, chemin, init) => env.COORD.get(env.COORD.idFromName(COMPTE + h)).fetch(new Request("https://coordinateur/compte" + chemin, init));
 // 421 : ce compte a changé de nom (retrouverCompte), la demande va au nouveau.
 async function appeler(env, h, chemin, init) {
@@ -110,10 +112,13 @@ async function retrouverCompte(env, h, pcs, cleAvant) {
   for (const pc of pcs) for (const neuf of await (await poster(env, "pcs", "/pcs", { pc })).json()) {
     if (neuf === h) continue;
     const { sceau } = await (await poster(env, neuf, "/sceau", {})).json();
-    if (!sceau || await nomCompte(env, await desceller(env, sceau).catch(() => ""), cleAvant) !== h) continue;
-    const { sessions } = await (await poster(env, h, "/sessions", {})).json();
-    await poster(env, neuf, "/accueillir", { sessions });   // d'abord : une coupure ici ne perd aucune connexion
-    await poster(env, h, "/suite", { suite: neuf });
+    if (await nomCompte(env, await ouvreSceau(env, sceau), cleAvant) !== h) continue;
+    // Jamais par « poster » : deux demandes à la fois, et la deuxième enverrait le nouveau compte vers lui-même.
+    const ancien = (chemin, corps) => appelerCeNom(env, h, chemin, { method: "POST", body: JSON.stringify(corps) });
+    const r = await ancien("/sessions", {});
+    if (r.status === 421) return true;   // une autre demande vient de le faire
+    await poster(env, neuf, "/accueillir", { sessions: (await r.json()).sessions });   // d'abord : une coupure ici ne perd aucune connexion
+    await ancien("/suite", { suite: neuf });
     return true;
   }
   return false;
@@ -124,10 +129,9 @@ export async function lireCompte(env, temoin, appareil, cleAvant) {
   const s = lireSession(temoin);
   if (!s) return { relie: false };
   const lire = async () => (await poster(env, s.h, "/lire", { secret: s.secret, appareil })).json();
-  const { sansSceau, ...r } = await lire();
-  if (!sansSceau || !(await retrouverCompte(env, s.h, r.pcs.map((p) => p.pc), cleAvant).catch(() => false))) return r;
-  const { sansSceau: _, ...neuf } = await lire();
-  return neuf;
+  let { sceau, ...r } = await lire();
+  if (cleAvant && r.relie && !(await ouvreSceau(env, sceau)) && await retrouverCompte(env, s.h, r.pcs.map((p) => p.pc), cleAvant).catch(() => false)) ({ sceau, ...r } = await lire());
+  return r;
 }
 
 // Le code d'un serveur de ce compte, et l'empreinte du compte pour vérifier sa permission : { code, compte }, ou { erreur }.
@@ -135,10 +139,10 @@ export async function lireInvitation(env, temoin, id, cleAvant) {
   const s = lireSession(temoin);
   if (!s) return { erreur: "session" };
   const lire = async () => (await poster(env, s.h, "/invitation", { secret: s.secret, id })).json();
-  let l = await lire();
-  if (l.erreur === "inconnu" && await retrouverCompte(env, s.h, l.pcs, cleAvant).catch(() => false)) l = await lire();
-  const { sceau, pcs, ...r } = l;
-  return sceau ? { ...r, compte: await desceller(env, sceau) } : r;
+  let l = await lire(), compte = await ouvreSceau(env, l.sceau);
+  if (l.pcs && !compte && await retrouverCompte(env, s.h, l.pcs, cleAvant).catch(() => false)) compte = await ouvreSceau(env, (l = await lire()).sceau);
+  if (l.erreur) return { erreur: l.erreur };
+  return compte ? { code: l.code, compte } : { erreur: "inconnu" };   // aucun PC relié depuis que le sceau ou la clé existe
 }
 
 const nomActuel = async (env, h) => (await (await appelerCeNom(env, h, "/nom", { method: "POST", body: "{}" })).json()).suite || h;
@@ -363,6 +367,7 @@ export class CompteSite {
       if (!Object.hasOwn(c.sessions, cle)) return json({ erreur: "session" }, 401);
       if (chemin === "/couper") {
         for (const k of Object.keys(c.sessions)) if (k !== cle && (corps.id === "autres" || k.slice(0, 16) === corps.id)) delete c.sessions[k];
+        if (corps.id === "autres") c.coupees = t;
         c.tickets = {};   // l'un d'eux rouvrirait une connexion coupée
         await this.sauver();
       }
@@ -371,7 +376,9 @@ export class CompteSite {
     if (chemin === "/sceau") return json({ sceau: c.ferme ? null : c.sceau });
     if (chemin === "/sessions") return json({ sessions: c.sessions });
     if (chemin === "/accueillir") {
-      if (!c.ferme) c.sessions = { ...corps.sessions, ...c.sessions };
+      // Pas celles d'avant un « couper toutes les autres » : elles n'étaient pas dans la liste.
+      const bonnes = Object.entries(corps.sessions).filter(([, s]) => s.fin - SESSION > (c.coupees || 0));
+      if (!c.ferme) c.sessions = { ...Object.fromEntries(bonnes), ...c.sessions };
       await this.sauver();
       return json({ ok: true });
     }
@@ -385,7 +392,7 @@ export class CompteSite {
       if (!Object.hasOwn(c.sessions, await sha(String(corps.secret)))) return json({ erreur: "session" });
       const s = (await this.serveurs(true)).find((x) => x.id === corps.id);
       if (!s) return json({ erreur: "serveur" });
-      return json(c.sceau ? { code: s.code, sceau: c.sceau } : { erreur: "inconnu", pcs: Object.keys(c.pcs) });   // aucun PC relié depuis que le sceau existe
+      return json({ code: s.code, sceau: c.sceau, pcs: Object.keys(c.pcs) });
     }
     if (chemin === "/lire" || chemin === "/sortir") {
       const cle = await sha(String(corps.secret));
@@ -395,7 +402,7 @@ export class CompteSite {
         await this.visite(cle, corps.appareil);
         // Registre effacé : la connexion au site reste bonne, sans serveur le temps qu'il soit refait.
         const serveurs = await this.serveurs().catch(siRegistreAbsent(null));
-        return json({ relie: true, sansSceau: !c.sceau || undefined, pseudo: this.pcs().map((p) => p.pseudo || p.pseudoPalworld).find(Boolean) || null, serveurs: (serveurs || []).map((s) => s.id), pcs: this.pcs(), ...(serveurs ? {} : { erreur: "registre" }) });
+        return json({ relie: true, sceau: c.sceau, pseudo: this.pcs().map((p) => p.pseudo || p.pseudoPalworld).find(Boolean) || null, serveurs: (serveurs || []).map((s) => s.id), pcs: this.pcs(), ...(serveurs ? {} : { erreur: "registre" }) });
       }
       if (bon) {
         delete c.sessions[cle];
