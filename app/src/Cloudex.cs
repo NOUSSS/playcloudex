@@ -796,17 +796,17 @@ namespace Cloudex
             }
         }
 
-        static object Redirections()
+        // continuer : null, ou rend faux quand la recherche ne sert plus.
+        static object Redirections(Func<bool> continuer)
         {
             var t = Type.GetTypeFromProgID("HNetCfg.NATUPnP");
             if (t == null) return null;
             object nat = Activator.CreateInstance(t);
             // Windows cherche la box en arrière-plan : la liste peut manquer au premier appel.
-            for (int essai = 0; essai < 4; essai++)
+            for (var montre = Stopwatch.StartNew(); montre.ElapsedMilliseconds < Box.DureeLente && (continuer == null || continuer()); Thread.Sleep(250))
             {
                 object c = Lire(nat, "StaticPortMappingCollection");
                 if (c != null) return c;
-                Thread.Sleep(2500);
             }
             return null;
         }
@@ -818,27 +818,52 @@ namespace Cloudex
             catch { return null; }   // absente
         }
 
-        // Ouvre proto externe → ce PC:interne, par Box puis par l'objet UPnP de Windows. Le message de
-        // l'exception est la raison montrée à l'hôte.
-        public static Box.Ouverture Ouvrir(string proto, int externe, int interne, string ipLocale, Action<string> journal)
+        // Ouvre proto externe → ce PC:interne, par Box, sinon par l'objet UPnP de Windows, sinon par la réponse tardive d'une
+        // box lente. Tout cherche en même temps, mais un seul ouvre à la fois : les deux derniers attendent que Box ait
+        // renoncé. Le message de l'exception est la raison montrée à l'hôte.
+        public static Box.Ouverture Ouvrir(string proto, int externe, int interne, string ipLocale, Action<string> journal, string passerelle = null)
         {
-            try { return Box.Ouvrir(proto, externe, interne, ipLocale, null, journal); }
-            catch (InvalidOperationException ex) { if (ex.Message != "upnp") throw; }
-            try
-            {
-                string ip = OuvrirWindows(proto, externe, interne, ipLocale);
-                if (Box.Privee(ip)) { FermerWindows(proto, externe, ipLocale); throw new InvalidOperationException("ip"); }
-                if (journal != null) journal("Windows : port " + proto + " " + externe + " ouvert");
-                return new Box.Ouverture { Methode = "windows", Proto = proto, Externe = externe, Interne = interne, IpLocale = ipLocale, IpExterne = ip };
-            }
+            var attente = new TaskCompletionSource<bool>();
+            Task<bool> aOuvrir = attente.Task;   // Box a-t-elle renoncé ?
+            passerelle = passerelle ?? Box.Passerelle(ipLocale);
+            var windows = Task.Run(() => OuvrirWindows(proto, externe, interne, ipLocale, aOuvrir));
+            var tardives = Task.Run(() => passerelle == null || ServieVite(aOuvrir) ? new List<string>() : Box.Chercher(ipLocale, passerelle, Box.DureeLente));
+            // Une erreur de celle dont on se passe n'est pas un plantage.
+            Task.WhenAll(windows, tardives).ContinueWith(t => t.Exception);
+            try { return Box.Ouvrir(proto, externe, interne, ipLocale, passerelle, journal); }
             catch (InvalidOperationException ex)
             {
-                if (journal != null) journal("Windows : " + ex.Message);
-                if (ex.Message == "port-pris" || ex.Message == "ip") throw;
+                if (ex.Message != "upnp") throw;
+                attente.SetResult(true);
             }
-            catch (Exception ex) { if (journal != null) journal("Windows : " + ex.Message); }
-            throw new InvalidOperationException("upnp");
+            finally { attente.TrySetResult(false); }
+            Func<string, Func<Box.Ouverture>, Box.Ouverture> par = (nom, ouvrir) =>
+            {
+                try
+                {
+                    var o = ouvrir();
+                    if (journal != null) journal(nom + " : port " + proto + " " + externe + " ouvert");
+                    return o;
+                }
+                catch (Exception ex)
+                {
+                    if (journal != null) journal(nom + " : " + ex.Message);
+                    if (ex is InvalidOperationException && (ex.Message == "port-pris" || ex.Message == "ip")) throw;
+                    return null;
+                }
+            };
+            var faite = par("Windows", () =>
+            {
+                string ip = windows.GetAwaiter().GetResult() ?? OuvrirWindows(proto, externe, interne, ipLocale, null);
+                if (Box.Privee(ip)) { FermerWindows(proto, externe, ipLocale); throw new InvalidOperationException("ip"); }
+                return new Box.Ouverture { Methode = "windows", Proto = proto, Externe = externe, Interne = interne, IpLocale = ipLocale, IpExterne = ip };
+            }) ?? par("UPnP, réponse tardive", () => Box.OuvrirUpnp(proto, externe, interne, ipLocale, passerelle, tardives.GetAwaiter().GetResult(), false));
+            if (faite == null) throw new InvalidOperationException("upnp");
+            return faite;
         }
+
+        // Une box qui répond vite n'est pas cherchée une seconde fois.
+        static bool ServieVite(Task<bool> aOuvrir) { return aOuvrir.Wait(1000) && !aOuvrir.Result; }
 
         // Port 25565 de la box vers Paper, en plus du port de l'emplacement. Null si la box refuse (port déjà
         // pris…) ou si l'IP n'est pas la même : les jeux qui ne lisent pas le SRV n'entrent alors pas.
@@ -883,7 +908,7 @@ namespace Cloudex
         public static Box.Ouverture Renouveler(Box.Ouverture o)
         {
             if (o.Methode != "windows") return Box.Renouveler(o);
-            string ip = OuvrirWindows(o.Proto, o.Externe, o.Interne, o.IpLocale);
+            string ip = OuvrirWindows(o.Proto, o.Externe, o.Interne, o.IpLocale, null);
             return new Box.Ouverture { Methode = o.Methode, Proto = o.Proto, Externe = o.Externe, Interne = o.Interne, IpLocale = o.IpLocale, IpExterne = ip };
         }
 
@@ -893,11 +918,15 @@ namespace Cloudex
             else Box.Fermer(o);
         }
 
-        static string OuvrirWindows(string proto, int externe, int interne, string ipLocale)
+        // aOuvrir : null, ou dit si le port reste à ouvrir. Rend null, sans rien ouvrir, s'il ne l'est plus ou si la réponse
+        // tarde (EnSta n'attend pas plus).
+        static string OuvrirWindows(string proto, int externe, int interne, string ipLocale, Task<bool> aOuvrir)
         {
             return EnSta(() =>
             {
-                object liste = Redirections();
+                if (aOuvrir != null && ServieVite(aOuvrir)) return null;
+                object liste = Redirections(aOuvrir == null ? (Func<bool>)null : () => !aOuvrir.IsCompleted || aOuvrir.Result);
+                if (aOuvrir != null && !(aOuvrir.Wait(40000) && aOuvrir.Result)) return null;
                 if (liste == null) throw new Exception("la box ne répond pas");
                 object deja = Redirection(liste, externe, proto);
                 if (deja != null)
@@ -921,7 +950,7 @@ namespace Cloudex
             {
                 EnSta(() =>
                 {
-                    object liste = Redirections();
+                    object liste = Redirections(null);
                     object r = liste != null ? Redirection(liste, externe, proto) : null;
                     if (r != null && string.Equals(Lire(r, "InternalClient") as string, ipLocale, StringComparison.OrdinalIgnoreCase)
                         && Lire(r, "Description") as string == Description)
