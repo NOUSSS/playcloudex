@@ -33,9 +33,9 @@ function Ressource([string]$fichier, [string]$nom) {
 $plan = [IO.File]::ReadAllText("$ici/worker/installation.json") | ConvertFrom-Json
 $modules = @((Ressource "$ici/worker/installation.json" 'installation.json'), (Ressource "$ici/icone.ico" 'icone.ico'),
     (Ressource "$ici/plugin/Cloudex.jar" 'Cloudex.jar'), (Ressource "$ici/garde/Garde.jar" 'Garde.jar'), (Ressource "$ici/pvp/PVP.jar" 'PVP.jar'), (Ressource "$ici/coop/coop.js" 'coop.js'), (Ressource "$ici/worker/ooz.wasm" 'ooz.wasm'))
-foreach ($w in $plan.workers) { foreach ($m in $w.modules.PSObject.Properties.Name) {
-    $modules += Ressource "$racine/$($w.dossier)/$m" "$($w.dossier)/$m"
-} }
+# Un module peut servir à deux Workers.
+$cites = foreach ($w in $plan.workers) { foreach ($m in $w.modules.PSObject.Properties.Name) { "$($w.dossier)/$m" } }
+foreach ($m in $cites | Select-Object -Unique) { $modules += Ressource "$racine/$m" $m }
 if ($Version) {
     $fichierVersion = Join-Path $compresses 'version.txt'
     [IO.File]::WriteAllText($fichierVersion, $Version)

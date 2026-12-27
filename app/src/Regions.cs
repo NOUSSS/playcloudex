@@ -50,6 +50,29 @@ namespace Cloudex
             return places;
         }
 
+        // La même région sans ce que Minecraft laisse d'anciens tronçons dans ses vides, illisible et mal réduit par gzip : un dixième du
+        // cloud. Table douteuse : rendue telle quelle. Pour un monde qu'on copie seulement : ses vides se remplissent en jouant, et
+        // nettoyer un monde déjà au cloud le ferait renvoyer et retélécharger en entier.
+        public static byte[] SansRestes(byte[] r)
+        {
+            if (r.Length < 2 * Secteur) return r;
+            var propre = new byte[r.Length];
+            var pris = new bool[r.Length / Secteur + 1];
+            Buffer.BlockCopy(r, 0, propre, 0, 2 * Secteur);
+            for (int i = 0; i < Troncons; i++)
+            {
+                int e = Entier(r, 4 * i), premier = e >> 8 & 0xFFFFFF, nombre = e & 255;
+                if (e == 0) continue;
+                long debut = (long)premier * Secteur;
+                if (premier < 2 || nombre == 0 || debut + 5 > r.Length) return r;
+                int n = Entier(r, (int)debut);
+                if (n < 1 || n > nombre * Secteur - 4 || debut + 4 + n > r.Length) return r;
+                for (int k = premier; k < premier + nombre && k < pris.Length; k++) { if (pris[k]) return r; pris[k] = true; }
+                Buffer.BlockCopy(r, (int)debut, propre, (int)debut, 4 + n);
+            }
+            return propre;
+        }
+
         // Vide : pas en zlib, illisible, ou plus gros que « maxi ».
         static byte[] Decompresser(byte[] r, Place p) { return DecompresserAuPlus(r, p, int.MaxValue); }
 

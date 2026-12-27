@@ -70,7 +70,9 @@ function Envoyer($meta) {
         -F "mcp-monde.js=@$ici\mcp-monde.js;type=application/javascript+module" `
         -F "mcp-mots.js=@$ici\mcp-mots.js;type=application/javascript+module" `
         -F "mcp-agents.js=@$ici\mcp-agents.js;type=application/javascript+module" `
-        -F "mcp-images.js=@$ici\mcp-images.js;type=application/javascript+module"
+        -F "mcp-images.js=@$ici\mcp-images.js;type=application/javascript+module" `
+        -F "regions.js=@$ici\regions.js;type=application/javascript+module" `
+        -F "troncons.wasm=@$ici\troncons.wasm;type=application/wasm"
     Remove-Item $fichierMeta
     return $r
 }

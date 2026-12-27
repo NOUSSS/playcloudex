@@ -4,8 +4,9 @@
 // Le faux bucket imite donc les empreintes (etag), l'écriture sous condition et les dates de dépôt.
 // Usage : node --import ./app/src/tests/wasm-loader.mjs app/src/tests/banc-registre.mjs app/src/worker/cloudex-serveurs.js
 import { AsyncLocalStorage } from "node:async_hooks";
-import { gzipSync } from "node:zlib";
-import { createHash } from "node:crypto";
+import { gunzipSync, gzipSync } from "node:zlib";
+import { createHash, randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 const [, , chemin] = process.argv;
@@ -14,20 +15,22 @@ const W = mod.default, Coordinateur = mod.Coordinateur;
 
 const objets = new Map();   // clé -> { v, etag, quand }
 let numero = 0;
+const tailleDe = (o) => o.taille || (o.v instanceof Uint8Array ? o.v.length : 1);
 const SEAU = {
   avantLecture: null, avantListe: null,   // crochets du banc : (clé ou préfixe) => promesse
   async get(k) {
     if (this.avantLecture) await this.avantLecture(k);
     const o = objets.get(k);
     if (!o) return null;
-    const texte = typeof o.v === "string" ? o.v : new TextDecoder().decode(o.v);
-    return { key: k, etag: o.etag, body: o.v instanceof Uint8Array ? new Response(o.v).body : o.v, async text() { return texte; }, async json() { return JSON.parse(texte); }, async arrayBuffer() { return o.v; } };
+    const texte = () => typeof o.v === "string" ? o.v : new TextDecoder().decode(o.v);
+    return { key: k, etag: o.etag, size: tailleDe(o), customMetadata: o.meta, body: o.v instanceof Uint8Array ? new Response(o.v).body : o.v, async text() { return texte(); }, async json() { return JSON.parse(texte()); }, async arrayBuffer() { return o.v; } };
   },
-  async head(k) { const o = objets.get(k); return o ? { key: k, etag: o.etag, size: 1 } : null; },
+  async head(k) { const o = objets.get(k); return o ? { key: k, etag: o.etag, size: tailleDe(o), customMetadata: o.meta } : null; },
   async put(k, v, options = {}) {
     const avant = objets.get(k), cond = options.onlyIf && options.onlyIf.etagMatches;
     if (options.onlyIf instanceof Headers && options.onlyIf.get("if-none-match") === "*" && avant) return null;
     if (cond && (!avant || avant.etag !== cond)) return null;   // comme R2 : rien d'écrit, null
+    if (v instanceof ArrayBuffer || v instanceof ReadableStream) v = new Uint8Array(await new Response(v).arrayBuffer());
     const o = { v, etag: "e" + (++numero), quand: new Date(), meta: options.customMetadata };
     objets.set(k, o);
     return { key: k, etag: o.etag };
@@ -37,7 +40,7 @@ const SEAU = {
     if (this.avantListe) await this.avantListe(prefix);
     const cles = [...objets.keys()].filter((k) => k.startsWith(prefix));
     if (delimiter) return { objects: [], delimitedPrefixes: [...new Set(cles.map((k) => k.slice(0, k.indexOf(delimiter, prefix.length) + 1)).filter(Boolean))], truncated: false };
-    return { objects: cles.map((key) => ({ key, size: objets.get(key).taille || 1, uploaded: objets.get(key).quand, customMetadata: objets.get(key).meta })), truncated: false };
+    return { objects: cles.map((key) => ({ key, size: tailleDe(objets.get(key)), uploaded: objets.get(key).quand, customMetadata: objets.get(key).meta })), truncated: false };
   },
 };
 const instances = new Map();
@@ -320,6 +323,130 @@ verifie("ménage suivant : l'objet de l'appli que rien ne cite est effacé, les 
   await Promise.all(elagages);
   verifie("partie d'une heure : jamais plus de 25 versions gardées, 15 au plus à la fin", r.statut === 200 && plus <= 25 && la("mondes") <= 15, { plus, fin: la("mondes") });
   verifie("partie : les objets partent avec leurs versions, pas ceux d'un envoi en cours", la("objets") === la("mondes") + 1 && objets.has("longue/objets/" + h(99)) && objets.has("longue/objets/" + h(30)), { objets: la("objets"), mondes: la("mondes") });
+}
+
+// Anciennes versions gardées en différences : des parties, des nuits et des retours en arrière au hasard. Quoi qu'il arrive, chaque
+// version gardée se relit à l'octet près, le monde actuel reste entier, et le tout pèse bien moins.
+{
+  const S = 4096, empreinte = (o) => createHash("sha256").update(o).digest("hex"), min = 60000;
+  // Le hasard est toujours le même, pour qu'un échec se rejoue.
+  let graine = 7;
+  const hasard = (n) => (graine = (graine * 48271) % 2147483647) % n;
+  // Une région de 40 tronçons ; « jouer » en change deux.
+  // Compressés comme par Java : le zlib de Node ne rend pas les mêmes octets.
+  const { instance: { exports: zlib } } = await WebAssembly.instantiate(readFileSync(new URL("troncons.wasm", pathToFileURL(resolve(chemin)))));
+  zlib.memory.grow(2);
+  const compresses = new WeakMap();
+  const compresser = (t) => {
+    if (compresses.has(t)) return compresses.get(t);
+    const p = zlib.__heap_base.value, m = new Uint8Array(zlib.memory.buffer);
+    m.set(t, p);
+    compresses.set(t, Buffer.from(m.slice(p + 65536, p + 65536 + zlib.compresser(p, t.length, p + 65536, 65536))));
+    return compresses.get(t);
+  };
+  const troncons = () => Array.from({ length: 40 }, () => Buffer.concat([randomBytes(5000), Buffer.alloc(9000, 7)]));
+  const region = (liste) => {
+    const morceaux = [Buffer.alloc(2 * S)];
+    let ou = 2;
+    liste.forEach((t, i) => {
+      const z = compresser(t), n = Math.ceil((z.length + 5) / S), b = Buffer.alloc(n * S);
+      b.writeUInt32BE(z.length + 1); b[4] = 2; z.copy(b, 5);
+      morceaux[0].writeUInt32BE(ou * 256 + n, 4 * i);
+      morceaux.push(b); ou += n;
+    });
+    return Buffer.concat(morceaux);
+  };
+  let s = await creer({ id: "strates", nom: "Strates" }), generation = 0, jeton;
+  const qui = { "x-code": s.j.code }, monde = [troncons(), troncons(), troncons()], publiees = new Map(), ranges = "strates/objets/";
+  const publier = async (retour) => {
+    const fichiers = retour || {};
+    if (!retour) for (const [i, t] of monde.entries()) {
+      const o = region(t), h = empreinte(o);
+      if (!objets.has(ranges + h)) await SEAU.put(ranges + h, new Uint8Array(gzipSync(o, { level: 1 })));
+      fichiers["world/region/r.0." + i + ".mca"] = { h, t: o.length };
+    }
+    // Deux minutes passent.
+    for (const [k, o] of objets) if (k.startsWith("strates/")) o.quand = new Date(o.quand - 2 * min);
+    const p = await appel("/monde", { methode: "POST", entetes: qui, corps: { jeton, base: generation, fichiers } });
+    generation = p.j.generation;
+    publiees.set(generation, fichiers);
+    await Promise.all(elagages.splice(0));
+    return p.statut === 200;
+  };
+  const gardees = () => [...objets.keys()].filter((k) => k.startsWith("strates/mondes/")).map((k) => parseInt(k.split("/").pop())).sort((a, b) => a - b);
+  const casses = [], differences = () => [...objets.values()].filter((o) => o.meta && o.meta.base).length;
+  const relire = async (quand) => {
+    for (const h of new Set(gardees().flatMap((n) => Object.values(publiees.get(n)).map((f) => f.h)))) {
+      const rep = await W.fetch(new Request("https://banc/objet/" + h, { headers: qui }), env, {});
+      if (rep.status !== 200 || empreinte(gunzipSync(Buffer.from(await rep.arrayBuffer()))) !== h) casses.push(quand + " " + h.slice(0, 8) + " " + rep.status);
+    }
+  };
+  const actuel = () => Object.values(publiees.get(generation)).every((f) => objets.has(ranges + f.h) && !(objets.get(ranges + f.h).meta || {}).base);
+  const prendre = async (pour) => { jeton = (await appel("/prendre", { methode: "POST", entetes: { ...qui, ...admin }, corps: { machine: "pc", pseudo: "Hote", pour } })).j.jeton; };
+  const liberer = () => appel("/liberer", { methode: "POST", entetes: qui, corps: { jeton } });
+  // Une réduction sur sept échoue : la chaîne qui en dépend ne doit pas s'allonger au-delà de ce qui se relit.
+  const calcul = env.COORD.get("calcul:reduction:strates"), vrai = env.COORD.get;
+  let tentees = 0;
+  env.COORD.get = (id) => id === "calcul:reduction:strates" ? { fetch: (q) => /base=[0-9a-f]/.test(q.url) && ++tentees % 7 === 3 ? Promise.resolve(new Response('{"ok":false,"erreur":"occupe"}')) : calcul.fetch(q) } : vrai(id);
+  let bien = true, entiers = true, enPartie = 0, plusProfond = 0;
+  for (let soir = 0; soir < 5; soir++) {
+    // Un soir sur deux commence par un retour à une version au hasard.
+    if (soir % 2) {
+      const n = gardees()[hasard(gardees().length - 1)];
+      await prendre("sauvegardes");
+      bien &&= await publier({ ...publiees.get(n) });
+      entiers &&= actuel();
+      await liberer();
+    }
+    await prendre("heberger");
+    for (let tour = 0; tour < 45; tour++) {
+      for (const [i, t] of monde.entries()) if (tour % (i + 1) === 0) for (let k = 0; k < 2; k++) { const c = hasard(40), neuf = Buffer.from(t[c]); randomBytes(200).copy(neuf, hasard(4000)); t[c] = neuf; }
+      bien &&= await publier();
+      if (tour % 22 === 21) await relire("soir " + soir + ", tour " + tour);
+    }
+    enPartie = Math.max(enPartie, differences());
+    await liberer();
+    if (soir % 2) for (const [k, o] of objets) if (k.startsWith("strates/")) o.quand = new Date(o.quand - 20 * 60 * min);
+    await menage();
+    entiers &&= actuel();
+    await relire("nuit " + soir);
+    for (const o of objets.values()) { let p = 0; for (let x = o; x && x.meta && x.meta.base; x = objets.get(ranges + x.meta.base)) p++; plusProfond = Math.max(plusProfond, p); }
+  }
+  env.COORD.get = vrai;
+  await menage(); await menage();
+  const versions = new Set(gardees().flatMap((n) => Object.values(publiees.get(n)).map((f) => f.h)));
+  const poids = [...objets].filter(([k]) => k.startsWith(ranges)).reduce((n, [, o]) => n + tailleDe(o), 0), pleins = [...objets.entries()].filter(([k, o]) => k.startsWith(ranges) && !(o.meta && o.meta.base)).length;
+  verifie("différences : (banc) toutes les générations publiées", bien && generation > 200, generation);
+  verifie("différences : chaque version gardée se relit à l'octet près, en partie comme la nuit", !casses.length, casses.slice(0, 5));
+  verifie("différences : il s'en fait pendant la partie, et à la suite", enPartie > 5 && plusProfond > 1, [enPartie, plusProfond]);
+  verifie("différences : la nuit, seul le monde actuel reste entier, comme après un retour en arrière", entiers && pleins === 3 && versions.size > 12, [entiers, pleins, versions.size, poids]);
+
+  // Deux ménages à la fois : celui qui a lu la liste avant que l'autre prenne une base ne l'efface pas.
+  const coord = (chemin, corps) => env.COORD.get("strates").fetch(new Request("https://coordinateur" + chemin, { method: "POST", headers: { "x-salon": "strates" }, body: JSON.stringify(corps) })).then((x) => x.json());
+  const repere = await (await env.COORD.get("strates").fetch(new Request("https://coordinateur/personnages", { headers: { "x-salon": "strates" } }))).json();
+  const refuse = await coord("/admin/menage", { ...repere, reduit: repere.reduit - 1, cles: [ranges + "f".repeat(64)] });
+  verifie("différences : un ménage qui en ignore une n'efface rien", repere.reduit > 0 && refuse.change === true && (await coord("/admin/menage", { ...repere, cles: [ranges + "f".repeat(64)] })).ok === true, [repere.reduit, refuse]);
+  // Une base effacée à la main : ce qui en dépend manque aussi, et se répare par un envoi entier.
+  const [cle, seule] = [...objets].find(([k, o]) => k.startsWith(ranges) && o.meta && o.meta.base), h = cle.slice(ranges.length), base = ranges + seule.meta.base, gardee = objets.get(base);
+  const f = { "world/region/r.9.9.mca": { h, t: 1 } }, manques = async () => Object.keys((await appel("/monde/manques", { methode: "POST", entetes: qui, corps: { fichiers: f } })).j.manquants).length;
+  const lue = Buffer.from(await (await W.fetch(new Request("https://banc/objet/" + h, { headers: qui }), env, {})).arrayBuffer()), avant = await manques();
+  objets.delete(base);
+  const sans = [await manques(), (await appel("/objet/" + h, { entetes: qui })).statut];
+  objets.set(base, gardee);
+  SEAU.avantLecture = async (k) => { if (k === base) throw new Error("R2 en panne"); };
+  const panne = await W.fetch(new Request("https://banc/objet/" + h, { headers: qui }), env, {}).then((x) => x.status, () => 500);
+  SEAU.avantLecture = null;
+  verifie("différences : une panne de R2 n'est pas prise pour un fichier absent", panne >= 500, panne);
+  objets.delete(base);
+  const envoi = await W.fetch(new Request("https://banc/objet/" + h, { method: "PUT", headers: { ...qui, "x-sha256-gz": empreinte(lue) }, body: lue }), env, {});
+  verifie("différences : sans sa base, une version manque ; envoyée entière, elle revient", avant === 0 && sans.join() === "1,404" && envoi.status === 200 && await manques() === 0, [avant, sans, envoi.status]);
+  objets.set(base, gardee);
+  env.SANS_DIFFERENCES = "1";
+  await menage(); await menage();
+  delete env.SANS_DIFFERENCES;
+  await relire("rendues entières");
+  const reste = [...versions].filter((v) => (objets.get(ranges + v).meta || {}).base);
+  verifie("différences : le secret SANS_DIFFERENCES rend toutes les versions entières", !reste.length && !casses.length, [reste.length, casses]);
 }
 
 // Offre gratuite : dix heures de jeu à trois dans la journée, une génération toutes les 2 min. Le ménage tient

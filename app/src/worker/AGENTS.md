@@ -14,13 +14,12 @@
 - Connexion directe (`/direct`, Coordinateur) : le seul chemin. Le nom du serveur vise la box de l'hôte ;
   à l'arrêt, il est garé sur `ADRESSE_GAREE`, jamais effacé (la zone fait garder une absence 30 min aux
   box). Port fermé chez l'hôte : le DNS le vise quand même et `/etat` dit `injoignable`. Jamais l'IP de
-  l'hôte dans `/etat` ni `/public/`.
+  l'hôte dans `/etat`.
 - Hôte muet plus de 3 min (panne du Worker comprise) : sa place se libère, mais il la retrouve avec son jeton
   si personne ne l'a prise (`rendrePlace`) : une mise en ligne ratée n'arrête pas sa partie. Lui retirer la permission non plus, exprès.
 - `/direct/essai` ne se connecte qu'à l'IP qui appelle : sinon le Worker servirait à sonder n'importe
   qui (`cloudflare:sockets`, simulé dans les bancs par `wasm-hooks.mjs`).
 - `s.relais` (« e1 »…) n'est plus un relais : c'est l'emplacement du serveur, d'où viennent ses ports.
-  Le nom reste pour le registre et les applis d'avant.
 - Fichiers effacés à la main dans R2 : sans copie de secours, on répare avec ce qui reste
   (`/monde/manques`, `/admin/registre/refaire`). Un registre absent se dit 503, jamais 401 ni registre vide : une appli
   ou un compte y perdrait ses serveurs. Il ne passe pour une installation neuve que si aucun monde n'est dans R2.
@@ -37,14 +36,15 @@
 - `carte.wasm` (dessin de la carte) vient de `carte/construire.sh` : le commiter dans la même PR. Il ne relit que ses propres PNG : si leur format ou le dessin change, changer aussi `tuiles/v2` (`cleTuile`)
   et le numéro au début de l'empreinte des vues, puis redemander les images une fois en ligne.
 - Le coffre de l'Ender n'est jamais lu.
-- `troncons.wasm` (`regions.js`) vient de `troncons/construire.sh` : même format que `Regions.cs`, et le zlib d'origine, aux mêmes
-  octets que Java (sinon tout est refusé).
-- `cloudex-serveurs.js` et les `.js` et `.wasm` qu'il importe se déploient ensemble.
-  `palworld-donnees.js` est généré depuis paldb.cc par `site/outils/gen-donnees.py`, à relancer après une mise à jour du jeu.
+- `troncons.wasm` (`regions.js`) vient de `troncons/construire.sh` : même format que `Regions.cs`, et le zlib de Java, à
+  l'octet près. Ni l'un ni l'autre ne change plus : R2 garde des différences.
+- Anciennes versions (`reduireVersions`) : régions en différences. Lire `objets` par `octetsDuMonde` ou
+  `octetsObjet`, vérifier un objet par `intact` ou `entiers`. Déployer `cloudex-mcp` avant.
+- `palworld-donnees.js` est généré depuis paldb.cc par `site/outils/gen-donnees.py`, à relancer après une mise à jour du jeu.
 - Offre gratuite de Cloudflare : 10 ms de calcul par requête dans un Worker. Une route qui décompresse,
   vérifie ou dessine passe par `calculer` (liaison `CALCUL_A_PART` : installations guidées, et `offreGratuite` dans `reglages.json`).
   Sans elle, un vrai compte gratuit tolère quelques lectures de Palworld, puis répond 502.
-  Les tronçons y passent même sans elle (jusqu'à 2 s par région).
+  Les tronçons y passent même sans elle.
   Pour simuler le gratuit sur un compte payant, `cpu_ms: 10` coupe aussi les Durable Objects : y mettre le Worker seul.
 - `wrangler dev` ne marche pas (R2 local en erreur). `miniflare@4`, hors dépôt, fait tourner le vrai Worker, R2 compris.
 
@@ -55,7 +55,7 @@
 - Direct et construction : `/ia` du Coordinateur vérifie « Autoriser l'IA », parle au plugin (`Ia.java`).
 - Comptes : phrase de 4 mots (`mcp-mots.js`), rangée en empreinte HMAC avec le secret `POIVRE`, comme
   les codes des serveurs. Ne jamais changer `POIVRE` ni retirer un mot de `mcp-mots.js` : toutes les
-  phrases données en dépendent (ajouter des mots en fin de liste ne casse rien).
+  phrases données en dépendent.
 - Jamais servis aux agents : coffre de l'Ender, codes, IP, clés (Geyser, playit), `player_history.db`,
   valeurs secrètes de `server.properties` (liste dans `mcp-outils.js`). Un code changé par l'admin
   coupe l'accès des comptes à ce serveur.

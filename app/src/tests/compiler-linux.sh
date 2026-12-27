@@ -12,7 +12,7 @@ RES="$(mktemp -d)"
 MODULES=$(RES="$RES" node -e 'const { readFileSync, writeFileSync } = require("fs");
 const p = JSON.parse(readFileSync("worker/installation.json", "utf8"));
 const l = [["worker/installation.json", "installation.json"], ["icone.ico", "icone.ico"], ["plugin/Cloudex.jar", "Cloudex.jar"], ["garde/Garde.jar", "Garde.jar"], ["pvp/PVP.jar", "PVP.jar"], ["coop/coop.js", "coop.js"],
-  ["worker/ooz.wasm", "ooz.wasm"], ...p.workers.flatMap((w) => Object.keys(w.modules).map((m) => ["../../" + w.dossier + "/" + m, w.dossier + "/" + m]))];
+  ["worker/ooz.wasm", "ooz.wasm"], ...[...new Set(p.workers.flatMap((w) => Object.keys(w.modules).map((m) => w.dossier + "/" + m)))].map((m) => ["../../" + m, m])];
 console.log(l.map(([f, nom]) => { const gz = process.env.RES + "/" + nom.replace(/\//g, "_") + ".gz";
   writeFileSync(gz, require("zlib").gzipSync(readFileSync(f))); return "-resource:" + gz + "," + nom + ".gz"; }).join(" "))')
 mcs -nostdlib -noconfig -lib:$A -lib:$A/Facades -r:mscorlib.dll -r:System.dll -r:System.Core.dll -r:System.Xml.dll -r:System.Net.Http.dll \

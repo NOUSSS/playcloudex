@@ -1,6 +1,7 @@
 // Lecture des mondes pour le MCP : fichiers d'une génération, NBT, régions .mca, objets et heures.
 // cloudex-serveurs.js a ses propres lecteurs, réduits à ce que montre le site ; ceux-ci gardent tout.
 import { inflateSync } from "node:zlib";
+import { baseDe, refaire } from "./regions.js";
 
 // ------------------------------------------------------------------ heures
 
@@ -62,7 +63,7 @@ export async function octetsObjet(env, id, h, max = OBJET_MAX) {
   if (!/^[0-9a-f]{64}$/.test(h || "")) return null;
   const o = await env.SEAU.get(id + "/objets/" + h);
   if (!o) return null;
-  return decompresser(o.body, max);
+  return baseDe(o) ? refaire(env.SEAU, id + "/objets/", h, o, max, lireBorne) : decompresser(o.body, max);
 }
 
 export const gunzip = (octets, max = NBT_MAX) => decompresser(new Response(octets).body, max);

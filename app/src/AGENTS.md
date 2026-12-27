@@ -33,7 +33,7 @@ Commentaires, partout : ce que le code ne dit pas, sans récit (`verif-ecrits.mj
 - Jamais d'écriture du monde sans le verrou, que tient le Worker (un seul hébergeur à la fois).
 - Une région `.mca` est hachée et envoyée complétée de zéros à un multiple de 4 Ko, comme Paper à
   l'arrêt (`Nuage.Completer`) ; sinon toutes les régions touchées repartent en entier.
-- Le cloud garde les régions entières ; une région voyage par ses tronçons changés sur une ligne lente, sinon
+- Le cloud garde entier le monde actuel ; une région part par ses tronçons changés sur une ligne lente, sinon
   par ses secteurs changés ; au moindre refus, entière.
 - `sauvegardes/` : seulement ce que le cloud n'a pas, par différence (une appli d'avant effacerait
   les `.dif`). Un monde ne quitte ce PC (`Place`) que si le cloud l'a entier.

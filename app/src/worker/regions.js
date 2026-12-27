@@ -145,3 +145,33 @@ export function difference(vieux, neuf) {
   for (const o of octets) { z.set(o, p); p += o.length; }
   return deflateRawSync(z);
 }
+
+// ------------------------------------------------------------------ versions gardées en différences
+// Une région d'une ancienne version du monde se garde comme différence avec une plus récente : même clé dans R2 que le fichier
+// entier, et { base (sha256), taille } en métadonnées. Une base est entière, ou elle-même une différence.
+export const CHAINE_MAX = 8;   // différences à la suite pour refaire une région
+export const baseDe = (o) => (o && o.customMetadata && o.customMetadata.base) || null;
+
+// La région que cet objet de R2, déjà demandé, garde comme différence ; null si une de ses bases manque ou si le sha256 n'est
+// pas le bon ; une panne de R2 lève une erreur. lireBorne : celui du Worker qui appelle.
+export async function refaire(seau, prefixe, h, objet, max, lireBorne) {
+  const etapes = [];
+  for (let base; (base = baseDe(objet)); objet = await seau.get(prefixe + base)) {
+    const taille = Number(objet.customMetadata.taille);
+    if (etapes.length >= CHAINE_MAX || !(taille > 0 && taille <= max)) return null;
+    etapes.push([await lireBorne(objet.body, DIFFERENCE_OUVERTE), taille]);
+  }
+  if (!objet) return null;
+  const entiere = await lireBorne(objet.body, max);
+  try {
+    let region = await lireBorne(new Response(entiere).body.pipeThrough(new DecompressionStream("gzip")), max);
+    for (const [z, taille] of etapes.reverse()) {
+      const neuve = appliquer(region, z, taille);
+      region.buffer.transfer(0);   // comme liberer (cloudex-serveurs.js)
+      region = neuve;
+    }
+    return Buffer.from(await crypto.subtle.digest("SHA-256", region)).toString("hex") === h ? region : null;
+  } catch (e) {
+    return null;
+  }
+}
