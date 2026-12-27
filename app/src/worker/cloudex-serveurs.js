@@ -760,7 +760,7 @@ async function routeBedrock(req, env, id, admin) {
 // « Retours en arrière » d'un serveur. En choisir moins efface les versions en trop tout de suite.
 async function routeRetours(req, env, id, admin) {
   const corps = await req.json().catch(() => ({}));
-  const droits = await droitsDuServeur(req, env, id, admin), manque = ["reglages", "sauvegardes"].find((d) => !droits[d]);   // en garder moins en efface
+  const droits = await droitsDuServeur(env, id, req.headers.get("x-compte"), admin), manque = ["reglages", "sauvegardes"].find((d) => !droits[d]);   // en garder moins en efface
   if (manque) return json({ ok: false, refusDroit: manque }, 409);
   if (!RETOURS.includes(corps.retours)) return json({ erreur: "retours" }, 400);
   const registre = await lireRegistre(env, true), s = registre.serveurs[id];
