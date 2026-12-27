@@ -136,6 +136,8 @@ namespace Cloudex
         async Task ChargerVue()
         {
             int n = numeroVue;
+            if (rapport == null) await PreparerRapport();
+            if (n != numeroVue || IsDisposed) return;
             // Cloud installé, compte créé, mais toujours aucun serveur : le site le dit (« Ton Cloudex est prêt »).
             if (MesServeurs.Liste.Count == 0 && Admin.Cle != null && Connexion.Installation != null && moi.Phrase != null && !File.Exists(Chemins.Invitation))
             {
@@ -146,10 +148,10 @@ namespace Cloudex
             }
             string site = SiteFenetre;
             bool voulu = SiteVoulu, admin = EstAdmin;
-            bool repond = voulu && ecranVoulu == null && await Task.Run(() => FenetreSite.Repond(site, admin));
+            bool repond = voulu && ecranVoulu == null && rapport == null && await Task.Run(() => FenetreSite.Repond(site, admin));
             if (n != numeroVue || IsDisposed) return;
-            if (repond && ecranVoulu == null) { siteDansSecondes = 0; await AfficherSite(); return; }
-            if (voulu && ecranVoulu == null)
+            if (repond && ecranVoulu == null && rapport == null) { siteDansSecondes = 0; await AfficherSite(); return; }
+            if (voulu && ecranVoulu == null && rapport == null)
             {
                 Program.JournalFichier("[Appli] Le site ne répond pas pour la fenêtre, ou ne la remplace pas encore : interface locale.");
                 NoterEchecSite();
@@ -377,7 +379,7 @@ namespace Cloudex
             // Interface locale : le site revient quand personne ne s'en sert et que rien ne s'y passe. Taper ou
             // lire ne se voit pas d'ici : fenêtre réduite, ou laissée derrière une autre depuis longtemps.
             // Sinon, à la prochaine ouverture.
-            if (!SiteVoulu || !pageprete || t < prochainSite || creationEnCours || demarrageEnCours || majEnCours || reparationEnCours || box != null || directEtape != null
+            if (!SiteVoulu || !pageprete || rapport != null || t < prochainSite || creationEnCours || demarrageEnCours || majEnCours || reparationEnCours || box != null || directEtape != null
                 || arretInstallation != null || entreeEnCours || arretDomaine != null || arretSite != null || majCloudEnCours || lienEnAttente != null || !SiteJointCePc) return;
             var geste = dernierGeste;
             if (!(siteDansSecondes > 0 && (t - geste).TotalSeconds >= siteDansSecondes) && WindowState != FormWindowState.Minimized
@@ -667,6 +669,7 @@ namespace Cloudex
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             DirePourquoi(extinction || e.CloseReason == CloseReason.WindowsShutDown ? (finDeSession || raisonArret == "session" ? "session" : "extinction") : relanceMaj ? "maj" : relanceGroupe ? "groupe" : "quitte", 800);
+            Plantage.Fermer();
             if (horloge != null) horloge.Dispose();   // sinon l'icône reste jusqu'au passage de la souris
             base.OnFormClosed(e);
         }

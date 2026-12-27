@@ -342,7 +342,7 @@ await appel("/liberer", { jeton: p.j.jeton });
   delete coord.s.acces.applis["7.0.1.1"]; delete coord.s.acces.joueurs.malo.ips["7.0.1.1"];
   verifie("Cloudex ouvert sur la connexion d'un banni : un joueur connu entre, pas un inconnu", r[0].entre === true && r[1].raison === "refuse", r);
   verifie("banni dans la console : lui et sa connexion, avec la raison", dit(t[2], "Raison : Triche") && t[3].raison === "refuse", t);
-  await new Promise((ok) => setTimeout(ok, 1600));
+  await new Promise((ok) => setTimeout(ok, 1600));   // délai : le bannissement dure une seconde et demie
   t = [t[4], t[5], await recent("Bientot", "7.0.1.3")];
   verifie("bannissement fini : entre", t[0].entre === true && t[1].raison === "refuse" && t[2].entre === true, t);
   await envoyer({ "ops.json": { h: "c".repeat(64), t: 1 }, "banned-players.json": await poser("e", []) });

@@ -51,6 +51,7 @@ essai options "Essai des options de test" appli
 essai reglages "Essai des réglages d'un serveur" appli
 essai lien-cloudex "Essai des liens cloudex://" appli
 essai optimisation "Essai des optimisations d'office" appli
+essai plantage "Essai du rapport de plantage" appli
 # Une fausse box et quatre ports par groupe.
 mkdir "$T/box"; compiler box "$ICI/essai-commun.cs"
 for g in 1 2 3 4 5 6 7; do
