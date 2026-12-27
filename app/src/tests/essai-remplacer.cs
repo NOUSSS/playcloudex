@@ -37,7 +37,7 @@ class EssaiRemplacer : EssaiCommun
 
     static int Main(string[] args)
     {
-        if (args.Length == 1 && args[0] == "--dormir") { Thread.Sleep(30000); return 0; }
+        if (args.Length == 1 && args[0] == "--dormir") { Thread.Sleep(30000); return 0; }   // délai : l'exe qui tourne, arrêté par l'essai
         Console.OutputEncoding = new UTF8Encoding(false);
         var appli = Assembly.LoadFrom(args[0]);
         var nuage = appli.GetType("Cloudex.Nuage");
@@ -181,7 +181,7 @@ class EssaiRemplacer : EssaiCommun
         Cas("moi.json tenu au lancement : rien ne l'écrase, même ensuite", !enregistrer(lu) && Lu(f) == bon);
         using (var tenu = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.None))
         {
-            new Thread(() => { Thread.Sleep(300); tenu.Dispose(); }).Start();
+            new Thread(() => { Thread.Sleep(300); tenu.Dispose(); }).Start();   // délai : le fichier reste tenu un instant
             lu = charger();
         }
         Cas("moi.json tenu un instant : relu, et de nouveau écrit", (string)type.GetProperty("Phrase", tout).GetValue(lu, null) == "un deux trois quatre" && enregistrer(lu));
@@ -218,7 +218,7 @@ class EssaiRemplacer : EssaiCommun
         var p = Process.Start(new ProcessStartInfo(destination, "--dormir") { UseShellExecute = false, CreateNoWindow = true });
         try
         {
-            Thread.Sleep(1000);
+            Thread.Sleep(1000);   // délai : Windows ne dit pas quand l'exe tient son fichier
             Exception erreur;
             using (new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.None))
                 erreur = Erreur(() => remplacer2.Invoke(null, new object[] { source, destination }));

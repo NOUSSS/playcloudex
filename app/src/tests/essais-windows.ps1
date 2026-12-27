@@ -24,7 +24,7 @@ try {
             Start-Sleep -Milliseconds 200
         }
     }
-    foreach ($essai in @('optimisation'), @('reception', 20001, "$Travail\reception"), @('envoi-difference', 20002, "$Travail\envoi")) {
+    foreach ($essai in @('optimisation'), @('plantage'), @('reception', 20001, "$Travail\reception"), @('envoi-difference', 20002, "$Travail\envoi")) {
         $nom, $arguments = $essai
         $dossier = "$Travail\$nom-exe"
         New-Item $dossier -ItemType Directory -Force | Out-Null
