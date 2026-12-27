@@ -359,7 +359,7 @@
         el("li", {}, "Dézippe Cloudex.zip.", el("small", { texte: "Il est dans tes téléchargements. Mets le dossier où tu veux, par exemple dans Documents." })),
         el("li", {}, "Ouvre Cloudex.exe.", el("small", { texte: "Si Windows a protégé ton PC : « Informations complémentaires », puis « Exécuter quand même »." })),
         !sansCode ? el("li", {}, "Reviens ici.", el("small", {}, bouton("Ouvrir Cloudex", "principal", () => { suivi = ""; attend = 0; f.classList.remove("po-suite"); appeler(); }))) : !visiteur && el("li", { texte: "Choisis « Retrouver mes serveurs » et tape ta phrase." }),
-        sansCode && el("li", {}, "Suis sa fenêtre.", el("small", { texte: (heberge && visiteur && sansCode ? "Elle démarre le serveur toute seule. " : "") + FERMER }))), erreur,
+        sansCode && el("li", {}, "Suis sa fenêtre.", el("small", { texte: (heberge && visiteur && code ? "Elle démarre le serveur toute seule. " : "") + FERMER }))), erreur,
         el("button", { type: "button", class: "po-encore", texte: "Télécharger à nouveau", clic: (ev) => telecharger(ev.currentTarget) }));
       const fin = (...b) => el("div", { class: "pl-fin" }, bouton("Annuler", "", () => f.close()), ...b), suite = visiteur ? "La page se rouvre connectée" + (heberge ? ", et le serveur démarre tout seul." : ".") : "Reste ici, le serveur démarre tout seul juste après.";
       const contenu = e === "ouvre" ? ["Cloudex démarre", el("p", { texte: "Si le navigateur demande, accepte d’ouvrir Cloudex. " + suite }), roue("En attente de Cloudex…"), erreur, fin(bouton("Installer Cloudex", "", telecharger))]
@@ -367,7 +367,7 @@
       f.setAttribute("aria-label", contenu[0]);
       f.replaceChildren(el("h2", { texte: contenu[0] }), ...contenu.slice(1));
     };
-    // Reconnu à sa connexion, il voit le serveur sans que ce navigateur ait son invitation : elle se colle ici.
+    // Ni invitation dans ce navigateur, ni connexion connue de ce serveur : elle se colle ici.
     function demanderInvitation() {
       const champ = el("input", { "aria-label": "Lien d’invitation", autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "300", placeholder: "Lien d’invitation" });
       const b = el("button", { class: "pl-bouton principal" }, el("span", { texte: "Installer" })), form = el("form", {}, champ, erreur, b);
@@ -384,16 +384,17 @@
       champ.focus();
     }
     async function telecharger(b) {
-      if (visiteur && !code) return demanderInvitation();
+      if (visiteur && !code && CHEZ) return demanderInvitation();
       if (CHEZ) location.href = document.getElementById("lienTelecharger").href;   // installation guidée : Cloudex se prend dans ses versions publiques
       else {
         const r = await faire(b, erreur, async () => {
-          const rep = await fetch("/telecharger", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(visiteur ? { id: S.id, code, heberger: heberge } : {}) });
-          if (rep.status === 403) throw new Error(INVITATION);
+          const rep = await fetch("/telecharger", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(visiteur || code ? { id: S.id, code: code || undefined, heberger: heberge } : {}) });
+          if (rep.status === 403) return "invitation";
           if (!rep.ok) throw new Error(rep.status === 429 ? "Trop d’essais. Attends une minute." : "Le téléchargement n’a pas marché. Réessaie.");
           return rep.blob();
         });
         if (!r) return;
+        if (r === "invitation") return demanderInvitation();
         const url = URL.createObjectURL(r);
         el("a", { href: url, download: "Cloudex.zip" }).click();
         setTimeout(() => URL.revokeObjectURL(url), 60000);

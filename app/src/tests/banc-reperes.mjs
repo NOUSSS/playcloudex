@@ -49,6 +49,10 @@ const liste = JSON.parse(objets.get("petit-bois/reperes.json") || "{}");
 verifie("deux repères enregistrés", JSON.stringify(liste).includes("Maison") && JSON.stringify(liste).includes("Ferme"), liste);
 const hist = [...objets.keys()].filter(k => k.startsWith("petit-bois/reperes-historique/"));
 verifie("version d'avant gardée dans l'historique", hist.length === 1 && objets.get(hist[0]).includes("Maison") && !objets.get(hist[0]).includes("Ferme"), hist);
+// Cloudex.zip sans invitation : à la connexion d'un joueur, pas à une inconnue ni avec un mauvais code.
+const zip = async (ip, corps) => (await site.fetch(new Request("https://cloudex.exemple.fr/telecharger", { method: "POST", headers: { origin: "https://cloudex.exemple.fr", "content-type": "application/json", "cf-connecting-ip": ip }, body: JSON.stringify(corps) }), { ...envSite, SEAU: { get: async () => ({ body: "zip", size: 3 }) } }, {})).status;
+const zips = [await zip("2a01:e0a:1f2:3450::9", { id: "petit-bois" }), await zip("9.9.9.9", { id: "petit-bois" }), await zip("2a01:e0a:1f2:3450::9", { id: "petit-bois", code: "MAUVAISCODE" }), await zip("2a01:e0a:1f2:3450::9", {})];
+verifie("télécharger sans invitation : seulement à une connexion connue de ce serveur", zips.join() === "200,403,403,403", zips);
 // Sans le secret : rien
 r = await W.fetch(new Request("https://banc/site/reconnu?id=petit-bois", { headers: { "x-ip-visiteur": "2a01:e0a:1f2:3450::9" } }), env, {});
 verifie("cloudex-serveurs /site sans secret : 403", r.status === 403, r.status);

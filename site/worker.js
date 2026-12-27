@@ -115,7 +115,9 @@ async function invite(req, env, id, code) {
   try {
     if (code && !id) return (await env.JEU.fetch(new Request("https://cloudex-serveurs/serveur", { headers: { "X-Code": String(code).slice(0, 60) } }))).ok;
     if (code !== undefined) return ID.test(id || "") && !!(await (await versJeu(req, env, "/site/adresses", { method: "POST", body: JSON.stringify({ id, code: String(code) }) })).json()).adresses;
-    return !!temoin(req) && (await (await versJeu(req, env, "/site/compte")).json()).relie === true;
+    if (temoin(req) && (await (await versJeu(req, env, "/site/compte")).json()).relie === true) return true;
+    // Sans code, à une connexion où ce serveur est connu : l'appli seule, qui reconnaît le PC ou demande l'invitation.
+    return ID.test(id || "") && (await (await versJeu(req, env, "/site/reconnu?id=" + id)).json()).reconnu === true;
   } catch (e) { return false; }
 }
 
