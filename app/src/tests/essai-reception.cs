@@ -215,7 +215,8 @@ class EssaiReception : EssaiCommun
         couperReseau(false);
         var avant = (System.Collections.IDictionary)Activator.CreateInstance(typeDico, StringComparer.OrdinalIgnoreCase);
         foreach (var e in nouveau) avant[e.Key] = f(Sha(e.Value), e.Value.Length);
-        int graine = 40;
+        int graine = 60;
+        suivant = new Dictionary<string, byte[]>(nouveau);   // ce que ce PC a déjà : rien d'autre à demander
         // Reçoit un fichier dont les premières demandes ont ces pannes, et rend ce que le faux Worker a vu.
         Func<string, CancellationToken, string> recevoir = (pannes, jeton) =>
         {
