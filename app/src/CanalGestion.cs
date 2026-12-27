@@ -132,6 +132,7 @@ namespace Cloudex
                 { "admin", EstAdmin }, { "droits", MesDroits() }, { "peutCreer", EstAdmin && PeutChanger() && serveur == null },
                 { "arretVide", actuel == null || !ResteAllume },
                 { "majMonde", Json.Nombre(distant, "majMonde") }, { "retourEnMarche", true },   // l'hôte revient à une sauvegarde sans arrêter lui-même
+                { "joueursEteint", true },   // liste, bannis et opérateurs serveur éteint
                 { "creation", creationSite }, { "mondes", mondesSite },
                 { "cloudExpire", cloudExpire && !CompteCloudflare.Relie && Installation.CloudEnRetard(Instance.Cloud) }
             };

@@ -241,9 +241,7 @@ namespace Cloudex
             if (apercu || actuel == null || EstPalworld) throw new OrdreRefuse("Seul un serveur Minecraft sait transférer un personnage.", "jeu");
             if (mode == "autre") throw new OrdreRefuse((Json.Texte(Hebergeur(), "pseudo") ?? "Quelqu'un") + " héberge le serveur. Le transfert se fait quand il est éteint.", "heberge");
             if (mode == "moi") throw new OrdreRefuse("Le serveur tourne sur ce PC. Éteins-le, puis recommence.", "heberge");
-            if (synchro.EnvoiEnAttente) throw new OrdreRefuse("Ce PC a encore une partie à envoyer au cloud. Héberge le serveur une fois, éteins-le, puis recommence.", "occupe");
-            if (modsEnCours || reglagesEnCours || retourEnCours || majPluginsEnCours || majEnCours || creationEnCours || relais || envoiRate || !PeutChanger())
-                throw RefusOccupe();
+            ExigerMondeLibre();
             ExigerPseudo();
             var s = actuel;
             Dictionary<string, object> r;
@@ -256,40 +254,68 @@ namespace Cloudex
 
         async Task<Dictionary<string, object>> TransfererCloud(string de, string vers)
         {
-            long generation = await Reserver("reglages");
+            string sauvegardes = Path.Combine(Ici.Sauvegardes, "transferts"), zip = null;
+            long generation = 0;
+            TransfertJoueur t = null;
+            var publie = await RemplacerAuCloud("reglages", "Transfert d'un personnage…", (base_, lire) =>
+            {
+                generation = base_.Generation;
+                t = TransfertJoueur.Calculer(base_.Fichiers.Keys, lire, de, vers);
+                zip = t.Sauvegarder(sauvegardes, generation);
+                return t.Ecrits;
+            }, () => (t == null ? "Le personnage" : "Le personnage de " + t.Ancien) + " n'a pas été transféré", "Vérifie les fiches des deux joueurs avant de recommencer.");
+            Journal("[Appli] " + t.Nouveau + " a repris le personnage de " + t.Ancien + " (génération " + publie.Generation + ") : " + string.Join(", ", t.Repris) + ". Fichiers d'avant : " + zip);
+            return new Dictionary<string, object>
+            {
+                { "ancien", t.Ancien }, { "nouveau", t.Nouveau }, { "repris", t.Repris.ToArray() },
+                { "sauvegarde", new Dictionary<string, object> { { "fichier", Path.GetFileName(zip) }, { "generation", generation } } }
+            };
+        }
+
+        // Le monde du cloud peut être changé sans le lancer : personne n'héberge et ce PC n'a rien d'autre en cours.
+        void ExigerMondeLibre()
+        {
+            if (synchro.EnvoiEnAttente) throw new OrdreRefuse("Ce PC a encore une partie à envoyer au cloud. Héberge le serveur une fois, éteins-le, puis recommence.", "occupe");
+            if (modsEnCours || reglagesEnCours || retourEnCours || majPluginsEnCours || majEnCours || creationEnCours || relais || envoiRate || !PeutChanger())
+                throw RefusOccupe();
+        }
+
+        // Change des fichiers du monde dans le cloud, serveur éteint. calculer rend les fichiers à écrire (null : à retirer) ; aucun :
+        // rien n'est publié, et null est rendu. rate et verifier : ce que dit l'erreur. L'appelant tient reglagesEnCours.
+        async Task<Manifeste> RemplacerAuCloud(string pour, string titre, Func<Manifeste, Func<string, byte[]>, Dictionary<string, byte[]>> calculer, Func<string> rate, string verifier)
+        {
+            long generation = await Reserver(pour);
             if (generation < 0) throw new OrdreRefuse((detail ?? "Le serveur n'a pas pu être réservé.") + " Rien n'a changé.", "occupe");
             prochainSignal = DateTime.Now;     // les autres PC voient tout de suite que ce n'est pas un démarrage
-            const string titre = "Transfert d'un personnage…";
             var sync = synchro;
             var connu = pluginsManifeste;
-            string j = jeton, pseudo = PseudoIci, dossier = Ici.Envoi + "-joueur", cache = dossier + "-lus", sauvegardes = Path.Combine(Ici.Sauvegardes, "transferts"), zip = null;
+            string j = jeton, pseudo = PseudoIci, dossier = Ici.Envoi + "-joueur", cache = dossier + "-lus";
             Exception raison = null;
             Manifeste publie = null;
-            TransfertJoueur t = null;
-            bool parti = false;
+            bool parti = false, rien = false;
             ChangerEtat(Etat.Synchro, titre);
             try
             {
                 Manifeste base_ = null;
                 var nouveaux = await Task.Run(() =>
                 {
+                    if (generation == 0) throw new OrdreRefuse("Ce serveur n'a pas encore de monde. Héberge-le une fois d'abord.", "vide");
                     base_ = ManifesteDe(generation, sync, connu);
                     foreach (var d in new[] { dossier, cache })
                     {
                         if (Directory.Exists(d)) Directory.Delete(d, true);
                         Directory.CreateDirectory(d);
                     }
-                    t = TransfertJoueur.Calculer(base_.Fichiers.Keys, FichesJoueurs.LecteurCloud(base_, sync.Arbre, cache, new HashSet<string>()), de, vers);
-                    zip = t.Sauvegarder(sauvegardes, generation);
                     var n = new Dictionary<string, string>();
-                    foreach (var e in t.Ecrits)
+                    foreach (var e in calculer(base_, FichesJoueurs.LecteurCloud(base_, sync.Arbre, cache, new HashSet<string>())))
                     {
                         n[e.Key] = e.Value == null ? null : Path.Combine(dossier, n.Count.ToString());
                         if (e.Value != null) File.WriteAllBytes(n[e.Key], e.Value);
                     }
                     return n;
                 });
-                if (!perdu && jeton != null)
+                rien = nouveaux.Count == 0;
+                if (!rien && !perdu && jeton != null)
                 {
                     ChangerEtat(Etat.Envoi, titre);
                     await verrouEnvoi.WaitAsync();
@@ -307,24 +333,22 @@ namespace Cloudex
                     try { if (Directory.Exists(d)) Directory.Delete(d, true); }
                     catch { }
             }
-            if (publie == null && VerrouLache()) throw new OrdreRefuse("Quelqu'un a repris le serveur entre-temps. Le personnage n'a pas été transféré.", "repris");
+            if (publie == null && VerrouLache())
+            {
+                if (rien) return null;
+                throw new OrdreRefuse("Quelqu'un a repris le serveur entre-temps. " + rate() + ".", "repris");
+            }
             await Liberer(false);
             ChangerEtat(Etat.Arrete, DetailRepos);
-            if (publie == null)
+            if (publie == null && !rien)
             {
-                string qui = t == null ? "Le personnage" : "Le personnage de " + t.Ancien;
-                string dit = raison is OrdreRefuse ? raison.Message : qui + " n'a pas été transféré : " + (raison == null ? "le serveur a été repris entre-temps" : raison.Message.TrimEnd('.')) + "."
-                    + (parti ? " Vérifie les fiches des deux joueurs avant de recommencer." : " Rien n'a changé.");
+                string dit = raison is OrdreRefuse ? raison.Message : rate() + " : " + (raison == null ? "le serveur a été repris entre-temps" : raison.Message.TrimEnd('.')) + "."
+                    + (parti ? " " + verifier : " Rien n'a changé.");
                 Journal("[Appli] " + dit);
                 throw raison is OrdreRefuse ? (OrdreRefuse)raison : new OrdreRefuse(dit, parti ? "envoi" : "rate");
             }
-            pluginsManifeste = publie;
-            Journal("[Appli] " + t.Nouveau + " a repris le personnage de " + t.Ancien + " (génération " + publie.Generation + ") : " + string.Join(", ", t.Repris) + ". Fichiers d'avant : " + zip);
-            return new Dictionary<string, object>
-            {
-                { "ancien", t.Ancien }, { "nouveau", t.Nouveau }, { "repris", t.Repris.ToArray() },
-                { "sauvegarde", new Dictionary<string, object> { { "fichier", Path.GetFileName(zip) }, { "generation", generation } } }
-            };
+            if (publie != null) pluginsManifeste = publie;
+            return publie;
         }
 
         // La liste des joueurs suit. Faux : elle garde l'ancien pseudo, le personnage est transféré quand même.
