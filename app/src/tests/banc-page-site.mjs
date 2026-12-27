@@ -921,6 +921,26 @@ for (const largeur of [1100, 800]) {
   await c.close();
 }
 
+// ---------- « Héberger », navigateur sur un autre compte que le PC : l'autre onglet prend la suite, et un pote qui héberge ferme la fenêtre ----------
+for (const suite of ["autre compte", "pote"]) {
+  if (!tour()) continue;
+  const c = await contexteNeuf({ viewport: { width: 1100, height: 820 } }), id = (x, ouvert) => ({ pc: x.repeat(16), nom: "PC", pseudo: "Tom", version: "1", sait: ["heberger"], serveurs: ["survie"], ouvert, parti: ouvert ? undefined : "quitte", vu: 1 });
+  let pcs = [id("a", false)], hote = null, dit; const canalDit = new Promise((vu) => { dit = vu; });
+  await c.route("**/*", (r) => { const u = new URL(r.request().url()); return u.origin !== B ? r.abort() : u.pathname === "/api/compte" ? r.fulfill({ json: { relie: true, pseudo: "Tom", serveurs: ["survie"], pcs } }) : r.continue(); });
+  await c.route(B + "/api/serveur?**", async (r) => { const rep = await r.fetch(), j = await rep.json(); return r.fulfill({ response: rep, json: { ...j, hebergeur: hote && j.hebergeur } }); });
+  await c.routeWebSocket("**/api/canal", (w) => { setTimeout(() => { w.send(JSON.stringify({ t: "pcs", pcs: [id("a", false)] })); dit(); }, 100); });
+  const p = suivre(await c.newPage()), f = p.locator("dialog[open]");
+  await p.clock.install();
+  await p.goto(B + "/survie"); await canalDit; await p.locator(".ap-poste button:visible", { hasText: "Héberger" }).click();
+  await f.locator(".encours").waitFor(); await p.clock.runFor(26000);
+  await f.locator("button", { hasText: "Réessayer" }).click(); await f.locator("li", { hasText: "La page se rouvre" }).waitFor();
+  if (suite === "pote") { hote = true; await sonder(p); } else pcs = [id("b", true)];
+  await p.clock.runFor(4000);
+  if (suite === "pote") await f.waitFor({ state: "detached" }); else await f.locator("h2", { hasText: "Ça continue dans l’autre onglet" }).waitFor();
+  verifie("« Héberger », " + suite + " : la fenêtre suit", true);
+  await c.close();
+}
+
 // ---------- sans être connecté : les boutons du haut restent à droite, côte à côte, rien ne dépasse ----------
 for (const [fiche, largeur] of [[true, 800], [true, 390], [false, 1101], [false, 901], [false, 700]]) {
   if (!tour()) continue;

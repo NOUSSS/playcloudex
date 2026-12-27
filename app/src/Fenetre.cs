@@ -442,12 +442,13 @@ namespace Cloudex
             });
         }
 
-        void AttendreOnglet(string lien)
+        // guetter : faux quand la page vient d'être rouverte connectée, rien d'autre à réparer.
+        void AttendreOnglet(string lien, bool guetter = true)
         {
             rangerApresLien = false;
             lienOnglet = lien;
             PlusTard(300, () => { if (ReferenceEquals(lienOnglet, lien)) lienOnglet = null; });
-            GuetterOnglet(lien);
+            if (guetter) GuetterOnglet(lien);
         }
 
         // La page qui attend ce PC ne le voit pas. Relié au site sans page qui regarde : elle est sur un autre compte (vu le
