@@ -97,7 +97,7 @@ function calculer(env, sorte, salon, req) {
   const url = new URL(req.url), entetes = new Headers(req.headers);
   entetes.set("x-salon", salon);
   return env.COORD.get(env.COORD.idFromName("calcul:" + sorte + ":" + salon))
-    .fetch(new Request(url.origin + CALCUL + url.pathname + url.search, { method: req.method, headers: entetes, body: req.body, duplex: "half" }));
+    .fetch(new Request(url.origin + CALCUL + url.pathname + url.search, { method: req.method, headers: entetes, body: req.method === "GET" ? null : req.body, duplex: "half" }));
 }
 const dnsPret = (env) => !!(env.CF_DNS && DOMAINE && ZONE_DNS);
 const SOUS_DOMAINES_GARDES = ["www", "mail", "smtp", "ftp", "api", "admin", "minecraft", "bedrock", "send", "relais"];

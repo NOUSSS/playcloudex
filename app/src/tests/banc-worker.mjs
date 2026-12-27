@@ -742,6 +742,7 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
   verifie("mods : liste illisible, appli d'avant refusée", (await jouer("{")).logiciel === "inconnu" && (await vieille()).statut === 409);
   verifie("mods : retour à une sauvegarde de Paper, tout le monde peut héberger", (await jouer(null)) === null && !!(await vieille()).j.jeton && (await appel("/public/pack?id=modde")).statut === 404);
 }
+verifie("tronçons : calculés à part sur toutes les offres (2 s au pire, un Worker gratuit n'a que 10 ms)", instances.has("calcul:envoi:banc") && instances.has("calcul:reception:banc"), [...instances.keys()]);
 if (env.CALCUL_A_PART) verifie("installation guidée : envois et page calculés à part", instances.has("calcul:envoi:banc") && instances.has("calcul:page:banc"), [...instances.keys()]);
 console.log(`\n${ok} réussis, ${ko} en échec`);
 process.exit(ko ? 1 : 0);
