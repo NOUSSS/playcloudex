@@ -1,4 +1,4 @@
-// Worker « cloudex-site » : sert les pages de Cloudex, et donne Cloudex.zip à qui entre le code d'invitation.
+// Worker « cloudex-site » : sert les pages de Cloudex, et donne Cloudex.zip.
 //   SEAU            : bucket R2 « cloudex-site », qui ne contient que Cloudex.zip.
 //   CODE_INVITATION : secret (site\code-invitation.txt).
 //   JEU             : liaison vers le Worker « cloudex-serveurs ». Le site n'y appelle que ses routes publiques (/public/…)
@@ -178,16 +178,12 @@ async function egal(a, b) {
   return crypto.subtle.timingSafeEqual(ha, hb);
 }
 
-// Un pote invité n'a pas à demander un deuxième code : celui de son serveur, même tapé à l'accueil (sans id), ou être déjà
-// connecté, suffit.
+// Le code d'un serveur, même tapé à l'accueil (sans id).
 async function invite(req, env, id, code) {
   if (!env.JEU || !env.CLE_SITE) return false;
   try {
-    if (code && !id) return (await env.JEU.fetch(new Request("https://cloudex-serveurs/serveur", { headers: { "X-Code": String(code).slice(0, 60) } }))).ok;
-    if (code !== undefined) return ID.test(id || "") && !!(await (await versJeu(req, env, "/site/adresses", { method: "POST", body: JSON.stringify({ id, code: String(code) }) })).json()).adresses;
-    if (temoin(req) && (await (await versJeu(req, env, "/site/compte")).json()).relie === true) return true;
-    // Sans code, à une connexion où ce serveur est connu : l'appli seule, qui reconnaît le PC ou demande l'invitation.
-    return ID.test(id || "") && (await (await versJeu(req, env, "/site/reconnu?id=" + id)).json()).reconnu === true;
+    if (!id) return (await env.JEU.fetch(new Request("https://cloudex-serveurs/serveur", { headers: { "X-Code": String(code).slice(0, 60) } }))).ok;
+    return ID.test(id) && !!(await (await versJeu(req, env, "/site/adresses", { method: "POST", body: JSON.stringify({ id, code: String(code) }) })).json()).adresses;
   } catch (e) { return false; }
 }
 
@@ -206,16 +202,18 @@ async function corpsJson(req) {
   } catch (e) { return null; }
 }
 
+// L'appli est publique : sans code (GET, ou POST sans « code »), elle part seule et demande l'invitation au premier lancement. Un
+// mauvais code est refusé, pour que la personne le sache avant d'installer.
 async function telecharger(req, env, url) {
-  if (req.method !== "POST") return json({ erreur: "methode" }, 405);
+  if (req.method !== "POST" && req.method !== "GET") return json({ erreur: "methode" }, 405);
   if (!env.SEAU) return json({ erreur: "absent" }, 404);   // installation guidée : Cloudex se prend dans ses versions publiques
-  if (!ecritureDeLaPage(req, url)) return json({ erreur: "origine" }, 400);
+  if (req.method === "POST" && !ecritureDeLaPage(req, url)) return json({ erreur: "origine" }, 400);
   if (await depasse(env.LIMITE, connexion(req))) return json({ erreur: "trop" }, 429);
   let code = "", id = "", heberger = false;
-  try { ({ code, id, heberger } = await corpsJson(req)); } catch {}
+  if (req.method === "POST") try { ({ code, id, heberger } = await corpsJson(req)); } catch {}
   const attendu = normaliser(env.CODE_INVITATION);
-  const general = !!attendu && await egal(normaliser(code), attendu);
-  if (!general && !(await invite(req, env, id, code))) return json({ erreur: "code" }, 403);
+  const general = !!code && !!attendu && await egal(normaliser(code), attendu);
+  if (code && !general && !(await invite(req, env, id, code))) return json({ erreur: "code" }, 403);
   const zip = await env.SEAU.get("Cloudex.zip");
   if (!zip) return json({ erreur: "absent" }, 503);
   // Venu d'une invitation : le code part avec l'appli, qui s'ouvre sur ce serveur et l'héberge si c'était demandé (Cloudex.cs, LireInvitation).
@@ -226,6 +224,7 @@ async function telecharger(req, env, url) {
       "Content-Disposition": 'attachment; filename="Cloudex.zip"',
       "Content-Length": String(octets ? octets.length : zip.size),
       "Cache-Control": "no-store",
+      "X-Robots-Tag": "noindex",
     },
   });
 }
@@ -579,7 +578,7 @@ async function accueilListe(req, env, url) {
   const liste = req.method === "HEAD" || await trop(req, env) ? null : await (chez ? tousLesServeurs(env) : siensDe(req, env));
   const modele = reglee("liste", pageListe, env, url);
   let html = modele;
-  if (!chez) html = html.replace("<body>", "<body data-prive>").replace(/href="[^"]*Cloudex\.zip"/, 'href="#acces"');
+  if (!chez) html = html.replace("<body>", "<body data-prive>").replace(/href="[^"]*Cloudex\.zip"/, 'href="/telecharger"');
   if (liste) html = html.replace('<script type="application/json" id="etatServeurs"></script>', () => '<script type="application/json" id="etatServeurs">' + JSON.stringify(liste).replace(/</g, "\\u003c") + "</script>");
   return servirPage(req, modele, CSP_LISTE, { leger: true, html, "Cache-Control": chez ? "no-cache" : "private, no-store", "X-Robots-Tag": "noindex" });
 }

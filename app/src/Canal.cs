@@ -580,7 +580,7 @@ namespace Cloudex
         }
 
         bool accordDemande;
-        int refusAccord;            // « Non » de suite : le site ne repose pas la question aussitôt
+        int refusAccord;            // « Non » de suite : au troisième, le site attend avant de reposer la question
         DateTime accordRefuse;
 
         // Un oui donné sur ce PC même, jamais par le site. Sans réponse à temps, l'ordre est refusé, mais le oui compte encore
@@ -598,8 +598,8 @@ namespace Cloudex
                 {
                     // Devant le navigateur (MB_TOPMOST, MB_SETFOREGROUND), et « Non » si une touche part toute seule.
                     oui = MessageBox.Show(this, question, Chemins.NomAppli, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2, (MessageBoxOptions)0x50000) == DialogResult.Yes;
-                    refusAccord = oui ? 0 : Math.Min(4, refusAccord + 1);
-                    accordRefuse = DateTime.Now.AddMinutes(oui ? 0 : refusAccord * refusAccord);
+                    refusAccord = oui ? 0 : Math.Min(5, refusAccord + 1);
+                    accordRefuse = DateTime.Now.AddMinutes(refusAccord < 3 ? 0 : refusAccord * refusAccord);
                     if (oui) retenir();
                 }
                 finally { accordDemande = false; reponse.TrySetResult(oui); }

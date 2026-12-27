@@ -434,7 +434,7 @@
         el("li", {}, "Dézippe Cloudex.zip.", el("small", { texte: "Il est dans tes téléchargements. Mets le dossier où tu veux, par exemple dans Documents." })),
         el("li", {}, "Ouvre Cloudex.exe.", el("small", { texte: "Si Windows a protégé ton PC : « Informations complémentaires », puis « Exécuter quand même »." })),
         !sansCode ? el("li", {}, "Reviens ici.", el("small", {}, bouton("Ouvrir Cloudex", "principal", () => { suivi = ""; f.classList.remove("po-suite"); appeler(); }))) : !visiteur && CHEZ && el("li", { texte: "Choisis « Retrouver mes serveurs »." }),
-        sansCode && el("li", {}, "Suis sa fenêtre.", el("small", { texte: (CHEZ ? "" : !avecCode ? "Tes serveurs reviennent si Cloudex était déjà sur ce PC. Sinon, " + (visiteur ? "il te faudra le lien d’invitation de ton pote. " : "choisis « Retrouver mes serveurs ». ") : heberge ? "Elle démarre le serveur toute seule. " : "") + FERMER }))), erreur,
+        sansCode && el("li", {}, "Suis sa fenêtre.", el("small", { texte: (CHEZ ? (visiteur ? "Choisis « Rejoindre des potes », puis colle le lien d’invitation de ton pote. " : "") : !avecCode ? "Tes serveurs reviennent si Cloudex était déjà sur ce PC. Sinon, " + (visiteur ? "il te faudra le lien d’invitation de ton pote. " : "choisis « Retrouver mes serveurs ». ") : heberge ? "Elle démarre le serveur toute seule. " : "") + FERMER }))), erreur,
         el("button", { type: "button", class: "po-encore", texte: "Télécharger à nouveau", clic: (ev) => telecharger(ev.currentTarget) }));
       const fin = (...b) => el("div", { class: "pl-fin" }, bouton("Annuler", "", () => f.close()), ...b);
       // Installation guidée : un Cloudex d'avant, encore sans serveur, ne suit pas ce lien. Coller marche toujours.
@@ -449,7 +449,7 @@
       f.replaceChildren(el("h2", { texte: contenu[0] }), ...contenu.slice(1).filter(Boolean));
       if (e === "ouvre") etapes();
     };
-    // Ni invitation dans ce navigateur, ni connexion connue de ce serveur : elle se colle ici.
+    // Celle de ce navigateur ne marche plus : une neuve se colle ici.
     function demanderInvitation() {
       const champ = el("input", { "aria-label": "Lien d’invitation", autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "300", placeholder: "Lien d’invitation" });
       const b = el("button", { class: "pl-bouton principal" }, el("span", { texte: "Installer" })), form = el("form", {}, champ, erreur, b);
@@ -466,7 +466,6 @@
       champ.focus();
     }
     async function telecharger(b) {
-      if (visiteur && !code && CHEZ) return demanderInvitation();
       if (CHEZ) location.href = document.getElementById("lienTelecharger").href;   // installation guidée : Cloudex se prend dans ses versions publiques
       else {
         const r = await faire(b, erreur, async () => {
@@ -673,12 +672,14 @@
 
   // ---------- sécurité ----------
   const vuLe = (t) => { if (!t) return "Pas vu récemment"; const j = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5); return j <= 0 ? "Vu aujourd’hui" : j === 1 ? "Vu hier" : "Vu le " + new Date(t).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }); };
-  // L'ordre attend un oui sur le PC : la roue le dit, puis les boutons reviennent si c'est non.
+  // L'ordre attend un oui sur le PC : la roue le dit, puis les boutons reviennent si c'est non. Dans la fenêtre Cloudex, le clic suffit
+  // (CliqueIci, CanalPoste.cs), sauf si c'est un autre PC du compte qui répond.
   const surLePc = (zone, erreur, nom) => {
-    const avant = [...zone.childNodes], p = pcPour(nom);
+    const avant = [...zone.childNodes], p = pcPour(nom), clic = dansCloudex ? crypto.randomUUID() : undefined, seul = C.ctx().pcs.filter((x) => x.ouvert).length < 2;
+    if (clic) window.chrome.webview.postMessage({ fenetre: "clic", ordre: nom, numero: clic });
     erreur.textContent = "";
-    if (p) zone.replaceChildren(roue("Dis oui à la question affichée sur " + p.nom + "."));
-    return auPc(nom, {}, 90000).then((r) => { if (!r.phrase) throw new Error("Regarde ta phrase dans Cloudex, sur ton PC."); return r; }).catch((e) => { zone.replaceChildren(...avant); erreur.textContent = e.message; return null; });
+    if (p) zone.replaceChildren(roue(clic && seul ? "Un instant…" : "Dis oui à la question affichée sur " + p.nom + "."));
+    return auPc(nom, { clic }, 90000).then((r) => { if (!r.phrase) throw new Error("Regarde ta phrase dans Cloudex, sur ton PC."); return r; }).catch((e) => { zone.replaceChildren(...avant); erreur.textContent = e.message; return null; });
   };
   // Une fois montrée, elle se copie d'un clic.
   const COPIE = '<svg viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>', FAIT = '<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>';   // copy et check de Lucide

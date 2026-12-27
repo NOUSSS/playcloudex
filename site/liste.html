@@ -201,12 +201,12 @@
     if (prive) montrerPortes(!ordre.length);
     ul.dataset.lue = "1"; document.dispatchEvent(new Event("cloudex-liste"));
   }
-  // Personne de reconnu : se connecter, ou le lien d'invitation. Avec des serveurs, « Télécharger » ouvre le lien seul.
+  // Personne de reconnu : se connecter, ou le lien d'invitation. Avec des serveurs, « Télécharger » montre seulement comment installer.
+  let telecharge = false;
   let compteLu = false;
   function montrerPortes(inconnu) {
-    const code = location.hash === "#acces";
     $("serveurs").parentElement.hidden = inconnu;
-    $("portes").hidden = !inconnu && !code;
+    $("portes").hidden = !inconnu && !telecharge;
     $("porteCompte").hidden = !inconnu;
     document.body.classList.toggle("inconnu", inconnu);
     if (inconnu && !compteLu) { compteLu = true; fetch("/api/compte").then((r) => r.json()).then((c) => { if (c.relie) { $("titreCompte").textContent = "Aucun serveur sur ce compte"; $("titreCompte").nextElementSibling.textContent = "Ajoute le tien dans Cloudex, avec son lien d’invitation."; $("connecter").hidden = true; } }).catch(() => {}); }
@@ -230,7 +230,11 @@
     const saisir = () => { $("coller").hidden = true; champ.form.hidden = false; champ.focus(); };
     $("coller").addEventListener("click", saisir);
     const dire = (texte, non) => { aide.textContent = texte; aide.className = non ? "erreur" : ""; champ.toggleAttribute("aria-invalid", !!non); if (non) champ.focus(); };
-    addEventListener("hashchange", () => { if (location.hash === "#acces") { montrerPortes(!cartes.size); $("acces").scrollIntoView({ block: "center" }); saisir(); } });
+    const montrerInstaller = () => { dire("Cloudex.zip est téléchargé. Pour l’installer :"); $("installer").hidden = false; $("installer").focus(); };
+    document.querySelector('nav a[href="/telecharger"]').addEventListener("click", () => {
+      telecharge = true; montrerPortes(!cartes.size); $("titreAcces").textContent = "Installer Cloudex";
+      montrerInstaller(); $("acces").scrollIntoView({ block: "center" });
+    });
     champ.form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const code = champ.value.trim();
@@ -246,7 +250,7 @@
         const lien = el("a"); lien.href = URL.createObjectURL(await r.blob()); lien.download = "Cloudex.zip";
         document.body.append(lien); lien.click(); lien.remove();
         setTimeout(() => URL.revokeObjectURL(lien.href), 60000);
-        dire("Cloudex.zip est téléchargé. Pour l’installer :"); $("installer").hidden = false; $("installer").focus();
+        montrerInstaller();
       } catch (e) { dire("Le téléchargement n’a pas abouti. Réessaie dans un moment.", true); } finally { bouton.disabled = false; }
     });
   }

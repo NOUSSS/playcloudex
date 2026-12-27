@@ -4553,36 +4553,16 @@
     }
   }
 
-  // Le monde recule pour tout le monde : on tape le nom du serveur pour confirmer (un retour se fait
-  // sans que les autres le sachent). Majuscules, accents, apostrophes et espaces en trop ne comptent pas.
-  const pourComparer = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[’‘`]/g, "'").replace(/\s+/g, " ").trim();
   function confirmerRetour(s) {
-    const nom = etat.serveur ? etat.serveur.nom : "", allume = peutRedemarrer(etat);
-    const bon = () => !!nom && pourComparer($("modalChamp").value) === pourComparer(nom);
-    const valider = () => {
-      if (!bon()) {
-        $("modalAide").textContent = "Ce n’est pas le nom du serveur.";
-        $("modalAide").className = "aide err";
-        return false;
-      }
-      envoyer({ action: "revenir", id: s.id });
-    };
+    const allume = peutRedemarrer(etat);
     ouvrirModal({
-      titre: allume ? "Redémarrer sur cette sauvegarde ?" : "Revenir à cette sauvegarde ?",
-      texte: nomJour(s.date) + " à " + heure(s.date) + " : " + (allume ? "le serveur redémarre et " : "") + "le monde recule pour tout le monde. "
-        + "Celui d’aujourd’hui reste dans la liste. Pour confirmer, tape le nom du serveur : " + nom,
-      champ: { max: Math.max(40, nom.length + 8) },
+      titre: (allume ? "Redémarrer" : "Revenir") + " à la sauvegarde de " + nomJour(s.date).toLowerCase() + ", " + heure(s.date) + " ?",
+      texte: "Tout ce qui a été fait depuis disparaît du monde, pour tout le monde." + (allume ? " Le serveur redémarre, les joueurs sont déconnectés." : "")
+        + " Le monde d’aujourd’hui reste dans la liste : tu pourras y revenir.",
       boutons: [{ texte: "Annuler", action: () => {} },
-                { texte: allume ? "Redémarrer" : "Revenir à cette sauvegarde", style: "danger", action: valider }]
+                { texte: allume ? "Redémarrer" : "Revenir à cette sauvegarde", style: "danger", action: () => { envoyer({ action: "revenir", id: s.id }); } }]
     });
-    const confirmer = $("modalBoutons").lastElementChild;
-    confirmer.disabled = true;
-    $("modalChamp").oninput = () => {
-      confirmer.disabled = !bon();
-      $("modalAide").textContent = "";
-      $("modalAide").className = "aide";
-    };
-    $("modalChamp").onkeydown = (ev) => { if (ev.key === "Enter" && valider() !== false) fermerModal(); };
+    $("modalBoutons").firstElementChild.focus();   // Entrée ne fait pas reculer le monde
   }
 
   function retourFait(m) {

@@ -142,11 +142,11 @@ verifie("l'adresse n'est pas publique", !/adresses|exemple\.com|wdn\.gg/.test(r.
   verifie("adresse d'un serveur privé : 404", q.statut === 404, q);
   q = await demander({ id: "survie", code: "ABCD-EFGH-JKMN" }, { LIMITE: { limit: async () => ({ success: false }) } });
   verifie("trop d'essais de code : 429", q.statut === 429 && !q.j.adresses, q);
-  // Cloudex.zip : le code d'un serveur suffit, un mauvais non.
+  // Cloudex.zip : libre sans code ; un mauvais code est dit tout de suite.
   const deLaPage = { origin: "https://cloudex.exemple.fr", "content-type": "application/json" };
   const zip = async (corps) => (await Site.fetch(new Request("https://cloudex.exemple.fr/telecharger", { method: "POST", headers: deLaPage, body: JSON.stringify(corps) }), { ...envSite, CLE_SITE: "cle", CODE_INVITATION: "INVI-TATI-ONXX", SEAU: { get: async () => ({ body: "zip", size: 3 }) } }, {})).status;
   const statuts = [await zip({ id: "survie", code: "ABCD-EFGH-JKMN" }), await zip({ code: "INVI-TATI-ONXX" }), await zip({ id: "survie", code: "PQRS-TUVW-XYZ2" }), await zip({ id: "survie" }), await zip({}), await zip({ code: "abcd efgh jkmn" }), await zip({ code: "ZZZZ-ZZZZ-ZZZZ" })];
-  verifie("télécharger : code d'un serveur ou d'invitation, rien d'autre", statuts.join() === "200,200,403,403,403,200,403", statuts);
+  verifie("télécharger : sans code ou avec un bon, jamais avec un mauvais", statuts.join() === "200,200,403,200,200,200,403", statuts);
   // Un ticket dans un navigateur déjà connecté : une question seulement si c'est un autre compte, encore bon.
   {
     const [moi, autre] = ["a", "b"].map((x) => x.repeat(64)), secret = "c".repeat(64), cles = [];
