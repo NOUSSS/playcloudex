@@ -1,5 +1,5 @@
 // Worker « cloudex-mcp » : un agent compatible MCP lit les mondes et l'état des serveurs d'un compte,
-// et y construit s'il en a la permission (outils : mcp-outils.js).
+// et y construit si l'admin y autorise l'IA (outils : mcp-outils.js).
 //
 // Compte : une phrase de 4 mots (mcp-mots.js) créée par l'appli, qui y range ses serveurs à chaque synchro.
 // Un code changé par l'admin coupe l'accès à son serveur.
@@ -215,7 +215,7 @@ const CE_CLOUD = {
   async session(env, r) {
     const { registre, empreintes } = await empreintesCodes(env);
     const ids = permisDe(r.compte, r.agent.exclus, registre, empreintes);
-    return { agent: r.agent, appeler: (nom, args) => appelerOutil({ env, ids, admin: false, compte: () => ouvrirBoite(env, r.compte.site), agent: r.agent.qui && r.agent.qui.nom, construire: r.agent.construire === true }, nom, args) };
+    return { agent: r.agent, appeler: (nom, args) => appelerOutil({ env, ids, admin: false, compte: () => ouvrirBoite(env, r.compte.site), agent: r.agent.qui && r.agent.qui.nom }, nom, args) };
   },
 };
 const TROP = "Trop d'essais en ce moment : réessaie dans quelques minutes.";
@@ -457,12 +457,11 @@ function pageServeurs(qui, demande, ticket, mots, serveurs) {
   const lignes = serveurs.map((s) => `<label class="ligne"><input type="checkbox" name="serveur" value="${h(s.id)}" checked><span class="case">${COCHE(16)}</span><img class="jeu" src="/jeux/${s.jeu}.png" alt="${h(NOMS_JEU[s.jeu])}"><span class="nom">${h(s.nom)}</span></label>`).join("\n");
   const proposes = serveurs.map((s) => `<input type="hidden" name="propose" value="${h(s.id)}">`).join("");
   const liste = serveurs.length
-    ? `<p class="gris">${h(qui.nom)} pourra lire ces serveurs, et ceux que tu ajouteras.</p>
+    ? `<p class="gris">${h(qui.nom)} pourra lire ces serveurs, et ceux que tu ajouteras. Il y construira si tu le lui demandes, là où l'admin a autorisé l'IA.</p>
 <div class="liste">
 ${lignes}
-</div>
-<div class="liste"><label class="ligne"><input type="checkbox" name="construire" value="1" checked><span class="case">${COCHE(16)}</span><span class="nom">Construire, là où l'admin te le permet</span></label></div>`
-    : `<p class="gris">Ce compte n'a encore aucun serveur : ouvre Cloudex sur ton PC, il y range les siens tout seul. ${h(qui.nom)} les verra dès qu'ils y seront, sans rien y changer.</p>`;
+</div>`
+    : `<p class="gris">Ce compte n'a encore aucun serveur : ouvre Cloudex sur ton PC, il y range les siens tout seul. ${h(qui.nom)} les verra dès qu'ils y seront.</p>`;
   return page("Relier " + qui.nom + " à Cloudex", `${enTete(qui)}
 <form method="post" action="/autoriser">${caches(demande)}<input type="hidden" name="etape" value="serveurs"><input type="hidden" name="ticket" value="${h(ticket)}">${proposes}
 <div class="champ-bloc">
@@ -546,7 +545,7 @@ async function autoriser(requete, env, o, source) {
     const code = aleatoire(32);
     const r = await gardien(env, "code", {
       ticket: await sha256(ticket), code: await sha256(code),
-      donnees: { client: client.id, retour, defi, qui, exclus, construire: lire("construire") === "1", ressource: ressource || null },
+      donnees: { client: client.id, retour, defi, qui, exclus, ressource: ressource || null },
     });
     if (r.erreur) return pagePhrase(qui, demande, { erreur: "Cette page a expiré : retape ta phrase." });
     return pageRelie(qui, urlRetour(retour, { code, state, iss: o }));
@@ -581,7 +580,7 @@ async function routeJeton(requete, env, o) {
     if (!/^[A-Za-z0-9._~-]{43,128}$/.test(f.code_verifier) || b64url(await crypto.subtle.digest("SHA-256", octetsDe(f.code_verifier))) !== c.defi)
       return erreurOAuth("invalid_grant", "code_verifier ne correspond pas (PKCE).");
     if (f.resource && !ressourceValide(f.resource, o)) return erreurOAuth("invalid_target", "Ressource inconnue.");
-    const t = await gardien(env, "agent", { compte: c.compte, client: c.client, qui: c.qui, exclus: c.exclus, construire: c.construire });
+    const t = await gardien(env, "agent", { compte: c.compte, client: c.client, qui: c.qui, exclus: c.exclus });
     if (t.erreur) return erreurOAuth("invalid_grant", "Ce compte n'existe plus.");
     return reponseJetons(t);
   }
@@ -769,7 +768,7 @@ async function agentsCommuns(env, chez, compte) {
   } catch (e) { console.error("agents de l'adresse commune", e && e.message); return []; }
 }
 
-// POST /commun/ouvrir { phrase, passe } ; /commun/serveurs { jeton } ; /commun/outil { jeton, nom, arguments, exclus, chez, agent, construire }.
+// POST /commun/ouvrir { phrase, passe } ; /commun/serveurs { jeton } ; /commun/outil { jeton, nom, arguments, exclus, chez, agent }.
 const comptesCommuns = new Map();   // jeton → { jusqua, compte }, 30 s comme une session
 async function routeCommun(action, requete, env, o) {
   if (!env.POIVRE) return json({ erreur: "indisponible" }, 503);
@@ -803,7 +802,7 @@ async function routeCommun(action, requete, env, o) {
   const { registre, empreintes } = await empreintesCodes(env);
   const ids = permisDe(c.compte, Array.isArray(d.exclus) ? d.exclus : [], registre, empreintes);
   const r = await appelerOutil({ env, ids, admin: false, chez: typeof d.chez === "string" ? d.chez.slice(0, 80) : null,
-    compte: () => ouvrirBoite(env, c.compte.site), agent: nomPropre(d.agent), construire: d.construire === true }, d.nom, d.arguments);
+    compte: () => ouvrirBoite(env, c.compte.site), agent: nomPropre(d.agent) }, d.nom, d.arguments);
   return r ? json(r, 200, SANS_CACHE) : json({ erreur: "outil" }, 404);
 }
 
@@ -928,7 +927,7 @@ export default entree(CE_CLOUD, async (chemin, requete, env, o) => {
 
 // Un seul exemplaire (« comptes »). Clés : p:<empreinte phrase> → id du compte ; c:<id> → compte
 // { id, cree, avant (empreinte de la phrase d'avant), site (fermerBoite ; absent tant que la phrase n'est pas revenue), applis: { <appli>: { quand, serveurs: { id: empreinte du code } } }, agents, reseaux } ;
-// m:<PC> → { boite, compte, phrase (empreinte) } ; g:<id> → agent { id, compte, client, qui, exclus, construire, cree, vu } ; o:<code> code d'autorisation ; t:<ticket>
+// m:<PC> → { boite, compte, phrase (empreinte) } ; g:<id> → agent { id, compte, client, qui, exclus, cree, vu } ; o:<code> code d'autorisation ; t:<ticket>
 // page d'autorisation en cours ; a:<jeton> accès ; r:<jeton> renouvellement ; e:<réseau> dates de ses phrases
 // fausses. Codes, tickets, jetons et réseaux : par leur empreinte.
 export class Gardien {
@@ -1107,7 +1106,7 @@ export class Gardien {
         const deja = (await this.vue(compte)).agents.sort((x, y) => (x.vu || 0) - (y.vu || 0));
         for (const vieux of deja.slice(0, Math.max(0, deja.length - AGENTS_MAX + 1))) await this.supprimerAgent(vieux.id);
         compte = await this.st.get("c:" + d.compte);
-        const g = { id: aleatoire(12), compte: compte.id, client: d.client, qui: d.qui, exclus: d.exclus || [], construire: d.construire === true, cree: maintenant, vu: maintenant };
+        const g = { id: aleatoire(12), compte: compte.id, client: d.client, qui: d.qui, exclus: d.exclus || [], cree: maintenant, vu: maintenant };
         compte.agents = (compte.agents || []).concat(g.id);
         await this.st.put({ ["g:" + g.id]: g, ["c:" + compte.id]: compte });
         return this.jetons(g.id);
@@ -1134,7 +1133,7 @@ export class Gardien {
         const compte = g && await this.st.get("c:" + g.compte);
         if (!compte) return { erreur: "jeton" };
         if (maintenant - (g.vu || 0) > 600000) { g.vu = maintenant; await this.st.put("g:" + g.id, g); }
-        return { agent: { id: g.id, client: g.client, qui: g.qui, exclus: g.exclus || [], construire: g.construire === true }, compte: { id: compte.id, applis: compte.applis, site: compte.site }, expire: a.expire };
+        return { agent: { id: g.id, client: g.client, qui: g.qui, exclus: g.exclus || [] }, compte: { id: compte.id, applis: compte.applis, site: compte.site }, expire: a.expire };
       }
       case "revoquer": {
         const a = await this.st.get("a:" + d.jeton);
