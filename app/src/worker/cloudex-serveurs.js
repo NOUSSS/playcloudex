@@ -2656,6 +2656,116 @@ async function mortsDeGeneration(env, id, h, fichiers, g) {
   return lectures + lieux.length;
 }
 
+// ------------------------------------------------------------------ relevés
+// Les compteurs de chaque joueur, une fois par jour et pour toujours (format : AGENTS.md) : le monde n'a que leurs totaux
+// d'aujourd'hui, et ses vieilles générations partent.
+const HEURE_DU_JOUR = 4;   // UTC : une soirée qui passe minuit reste un seul jour, fini quand vient le ménage de la nuit
+const RELEVE_ATTENTE = 30 * 86400000;   // un monde illisible (jeu mis à jour) est réessayé jusque-là
+const RELEVE_JOUEURS = 400;   // par relevé, pour les 1 000 appels de l'offre gratuite ; les suivants au relevé d'après
+const jourDeJeu = (date) => new Date(date - HEURE_DU_JOUR * 3600000).toISOString().slice(0, 10);
+
+// Les générations à relever, de la plus ancienne à la plus récente, dans une liste triée pareil ({ n, date, retour }).
+function aRelever(gens, maintenant) {
+  return gens.filter((g, i) => { const suite = gens[i + 1]; return g.retour || (suite ? suite.retour || jourDeJeu(suite.date) !== jourDeJeu(g.date) : jourDeJeu(maintenant) !== jourDeJeu(g.date)); });
+}
+
+// Les nombres d'un objet, à plat : { "mined/stone": 12 }. Rien des listes ni des textes.
+function nombresDe(o, sauf = [], prefixe = "", r = {}) {
+  for (const [k, v] of Object.entries(o || {})) {
+    if (sauf.includes(k)) continue;
+    if (Number.isFinite(v)) r[prefixe + court(k)] = v;
+    else if (v && typeof v === "object" && !Array.isArray(v)) nombresDe(v, [], prefixe + court(k) + "/", r);
+  }
+  return r;
+}
+
+// Les joueurs dont le fichier a changé ({ uuid: { h, nom, k compteurs } }) et tous ceux de ce monde ; null s'il ne se lit pas.
+async function compteursDuMonde(env, id, jeu, fichiers, vus) {
+  const r = {};
+  if (jeu === "palworld") {
+    const w = await mondePalworld(env, id, fichiers);
+    if (w.erreur || w.partiel) return null;
+    for (const j of w.joueurs) r[j.uid] = { h: 1, nom: j.nom, k: nombresDe(j, ["position", "derniere"]) };
+    return { lus: r, tous: new Set(Object.keys(r)) };
+  }
+  const monde = dossierMonde(fichiers), trouves = [];
+  for (const [chemin, f] of Object.entries(fichiers)) {
+    const x = /^(?:([^/]+)\/(?:players\/)?stats|plugins\/PVP\/joueurs)\/([0-9a-f-]{36})\.json$/i.exec(chemin), uuid = x && x[2].toLowerCase();
+    if (x && (!x[1] || x[1] === monde) && !/^[0-]+$/.test(uuid)) trouves.push({ uuid, pvp: !x[1], h: f.h, t: f.t });
+  }
+  // Un serveur PvP a aussi les statistiques du jeu : ses fiches seules comptent.
+  const pvp = trouves.some((x) => x.pvp), liste = trouves.filter((x) => x.pvp === pvp && vus[x.uuid] !== x.h).slice(0, RELEVE_JOUEURS);
+  const cache = !pvp && liste.length && fichiers["usercache.json"] ? await jsonDuMonde(env, id, fichiers["usercache.json"].h) : null, noms = {};
+  for (const e of Array.isArray(cache) ? cache : []) if (e && typeof e.uuid === "string") noms[e.uuid.toLowerCase()] = e.name;
+  await aLaFois(liste, async ({ uuid, h }) => {
+    const j = await jsonDuMonde(env, id, h);
+    if (j) r[uuid] = { h, nom: pvp ? j.nom : noms[uuid], k: nombresDe(pvp ? j : j.stats) };
+  });
+  return { lus: r, tous: new Set(trouves.filter((x) => x.pvp === pvp).map((x) => x.uuid)) };
+}
+
+// Relève ce qui ne l'est pas encore. « derniere » : la dernière génération relevée ; « fini » faux s'il en reste à lire.
+async function releverJours(env, id, jeu, budgetMs) {
+  const prefixe = id + "/releves/", debut = Date.now();
+  const cle = (await listerTout(env.SEAU, prefixe)).map((o) => o.key).sort().pop(), objet = cle && await env.SEAU.get(cle);
+  let mois = objet ? JSON.parse(await objet.text()) : { v: 1, vus: {}, noms: {}, releves: [] }, ou = cle, etag = objet && objet.etag, change = false, lectures = 0, fini = true;
+  let derniere = mois.releves.length ? mois.releves[mois.releves.length - 1].g : 0;
+  const dernierRange = derniere;
+  // Deux relevés en même temps : le second n'écrase pas le premier.
+  const ranger = async () => !change || !!(await env.SEAU.put(ou, JSON.stringify(mois), etag ? { onlyIf: { etagMatches: etag } } : { onlyIf: new Headers({ "if-none-match": "*" }) }));
+  const gens = (await listerTout(env.SEAU, id + "/mondes/", { include: ["customMetadata"] }))
+    .map((o) => ({ n: parseInt(o.key.split("/").pop()), cle: o.key, date: o.uploaded.getTime(), retour: estRetour(o) })).filter((g) => g.n > 0).sort((a, b) => a.n - b.n);
+  // Ce que dit l'ensemble des relevés du mois sur chaque joueur.
+  const totaux = {}, ajouter = (j) => { for (const [u, k] of Object.entries(j)) if (k) Object.assign(totaux[u] = totaux[u] || {}, k); else delete totaux[u]; };
+  mois.releves.forEach((x) => ajouter(x.j));
+  for (const g of aRelever(gens, debut).filter((g) => g.n > derniere)) {
+    if (Date.now() - debut > budgetMs || lectures > RELEVE_JOUEURS) { fini = false; break; }
+    const m = await lireJson(env.SEAU, g.cle).catch((e) => { if (e instanceof SyntaxError) return null; throw e; });
+    const monde = m && await compteursDuMonde(env, id, jeu, m.fichiers || {}, mois.vus);
+    if (!monde) {
+      console.error("relevé de " + id + " : génération " + g.n + " illisible");
+      if (debut - g.date < RELEVE_ATTENTE) break;   // les suivantes attendent aussi : chacune se compte depuis la précédente
+    }
+    const { lus, tous } = monde || { lus: {} };
+    lectures += 3 + Object.keys(lus).length;
+    const nouveau = prefixe + jourDeJeu(g.date).slice(0, 7) + ".json";
+    if (ou && nouveau > ou) {
+      if (!(await ranger())) return { derniere: dernierRange, fini: false };
+      mois = { v: 1, vus: mois.vus, noms: mois.noms, releves: [] };
+      for (const u of Object.keys(totaux)) delete totaux[u];
+      ou = nouveau; etag = null;
+    }
+    ou = ou || nouveau;
+    const j = {};
+    for (const [u, { h, nom, k }] of Object.entries(lus)) {
+      const avant = totaux[u], bouge = {};
+      for (const x in k) if (!avant || avant[x] !== k[x]) bouge[x] = k[x];
+      for (const x in avant) if (avant[x] && !(x in k)) bouge[x] = 0;
+      if (h) mois.vus[u] = h;
+      if (texteCourt(nom, 40)) mois.noms[u] = texteCourt(nom, 40);
+      if (Object.keys(bouge).length) j[u] = bouge;
+    }
+    // Parti de ce monde (retour à une sauvegarde d'avant lui).
+    for (const u of tous ? Object.keys(mois.vus) : []) if (!tous.has(u)) { j[u] = null; delete mois.vus[u]; }
+    ajouter(j);
+    mois.releves.push({ g: g.n, d: g.date, ...(g.retour ? { r: 1 } : {}), ...(monde ? {} : { illisible: 1 }), j });
+    derniere = g.n; change = true;
+  }
+  return (await ranger()) ? { derniere, fini } : { derniere: dernierRange, fini: false };
+}
+
+// Les relevés à faire avant un ménage, chacun dans sa requête : lire un monde de Palworld prend du calcul. Rend la dernière génération relevée.
+async function rattraperReleves(env, id, jeu) {
+  for (let i = 0; ; i++) {
+    const r = await calculer(env, "releves", id, new Request("https://coordinateur/releves?jeu=" + jeu));
+    if (!r.ok) throw new Error("relevés de " + id + " : " + r.status);
+    const { derniere, fini } = await r.json();
+    if (fini || i === 40) return derniere;
+  }
+}
+
+const estRetour = (o) => !!(o.customMetadata && o.customMetadata.retour);   // monde remis à une sauvegarde (publier)
+
 // La page déplie une ligne par mort : 1 000 par entrée, 10 000 en tout, les plus récentes d'abord.
 function mortsBornees(morts) {
   let reste = 10000;
@@ -3574,11 +3684,13 @@ async function menageServeur(env, salon, joursVersions) {
     versionsVues = signature(liste.filter((o) => !parties.has(o.key)));
     gardes = gardes.map((v) => v.cle).concat("appli/actuelle.json");
   } else {
-    // Les morts de ces générations d'abord : elles ne se retrouvent plus une fois effacées. S'il en
-    // reste à lire, rien ne part cette nuit.
+    // Les morts et les compteurs de ces générations d'abord : ils ne se retrouvent plus une fois effacées. S'il reste des
+    // morts à lire, rien ne part cette nuit ; un jour pas encore relevé garde sa génération.
+    let releve = 0;
     try {
-      const s = (await lireRegistre(env)).serveurs[salon];
-      if (s && (s.jeu || "minecraft") === "minecraft") toutLu = await rattraperMorts(env, salon);
+      const registre = await lireRegistre(env), s = registre.serveurs[salon] || (registre.supprimes || {})[salon], jeu = s && (s.jeu || "minecraft");
+      if (jeu === "minecraft") toutLu = await rattraperMorts(env, salon);
+      releve = jeu === "minecraft" || jeu === "palworld" ? await rattraperReleves(env, salon, jeu).catch((e) => { console.error("ménage de " + salon + " : compteurs pas lus", e && e.message); return 0; }) : Infinity;
     } catch (e) {
       toutLu = false;
       console.error("ménage de " + salon + " : morts pas lues, rien n'est effacé", e && e.message);
@@ -3587,6 +3699,7 @@ async function menageServeur(env, salon, joursVersions) {
       .map((o) => ({ cle: o.key, n: parseInt(o.key.split("/").pop()), date: o.uploaded.getTime() }))
       .filter((g) => g.n > 0).sort((a, b) => b.n - a.n);
     const garder = generationsAGarder(gens, maintenant, joursVersions);
+    for (const g of aRelever([...gens].reverse(), maintenant)) if (g.n > releve) garder.add(g.n);
     // Par lots : une génération toutes les 2 min de jeu, des centaines par jour.
     const parties = gens.filter((g) => !garder.has(g.n) && toutLu).map((g) => g.cle);
     for (let i = 0; i < parties.length; i += 1000) await seau.delete(parties.slice(i, i + 1000));
@@ -4220,6 +4333,7 @@ export class Coordinateur {
       if (url.pathname.startsWith("/public/")) return routesPubliques(req, this.env, url);
       if (url.pathname === "/tuiles/preparer") return routePreparer(req, this.env, salon);
       if (url.pathname === "/morts") return json({ fini: (await majMorts(this.env, salon, 20000)).fini });
+      if (url.pathname === "/releves") return json(await releverJours(this.env, salon, url.searchParams.get("jeu"), 15000));
       if (url.pathname === "/menage") {
         const dossier = url.searchParams.get("dossier");   // tel quel : nomSalon le changerait
         return dossier !== null ? json(await menageServeur(this.env, dossier, Number(url.searchParams.get("jours")))) : routeMenage(this.env);
