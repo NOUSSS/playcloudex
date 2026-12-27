@@ -39,7 +39,7 @@ jobs:
       # Le vrai code de l'appli, sous mono. La DLL ne sert qu'à compiler.
       - if: matrix.partie == 'reste'
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/webview2.zip" https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4402.50/microsoft.web.webview2.1.0.4402.50.nupkg
+          curl -fsSL --connect-timeout 10 --max-time 30 --retry 3 --retry-all-errors -o "$RUNNER_TEMP/webview2.zip" https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4402.50/microsoft.web.webview2.1.0.4402.50.nupkg
           echo "ce932a5fc2e49a050839434eec3d31f8ff0b7cb8e2ffcc79cb541b256f4b1f2b  $RUNNER_TEMP/webview2.zip" | sha256sum -c
           unzip -qo "$RUNNER_TEMP/webview2.zip" 'lib/net462/*' -d "$RUNNER_TEMP/webview2"
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends mono-devel
