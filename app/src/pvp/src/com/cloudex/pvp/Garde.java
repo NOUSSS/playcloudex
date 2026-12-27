@@ -17,6 +17,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.server.v1_8_R3.LoginListener;
 import net.minecraft.server.v1_8_R3.MinecraftServer;
@@ -26,6 +27,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
+import org.bukkit.event.player.PlayerLoginEvent;
 import org.bukkit.event.server.ServerCommandEvent;
 
 // Qui peut entrer : même question au Worker (/direct/entree) que le plugin Cloudex
@@ -35,6 +37,8 @@ final class Garde implements Listener {
     final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
     final Map<String, Long> entres = new ConcurrentHashMap<>();
     static final long MEMOIRE_ENTREES = 7L * 24 * 3600 * 1000;
+    // Entrent même si toutes les places sont prises : des robots ne laissent pas les joueurs du serveur dehors.
+    final Set<String> habitues = ConcurrentHashMap.newKeySet();
     final Cadence essais = new Cadence(5000, 20);   // questions au Worker, par box
     final Pvp pvp;
     final String worker = System.getenv("CLOUDEX_WORKER"),
@@ -56,9 +60,11 @@ final class Garde implements Listener {
     public void avantConnexion(AsyncPlayerPreLoginEvent e) {
         if (!pret() || e.getLoginResult() != AsyncPlayerPreLoginEvent.Result.ALLOWED) return;
         InetAddress a = e.getAddress();
+        habitues.add(e.getName());
         if (a == null || a.isLoopbackAddress() || a.isSiteLocalAddress() || a.isLinkLocalAddress() || a.isAnyLocalAddress()) return;
         if (a instanceof Inet6Address && (a.getAddress()[0] & 0xfe) == 0xfc) return;
         String ip = a.getHostAddress().replaceAll("%.*$", ""), pseudo = e.getName(), cle = pseudo.toLowerCase(Locale.ROOT) + "|" + ip, raison, dit = null;
+        boolean habitue = habitues.remove(pseudo);
         // Un pseudo que Minecraft n'accepte pas : rien à demander, ni à écrire dans la console.
         if (!pseudo.matches("[A-Za-z0-9_]{1,16}")) { e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, message("refuse")); return; }
         if (!essais.passe(box(a))) { e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, message("erreur")); return; }
@@ -76,7 +82,7 @@ final class Garde implements Listener {
             if (r.statusCode() >= 500 || !j.isJsonObject()) throw new IllegalStateException("réponse " + r.statusCode());
             JsonObject o = j.getAsJsonObject();
             // « provisoire » : le Worker n'avait pas encore la liste.
-            if (o.has("entre") && o.get("entre").getAsBoolean()) { if (!o.has("provisoire")) entres.put(cle, System.currentTimeMillis()); return; }
+            if (o.has("entre") && o.get("entre").getAsBoolean()) { if (o.has("habitue")) habitues.add(pseudo); if (!o.has("provisoire")) entres.put(cle, System.currentTimeMillis()); return; }
             raison = o.has("raison") && !o.get("raison").isJsonNull() ? o.get("raison").getAsString() : "";
             if (raison.isEmpty()) throw new IllegalStateException("réponse " + o);
             entres.remove(cle);
@@ -86,12 +92,19 @@ final class Garde implements Listener {
             }
         } catch (Exception ex) {
             Long avant = entres.get(cle);
-            if (avant != null && System.currentTimeMillis() - avant < MEMOIRE_ENTREES) return;
+            if (avant != null && System.currentTimeMillis() - avant < MEMOIRE_ENTREES) { if (habitue) habitues.add(pseudo); return; }
             pvp.getLogger().warning("Connexion de " + pseudo + " pas vérifiée : " + ex.getMessage());
             raison = "erreur";
         }
         pvp.getLogger().info(pseudo + " n'est pas entré : " + (dit == null ? raison : dit.substring(2).split("\n", 2)[0]) + ".");
         e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, dit == null ? message(raison) : dit);
+    }
+
+    // Au double des places, plus personne : ce PC doit tenir.
+    @EventHandler
+    public void plein(PlayerLoginEvent e) {
+        var s = pvp.getServer();
+        if (e.getResult() == PlayerLoginEvent.Result.KICK_FULL && habitues.contains(e.getPlayer().getName()) && s.getOnlinePlayers().size() < 2 * s.getMaxPlayers()) e.allow();
     }
 
     // Expulsé ou banni (l'appli le tape dans la console) : son entrée d'avant ne compte plus.
