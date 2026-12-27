@@ -59,10 +59,12 @@ const ACCES_MEME = 30 * 24 * 3600 * 1000;    // un pseudo neuf sur la connexion 
 const PSEUDO_ACCES = /^(?:[A-Za-z0-9_]{1,16}|\.[\p{L}\p{M}\p{N}_]{1,16})$/u;
 // Salons d'avant les codes d'accès, les seuls que l'ancienne clé partagée (X-Cle) ouvre encore.
 const ANCIENS_SALONS = ["principal", "test", "appli"];
-const GARDER_DERNIERES = 30;       // générations du monde gardées quoi qu'il arrive (une heure de jeu)
-const GARDER_QUARTS_JOURS = 2;     // + la dernière de chaque quart d'heure sur ces jours
-const GARDER_JOURS = 30;           // + la dernière génération de chacun de ces jours (registre.garderJours, sinon ceci)
-const CHOIX_JOURS = [3, 7, 14, 30, 90];
+// Versions du monde gardées pour revenir en arrière, par serveur (« retours » au registre) : 0, aucune ; 1, une toutes les
+// 2 h sur les 6 dernières heures de jeu ; 7 ou 30, aussi la dernière de chacun de ces jours.
+const RETOURS = [0, 1, 7, 30], RETOURS_OFFICE = 1;
+const GARDER_DERNIERES = 3;        // gardées quoi qu'il arrive : « Réparer » s'en sert
+const GARDER_RECENTES = 10 * 60 * 1000;   // + celles-ci : une appli en télécharge peut-être une
+const ELAGUER_TOUTES = 10;         // générations publiées entre deux ménages pendant une partie
 const GARDER_APPLI = 5;            // versions de l'appli gardées
 const REGISTRE = "registre/serveurs.json";
 const PLACE = "registre/stockage.json";   // la place de chaque serveur, comptée par le ménage
@@ -415,7 +417,7 @@ async function manquesDuMonde(seau, salon, generation, voulus) {
     .map((o) => ({ n: parseInt(o.key.split("/").pop()), date: o.uploaded ? o.uploaded.getTime() : 0 }))
     .filter((g) => g.n > 0 && g.n < generation).sort((a, b) => b.n - a.n);
   if (gens.length > GENERATIONS_LUES) {
-    const garder = generationsAGarder(gens, Date.now(), Math.max(...CHOIX_JOURS));
+    const garder = generationsAGarder(gens, Date.now(), Math.max(...RETOURS));
     let reste = GENERATIONS_LUES - garder.size;
     gens = gens.filter((g) => garder.has(g.n) || reste-- > 0);
   }
@@ -629,6 +631,7 @@ function nouveauCode() {
 function vueServeur(id, s, registre) {
   const v = { id, nom: s.nom, jeu: s.jeu || "minecraft", adresses: adressesSelonBedrock(s), relais: placeDe(registre, s) };
   if (typeof s.bedrock === "boolean") v.bedrock = s.bedrock;
+  v.retours = retoursDe(registre, s);
   if (s.genre) v.genre = s.genre;
   if (s.jeu === "palworld") v.palworld = s.palworld || null;
   return v;
@@ -657,6 +660,22 @@ async function routeBedrock(req, env, id, admin) {
     s.bedrock = corps.actif;
     s.maj = Date.now();
     await ecrireRegistre(env, registre);
+  }
+  return json({ ok: true, ...vueServeur(id, s, registre) });
+}
+
+// « Retours en arrière » d'un serveur. En choisir moins efface les versions en trop tout de suite.
+async function routeRetours(req, env, id, admin) {
+  const corps = await req.json().catch(() => ({}));
+  if (!(await droitsDuServeur(req, env, id, admin)).reglages) return json({ ok: false, refusDroit: "reglages" }, 409);
+  if (!RETOURS.includes(corps.retours)) return json({ erreur: "retours" }, 400);
+  const registre = await lireRegistre(env, true), s = registre.serveurs[id];
+  if (!s) return json({ erreur: "absent" }, 404);
+  if (s.retours !== corps.retours) {
+    s.retours = corps.retours;
+    s.maj = Date.now();
+    await ecrireRegistre(env, registre);
+    await env.COORD.get(env.COORD.idFromName(id)).fetch(new Request("https://coordinateur/admin/elaguer", { method: "POST", headers: { "x-salon": id } })).catch(() => {});   // sinon cette nuit
   }
   return json({ ok: true, ...vueServeur(id, s, registre) });
 }
@@ -875,10 +894,10 @@ async function relierDomaine(env, registre, corps) {
 
 // Le registre effacé, refait par le PC de l'admin avec ce que /serveur lui avait donné. Les jetons DNS, eux, sont
 // encore dans SALON_DNS : reste à retrouver lequel ouvre quel domaine. Ce que l'appli n'a jamais reçu (prive,
-// joueursMasques, garderJours, origine, serveurs supprimés) est perdu : garderJours prend le plus long, pour ne rien jeter.
+// joueursMasques, garderJours, origine, serveurs supprimés) est perdu : garderJours et retours prennent le plus long, pour ne rien jeter.
 async function refaireRegistre(env, corps) {
   if (await env.SEAU.head(REGISTRE)) return json({ erreur: "present" }, 409);
-  const quand = Date.now(), registre = { garderJours: Math.max(...CHOIX_JOURS), serveurs: {} }, codes = new Set(), sansPlace = [];
+  const quand = Date.now(), registre = { garderJours: Math.max(...RETOURS), serveurs: {} }, codes = new Set(), sansPlace = [];
   if (!Array.isArray(corps.serveurs) || !corps.serveurs.length || corps.serveurs.length > 200) return json({ erreur: "serveurs" }, 400);
   for (const c of corps.serveurs) {
     const refus = (erreur) => json({ erreur, id: c && typeof c.id === "string" ? c.id.slice(0, 40) : null }, 400);
@@ -1664,16 +1683,16 @@ async function routesAdmin(req, env, url) {
     await ecrireRegistre(env, registre);
     return json({ ok: true, id: corps.id, ...registre.serveurs[corps.id] });
   }
-  // Place des serveurs dans R2 (comptée par le ménage), et nombre de jours de versions gardés. POST { jours }
-  // change ce nombre et fait le ménage tout de suite ; sans jours : recompter. Un ménage qui échoue n'annule
-  // pas le réglage : fini vaut alors false.
+  // Place des serveurs dans R2 (comptée par le ménage). POST : recompter. { jours }, d'une appli d'avant /retours, vaut
+  // pour tous les serveurs. Un ménage qui échoue n'annule pas le réglage : fini vaut alors false.
   if (url.pathname === "/admin/stockage" && (req.method === "GET" || req.method === "POST")) {
     let fini = true;
     if (req.method === "POST") {
       const { jours } = await req.json().catch(() => ({}));
       if (jours !== undefined) {
-        if (!CHOIX_JOURS.includes(jours)) return json({ erreur: "jours" }, 400);
+        if (!Number.isInteger(jours) || jours < 1 || jours > 365) return json({ erreur: "jours" }, 400);
         registre.garderJours = jours;
+        for (const s of Object.values(registre.serveurs)) delete s.retours;
         await ecrireRegistre(env, registre);
       }
       try { fini = (await faireMenage(env)).ok; } catch (e) { fini = false; }
@@ -1681,9 +1700,9 @@ async function routesAdmin(req, env, url) {
     const place = (await lireJson(env.SEAU, PLACE)) || {}, supprimes = registre.supprimes || {};
     const serveurs = Object.entries(place.serveurs || {}).map(([id, p]) => {
       const s = registre.serveurs[id] || supprimes[id];
-      return s && { id, nom: s.nom, jeu: s.jeu || "minecraft", supprime: !registre.serveurs[id], ...p };
+      return s && { id, nom: s.nom, jeu: s.jeu || "minecraft", supprime: !registre.serveurs[id], retours: retoursDe(registre, s), ...p };
     }).filter(Boolean);
-    return json({ fini, date: place.date || null, jours: joursGardes(registre), choix: CHOIX_JOURS, serveurs });
+    return json({ fini, date: place.date || null, jours: Math.max(1, ...serveurs.map((s) => s.retours)), choix: RETOURS.slice(1), serveurs });
   }
   // Domaines où un serveur peut prendre son adresse, reliés depuis l'appli (voir domainesDe). perdu : le
   // jeton ne marche plus, à relier de nouveau.
@@ -3189,6 +3208,7 @@ export default {
     }
 
     if (url.pathname === "/bedrock" && req.method === "POST") return routeBedrock(req, env, salon, admin);
+    if (url.pathname === "/retours" && req.method === "POST") return routeRetours(req, env, salon, admin);
 
     // Une appli d'avant les codes d'accès récupère le code de son salon pour s'en servir ensuite.
     if (url.pathname === "/migration") {
@@ -3304,7 +3324,7 @@ export default {
 const faireMenage = (env) => env.CALCUL_A_PART ? calculer(env, "menage", "", new Request("https://coordinateur/menage")) : routeMenage(env);
 // Registre effacé : lireRegistre lève une erreur avant que quoi que ce soit parte.
 async function routeMenage(env) {
-  await menage(env, joursGardes(await lireRegistre(env, true)));
+  await menage(env, await lireRegistre(env, true));
   return json({ ok: true });
 }
 
@@ -3318,12 +3338,13 @@ async function entretenirDns(env) {
 // Une liste d'objets de R2 en une ligne (clés et dates de dépôt) : pour voir si elle a changé.
 const signature = (objets) => objets.map((o) => o.key + "@" + o.uploaded.getTime()).sort().join(" ");
 
-const joursGardes = (registre) => CHOIX_JOURS.includes(registre.garderJours) ? registre.garderJours : GARDER_JOURS;
+// garderJours : le choix d'avant, le même pour tous les serveurs.
+const retoursDe = (registre, s) => RETOURS.includes(s.retours) ? s.retours
+  : registre.garderJours > 0 ? RETOURS.find((n) => n >= registre.garderJours && n > 1) || Math.max(...RETOURS) : RETOURS_OFFICE;
 
-// Compte aussi la place de chaque serveur (PLACE) : « monde », ce qui reste quoi qu'il arrive ; « versions »,
-// { jours: octets } pour chaque choix jusqu'à l'actuel ; « attente », ce qui n'est plus cité mais pas encore
-// effacé.
-async function menage(env, joursVersions) {
+// Compte aussi la place de chaque serveur (PLACE) : « monde », le monde actuel ; « versions », { retours: octets } pour
+// chaque choix jusqu'à l'actuel ; « attente », ce qui n'est plus cité mais pas encore effacé.
+async function menage(env, registre) {
   const seau = env.SEAU, place = {};
   const racines = await seau.list({ delimiter: "/" });
   const maintenant = Date.now();
@@ -3331,11 +3352,12 @@ async function menage(env, joursVersions) {
   for (const prefixe of racines.delimitedPrefixes || []) {
     const salon = prefixe.replace(/\/$/, "");
     if (salon === "registre") continue;
+    const retours = retoursDe(registre, registre.serveurs[salon] || (registre.supprimes || {})[salon] || {});
     // Offre gratuite : une requête par serveur, chacune avec ses propres limites.
     const compte = env.CALCUL_A_PART
-      ? await calculer(env, "menage", salon, new Request("https://coordinateur/menage?" + new URLSearchParams({ dossier: salon, jours: joursVersions })))
+      ? await calculer(env, "menage", salon, new Request("https://coordinateur/menage?" + new URLSearchParams({ dossier: salon, retours })))
         .then((r) => { if (!r.ok) throw new Error("ménage de " + salon + " : " + r.status); return r.json(); }).catch((e) => { rate = e; return null; })   // les autres serveurs quand même
-      : await menageServeur(env, salon, joursVersions);
+      : await menageServeur(env, salon, retours);
     if (compte) place[salon] = compte;
   }
   delete place.appli;
@@ -3345,9 +3367,12 @@ async function menage(env, joursVersions) {
   if (rate) throw rate;
 }
 
-// Le ménage d'un serveur (ou de l'appli) : la place qu'il prend, null si rien n'a pu être lu.
-async function menageServeur(env, salon, joursVersions) {
-  const seau = env.SEAU, paliers = CHOIX_JOURS.filter((j) => j <= joursVersions), maintenant = Date.now();
+// Le ménage d'un serveur (ou de l'appli) : la place qu'il prend, null si rien n'a pu être lu. enPartie : entre deux
+// envois du monde, sans les tuiles de la carte.
+async function menageServeur(env, salon, retours, enPartie) {
+  const seau = env.SEAU, paliers = RETOURS.filter((n) => n <= retours), maintenant = Date.now();
+  // Objets cités par une génération qui part : déjà publiés, ils n'attendent pas un jour comme un envoi en cours.
+  const laches = new Set();
   let gardes = [], palierDe = () => -1, toutLu = true;   // -1 : dans le monde actuel
   // Repère pris avant de lire les générations. Si la génération courante ou la date des personnages (serveurs
   // d'un jeu retiré) a bougé quand vient l'effacement, le Coordinateur le refuse. Illisible : on ne touche à
@@ -3390,12 +3415,13 @@ async function menageServeur(env, salon, joursVersions) {
     const gens = (await listerTout(seau, salon + "/mondes/"))
       .map((o) => ({ cle: o.key, n: parseInt(o.key.split("/").pop()), date: o.uploaded.getTime() }))
       .filter((g) => g.n > 0).sort((a, b) => b.n - a.n);
-    const garder = generationsAGarder(gens, maintenant, joursVersions);
+    const garder = generationsAGarder(gens, maintenant, retours), partent = gens.filter((g) => !garder.has(g.n) && toutLu);
+    for (const g of partent.filter((g) => maintenant - g.date < 86400000)) for (const h of hashesDe(await lireJson(seau, g.cle))) laches.add(h);
     // Par lots : une génération toutes les 2 min de jeu, des centaines par jour.
-    const parties = gens.filter((g) => !garder.has(g.n) && toutLu).map((g) => g.cle);
+    const parties = partent.map((g) => g.cle);
     for (let i = 0; i < parties.length; i += 1000) await seau.delete(parties.slice(i, i + 1000));
     gardes = gens.filter((g) => garder.has(g.n)).map((g) => g.cle).concat(clePubliee(salon));
-    const parPalier = paliers.map((j) => generationsAGarder(gens, maintenant, j));
+    const parPalier = paliers.map((n) => generationsAGarder(gens, maintenant, n));
     palierDe = (cle) => gens.length && cle === gens[0].cle ? -1 : parPalier.findIndex((g) => g.has(parseInt(cle.split("/").pop())));
   }
 
@@ -3429,7 +3455,7 @@ async function menageServeur(env, salon, joursVersions) {
     else paliers.forEach((j, i) => { if (i >= palier) compte.versions[j] += o.size; });
   }
   const aSupprimer = objets
-    .filter((o) => toutLu && !references.has(o.key.split("/").pop()) && maintenant - o.uploaded.getTime() > 86400000)
+    .filter((o) => { const h = o.key.split("/").pop(); return toutLu && !references.has(h) && (laches.has(h) || maintenant - o.uploaded.getTime() > 86400000); })
     .map((o) => o.key);
   for (let i = 0; i < aSupprimer.length; i += 1000) {
     const lot = aSupprimer.slice(i, i + 1000);
@@ -3452,7 +3478,7 @@ async function menageServeur(env, salon, joursVersions) {
   }
   // Tuiles de la carte d'un ancien format, ou qu'aucune génération gardée ne cite : effacées un jour au moins après leur dessin. Une
   // tuile qui resservirait se redessine.
-  if (salon !== "appli") {
+  if (salon !== "appli" && !enPartie) {
     const tuiles = (await listerTout(seau, salon + "/tuiles/"))
       .filter((o) => !o.key.startsWith(salon + "/tuiles/vues/") && !(o.key.startsWith(salon + "/tuiles/v2/") && references.has(o.key.split("/").pop().replace(/\.png$/, ""))) && maintenant - o.uploaded.getTime() > 86400000)
       .map((o) => o.key);
@@ -3463,18 +3489,13 @@ async function menageServeur(env, salon, joursVersions) {
 
 // Générations du monde gardées (ménage) et montrées (/mondes) : l'appli en publie une toutes les
 // 2 min de jeu. « gens » : { n, date }, la plus récente d'abord. Rend l'ensemble des n gardés.
-function generationsAGarder(gens, maintenant, joursVersions) {
-  const garder = new Set(gens.slice(0, GARDER_DERNIERES).map((g) => g.n));
-  const quarts = new Set(), jours = new Set();
-  for (const g of gens) {
-    const age = maintenant - g.date;
-    if (age <= GARDER_QUARTS_JOURS * 86400000) {
-      const quart = Math.floor(g.date / 900000);
-      if (!quarts.has(quart)) { quarts.add(quart); garder.add(g.n); }
-    }
-    if (age > joursVersions * 86400000) continue;
-    const jour = new Date(g.date).toISOString().slice(0, 10);
-    if (!jours.has(jour)) { jours.add(jour); garder.add(g.n); }
+// Les 6 heures se comptent avant la dernière partie : un serveur éteint depuis un mois garde les siennes.
+function generationsAGarder(gens, maintenant, retours) {
+  const garder = new Set(gens.filter((g, i) => i < GARDER_DERNIERES || maintenant - g.date < GARDER_RECENTES).map((g) => g.n)), tranches = new Set();
+  const uneSeule = (tranche, n) => { if (!tranches.has(tranche)) { tranches.add(tranche); garder.add(n); } };
+  if (retours) for (const g of gens) {
+    if (gens[0].date - g.date <= 6 * 3600000) uneSeule("h" + Math.floor(g.date / 7200000), g.n);
+    if (retours > 1 && maintenant - g.date <= retours * 86400000) uneSeule(new Date(g.date).toISOString().slice(0, 10), g.n);
   }
   return garder;
 }
@@ -4026,7 +4047,10 @@ export class Coordinateur {
       if (url.pathname === "/morts") return json({ fini: (await majMorts(this.env, salon, 20000)).fini });
       if (url.pathname === "/menage") {
         const dossier = url.searchParams.get("dossier");   // tel quel : nomSalon le changerait
-        return dossier !== null ? json(await menageServeur(this.env, dossier, Number(url.searchParams.get("jours")))) : routeMenage(this.env);
+        if (dossier === null) return routeMenage(this.env);
+        if (url.searchParams.has("retours")) return json(await menageServeur(this.env, dossier, Number(url.searchParams.get("retours"))));
+        const registre = await lireRegistre(this.env, true), chez = registre.serveurs[dossier];
+        return json(chez ? await menageServeur(this.env, dossier, retoursDe(registre, chez), true) : null);
       }
       return (await routeObjet(req, this.env, url, salon, false)) || json({ erreur: "route" }, 404);
     }
@@ -4270,6 +4294,7 @@ export class Coordinateur {
         // Même pour reprendre sa propre place après un plantage. Une appli d'avant ne dit pas pourquoi elle la prend.
         const but = propre(POUR, corps.pour) === undefined ? "heberger" : corps.pour, pour = POUR[but];
         if (pour && !droits[pour]) return refus(pour, corps.pour ? {} : { reserve: RESERVE_PERMISSION });
+        if (but === "sauvegardes" && !(await this.retours(salon))) return refus(but);   // désactivés dans les réglages
         if (!s.verrou && tropVieille(s, corps)) return json({ ok: false, ...this.vue(s), version: true, reserve: RESERVE_A_JOUR }, 409);
         // Reprendre son propre verrou (après un plantage) demande le jeton qu'on avait :
         // l'identifiant de machine est visible de tous dans /etat.
@@ -4415,6 +4440,7 @@ export class Coordinateur {
         if (s.verrou.lance && !s.reserve) s.arret = { pseudo: s.verrou.pseudo, quand: t, raison: RAISONS_ARRET.includes(corps.raison) ? corps.raison : s.verrou.raison || null };
         s.verrou = null;
         finirMods(s);
+        if (s.elaguee !== s.generation) this.elaguer(s, salon);
         await this.sauver();
         await this.finDirect();
         return json({ ok: true, ...this.vue(s) });
@@ -4464,11 +4490,18 @@ export class Coordinateur {
           .filter((g) => g.generation > 0).sort((a, b) => b.generation - a.generation);
         // Celles que le ménage gardera seulement : entre deux ménages, la liste ne se remplit pas
         // d'un point toutes les 2 min.
-        const gardees = generationsAGarder(gens.map((g) => ({ n: g.generation, date: g.date })), Date.now(), joursGardes(await lireRegistre(this.env)));
-        return json({ generations: gens.filter((g) => gardees.has(g.generation)) });
+        const retours = await this.retours(salon);
+        if (!retours) return json({ generations: [], retours });
+        const gardees = generationsAGarder(gens.map((g) => ({ n: g.generation, date: g.date })), Date.now(), retours);
+        return json({ generations: gens.filter((g) => gardees.has(g.generation)), retours });
       }
 
-      // Ménage quotidien, appelé par le Worker seulement. N'efface que si rien n'a été publié depuis le
+      // Le choix « Retours en arrière » vient de changer (routeRetours).
+      case "/admin/elaguer":
+        this.elaguer(s, salon);
+        return json({ ok: true });
+
+      // Ménage, appelé par le Worker seulement. N'efface que si rien n'a été publié depuis le
       // repère, et dans le même tour que publier : aucune génération ne peut citer un objet au moment où il
       // part.
       case "/admin/menage": {
@@ -4578,9 +4611,24 @@ export class Coordinateur {
       s.verrou.signal = t;
       s.coupure = null;   // le monde du cloud a changé : l'avertissement ne vaut plus
       if (s.acces) await this.suivreListes(s.acces, salon, fichiers).catch(() => {});   // relu au prochain envoi
+      if (gen - (s.elaguee || 0) >= ELAGUER_TOUTES) this.elaguer(s, salon);
       await this.sauver();
       reponse = json({ ok: true, ...this.vue(s) });
     });
     return reponse;
+  }
+
+  // Le ménage de ce serveur sans attendre la nuit : une partie de quelques heures laisse des Go de versions. À part
+  // (calculer), et sans faire attendre celui qui publie.
+  elaguer(s, salon) {
+    s.elaguee = s.generation;
+    calculer(this.env, "menage", salon, new Request("https://coordinateur/menage?" + new URLSearchParams({ dossier: salon })))
+      .then((r) => r.text()).catch((e) => console.error("ménage de " + salon + " en partie", e && e.message));
+  }
+
+  // Le choix « Retours en arrière » de ce serveur ; 0 : désactivés.
+  async retours(salon) {
+    const registre = await lireRegistre(this.env);
+    return retoursDe(registre, registre.serveurs[salon] || {});
   }
 }
