@@ -718,7 +718,7 @@
       }));
     }
     // Chez l'hôte, serveur allumé : il redémarre sur la sauvegarde, sans rien arrêter soi-même.
-    const confirmer = (s) => { const allume = moment(c).mode === "moi"; fenetre({ titre: (allume ? "Redémarrer" : "Revenir") + " à la sauvegarde de " + nomJour(s.date).toLowerCase() + ", " + heure(s.date) + " ?",
+    const confirmer = (s) => { const allume = moment(c).mode === "moi"; fenetre({ titre: (allume ? "Redémarrer" : "Revenir") + " à la sauvegarde " + nomJour(s.date).toLowerCase().replace(/^/, (_, i, t) => (/^[ah]/.test(t) ? "d’" : "du ")) + ", " + heure(s.date) + " ?",
       texte: "Tout ce qui a été fait depuis disparaît du monde, pour tout le monde." + (allume ? " Le serveur redémarre, les joueurs sont déconnectés." : "") + " Le monde d’aujourd’hui reste dans la liste : tu pourras y revenir.", boutons: [{ texte: "Annuler" }, { texte: allume ? "Redémarrer" : "Revenir à cette sauvegarde", style: "danger", action: async () => {
         retour = s.id; montrer();
         try { await c.ordre("sauvegardeRevenir", { sauvegarde: s.id }, allume ? 600000 : 300000); dire(allume ? "Monde revenu à la sauvegarde, le serveur redémarre." : "Monde revenu à la sauvegarde pour tout le monde."); }

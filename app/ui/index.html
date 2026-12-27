@@ -4556,7 +4556,7 @@
   function confirmerRetour(s) {
     const allume = peutRedemarrer(etat);
     ouvrirModal({
-      titre: (allume ? "Redémarrer" : "Revenir") + " à la sauvegarde de " + nomJour(s.date).toLowerCase() + ", " + heure(s.date) + " ?",
+      titre: (allume ? "Redémarrer" : "Revenir") + " à la sauvegarde " + nomJour(s.date).toLowerCase().replace(/^/, (_, i, t) => (/^[ah]/.test(t) ? "d’" : "du ")) + ", " + heure(s.date) + " ?",
       texte: "Tout ce qui a été fait depuis disparaît du monde, pour tout le monde." + (allume ? " Le serveur redémarre, les joueurs sont déconnectés." : "")
         + " Le monde d’aujourd’hui reste dans la liste : tu pourras y revenir.",
       boutons: [{ texte: "Annuler", action: () => {} },
