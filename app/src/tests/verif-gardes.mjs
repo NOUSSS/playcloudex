@@ -58,7 +58,7 @@ appli("public static Box.Ouverture Ouvrir(string proto, int externe, int interne
 appli("async void EssayerDirect()", /await annoncer\(null\)(?:.|\n)*ConnexionDirecte\.Ouvrir\(/, "un port ouvert à la main est annoncé avant de chercher la box");
 // Programmes lancés : ceux du dossier d'un serveur après LancementRefuse, les autres sans rien y lire.
 const LANCEURS = ("LancerServeur ExtrairePaper CacheSain LancerGarde Lancer PremierLancement Creer Tour LancerInstalleur LancerSteamCmd Commande OuvrirParefeu SuivreRelier OuvrirPageBox "
-  + "Main MessageRecu OuvrirLien OuvrirCloudflare ActionDomaine VerifierMaj LienSuivi OuvrirGroupe").split(" ");
+  + "Main MessageRecu OuvrirLien OuvrirCloudflare ActionDomaine VerifierMaj LienSuivi OuvrirGroupe DepuisLeZip").split(" ");
 let methode = "";
 const lanceurs = new Set();
 for (const l of cs.split("\n")) {

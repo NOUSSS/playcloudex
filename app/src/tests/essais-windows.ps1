@@ -37,4 +37,21 @@ try {
     }
 }
 finally { $faux | Stop-Process -Force -ErrorAction SilentlyContinue }
+# Cloudex.exe ouvert dans son zip, comme l'Explorateur le fait : lui seul est sorti, il s'installe et s'ouvre.
+Write-Host '== Cloudex.exe ouvert sans dézipper (Windows)'
+$recus = "$env:USERPROFILE\Downloads"; $sorti = "$env:TEMP\Temp1_Cloudex.zip\Cloudex"; $installe = "$env:USERPROFILE\Cloudex\Cloudex.exe"
+New-Item $recus, $sorti -ItemType Directory -Force | Out-Null
+Copy-Item $Zip "$recus\Cloudex.zip"; Copy-Item $exe $sorti
+Set-Content -LiteralPath "$recus\Cloudex.zip" -Stream Zone.Identifier -Value "[ZoneTransfer]`nZoneId=3"   # venu d'Internet
+Start-Process "$sorti\Cloudex.exe"
+for ($i = 0; -not ($ouvert = Get-Process Cloudex -ErrorAction SilentlyContinue | Where-Object Path -eq $installe); $i++) {
+    if ($i -eq 300) { $rates += 'ouvert dans son zip'; break }
+    Start-Sleep -Milliseconds 200
+}
+if ($ouvert) {
+    Write-Host "OK    installé et ouvert en $([int]($i / 5)) s"
+    if (-not (Test-Path "$([Environment]::GetFolderPath('Programs'))\Cloudex.lnk")) { $rates += 'raccourci du menu Démarrer' }
+    if (Get-Item -LiteralPath $installe -Stream Zone.Identifier -ErrorAction SilentlyContinue) { $rates += 'Windows redemandera à chaque ouverture' }
+    $ouvert | Stop-Process -Force
+}
 if ($rates) { throw "en échec : $($rates -join ', ')" }

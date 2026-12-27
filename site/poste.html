@@ -306,7 +306,7 @@
       contenu: el("ol", { class: "po-pas" },
         el("li", {}, "Regarde ce qu’il a bloqué.", el("small", {}, el("a", { href: "windowsdefender://history", texte: "Ouvrir l’historique de Windows" })), el("small", { texte: "Avec un autre antivirus (Avast, Norton…), ouvre-le et cherche « Quarantaine »." })),
         el("li", {}, "Cloudex.exe y est ? Restaure-le.", el("small", { texte: "Si Windows le bloque encore, choisis « Autoriser sur l’appareil »." })),
-        el("li", {}, "Il n’y est pas ?", el("small", { texte: "Cherche-le dans son dossier. S’il n’est nulle part, télécharge Cloudex à nouveau." }))),
+        el("li", {}, "Il n’y est pas ?", el("small", { texte: "Regarde dans le dossier Cloudex, souvent dans ton dossier personnel. S’il n’est nulle part, télécharge Cloudex à nouveau." }))),
       boutons: [retelecharger && { texte: "Télécharger à nouveau", action: () => { retelecharger(); } }, { texte: "Fermer" }].filter(Boolean) });
     f.classList.add("po-antivirus");
   }
@@ -464,8 +464,8 @@
     const phrase = C.formPhrase(); phrase.form.lastChild.classList.remove("principal");
     const montrer = (e) => {
       if (e === "installe") return quitter(e, sansCode ? "Ça continue dans Cloudex" : "Installe Cloudex", el("ol", { class: "po-pas" },
-        el("li", {}, "Dézippe Cloudex.zip.", el("small", { texte: "Il est dans tes téléchargements. Mets le dossier où tu veux, par exemple dans Documents." })),
-        el("li", {}, "Ouvre Cloudex.exe.", el("small", { texte: "Si Windows a protégé ton PC : « Informations complémentaires », puis « Exécuter quand même »." }), el("small", {}, lienDisparu())),
+        el("li", {}, "Ouvre Cloudex.zip.", el("small", { texte: "Il est dans tes téléchargements. Rien à dézipper." })),
+        el("li", {}, "Ouvre Cloudex.exe, dedans.", el("small", { texte: "Il s’installe tout seul. Si Windows a protégé ton PC : « Informations complémentaires », puis « Exécuter quand même »." }), el("small", {}, lienDisparu())),
         !sansCode ? el("li", {}, "Reviens ici.", el("small", {}, bouton("Ouvrir Cloudex", "principal", () => { suivi = ""; f.classList.remove("po-suite"); appeler(); }))) : !visiteur && CHEZ && el("li", { texte: "Choisis « Retrouver mes serveurs »." }),
         sansCode && el("li", {}, "Suis sa fenêtre.", el("small", { texte: (CHEZ ? "" : !avecCode ? "Tes serveurs reviennent si Cloudex était déjà sur ce PC. Sinon, " + (visiteur ? "il te faudra le lien d’invitation de ton pote. " : "choisis « Retrouver mes serveurs ». ") : heberge ? "Elle démarre le serveur toute seule. " : "") + FERMER }))), erreur,
         el("button", { type: "button", class: "po-encore", texte: "Télécharger à nouveau", clic: (ev) => telecharger(ev.currentTarget) }));
