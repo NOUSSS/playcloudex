@@ -1,0 +1,30 @@
+# Temporaire : vrai Paper et vrai Geyser sous Windows, plugin d'avant et d'après. Cette branche seulement, aucun secret.
+name: Mesure Geyser
+on:
+  push:
+    branches: ['claude/project-thread-37kuis-mesure-geyser']
+permissions:
+  contents: read
+concurrency:
+  group: mesure-geyser
+  cancel-in-progress: true
+jobs:
+  mesure:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        quoi: [c4, c2, sat, pannes]
+    name: ${{ matrix.quoi }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - shell: pwsh
+        run: ./mesure/geyser.ps1 ${{ matrix.quoi }}
