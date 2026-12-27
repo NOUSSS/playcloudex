@@ -156,11 +156,13 @@ verifie("PC passé dans un autre compte : plus dans l'ancien, plus d'ordre", (aw
   // « C'est moi » : un pseudo pris, d'une autre connexion.
   const avecCode = (chemin, corps) => appel(chemin, { method: "POST", headers: { "x-code": CODES.survie, "cf-connecting-ip": "203.0.113.7" }, corps }).then((x) => x.json());
   const jouer = (pseudo, ip) => avecCode("/direct/entree", { pseudo, ip, nom: "survie.exemple.fr", verifie: false });
-  const moi = async (corps, session = "", id = "survie") => { const x = await site("/site/cestmoi", { method: "POST", headers: { "x-session": session, "x-ip-visiteur": "198.51.100.9" }, corps: { id, ...corps } }); return { statut: x.status, ...(await x.json()) }; };
+  const moi = async (corps, session = "", id = "survie", ip = "198.51.100.9") => { const x = await site("/site/cestmoi", { method: "POST", headers: { "x-session": session, "x-ip-visiteur": ip }, corps: { id, ...corps } }); return { statut: x.status, ...(await x.json()) }; };
   await avecCode("/prendre", { machine: "pc-hote", pseudo: "Hote" });
   await jouer("Malo", "198.51.100.1"); const bloque = await jouer("Malo", "198.51.100.2"), sansRien = await moi({}), l = (await moi({ code: CODES.survie })).essais;
   const etat = JSON.stringify(await (await appel("/etat", { headers: { "x-code": CODES.survie } })).json());
   verifie("c'est moi : l'essai refusé se voit avec le code, jamais sans, ni son IP", bloque.raison === "pris" && sansRien.erreur === "code" && (await moi({}, t, "autre")).erreur === "code" && l.length === 1 && l[0].pseudo === "Malo" && !(etat + JSON.stringify(l)).includes("198.51.100"), [bloque, sansRien, l]);
+  const dOu = []; for (const ip of ["198.51.100.2", "198.51.100.9", "2001:db8::1"]) dOu.push((await moi({}, t, "survie", ip)).essais[0].ici);
+  verifie("c'est moi : la page sait si l'essai vient de sa connexion, d'une autre, ou ne peut pas le dire", JSON.stringify(dOu) === "[true,false,null]", dOu);
   const vieux = await moi({ code: CODES.survie, pseudo: "Malo", quand: l[0].quand - 1 }), encore = await jouer("Malo", "198.51.100.2");
   const oui = await moi({ pseudo: "Malo", quand: (await moi({}, t)).essais[0].quand }, t);
   verifie("c'est moi : il entre d'ici ensuite, pas d'ailleurs, et un essai qui n'est plus celui montré est refusé", vieux.erreur === "essai" && !encore.entre && oui.ok && (await jouer("Malo", "198.51.100.2")).entre && !(await jouer("Malo", "198.51.100.3")).entre && !(await moi({}, t)).essais.some((x) => x.quand === l[0].quand), [vieux, encore, oui]);

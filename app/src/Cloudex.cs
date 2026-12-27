@@ -1513,7 +1513,7 @@ namespace Cloudex
                     // Réponse à la question posée après un lien cloudex:// avec un code.
                     var propose = lienEnAttente;
                     lienEnAttente = null;
-                    if (propose != null && Json.Vrai(message, "ok")) AjouterServeur(propose);
+                    if (propose != null && Json.Vrai(message, "ok")) { NoterConfiance(NoteConfianceDe(propose.Id), Connexion.Url); AjouterServeur(propose); }
                     else LienRefuse();
                     break;
                 case "supprimerServeur":
@@ -2294,12 +2294,12 @@ namespace Cloudex
                 if (surSite || rangee)
                 {
                     // La question de l'interface locale n'est pas à l'écran.
-                    if (MessageBox.Show(this, "Ajouter « " + NomCourt(s.Nom) + " » à tes serveurs ?", Chemins.NomAppli, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) AjouterServeur(s);
+                    if (MessageBox.Show(this, "Ajouter « " + NomCourt(s.Nom) + " » à tes serveurs ?" + (EstAdmin || Connexion.DOrigine ? "" : "\n\nSon monde, ses plugins et ses mods pourront se lancer sur ce PC. Réponds oui si tu connais la personne qui t'a invité."), Chemins.NomAppli, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) { NoterConfiance(NoteConfianceDe(s.Id), Connexion.Url); AjouterServeur(s); }
                     else LienRefuse();
                     return;
                 }
                 lienEnAttente = s;
-                Poster(new Dictionary<string, object> { { "type", "lienServeur" }, { "nom", s.Nom } });
+                Poster(new Dictionary<string, object> { { "type", "lienServeur" }, { "nom", s.Nom }, { "lancera", !EstAdmin && !Connexion.DOrigine } });
                 return;
             }
             AjouterServeur(s);
@@ -2564,6 +2564,31 @@ namespace Cloudex
                 else { MesServeurs.Perdue = false; MesServeurs.Enregistrer(); }
             }
             catch (Exception ex) { Journal("[Appli] Serveurs de ce compte pas tous revenus : " + ex.Message); }
+        }
+
+        DateTime prochainLien;
+
+        // Lien changé depuis un autre PC de ce compte : le compte a déjà le nouveau (celui d'un PC à jour, jamais celui du cloud), ce PC
+        // le reprend seul. Seulement pour les serveurs qu'il a encore : un serveur enlevé d'ici ne revient pas.
+        async void ReprendreLien()
+        {
+            if (moi.Phrase == null || Compte.Base == null || PhraseRemplacee || CompteEnCours || DateTime.Now < prochainLien) return;
+            prochainLien = DateTime.Now.AddMinutes(5);
+            try
+            {
+                string phrase = moi.Phrase, cloud = Connexion.Url;
+                var corps = CorpsCompte(phrase);
+                var r = await Task.Run(() => Compte.Appeler("retrouver", corps));
+                if (!r.Ok || cloud != Connexion.Url || phrase != moi.Phrase) return;
+                var codes = Json.Textes(r.Donnees, "codes").ToList();
+                var ids = Json.Dicos(r.Donnees, "serveurs").Select(s => Json.Texte(s, "id")).ToList();
+                if (codes.Count != ids.Count) return;
+                var neufs = codes.Where((c, i) => MesServeurs.Trouver(ids[i]) != null && MesServeurs.Trouver(ids[i]).Code != c).ToArray();
+                if (neufs.Length == 0) return;
+                Journal("[Appli] Lien d'invitation changé depuis un autre PC de ce compte : repris ici.");
+                await RamenerServeurs(new Dictionary<string, object> { { "codes", neufs } });
+            }
+            catch (Exception ex) { Journal("[Appli] Nouveau lien d'invitation pas repris : " + ex.Message); }
         }
 
         async void SynchroCompte()
@@ -3219,7 +3244,7 @@ namespace Cloudex
                         if (!s.Palworld) SignalerDemandes(s.Id, r.Donnees);
                     }
                     catch (ServeurSupprimeException ex) { ServeurSupprime(s, ex.Nom); continue; }
-                    catch (AccesRefuseException) { resume = new Dictionary<string, object> { { "erreur", "code" } }; }
+                    catch (AccesRefuseException) { resume = new Dictionary<string, object> { { "erreur", "code" } }; ReprendreLien(); }
                     catch { resume = new Dictionary<string, object> { { "erreur", "reseau" } }; }
                     etatsAutres[s.Id] = resume;
                 }
@@ -3870,6 +3895,7 @@ namespace Cloudex
             {
                 if (!codeRefuse) Journal("[Appli] L'invitation de ce serveur ne marche plus : l'admin l'a peut-être changée.");
                 codeRefuse = true;
+                ReprendreLien();
             }
             else if (erreurNuage == null) Journal("[Appli] Le cloud ne répond pas : " + ex.Message);
             var perte = ex as CloudPerduException;

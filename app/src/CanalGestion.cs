@@ -274,7 +274,7 @@ namespace Cloudex
             if (non != null) throw new OrdreRefuse(non);
             if (s != actuel) throw new OrdreRefuse("Un autre serveur a été ouvert sur ce PC entre-temps. Recommence.");
             if (Mode() != "libre") throw new OrdreRefuse("Possible seulement quand personne n'héberge le serveur.");
-            if (!PeutChanger() || majPluginsEnCours || retourEnCours) throw new OrdreRefuse("Ce PC est occupé. Réessaie dans un instant.");
+            if (!PeutChanger() || majPluginsEnCours || retourEnCours) throw RefusOccupe();
             if (synchro.EnvoiEnAttente) throw new OrdreRefuse("Ce PC a encore une partie à envoyer au cloud. Héberge le serveur une fois d'abord.");
             ouvrirConsoles = true;
             MajPluginsSeule();

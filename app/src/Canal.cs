@@ -128,6 +128,7 @@ namespace Cloudex
     // Un ordre refusé, avec la phrase montrée sur le site.
     class OrdreRefuse : Exception
     {
+        public const string Attend = "attend";   // rien n'est fait, et ça ne durera pas : le site redonne l'ordre tout seul (pilote.html, ordreA)
         public readonly string Cle;
         public OrdreRefuse(string texte, string cle = "refus") : base(texte) { Cle = cle; }
     }
@@ -444,7 +445,7 @@ namespace Cloudex
             };
             ordres["arreter"] = a =>
             {
-                if (demarrageEnCours && !Annulable()) throw new OrdreRefuse("Le démarrage vient de commencer. Réessaie dans deux secondes.");
+                if (demarrageEnCours && !Annulable()) throw new OrdreRefuse("Le démarrage vient de commencer.", OrdreRefuse.Attend);
                 if (demarrageEnCours) AnnulerDemarrage();
                 else if (etat == Etat.Demarrage || etat == Etat.EnLigne) { var t = Arreter(null, true); }
                 else throw new OrdreRefuse("Ce PC n'héberge pas ce serveur en ce moment.");
@@ -460,7 +461,7 @@ namespace Cloudex
             ordres["annulerPassage"] = a => { AnnulerPassage(); return Fait(); };
             ordres["prendre"] = a =>
             {
-                if (etat != Etat.Arrete || jeton != null || majEnCours) throw new OrdreRefuse("Ce PC est occupé. Réessaie dans un instant.");
+                if (etat != Etat.Arrete || jeton != null || majEnCours) throw new OrdreRefuse("Ce PC finit autre chose…", OrdreRefuse.Attend);
                 ExigerPseudo();
                 PrendreRelais();
                 return Fait();
@@ -496,7 +497,8 @@ namespace Cloudex
         static readonly HashSet<string> OrdresAvecAccord = new HashSet<string> { "heberger", "prendre", "packInstaller", "sauvegardeRevenir", "reparer" };
 
         readonly HashSet<string> confianceDonnee = new HashSet<string>();
-        string NoteConfiance { get { return Path.Combine(Chemins.EtatsServeurs, actuel.Id, "confiance.txt"); } }
+        string NoteConfiance { get { return NoteConfianceDe(actuel.Id); } }
+        static string NoteConfianceDe(string id) { return Path.Combine(Chemins.EtatsServeurs, id, "confiance.txt"); }
 
         // La note porte l'adresse du cloud : le même identifiant ailleurs est un autre serveur.
         bool ConfianceAFaire()
@@ -565,11 +567,24 @@ namespace Cloudex
                 + "Réponds oui si tu connais la personne qui l'a créé.", () =>
                 {
                     confianceDonnee.Add(s.Id + "|" + cloud);
-                    try { Directory.CreateDirectory(Path.GetDirectoryName(note)); File.WriteAllText(note, cloud); }
-                    catch (IOException) { }   // redemandé au prochain lancement
-                    catch (UnauthorizedAccessException) { }
+                    NoterConfiance(note, cloud);
                 }, attente);
             if (actuel != s) throw new OrdreRefuse("Ce PC est passé à un autre serveur. Réessaie.");
+        }
+
+        // Pourquoi ce PC refuse un changement (PeutChanger) : l'ordre ne repart tout seul que si c'est l'affaire d'un instant.
+        OrdreRefuse RefusOccupe()
+        {
+            if (envoiRate) return new OrdreRefuse("Le monde n'est pas encore dans le cloud. Cloudex réessaie tout seul : laisse-le ouvert sur ce PC.");
+            if (relais) return new OrdreRefuse("Ce PC attend de reprendre le serveur de quelqu'un.");
+            return new OrdreRefuse("Ce PC finit autre chose…", OrdreRefuse.Attend);
+        }
+
+        static void NoterConfiance(string note, string cloud)
+        {
+            try { Directory.CreateDirectory(Path.GetDirectoryName(note)); File.WriteAllText(note, cloud); }
+            catch (IOException) { }   // redemandé au prochain lancement
+            catch (UnauthorizedAccessException) { }
         }
 
         // Un nom venu d'un cloud, dans une question de Cloudex : une ligne, jamais plus.
@@ -587,7 +602,7 @@ namespace Cloudex
         // pour l'essai suivant (retenir).
         async Task ExigerAccordIci(string question, Action retenir, int attente)
         {
-            if (accordDemande) throw new OrdreRefuse("Réponds d'abord à la question posée par Cloudex sur ce PC.", "accord");
+            if (accordDemande) throw new OrdreRefuse("Réponds à la question posée par Cloudex sur ce PC.", OrdreRefuse.Attend);
             if (attente != Timeout.Infinite && DateTime.Now < accordRefuse) throw new OrdreRefuse("Refusé sur ce PC il y a peu. Réessaie dans quelques minutes.", "accord");
             accordDemande = true;
             var reponse = new TaskCompletionSource<bool>();
@@ -604,7 +619,7 @@ namespace Cloudex
                 }
                 finally { accordDemande = false; reponse.TrySetResult(oui); }
             });
-            if (await Task.WhenAny(reponse.Task, Task.Delay(attente)) != reponse.Task) throw new OrdreRefuse("Réponds à la question posée par Cloudex sur ce PC, puis réessaie.", "accord");
+            if (await Task.WhenAny(reponse.Task, Task.Delay(attente)) != reponse.Task) throw new OrdreRefuse("Réponds à la question posée par Cloudex sur ce PC.", OrdreRefuse.Attend);
             if (!reponse.Task.Result) throw new OrdreRefuse("Refusé sur ce PC.", "accord");
         }
 
@@ -622,7 +637,7 @@ namespace Cloudex
         Task<Dictionary<string, object>> OrdreHeberger(Dictionary<string, object> a)
         {
             if (etat != Etat.Arrete || jeton != null || relais) throw new OrdreRefuse("Ce PC s'occupe déjà d'un serveur.");
-            if (majEnCours) throw new OrdreRefuse("Cloudex se met à jour sur ce PC. Réessaie dans une minute.");
+            if (majEnCours) throw new OrdreRefuse("Cloudex se met à jour sur ce PC…", OrdreRefuse.Attend);
             if (creationEnCours) throw new OrdreRefuse("Un serveur est en cours de création sur ce PC.");
             ExigerPseudo();
             if (PrisParUnAutre()) throw new OrdreRefuse((Json.Texte(Hebergeur(), "pseudo") ?? "Quelqu'un") + " héberge déjà ce serveur.");

@@ -157,7 +157,7 @@
   const REVEIL = 25000, pcOuvert = () => C.ctx().pcs.some((p) => p.ouvert), clicRecent = () => !!(navigator.userActivation && navigator.userActivation.isActive);
   let reveille = 0;
   const peutReveiller = () => !telephone && !dansCloudex && C.ctx().pcs.length > 0;
-  const enMaj = (p) => (p.ouvert ? !!(p.etat && p.etat.maj) : p.parti === "maj" && Date.now() - p.vu < 3e5);
+  const enMaj = C.enMaj;
   const seReveille = () => Date.now() - reveille < REVEIL || C.ctx().pcs.some(enMaj);
   function reveiller() {
     if (seReveille() || !peutReveiller()) return;
@@ -338,7 +338,7 @@
   }
   function changerLien(avant) {
     const erreur = zoneErreur();
-    const f = fenetre({ titre: "Changer le lien ?", texte: "L’ancien ne marchera plus. Tes potes peuvent toujours jouer, mais pour héberger il faudra le nouveau, sur tes autres PC aussi." + (surPalworld() ? " Le mot de passe du serveur change aussi, au prochain lancement." : ""), contenu: erreur });
+    const f = fenetre({ titre: "Changer le lien ?", texte: "L’ancien ne marchera plus. Tes potes peuvent toujours jouer, mais pour héberger il faudra le nouveau. Tes autres PC le reprennent tout seuls." + (surPalworld() ? " Le mot de passe du serveur change aussi, au prochain lancement." : ""), contenu: erreur });
     const b = bouton("Changer le lien", "principal", async () => {
       if (!(await faire(b, erreur, () => auPc("lienChanger", {}, 60000)))) return;
       f.close(); avant.close();
@@ -365,13 +365,14 @@
       montrerInvitation(r, "Ton serveur est créé", "Envoie ce lien à tes potes. Il leur donne l’adresse, et Cloudex s’ils veulent héberger.");
     } catch (e) {}   // le bouton « Inviter » reste là
   }
-  const lienInvitation = (code) => location.origin + "/" + S.id + "#invite/" + code + (/\.workers\.dev$/.test(location.hostname) ? "" : CHEZ);
+  const lienInvitation = (code) => location.origin + "/" + S.adresse + "#invite/" + code + (/\.workers\.dev$/.test(location.hostname) ? "" : CHEZ);
   const boutonInviter = () => { const b = bouton("Inviter", "po-inviter", inviter); b.prepend(icone.inviter()); return b; };
   C.inviter = { bouton: boutonInviter, apresCreation };   // pages Joueurs et gestion.html
   // Le lien reçu : le code est gardé dans ce navigateur, comme s'il l'avait tapé sous « Voir l'adresse », et quitte la barre d'adresse.
   async function lireInvitation() {
     const code = (/^#invite\/([0-9A-Za-z-]{4,40})(?:@[a-z0-9-]{1,63})?$/.exec(location.hash) || [])[1];
     if (!S || !code) return;
+    if (!S.sur) await S.lire("serveur").catch(() => {});
     history.replaceState(null, "", location.pathname + location.search);
     const cle = "cloudex-code-" + S.id;
     let rate = await S.adresses(code);   // gardé par lireAdresses (serveur.html) seulement s'il est bon
