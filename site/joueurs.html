@@ -173,20 +173,28 @@
     }
     // L'admin : ce qu'un joueur peut dans le jeu et dans Cloudex, au même endroit.
     function ouvrirTout(j) {
-      const siens = j.compte ? [j.compte] : comptes(j), jeu = el("section", { hidden: !!j.compte }), suite = el("section", {}, el("h3", { texte: "Dans Cloudex" }));
+      const jeu = el("section", { hidden: !!j.compte }), suite = el("section"), dans = (...quoi) => suite.replaceChildren(el("h3", { texte: "Dans Cloudex" }), ...quoi);
       const f = fenetre({ titre: sansPoint(j.nom), contenu: el("div", { class: "jo-fiche" }, jeu, suite), boutons: [{ texte: "Fermer", style: "principal" }] });
-      const montrerCompte = (g) => suite.replaceChildren(el("h3", { texte: "Dans Cloudex" }), perm.regler(g.qui));
-      if (!siens.length) suite.append(el("p", { texte: "N’a pas encore ouvert Cloudex avec ce pseudo. En attendant, ses permissions sont celles de « Tout le monde »." }));
-      else if (siens.length === 1) montrerCompte(siens[0]);
-      // Le pseudo est celui que chacun tape : rien ne dit lequel est le bon.
-      else suite.append(el("p", { texte: siens.length + " comptes ont ce pseudo. Demande-lui quand il a ouvert Cloudex pour trouver le sien." }), el("ul", { class: "jo-choix" }, siens.map((g) => el("li", {}, el("button", { type: "button", clic: () => montrerCompte(g) }, el("span", {}, perm.vu(g)), perm.images(g.droits))))));
+      let montre = null;
+      function compte() {
+        const d = droits(), pret = perm.pretes(), siens = j.compte ? [j.compte] : comptes(j), cle = JSON.stringify([pret, pret || !d || d.refus, siens.map((g) => g.qui)]);
+        if (cle === montre || (!d && montre)) return;   // Cloudex fermé entre-temps : la fiche reste, un clic dit que rien n'est enregistré
+        montre = cle;
+        if (!pret) return dans(el("p", { texte: (d && d.refus) || "Lecture des permissions" }));
+        if (!siens.length) return dans(el("p", { texte: "N’a pas encore ouvert Cloudex avec ce pseudo. En attendant, ses permissions sont celles de «\u00a0Tout le monde\u00a0»." }));
+        if (siens.length === 1) return dans(perm.regler(siens[0].qui));
+        // Le pseudo est celui que chacun tape : rien ne dit lequel est le bon.
+        dans(el("p", { texte: siens.length + " comptes ont ce pseudo. Demande-lui quand il a ouvert Cloudex pour trouver le sien." }), el("ul", { class: "jo-choix" }, siens.map((g) => el("li", {}, el("button", { type: "button", clic: () => dans(perm.regler(g.qui)) }, el("span", {}, perm.vu(g)), perm.images(g.droits))))));
+      }
       f.relire = () => {
-        const x = (derniers || []).find((y) => y.id === j.id), g = x ? gestes(x, () => f.close(), true) : [], inter = g.filter((y) => y.matches("label")), boutons = g.filter((y) => !y.matches("label"));
+        // Une ligne de la page publique n'a pas l'identifiant que donne le PC.
+        const x = (derniers || []).find((y) => (j.id ? y.id === j.id : j.uuid ? y.uuid === j.uuid : y.nom === j.nom)), g = x ? gestes(x, () => f.close(), true) : [], inter = g.filter((y) => y.matches("label")), boutons = g.filter((y) => !y.matches("label"));
         jeu.replaceChildren(el("h3", { texte: "Dans le jeu" }), ...inter, ...(boutons.length ? [el("div", { class: "jo-deuxb" }, boutons)] : []), ...(g.length ? [] : [el("p", { texte: pourquoi() })]));
+        compte();
       };
       f.relire(); fiche = f;
     }
-    const pourquoi = () => { const h = c.serveur && c.serveur.hebergeur; return h && !eteint() && !enLigne() && c.etat && c.etat.mode !== "moi" ? "Le serveur tourne chez " + h.pseudo + ". Les joueurs se gèrent depuis ce PC-là." : palworld() ? "Sur Palworld, un joueur se bannit quand il est en jeu." : "Possible une fois le serveur en ligne."; };
+    const pourquoi = () => { const h = c.serveur && c.serveur.hebergeur; return !c.pc || !c.pc.ouvert ? "Ouvre Cloudex sur ton PC pour le changer." : h && !eteint() && !enLigne() && c.etat && c.etat.mode !== "moi" ? "Le serveur tourne chez " + h.pseudo + ". Les joueurs se gèrent depuis ce PC-là." : (enLigne() || gereEteint()) && !lus ? refus || "Lecture des joueurs" : palworld() ? "Sur Palworld, un joueur se bannit quand il est en jeu." : "Possible une fois le serveur en ligne."; };
     function ouvrirTous() {
       fiche = fenetre({ titre: "Tout le monde", texte: "Pour ceux que tu ne règles pas à part, et les nouveaux.", contenu: el("div", { class: "jo-fiche" }, perm.regler(null)), boutons: [{ texte: "Fermer", style: "principal" }] });
     }

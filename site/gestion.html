@@ -380,24 +380,26 @@
   const lireDroits = (c) => c.ordre("droitsLire", {}, 30000), saitDroits = (c) => !!(c.pc && c.pc.ouvert) && !!moment(c).g.admin && c.pc.sait.includes("droitsLire");
 
   function tuileIa(depart) {
-    let c = depart, lus = null, lecture = false, cle = null;
+    let c = depart, lus = null, refus = "", lecture = false, cle = null;
     const erreur = el("p", { class: "pl-erreur", role: "alert" }), ia = bascule(surPalworld() ? "/api/objet-palworld?id=Material_Computer" : "Spyglass", "Autoriser l’IA", async (oui) => {
       ia.champ.disabled = true; erreur.textContent = "";
       try { lus = await c.ordre("droitsChanger", { qui: "tous", droits: { ia: oui } }, 30000); } catch (e) { erreur.textContent = "Pas enregistré. " + e.message; }
       montrer();
-    }, texteIa()), tuile = el("section", { class: "ge-tuile", hidden: true }, el("h4", { texte: "Agents IA" }), ia.ligne, erreur, el("div", {}, bouton("Relier mon agent", () => C.agentsIa())));
+    }, texteIa()), tuile = el("section", { class: "ge-tuile", hidden: true }, el("h4", { texte: "Agents IA" }), ia.ligne, erreur, el("div", {}, bouton("Relier mon agent", () => C.agentsIa()))), rate = el("p", { class: "ge-note", hidden: true });
     ia.attend.hidden = true;
-    async function lire() { lecture = true; try { lus = await lireDroits(c); } catch (e) { lus = null; } lecture = false; montrer(); }
+    async function lire() { lecture = true; refus = ""; try { lus = await lireDroits(c); } catch (e) { refus = e.message; } lecture = false; montrer(); }
     function montrer() {
       const la = saitDroits(c), k = la ? c.pc.pc : null;
       if (k !== cle && !lecture) { cle = k; if (la) lire(); }
+      rate.hidden = !(la && refus && !lus);
+      if (!rate.hidden) rate.replaceChildren(refus, bouton("Réessayer", lire));
       tuile.hidden = !(la && lus && "ia" in lus.tous);   // cloud d’avant ce réglage
       if (tuile.hidden) return;
       ia.champ.checked = lus.tous.ia; ia.champ.disabled = false; ia.ligne.querySelector("small").textContent = texteIa();
     }
     c.suivre((x) => { c = x; montrer(); });
     montrer();
-    return tuile;
+    return [rate, tuile];
   }
 
   // Les permissions de chacun, montrées par la page Joueurs avec ses gestes en jeu (joueurs.html).
@@ -408,11 +410,12 @@
       try { lus = await lireDroits(contexte()); } catch (e) { refus = e.message; }
       lecture = false; redessiner();
     }
-    // Lues une fois par PC. Rend null pour qui n'est pas l'admin.
+    // Lues à chaque fois que le PC revient ; les dernières restent, une fiche peut être ouverte. Rend null pour qui n'est pas l'admin.
+    // Un PC ouvert sur un autre serveur passe à celui-ci en répondant : c'est là qu'il dit si on en est l'admin.
     function lues() {
-      const c = contexte(), k = saitDroits(c) ? c.pc.pc : null;
-      if (k !== cle && !lecture) { cle = k; lus = null; refus = ""; if (k) lire(); }
-      return k ? { tous: lus && lus.tous, gens: lus ? lus.gens : [], refus } : null;
+      const c = contexte(), admin = saitDroits(c), ailleurs = !!c.pc && c.pc.ouvert && !c.etat && !!(c.serveur || {}).hebergeur && c.pc.sait.includes("droitsLire"), k = admin || ailleurs ? c.pc.pc : null;
+      if (k !== cle && !lecture) { cle = k; refus = ""; if (k) lire(); }
+      return admin ? { tous: lus && lus.tous, gens: lus ? lus.gens : [], refus } : null;
     }
     const images = (droits) => el("span", { class: "ge-droits" }, droitsIci().map((d) => { const i = imageMc(d.image); i.classList.toggle("non", !droits[d.k]); i.title = d.nom + (droits[d.k] ? "" : " : non"); return i; }));
     const vu = (g) => "Vu " + nomJour(g.vu).charAt(0).toLowerCase() + nomJour(g.vu).slice(1) + " sur Cloudex";
@@ -488,7 +491,7 @@
     const note = el("p", { class: "ge-note" }), supprimer = el("div", { class: "ge-fin", hidden: true }, bouton("Supprimer le serveur", confirmerSuppression, "discret"));
     const dit = el("p", { role: "status" }), lesPuces = el("div", { class: "ge-puces" }), annuler = bouton("Annuler", () => { voulus = {}; erreur = null; montrer(); }), garder = bouton("Enregistrer", demanderEnregistrer, "principal");
     const barre = el("div", { class: "ge-barre", hidden: true }, lesPuces, dit, el("div", { class: "ge-barre-boutons" }, annuler, garder));
-    const page = el("div", { class: "ge" }, note, mc && blocLigne, tuileServeur, partie, tuileIa(depart), supprimer, barre);
+    const page = el("div", { class: "ge" }, note, mc && blocLigne, tuileServeur, partie, ...tuileIa(depart), supprimer, barre);
     zone.replaceChildren(page);
     page.addEventListener("click", (ev) => {
       const x = page.classList.contains("pl-sans-droit") && ev.target.closest(".ge-choix, .ge-inter, .ge-mc-boutons, .ge-tete-tuile");
