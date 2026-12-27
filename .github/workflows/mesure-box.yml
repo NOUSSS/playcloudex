@@ -15,10 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        quoi: [explorer]
+        quoi: [tel-quel, pare, prive, prive-pare]
     name: ${{ matrix.quoi }}
     env:
-      VERSIONS: avant=a10678e commit1=30ca640
+      VERSIONS: avant=a10678e
+      QUOI: ${{ matrix.quoi }}
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -28,4 +29,4 @@ jobs:
       - shell: powershell
         run: ./mesure/prep.ps1
       - shell: pwsh
-        run: ./mesure/${{ matrix.quoi }}.ps1
+        run: ./mesure/explorer2.ps1
