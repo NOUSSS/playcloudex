@@ -22,7 +22,7 @@ const REGISTRE = { serveurs: {
   principal: { nom: "Survie Lagon", jeu: "minecraft", code: "ABCD-EFGH-JKLM" }, creatif: { nom: "Créatif", jeu: "minecraft", code: "CREA-0000-1111" }, pal: { nom: "Lagon Palworld", jeu: "palworld", code: "PALW-0000-1111" } } };
 const nouveauCloud = (module, poivre, plus) => {
   const env = { POIVRE: poivre, SEAU: { get: async (k) => (k === "registre/serveurs.json" ? { text: async () => JSON.stringify(REGISTRE) } : null), list: async () => ({ objects: [] }) },
-    COORD: { idFromName: (n) => n, get: () => ({ fetch: async () => Response.json({ generation: 0 }) }) }, JEU: { fetch: async () => new Response("", { status: 404 }) }, ...plus };
+    COORD: { idFromName: (n) => n, get: () => ({ fetch: async () => Response.json({ ok: true, ia: true, generation: 0 }) }) }, JEU: { fetch: async () => new Response("", { status: 404 }) }, ...plus };
   env.GARDIEN = durable(module.Gardien, env);
   return env;
 };
