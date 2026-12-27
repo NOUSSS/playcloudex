@@ -294,7 +294,7 @@ async function autoriserJusquauCode(phraseTapee, coches, d = demande()) {
   return { liste: p, ticket, proposes, fin: { statut: fin.status, texte }, lien: lien ? new URL(lien.replace(/&amp;/g, "&")) : null, f };
 }
 let a = await autoriserJusquauCode(phrase, ["principal"]);
-verifie("liste des serveurs du compte, cochés", a.liste.statut === 200 && a.proposes.join() === "principal,pal" && (a.liste.texte.match(/ checked>/g) || []).length === 2 && /\/jeux\/palworld\.png/.test(a.liste.texte), a.liste.texte.slice(0, 200));
+verifie("liste des serveurs du compte et « Construire », cochés", a.liste.statut === 200 && a.proposes.join() === "principal,pal" && (a.liste.texte.match(/ checked>/g) || []).length === 3 && /\/jeux\/palworld\.png/.test(a.liste.texte), a.liste.texte.slice(0, 200));
 verifie("la phrase n'est pas renvoyée dans un champ du formulaire", !/name="phrase"/.test(a.liste.texte), "");
 verifie("C'est relié : retour vers l'agent avec code, state et iss", a.fin.statut === 200 && /C'est relié/.test(a.fin.texte) && a.lien && a.lien.origin + a.lien.pathname === RETOUR && a.lien.searchParams.get("state") === "etat-123" && a.lien.searchParams.get("iss") === O && !!a.lien.searchParams.get("code"), a.fin.texte.slice(0, 400));
 r = await W.fetch(new Request(O + "/autoriser", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: a.f.toString() }), env, {});
@@ -333,7 +333,7 @@ r = await appel("/mcp", { methode: "POST", entetes: { Authorization: "Bearer " +
 verifie("notification : 202 sans corps", r.statut === 202 && r.texte === "", r.statut);
 r = await rpc("tools/list");
 const outils = r.j && r.j.result && r.j.result.tools;
-verifie("tools/list : outils tous en lecture seule", Array.isArray(outils) && outils.length > 0 && outils.every((o) => o.annotations.readOnlyHint === true && o.inputSchema.type === "object"), outils && outils.map((o) => o.name));
+verifie("tools/list : seuls les outils qui construisent changent le monde", Array.isArray(outils) && outils.length > 0 && outils.every((o) => o.annotations.readOnlyHint !== /^(construire|annuler_construction)$/.test(o.name) && o.inputSchema.type === "object"), outils && outils.map((o) => o.name));
 r = await rpc("tools/list", { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": { name: "banc", version: "1" } } }, { entetes: { "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/list" } });
 verifie("2026-07-28 : tools/list complet avec ttlMs et serverInfo", r.statut === 200 && r.j.result.resultType === "complete" && r.j.result.tools.length === outils.length && r.j.result.ttlMs > 0 && r.j.result._meta["io.modelcontextprotocol/serverInfo"].name === "cloudex", r.j && r.j.result && Object.keys(r.j.result));
 r = await rpc("server/discover", { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } });
@@ -360,6 +360,8 @@ verifie("faux jeton : 401 invalid_token", r.statut === 401 && /invalid_token/.te
 const outil = async (nom, args = {}) => { const x = await rpc("tools/call", { name: nom, arguments: args }); const res = x.j && x.j.result; return { erreur: !res || res.isError, texte: res && res.content ? res.content.map((c) => c.text || "").join("\n") : JSON.stringify(x.j), contenu: res && res.content }; };
 let t = await outil("serveurs");
 verifie("serveurs : seulement ceux cochés (pas Lagon Palworld), état en direct", !t.erreur && /Survie Lagon/.test(t.texte) && !/Palworld/.test(t.texte) && /Hébergé par Kenzo92/.test(t.texte) && /génération 2/.test(t.texte), t.texte);
+t = await outil("construire", { serveur: "principal", nom: "une tour", x: 0, y: 80, z: 0, elements: [{ bloc: "stone", de: [0, 0, 0] }] });
+verifie("agent relié sans « Construire » : refusé, et il sait quoi faire", t.erreur && /relier de nouveau/.test(t.texte), t.texte);
 t = await outil("etat_serveur", { serveur: "pal" });
 verifie("serveur décoché à la connexion : refusé", t.erreur && /inconnu de ce compte/.test(t.texte), t.texte);
 t = await outil("monde", { serveur: "survie lagon" });

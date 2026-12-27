@@ -52,7 +52,11 @@
 # Worker `cloudex-mcp` (MCP de Cloudex)
 
 - À part de `cloudex-serveurs` (`mcp.js` et ses modules `mcp-*.js`, `deployer-mcp.ps1`) : il lit le R2 et le
-  Coordinateur de `cloudex-serveurs` sans jamais y écrire. Lecture seule, outils dans `mcp-outils.js`.
+  Coordinateur de `cloudex-serveurs` sans jamais y écrire. Outils dans `mcp-outils.js`.
+- Direct et construction : `/ia` du Coordinateur, qui vérifie les permissions `iaVoir` et `iaConstruire` puis parle au
+  plugin de l'hôte (`/ia/lien`, `LienJeu` dans `canal.js`, `Ia.java`). `construire` et `annuler_construction` sont les seuls
+  outils qui changent quelque chose, et seulement pour un agent relié avec « Construire » coché : ceux reliés avant
+  restent en lecture.
 - Comptes : phrase de 4 mots (`mcp-mots.js`), rangée en empreinte HMAC avec le secret `POIVRE`, comme
   les codes des serveurs. Ne jamais changer `POIVRE` ni retirer un mot de `mcp-mots.js` : toutes les
   phrases données en dépendent (ajouter des mots en fin de liste ne casse rien).

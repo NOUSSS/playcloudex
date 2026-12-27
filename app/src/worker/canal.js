@@ -450,3 +450,45 @@ export class CompteSite {
     });
   }
 }
+
+// Le lien du plugin Cloudex de l'hôte (Ia.java), dans le Coordinateur du serveur : par lui, l'agent d'un joueur (mcp-outils.js) voit
+// le monde en direct et y construit. Le jeton de la place prouve que c'est bien celui qui héberge.
+const DELAI_JEU = 90 * 1000;   // une construction dure 15 s, plus l'attente de ceux qui gênent
+export class LienJeu {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.attendues = new Map();   // n -> { ws, finir }
+  }
+  static est(ws) { return (ws.deserializeAttachment() || {}).sorte === "jeu"; }
+  ouvrir(jeton) {
+    for (const w of this.ctx.getWebSockets("jeu")) { this.fermee(w); try { w.close(4002, "remplacé"); } catch (e) {} }
+    const [client, serveur] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(serveur, ["jeu"]);
+    this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+    serveur.serializeAttachment({ sorte: "jeu", jeton, quand: Date.now() });
+    return new Response(null, { status: 101, webSocket: client });
+  }
+  prise(jeton) {
+    return jeton && this.ctx.getWebSockets("jeu").find((w) => {
+      const a = w.deserializeAttachment() || {}, ping = this.ctx.getWebSocketAutoResponseTimestamp(w);
+      return a.jeton === jeton && Date.now() - Math.max(a.quand, ping ? ping.getTime() : 0) < MUET;
+    });
+  }
+  demander(ws, ordre) {
+    const n = crypto.randomUUID();
+    return new Promise((resolve) => {
+      const finir = (r) => { clearTimeout(minuterie); this.attendues.delete(n); resolve(r); };
+      const minuterie = setTimeout(() => finir({ ok: false, texte: "Le serveur n'a pas répondu à temps." }), DELAI_JEU);
+      this.attendues.set(n, { ws, finir });
+      try { ws.send(JSON.stringify({ ...ordre, n })); } catch (e) { finir({ ok: false, texte: "Le lien avec le serveur vient de se couper. Réessaie dans un instant." }); }
+    });
+  }
+  message(ws, brut) {
+    if (typeof brut !== "string") return;
+    let m;
+    try { m = JSON.parse(brut); } catch (e) { return; }
+    const a = m && this.attendues.get(m.n);
+    if (a && a.ws === ws) a.finir(m);
+  }
+  fermee(ws) { for (const a of [...this.attendues.values()]) if (a.ws === ws) a.finir({ ok: false, texte: "Le serveur s'est arrêté, ou son lien s'est coupé." }); }
+}

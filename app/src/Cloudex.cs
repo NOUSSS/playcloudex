@@ -5182,7 +5182,7 @@ namespace Cloudex
                 StandardOutputEncoding = Encoding.UTF8,
                 StandardErrorEncoding = Encoding.UTF8
             };
-            PluginCloudex.Variables(infos, actuel);
+            PluginCloudex.Variables(infos, actuel, jeton);
             var p = new Process { StartInfo = infos, EnableRaisingEvents = true };
             p.OutputDataReceived += (o, a) => { if (a.Data != null) LigneServeur(a.Data); };
             p.ErrorDataReceived += (o, a) => { if (a.Data != null) LigneServeur(a.Data); };
