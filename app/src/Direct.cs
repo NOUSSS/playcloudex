@@ -223,7 +223,7 @@ namespace Cloudex
             EnvoyerEtat();
             DateTime debut = DateTime.Now;
             bool montree = false;
-            string dernier = null;
+            string dernier = null, parefeuAutre = null;
             while (true)
             {
                 var etapes = new List<string>();
@@ -235,6 +235,7 @@ namespace Cloudex
                     c = await Task.Run(() => EssaiBox.Faire(code, externe, interne, !pal, etapes.Add));
                     if (pal) c.Locale = false;   // pas de garde à l'entrée : l'adresse des joueurs n'y sert pas
                     cas = EssaiBox.Conclure(c);
+                    if (cas == "ferme" && cas != dernier) parefeuAutre = await Task.Run(() => Protections.Parefeu(etapes.Add));
                     if (prise && cas == "port" && n == boxEssai) { PasserBox(suite); return; }
                 }
                 // Le port ne reste ouvert que si on lance ; Palworld joue en UDP, demandé à la box plus tard.
@@ -268,7 +269,8 @@ namespace Cloudex
                 boxPage = c == null ? null : EssaiBox.Page(cas, c.Fai, c.Passerelle);
                 box = new Dictionary<string, object> {
                     { "etat", "bloque" }, { "cas", cas }, { "fai", c == null ? null : c.Fai }, { "page", boxPage != null }, { "adresse", boxPage },
-                    { "externe", externe }, { "interne", interne }, { "proto", pal ? "TCP et UDP" : "TCP" }, { "ip", LocaleOuNull() } };
+                    { "externe", externe }, { "interne", interne }, { "proto", pal ? "TCP et UDP" : "TCP" }, { "ip", LocaleOuNull() },
+                    { "parefeu", cas == "ferme" ? parefeuAutre : null } };
                 directEtape = null;
                 if (!montree) Journal("[Appli] Tes potes ne pourraient pas entrer (" + cas + ") : serveur pas lancé.");
                 montree = true;
@@ -285,6 +287,22 @@ namespace Cloudex
         {
             if (box != null) box["reglage"] = reglageDirectEnCours;
             return box;
+        }
+
+        Dictionary<string, object> antivirus;    // celui d'un autre éditeur, et ce qu'il doit laisser tranquille
+        bool antivirusLu;
+
+        // Lu une fois en arrière-plan ; l'état suivant le porte.
+        Dictionary<string, object> AntivirusPourPage()
+        {
+            if (antivirusLu) return antivirus;
+            antivirusLu = true;
+            Task.Run(() =>
+            {
+                string nom = Protections.Antivirus(t => Ui(() => Journal(t)));
+                if (nom != null) Ui(() => { antivirus = new Dictionary<string, object> { { "nom", nom }, { "dossiers", Corrections.AExclure() } }; EnvoyerEtat(); });
+            });
+            return null;
         }
 
         static string LocaleOuNull()

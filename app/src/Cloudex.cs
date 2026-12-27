@@ -667,6 +667,13 @@ namespace Cloudex
             return commun ? Chemins.App : Chemins.Racine;
         }
 
+        // Ce qu'un autre antivirus doit laisser tranquille, à y ajouter à la main.
+        public static string[] AExclure()
+        {
+            string d = Dossier();
+            return d == Chemins.Racine ? new[] { d } : new[] { d, Application.ExecutablePath };
+        }
+
         // Entre apostrophes pour PowerShell, qui prend aussi ‘ ’ ‚ ‛ pour des apostrophes.
         public static string Guillemets(string t)
         {
@@ -686,6 +693,36 @@ namespace Cloudex
             catch { }
         }
 
+    }
+
+    // L'antivirus et le pare-feu d'un autre éditeur, actifs sur ce PC (Avast, Norton…) : Cloudex ne peut pas s'y autoriser seul.
+    static class Protections
+    {
+        // Le centre de sécurité de Windows connaît leurs noms. null : aucun, ou Windows ne le dit pas.
+        public static string Antivirus(Action<string> journal) { return Actif("AntiVirusProduct", journal); }
+        public static string Parefeu(Action<string> journal) { return Actif("FirewallProduct", journal); }
+
+        static string Actif(string classe, Action<string> journal)
+        {
+            try
+            {
+                object localisateur = Activator.CreateInstance(Type.GetTypeFromProgID("WbemScripting.SWbemLocator", true));
+                object service = ConnexionDirecte.Appeler(localisateur, "ConnectServer", ".", @"root\SecurityCenter2");
+                foreach (object p in (IEnumerable)ConnexionDirecte.Appeler(service, "ExecQuery", "SELECT displayName, productState FROM " + classe))
+                {
+                    string nom = ConnexionDirecte.Lire(p, "displayName") as string;
+                    if (Autre(nom, Convert.ToInt64(ConnexionDirecte.Lire(p, "productState")))) return nom.Trim();
+                }
+            }
+            catch (Exception ex) { journal("[Appli] Antivirus de ce PC illisible (" + classe + ") : " + (ex.InnerException ?? ex).Message); }
+            return null;
+        }
+
+        // Actif : quatrième chiffre hexadécimal de l'état à 1 (0 : coupé, 2 : en pause, 3 : expiré). « Bitdefender » n'est pas Defender.
+        public static bool Autre(string nom, long etat)
+        {
+            return !string.IsNullOrWhiteSpace(nom) && !Regex.IsMatch(nom, @"\bDefender\b", RegexOptions.IgnoreCase) && ((etat >> 12) & 0xF) == 1;
+        }
     }
 
     // Connexion directe : l'appli ouvre les ports sur la box, le Worker y dirige l'adresse (Direct.cs). Sans
@@ -710,8 +747,8 @@ namespace Cloudex
         }
         const string Description = "Cloudex (connexion directe)";
 
-        static object Lire(object o, string nom) { return o.GetType().InvokeMember(nom, BindingFlags.GetProperty, null, o, null); }
-        static object Appeler(object o, string nom, params object[] args) { return o.GetType().InvokeMember(nom, BindingFlags.InvokeMethod, null, o, args); }
+        internal static object Lire(object o, string nom) { return o.GetType().InvokeMember(nom, BindingFlags.GetProperty, null, o, null); }
+        internal static object Appeler(object o, string nom, params object[] args) { return o.GetType().InvokeMember(nom, BindingFlags.InvokeMethod, null, o, args); }
 
         // Les objets COM de Windows (pare-feu, UPnP) dans un fil à part, en appartement unique.
         static T EnSta<T>(Func<T> f)
@@ -1883,6 +1920,7 @@ namespace Cloudex
                 { "directPropose", DirectPropose() },
                 // Essai de la box avant d'héberger, et ce qu'il faut y régler (voir VerifierBox).
                 { "box", BoxPourPage() },
+                { "antivirus", AntivirusPourPage() },
                 { "envoiRate", envoiRate },
                 { "maj", majEnCours },
                 { "plugins", pluginsEnRetard == null ? null : pluginsEnRetard.ToArray() },

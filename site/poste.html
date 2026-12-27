@@ -4,7 +4,7 @@
   .pl-fen.po-large { width: min(720px, calc(100vw - 32px)); }
   .po-dehors #hebergerHaut { display: none; }
   @media (max-width: 760px) { .po-dehors .haut-dedans { gap: 8px; } }
-  .po-pas { display: grid; gap: 14px; margin: 4px 0 18px; padding: 0; list-style: none; counter-reset: etape; }
+  .po-pas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin: 4px 0 18px; padding: 0; list-style: none; counter-reset: etape; }
   .po-pas li { position: relative; padding-left: 38px; min-height: 26px; line-height: 26px; counter-increment: etape; color: var(--texte); }
   .po-pas li::before { content: counter(etape); position: absolute; left: 0; top: 0; width: 26px; height: 26px; border-radius: 50%; background: var(--puits); text-align: center; font-size: 13px; }
   /* L'onglet n'a plus rien à cliquer : la suite est ailleurs. */
@@ -14,6 +14,8 @@
   .po-suite .po-pas { margin-top: 20px; }
   .po-encore { justify-self: start; padding: 0; border: 0; background: none; color: var(--texte-2); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
   .po-pas small { display: block; font-size: 13px; line-height: 1.45; color: var(--texte-2); }
+  .po-chemin svg { width: 12px; height: 12px; margin: 0 5px; vertical-align: -1px; color: var(--texte-3); } .po-antivirus .po-pas { margin-top: 18px; } .po-antivirus .po-lien { margin-top: 8px; }
+  .po-antivirus small a { color: inherit; } .pl-fen > .po-encore { display: block; margin-top: 12px; }
   .pl-fen .po-note { margin-top: 12px; font-size: 13px; }
   .pl-fen .po-erreur { margin-top: 12px; color: var(--erreur); } .pl-fen .po-erreur:empty { display: none; }
   .po-inviter svg { width: 18px; height: 18px; flex: none; }
@@ -177,7 +179,7 @@
       if (e === dit) return;
       dit = e;
       const texte = { la: "Un instant…", maj: "Cloudex se met à jour…", ouvre: "Cloudex s’ouvre…", muet: "Cloudex ne répond pas.", ferme: "Cloudex est fermé" + (nom ? " sur " + nom : "") + "." }[e], ouvrir = () => { reveiller(); suivre(); };
-      z.replaceChildren(...(e === "muet" || e === "ferme" ? [el("p", { texte }), peutReveiller() ? bouton(e === "muet" ? "Réessayer" : "Ouvrir Cloudex", "", ouvrir) : ""] : [roue(texte)]));
+      z.replaceChildren(...(e === "muet" || e === "ferme" ? [el("p", { texte }), peutReveiller() ? bouton(e === "muet" ? "Réessayer" : "Ouvrir Cloudex", "", ouvrir) : "", e === "muet" ? lienDisparu() : ""] : [roue(texte)]));
     };
     const tour = setInterval(suivre, 300);
     suivre();
@@ -226,7 +228,8 @@
     switch (x.cas) {
       case "upnp": return { titre: "Ouvre " + b.ta + " à tes potes", sous: "Un réglage à activer, une seule fois.", essai: true, menus: b.upnp || BOX_INCONNUE.upnp, main: true };
       case "port": return { titre: "Libère le port " + x.externe, sous: "Ta box l’envoie déjà vers un autre appareil.", essai: true, menus: ["Redirections de ports", "Retire celle du port " + x.externe] };
-      case "ferme": return { titre: "Tes potes ne passent pas " + b.ta, sous: "Le port est ouvert, mais rien n’arrive jusqu’à ton PC.", essai: true, menus: ["Baisse le pare-feu de la box, ou coupe celui de ton antivirus"] };
+      case "ferme": return x.parefeu ? { titre: "Tes potes ne passent pas " + b.ta, sous: "Le port est ouvert, mais rien n’arrive jusqu’à ton PC. " + x.parefeu + " les bloque peut-être.", essai: true, pc: true,
+        avant: [x.parefeu, "Pare-feu", "Autorise " + (/UDP/.test(x.proto) ? "Cloudex et PalServer" : "Cloudex et Java")], menus: ["Sinon, baisse le pare-feu de la box"] } : { titre: "Tes potes ne passent pas " + b.ta, sous: "Le port est ouvert, mais rien n’arrive jusqu’à ton PC.", essai: true, menus: ["Baisse le pare-feu de la box, ou coupe celui de ton antivirus"] };
       case "ip": return x.fai === "free"
         ? { titre: "Demande ton adresse complète", sous: "Free partage ton adresse entre plusieurs abonnés. L’adresse complète est gratuite.", essai: true, menus: ["Ma Freebox", "Demander une adresse IP fixe V4 full-stack"], ouvrir: "Espace abonné", note: "Redémarre ensuite la Freebox." }
         : { titre: "Tes potes ne peuvent pas entrer", sous: "Ta box n’a pas d’adresse Internet à elle. Ton opérateur la partage, ou une autre box est devant.", essai: true, note: "Demande une adresse IPv4 dédiée à ton opérateur. Ou laisse un pote héberger, le monde l’attend déjà dans le cloud." };
@@ -237,6 +240,7 @@
       default: return { titre: "Tes potes ne peuvent pas entrer", sous: "Cette connexion (4G, 5G ou réseau partagé) ne laisse entrer personne.", note: POTE };
     }
   }
+  const menusSuivis = (menus) => el("span", {}, menus.flatMap((m, n) => (n ? [icone.chevron(), m] : [m])));
   let fenBox = null, boxVu = null, boxFermee = false, boxDit = "";
   function dessinerBox(p, e, regle) {
     const x = boxVu, b = BOX[x.fai] || BOX_INCONNUE, v = vueBox(x, b), logo = LOGOS[b.logo || x.fai], passe = regle || v.ouvert, pc = v.pc && !passe, f = fenBox;
@@ -250,7 +254,8 @@
     if (v.autoriser && x.reglage) charge(geste, true);
     const pas = [];
     if (!regle) {
-      if (v.menus) pas.push(el("div", { class: "po-regler" }, el("span", {}, v.menus.flatMap((m, n) => (n ? [icone.chevron(), m] : [m]))), geste));
+      if (v.avant) pas.push(el("div", { class: "po-regler" }, menusSuivis(v.avant)));
+      if (v.menus) pas.push(el("div", { class: "po-regler" }, menusSuivis(v.menus), geste));
       if (v.autoriser && x.reglage) pas.push(el("p", { class: "po-note", texte: "Dis Oui à la question de Windows, sur " + p.nom + "." }));
       if (v.main) pas.push(el("details", { class: "po-main", open: !!f.querySelector("details[open]") }, el("summary", { texte: "Ouvrir le port à la main" }),
         el("dl", {}, [["Protocole", x.proto], ["Port externe", x.externe], ["Port interne", x.interne], ["Ton PC", x.ip]].filter(([, t]) => t).flatMap(([k, t]) => [el("dt", { texte: k }), el("dd", { texte: t })]))));
@@ -279,6 +284,33 @@
     const cle = JSON.stringify([boxVu, regle]);
     if (cle !== boxDit) { boxDit = cle; dessinerBox(p, e, regle); }
   }
+
+  // ---------- l'antivirus ----------
+  // Menus lus dans l'aide de chaque éditeur. Un autre, ou un nom inconnu : seulement ce qu'il faut y chercher.
+  const EXCEPTIONS = [[/^(avast|avg)\b/i, ["Menu", "Paramètres", "Général", "Exceptions"]], [/^bitdefender\b/i, ["Protection", "Antivirus", "Paramètres", "Gérer les exceptions"]],
+    [/^kaspersky\b/i, ["Paramètres de sécurité", "Paramètres avancés", "Exclusions et actions sur la détection d’objets"]], [/^avira\b/i, ["Sécurité", "Options de protection", "Protection temps réel", "Exclure un dossier"]]];
+  const antivirusVu = (p) => { localStorage.setItem("cloudex-antivirus-" + p.pc, p.etat.antivirus.nom); C.redessiner(); };
+  function antivirusVoir() {
+    const p = C.ctx().pc, a = p && p.etat && p.etat.antivirus;
+    if (!a) return;
+    const menus = (EXCEPTIONS.find(([nom]) => nom.test(a.nom)) || [null, ["Paramètres", "« Exceptions » ou « Exclusions »"]])[1];
+    const f = fenetre({ titre: a.nom + " peut bloquer Cloudex", texte: "Cloudex se fait accepter tout seul par l’antivirus de Windows, pas par celui-là. À faire une fois, sur " + p.nom + ".",
+      contenu: el("ol", { class: "po-pas" }, el("li", {}, "Ouvre " + a.nom + ".", el("small", { class: "po-chemin" }, menusSuivis(menus))), el("li", {}, a.dossiers.length > 1 ? "Ajoute ces deux emplacements." : "Ajoute ce dossier.", a.dossiers.map((d) => aCopier(d)))),
+      boutons: [{ texte: "Plus tard" }, { texte: "C’est fait", style: "principal", action: () => antivirusVu(p) }] });
+    f.classList.add("po-antivirus");
+  }
+  Object.assign(C.actions, { antivirusVoir, antivirusMasquer: () => { const p = C.ctx().pc; if (p && p.etat && p.etat.antivirus) antivirusVu(p); } });
+  // Cloudex muet ou introuvable : le site ne sait pas pourquoi, il dit où regarder. retelecharger : bouton de la page qui l'ouvre, ou rien.
+  function disparu(retelecharger) {
+    const f = fenetre({ titre: "Cloudex.exe a disparu ?", texte: "Ton antivirus l’a peut-être mis de côté. Ça arrive avec un programme qu’il ne connaît pas.",
+      contenu: el("ol", { class: "po-pas" },
+        el("li", {}, "Regarde ce qu’il a bloqué.", el("small", {}, el("a", { href: "windowsdefender://history", texte: "Ouvrir l’historique de Windows" })), el("small", { texte: "Avec un autre antivirus (Avast, Norton…), ouvre-le et cherche « Quarantaine »." })),
+        el("li", {}, "Cloudex.exe y est ? Restaure-le.", el("small", { texte: "Si Windows le bloque encore, choisis « Autoriser sur l’appareil »." })),
+        el("li", {}, "Il n’y est pas ?", el("small", { texte: "Cherche-le dans son dossier. S’il n’est nulle part, télécharge Cloudex à nouveau." }))),
+      boutons: [retelecharger && { texte: "Télécharger à nouveau", action: () => { retelecharger(); } }, { texte: "Fermer" }].filter(Boolean) });
+    f.classList.add("po-antivirus");
+  }
+  const lienDisparu = (retelecharger) => el("button", { type: "button", class: "po-encore", texte: "Cloudex.exe a disparu ?", clic: () => disparu(retelecharger) });
   C.actions.boxVoir = () => { boxFermee = false; suivre(); };
 
   // ---------- pseudo ----------
@@ -433,7 +465,7 @@
     const montrer = (e) => {
       if (e === "installe") return quitter(e, sansCode ? "Ça continue dans Cloudex" : "Installe Cloudex", el("ol", { class: "po-pas" },
         el("li", {}, "Dézippe Cloudex.zip.", el("small", { texte: "Il est dans tes téléchargements. Mets le dossier où tu veux, par exemple dans Documents." })),
-        el("li", {}, "Ouvre Cloudex.exe.", el("small", { texte: "Si Windows a protégé ton PC : « Informations complémentaires », puis « Exécuter quand même »." })),
+        el("li", {}, "Ouvre Cloudex.exe.", el("small", { texte: "Si Windows a protégé ton PC : « Informations complémentaires », puis « Exécuter quand même »." }), el("small", {}, lienDisparu())),
         !sansCode ? el("li", {}, "Reviens ici.", el("small", {}, bouton("Ouvrir Cloudex", "principal", () => { suivi = ""; f.classList.remove("po-suite"); appeler(); }))) : !visiteur && CHEZ && el("li", { texte: "Choisis « Retrouver mes serveurs »." }),
         sansCode && el("li", {}, "Suis sa fenêtre.", el("small", { texte: (CHEZ ? "" : !avecCode ? "Tes serveurs reviennent si Cloudex était déjà sur ce PC. Sinon, " + (visiteur ? "il te faudra le lien d’invitation de ton pote. " : "choisis « Retrouver mes serveurs ». ") : heberge ? "Elle démarre le serveur toute seule. " : "") + FERMER }))), erreur,
         el("button", { type: "button", class: "po-encore", texte: "Télécharger à nouveau", clic: (ev) => telecharger(ev.currentTarget) }));
@@ -442,7 +474,7 @@
       const coller = visiteur && !sansCode;
       ecran = e;
       const contenu = e === "ouvre" ? [heberge ? S.donnees().nom + " démarre" : "Cloudex s’ouvre", el("ul", { class: "po-etapes" }), erreur, fin()]
-        : e === "bloque" ? ["Cloudex ne répond pas", el("p", { texte: coller ? "Ouvre Cloudex, clique sur « Rejoindre des potes », puis colle ce lien." : "Ouvre Cloudex toi-même : son icône est en bas à droite de Windows, à côté de l’heure. Sinon, lance Cloudex.exe, dans son dossier." + (heberge ? " Le serveur démarrera tout seul." : "") }), coller && aCopier(lienInvitation(code)), erreur,
+        : e === "bloque" ? ["Cloudex ne répond pas", el("p", { texte: coller ? "Ouvre Cloudex, clique sur « Rejoindre des potes », puis colle ce lien." : "Ouvre Cloudex toi-même : son icône est en bas à droite de Windows, à côté de l’heure. Sinon, lance Cloudex.exe, dans son dossier." + (heberge ? " Le serveur démarrera tout seul." : "") }), coller && aCopier(lienInvitation(code)), lienDisparu(() => telecharger(f.querySelector(".pl-fin .po-encore"))), erreur,
           connecter && visiteur && el("div", {}, el("p", { class: "pl-choix" }, "Cloudex est sur un autre PC", el("small", { texte: "Ta phrase de compte est là-bas." })), C.chemin("Sécurité"), phrase.form),
           el("div", { class: "pl-fin" }, el("button", { type: "button", class: "po-encore", texte: "Pas installé sur ce PC ?", clic: (ev) => telecharger(ev.currentTarget) }), bouton("Annuler", "", () => f.close()), bouton("Réessayer", "principal", () => { rouvre = true; appeler(); }))]
         : ["Pour héberger, il faut Cloudex", el("p", { texte: "Ce petit programme fait tourner le serveur sur ton PC. Pour jouer, tu n’en as pas besoin." }), erreur, fin(bouton("Ouvrir Cloudex", "", appeler), bouton("Installer", "principal", telecharger))];
