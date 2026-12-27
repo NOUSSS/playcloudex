@@ -276,6 +276,7 @@ class EssaiEnvoiDifference : EssaiCommun
             return demander("POST", "/prendre", new object[] { "machine", pc, "pseudo", pc }).TryGetValue("jeton", out j) ? (string)j : null;
         };
         var recuperer = synchroType.GetMethod("Recuperer", new[] { typeDico, T("Manifeste"), typeof(System.Threading.CancellationToken) });
+        var arret = System.Threading.CancellationToken.None;
         // Reçoit la dernière génération sur un PC qui a ces fichiers-là, puis dit si son dossier est ce monde.
         Func<object, string, Dictionary<string, byte[]>, Dictionary<string, byte[]>, bool> recevoir = (s, dossierPc, avantLui, attendu) =>
         {
@@ -287,7 +288,7 @@ class EssaiEnvoiDifference : EssaiCommun
                 fs[e.Key] = x;
             }
             long derniere = Convert.ToInt64(demander("GET", "/etat", new object[0])["generation"]);
-            recuperer.Invoke(s, new object[] { fs, synchroType.GetMethod("Telecharger").Invoke(s, new object[] { derniere }), System.Threading.CancellationToken.None });
+            recuperer.Invoke(s, new object[] { fs, synchroType.GetMethod("Telecharger").Invoke(s, new object[] { derniere }), arret });
             Func<string, string> ou = rel => windows ? Path.Combine(dossierPc, rel.Replace('/', '\\')) : dossierPc.TrimEnd('\\') + "\\/" + rel.Replace('/', '\\');
             return attendu.All(e => File.Exists(ou(e.Key)) && Complete(e.Key, File.ReadAllBytes(ou(e.Key))).SequenceEqual(Complete(e.Key, e.Value)))
                 && avantLui.Keys.All(k => attendu.ContainsKey(k) || !File.Exists(ou(k)));
@@ -349,6 +350,57 @@ class EssaiEnvoiDifference : EssaiCommun
         Cas("hors marche : l'autre PC reçoit le fichier changé et l'ajouté, le retiré disparaît", (long)hors.GetType().GetField("Generation").GetValue(hors) == finale + 1
             && recevoir(synchro, racinePote, avantHors, monde));
         Cas("hors marche : une différence de tronçons abîmée en route ne sert pas, la région arrive entière", ecart(avant, compte(), "tronconsRendus") == 1);
+
+        Local("POST", "/essai/mode?m=");
+
+        // 8. Ligne pas encore connue : une région de moins de 1 Mo compressée ne suffit pas à la juger. Celles d'après ne l'attendent
+        // pas sans fin, ni après une réception annulée puis reprise dans la même appli.
+        var prive = BindingFlags.NonPublic | BindingFlags.Static;
+        var descente = nuage.GetField("Descendant", prive).GetValue(null);
+        Action relancer = () =>   // l'appli relancée : la ligne n'est plus connue
+        {
+            foreach (var c in new[] { Tuple.Create("lente", (object)5000000L), Tuple.Create("octets", (object)0L), Tuple.Create("ms", (object)0.0) })
+                descente.GetType().GetField(c.Item1, BindingFlags.NonPublic | BindingFlags.Instance).SetValue(descente, c.Item2);
+            nuage.GetField("ligneEssayee", prive).SetValue(null, 0);
+        };
+        Func<bool> inconnue = () => descente.GetType().GetProperty("Lente").GetValue(descente, null) == null;
+        int graine = 1000;
+        Func<int, Dictionary<string, byte[]>> changer = combien =>   // dans le cloud seul ; rend le monde d'avant
+        {
+            var avantLui = monde.ToDictionary(e => e.Key, e => Complete(e.Key, e.Value));
+            var neuves = new Dictionary<string, string>();
+            for (int i = 0; i < combien; i++)
+            {
+                string rel = "world/region/r." + (20 + i) + ".0.mca";
+                monde[rel] = Hasard(700 << 10, graine++).Concat(new byte[452 << 10]).ToArray();
+                File.WriteAllBytes(neuves[rel] = prepare + "-" + i, monde[rel]);
+            }
+            string j = prendre("pc-essai");
+            long derniere = Convert.ToInt64(demander("GET", "/etat", new object[0])["generation"]);
+            synchroType.GetMethod("PublierRemplacements").Invoke(synchroIci, new object[] { synchroType.GetMethod("Telecharger").Invoke(synchroIci, new object[] { derniere }), neuves, j, "Essai" });
+            demander("POST", "/liberer", new object[] { "jeton", j });
+            return avantLui;
+        };
+        Func<Dictionary<string, byte[]>, int, string> recevoirEn = (avantLui, delai) =>
+        {
+            using (var fin = new System.Threading.CancellationTokenSource(delai))
+                try { arret = fin.Token; return recevoir(synchro, racinePote, avantLui, monde) ? "exact" : "faux"; }
+                catch (TargetInvocationException ex) { return ex.InnerException is OperationCanceledException ? "annulé" : ex.InnerException.Message; }
+        };
+        string recue = recevoirEn(changer(5), 60000);
+        relancer();
+        string premiere = recevoirEn(changer(1), 20000);
+        Cas("ligne inconnue : une première région de moins de 1 Mo ne la fait pas connaître (" + recue + ", " + premiere + ")", recue == "exact" && premiere == "exact" && inconnue());
+        recue = recevoirEn(changer(5), 20000);
+        Cas("ligne inconnue : les régions suivantes arrivent, sans attente sans fin (" + recue + " ; voir RecupererRegion)", recue == "exact");
+        relancer();
+        var avantArret = changer(5);
+        Local("POST", "/essai/mode?m=objets-lents");
+        string annulee = recevoirEn(avantArret, 400);
+        Local("POST", "/essai/mode?m=");
+        bool encore = inconnue();
+        recue = recevoirEn(avantArret, 20000);
+        Cas("ligne inconnue : réception annulée (" + annulee + ") puis reprise dans la même appli (" + recue + ")", annulee == "annulé" && encore && recue == "exact");
 
         Console.WriteLine();
         Console.WriteLine(ok + " réussis, " + ko + " en échec");
