@@ -747,11 +747,12 @@ namespace Cloudex
         }
 
         // Un envoi qui prend toute la ligne montante fait attendre le jeu derrière lui dans la box. Tant que Menager le dit,
-        // il se limite à une part de ce que la ligne vient de donner ; débit pas encore connu : pas de limite.
+        // il laisse au jeu 30 % de ce que la ligne vient de donner, et au moins Reserve ; débit pas encore connu : pas de limite.
         public static class Cadence
         {
             public static volatile Func<bool> Menager = () => false;
-            const double Part = 0.7, Plancher = 50000;   // octets par seconde
+            const double Reserve = 200000, Plancher = 50000;   // octets par seconde : ce que prend un joueur qui explore, et le moins que l'envoi garde
+            const double Pause = 3;     // secondes sans rien écrire au début de la limite : ce qui attend déjà dans la box finit de partir
             const double Fenetre = 5;   // secondes. Trois avant de limiter ; la première ne compte pas, elle remplit les tampons de Windows.
             static readonly System.Diagnostics.Stopwatch horloge = System.Diagnostics.Stopwatch.StartNew();
             static readonly object verrou = new object();
@@ -777,10 +778,12 @@ namespace Cloudex
                     menager &= debit > 0 && fenetres > 2;
                     limitee |= menager;
                     octets += bloc;
-                    if (menager)
+                    if (!menager) libre = 0;
+                    else
                     {
+                        if (libre == 0) libre = t + Pause;
                         attente = Math.Max(0, libre - t);
-                        libre = Math.Max(libre, t) + bloc / Math.Max(debit * Part, Plancher);
+                        libre = Math.Max(libre, t) + bloc / Math.Max(debit - Math.Max(0.3 * debit, Reserve), Plancher);
                     }
                 }
                 if (attente > 0) Thread.Sleep((int)(attente * 1000));
