@@ -161,7 +161,7 @@ let rattrapage = null;   // { appels, fini } : cloudex-serveurs relit des heures
 let iaAutorisee = true;
 const env = {
   SEAU, POIVRE: "poivre-du-banc",
-  COORD: { idFromName: (n) => n, get: (id) => ({ fetch: async (r) => (new URL(r.url).pathname === "/ia" ? Response.json((await r.json()).quoi === "etat" ? { ok: true, ia: iaAutorisee, direct: false, heberge: true } : { ok: false, erreur: "direct", heberge: true }) : etats[id] ? Response.json({ ...etats[id], maintenant: Date.now() }) : new Response("{}", { status: 404 })) }) },
+  COORD: { idFromName: (n) => n, get: (id) => ({ fetch: async (r) => (new URL(r.url).pathname === "/ia" ? Response.json((await r.json()).quoi === "etat" ? { ok: true, ia: iaAutorisee, direct: false, heberge: true } : { ok: false, erreur: iaAutorisee === "lire" ? "ia" : "direct", heberge: true }) : etats[id] ? Response.json({ ...etats[id], maintenant: Date.now() }) : new Response("{}", { status: 404 })) }) },
   JEU: { fetch: async (r) => {
     const u = new URL(r.url);
     if (u.pathname === "/admin/serveurs") return new Response("{}", { status: r.headers.get("x-admin") === "cle-admin" ? 200 : 403 });
@@ -366,6 +366,9 @@ verifie("serveurs : seulement ceux cochés (pas Lagon Palworld), état en direct
 iaAutorisee = false;
 t = [await outil("serveurs"), await outil("zone", { serveur: "principal", x1: 0, z1: 0, x2: 1, z2: 1 }), await outil("fichiers", { serveur: "principal" })];
 verifie("IA pas autorisée : rien ne se lit, et l'agent sait quoi dire", t.every((x) => /Autoriser l'IA/.test(x.texte) && !/Kenzo92/.test(x.texte)) && t[1].erreur && t[2].erreur, t);
+iaAutorisee = "lire";
+t = await outil("construire", { serveur: "principal", nom: "un mur", x: 0, y: 64, z: 0, elements: [{ bloc: "stone", de: [0, 0, 0], a: [1, 1, 0] }] });
+verifie("agent de l'admin, IA pas autorisée : il lit, et sait pourquoi il ne construit pas", t.erreur && /Tu peux lire ce serveur, pas y construire/.test(t.texte), t.texte);
 iaAutorisee = true;
 t = await outil("etat_serveur", { serveur: "pal" });
 verifie("serveur décoché à la connexion : refusé", t.erreur && /inconnu de ce compte/.test(t.texte), t.texte);
