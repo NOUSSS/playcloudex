@@ -1,5 +1,5 @@
-// Worker « cloudex-mcp » : un agent compatible MCP lit les mondes et l'état des serveurs d'un compte
-// (outils : mcp-outils.js).
+// Worker « cloudex-mcp » : un agent compatible MCP lit les mondes et l'état des serveurs d'un compte,
+// et y construit s'il en a la permission (outils : mcp-outils.js).
 //
 // Compte : une phrase de 4 mots (mcp-mots.js) créée par l'appli, qui y range ses serveurs à chaque synchro.
 // Un code changé par l'admin coupe l'accès à son serveur.
@@ -124,6 +124,19 @@ export function lirePhrase(texte) {
 }
 const empreintePhrase = (env, p) => empreinte(env, "phrase:" + p.cle);
 
+// Le compte tel que cloudex-serveurs le connaît (X-Compte, empreintePhrase de canal.js) : ses permissions y tiennent. Chiffré avec
+// POIVRE : l'empreinte seule laisserait retrouver la phrase hors ligne.
+const cleBoite = async (env) => crypto.subtle.importKey("raw", await crypto.subtle.digest("SHA-256", octetsDe("boite:" + env.POIVRE)), "AES-GCM", false, ["encrypt", "decrypt"]);
+async function fermerBoite(env, p) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  return b64url(iv) + "." + b64url(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await cleBoite(env), octetsDe(await sha256("cloudex-site:" + p.cle))));
+}
+async function ouvrirBoite(env, boite) {
+  const [iv, corps] = String(boite || "").split(".");
+  if (!corps) return null;
+  try { return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: deB64url(iv) }, await cleBoite(env), deB64url(corps))); } catch (e) { return null; }
+}
+
 // La phrase qui remplace celle-ci, tirée de la graine de l'appli : redemandée après une réponse perdue, c'est la même.
 async function phraseSuivante(env, p, graine) {
   const h = await empreinte(env, "suivante:" + graine + ":" + p.cle), plafond = 65536 - (65536 % MOTS.length);
@@ -195,14 +208,14 @@ const CE_CLOUD = {
   async ouvrir(env, texte, reseau, ticket) {
     const p = lirePhrase(texte);
     if (p.erreur) return p;
-    const r = await gardien(env, "lire", { phrase: await empreintePhrase(env, p), ticket, reseau });
+    const r = await gardien(env, "lire", { phrase: await empreintePhrase(env, p), site: await fermerBoite(env, p), ticket, reseau });
     if (r.erreur) return { erreur: r.erreur === "trop" ? "trop" : "Cette phrase n'ouvre aucun compte. Vérifie-la dans Cloudex." };
     return { mots: p.mots, serveurs: await serveursLus(env, r.compte) };
   },
   async session(env, r) {
     const { registre, empreintes } = await empreintesCodes(env);
     const ids = permisDe(r.compte, r.agent.exclus, registre, empreintes);
-    return { agent: r.agent, appeler: (nom, args) => appelerOutil({ env, ids, admin: false }, nom, args) };
+    return { agent: r.agent, appeler: (nom, args) => appelerOutil({ env, ids, admin: false, compte: () => ouvrirBoite(env, r.compte.site), agent: r.agent.qui && r.agent.qui.nom, construire: r.agent.construire === true }, nom, args) };
   },
 };
 const TROP = "Trop d'essais en ce moment : réessaie dans quelques minutes.";
@@ -444,10 +457,11 @@ function pageServeurs(qui, demande, ticket, mots, serveurs) {
   const lignes = serveurs.map((s) => `<label class="ligne"><input type="checkbox" name="serveur" value="${h(s.id)}" checked><span class="case">${COCHE(16)}</span><img class="jeu" src="/jeux/${s.jeu}.png" alt="${h(NOMS_JEU[s.jeu])}"><span class="nom">${h(s.nom)}</span></label>`).join("\n");
   const proposes = serveurs.map((s) => `<input type="hidden" name="propose" value="${h(s.id)}">`).join("");
   const liste = serveurs.length
-    ? `<p class="gris">${h(qui.nom)} pourra lire ces serveurs, et ceux que tu ajouteras, sans rien y changer.</p>
+    ? `<p class="gris">${h(qui.nom)} pourra lire ces serveurs, et ceux que tu ajouteras.</p>
 <div class="liste">
 ${lignes}
-</div>`
+</div>
+<div class="liste"><label class="ligne"><input type="checkbox" name="construire" value="1" checked><span class="case">${COCHE(16)}</span><span class="nom">Construire, là où l'admin te le permet</span></label></div>`
     : `<p class="gris">Ce compte n'a encore aucun serveur : ouvre Cloudex sur ton PC, il y range les siens tout seul. ${h(qui.nom)} les verra dès qu'ils y seront, sans rien y changer.</p>`;
   return page("Relier " + qui.nom + " à Cloudex", `${enTete(qui)}
 <form method="post" action="/autoriser">${caches(demande)}<input type="hidden" name="etape" value="serveurs"><input type="hidden" name="ticket" value="${h(ticket)}">${proposes}
@@ -532,7 +546,7 @@ async function autoriser(requete, env, o, source) {
     const code = aleatoire(32);
     const r = await gardien(env, "code", {
       ticket: await sha256(ticket), code: await sha256(code),
-      donnees: { client: client.id, retour, defi, qui, exclus, ressource: ressource || null },
+      donnees: { client: client.id, retour, defi, qui, exclus, construire: lire("construire") === "1", ressource: ressource || null },
     });
     if (r.erreur) return pagePhrase(qui, demande, { erreur: "Cette page a expiré : retape ta phrase." });
     return pageRelie(qui, urlRetour(retour, { code, state, iss: o }));
@@ -567,7 +581,7 @@ async function routeJeton(requete, env, o) {
     if (!/^[A-Za-z0-9._~-]{43,128}$/.test(f.code_verifier) || b64url(await crypto.subtle.digest("SHA-256", octetsDe(f.code_verifier))) !== c.defi)
       return erreurOAuth("invalid_grant", "code_verifier ne correspond pas (PKCE).");
     if (f.resource && !ressourceValide(f.resource, o)) return erreurOAuth("invalid_target", "Ressource inconnue.");
-    const t = await gardien(env, "agent", { compte: c.compte, client: c.client, qui: c.qui, exclus: c.exclus });
+    const t = await gardien(env, "agent", { compte: c.compte, client: c.client, qui: c.qui, exclus: c.exclus, construire: c.construire });
     if (t.erreur) return erreurOAuth("invalid_grant", "Ce compte n'existe plus.");
     return reponseJetons(t);
   }
@@ -755,7 +769,7 @@ async function agentsCommuns(env, chez, compte) {
   } catch (e) { console.error("agents de l'adresse commune", e && e.message); return []; }
 }
 
-// POST /commun/ouvrir { phrase, passe } ; /commun/serveurs { jeton } ; /commun/outil { jeton, nom, arguments, exclus, chez }.
+// POST /commun/ouvrir { phrase, passe } ; /commun/serveurs { jeton } ; /commun/outil { jeton, nom, arguments, exclus, chez, agent, construire }.
 const comptesCommuns = new Map();   // jeton → { jusqua, compte }, 30 s comme une session
 async function routeCommun(action, requete, env, o) {
   if (!env.POIVRE) return json({ erreur: "indisponible" }, 503);
@@ -769,7 +783,7 @@ async function routeCommun(action, requete, env, o) {
     if (typeof reseau !== "string" || !reseau) return json({ erreur: "passe" }, 403);
     if (!(await limite(env.LIMITE, "commun:" + reseau))) return json({ erreur: "trop" }, 429);
     if (p.erreur) return json({ erreur: "inconnue" }, 404);
-    const r = await gardien(env, "lire", { phrase: await empreintePhrase(env, p), reseau });
+    const r = await gardien(env, "lire", { phrase: await empreintePhrase(env, p), site: await fermerBoite(env, p), reseau });
     if (r.erreur) return json({ erreur: r.erreur }, r.erreur === "trop" ? 429 : 404);
     return json({ mots: p.mots, jeton: await jetonCommun(env, r.compte), serveurs: await serveursLus(env, r.compte) }, 200, SANS_CACHE);
   }
@@ -788,7 +802,8 @@ async function routeCommun(action, requete, env, o) {
   if (!(await limite(env.LIMITE_OUTILS, "outils:commun:" + c.compte.id))) return json({ erreur: "trop" }, 429);
   const { registre, empreintes } = await empreintesCodes(env);
   const ids = permisDe(c.compte, Array.isArray(d.exclus) ? d.exclus : [], registre, empreintes);
-  const r = await appelerOutil({ env, ids, admin: false, chez: typeof d.chez === "string" ? d.chez.slice(0, 80) : null }, d.nom, d.arguments);
+  const r = await appelerOutil({ env, ids, admin: false, chez: typeof d.chez === "string" ? d.chez.slice(0, 80) : null,
+    compte: () => ouvrirBoite(env, c.compte.site), agent: nomPropre(d.agent), construire: d.construire === true }, d.nom, d.arguments);
   return r ? json(r, 200, SANS_CACHE) : json({ erreur: "outil" }, 404);
 }
 
@@ -814,7 +829,8 @@ async function routeCompte(action, requete, env, o) {
     if (!Object.keys(serveurs).length && !(await estAdmin(requete, env))) return json({ erreur: "Aucun code de serveur valable : rejoins d'abord un serveur." }, 403);
     for (let essai = 0; essai < 5; essai++) {
       const mots = nouvellePhrase();
-      const r = await gardien(env, "creer", { phrase: await empreintePhrase(env, { cle: mots.map(sansAccent).join(" ") }), appli, serveurs });
+      const neuve = { cle: mots.map(sansAccent).join(" ") };
+      const r = await gardien(env, "creer", { phrase: await empreintePhrase(env, neuve), site: await fermerBoite(env, neuve), appli, serveurs });
       if (!r.erreur) return reponseCompte(env, o, mots, r);
     }
     return json({ erreur: "Impossible de créer le compte, réessaie." }, 500);
@@ -826,11 +842,11 @@ async function routeCompte(action, requete, env, o) {
   }
   const p = lirePhrase(d.phrase);
   if (p.erreur) return json({ erreur: p.erreur }, 400);
-  const phrase = await empreintePhrase(env, p);
+  const phrase = await empreintePhrase(env, p), site = await fermerBoite(env, p);
   const pc = d.pc && PC_ID.test(d.pc.id || "") && /^[A-Za-z0-9+/=]{24,400}$/.test(d.pc.boite || "") ? { id: await empreinte(env, "pc:" + d.pc.id), boite: d.pc.boite } : null;
   let r;
   const reseau = reseauDe(requete);
-  if (action === "synchro" || action === "retrouver") r = await gardien(env, action, { phrase, reseau, appli, pc, serveurs: await serveursDesCodes(env, d.codes) });
+  if (action === "synchro" || action === "retrouver") r = await gardien(env, action, { phrase, site, reseau, appli, pc, serveurs: await serveursDesCodes(env, d.codes) });
   // { chez, jeton } de ce compte, pour l'adresse commune (Compte.Relier).
   else if (action === "commun") r = await gardien(env, "lire", { phrase, reseau });
   else if (action === "couper") {
@@ -843,7 +859,8 @@ async function routeCompte(action, requete, env, o) {
   else if (action === "changer") {
     if (!/^[0-9a-f]{32}$/.test(d.graine || "")) return json({ erreur: "Graine manquante." }, 400);
     p.mots = await phraseSuivante(env, p, d.graine);
-    r = await gardien(env, "changer", { phrase, reseau, appli, nouvelle: await empreintePhrase(env, { cle: p.mots.map(sansAccent).join(" ") }), serveurs: await serveursDesCodes(env, d.codes) });
+    const neuve = { cle: p.mots.map(sansAccent).join(" ") };
+    r = await gardien(env, "changer", { phrase, reseau, appli, nouvelle: await empreintePhrase(env, neuve), site: await fermerBoite(env, neuve), serveurs: await serveursDesCodes(env, d.codes) });
     if (r.erreur === "existe") return json({ erreur: "Cette phrase est déjà prise. Réessaie." }, 409);
   } else return json({ erreur: "Action inconnue." }, 404);
   if (r.erreur === "trop") return json({ erreur: "Trop d'essais en ce moment : réessaie dans quelques minutes." }, 429);
@@ -910,8 +927,8 @@ export default entree(CE_CLOUD, async (chemin, requete, env, o) => {
 // ------------------------------------------------------------------ Gardien (Durable Object)
 
 // Un seul exemplaire (« comptes »). Clés : p:<empreinte phrase> → id du compte ; c:<id> → compte
-// { id, cree, avant (empreinte de la phrase d'avant), applis: { <appli>: { quand, serveurs: { id: empreinte du code } } }, agents, reseaux } ;
-// m:<PC> → { boite, compte, phrase (empreinte) } ; g:<id> → agent { id, compte, client, qui, exclus, cree, vu } ; o:<code> code d'autorisation ; t:<ticket>
+// { id, cree, avant (empreinte de la phrase d'avant), site (fermerBoite ; absent tant que la phrase n'est pas revenue), applis: { <appli>: { quand, serveurs: { id: empreinte du code } } }, agents, reseaux } ;
+// m:<PC> → { boite, compte, phrase (empreinte) } ; g:<id> → agent { id, compte, client, qui, exclus, construire, cree, vu } ; o:<code> code d'autorisation ; t:<ticket>
 // page d'autorisation en cours ; a:<jeton> accès ; r:<jeton> renouvellement ; e:<réseau> dates de ses phrases
 // fausses. Codes, tickets, jetons et réseaux : par leur empreinte.
 export class Gardien {
@@ -930,7 +947,7 @@ export class Gardien {
     return (((await this.st.get("e:" + cle)) || {}).dates || []).filter((t) => t >= maintenant - 3600000);
   }
 
-  async compteDe(phrase, reseau) {
+  async compteDe(phrase, reseau, site) {
     reseau = String(reseau || "?");
     const cle = (await empreinte(this.env, "echecs:" + reseau)).slice(0, 24), rates = await this.echecsDe(cle);
     if (rates.length >= ECHECS_RESEAU_CONNU) return { erreur: "trop" };
@@ -947,7 +964,10 @@ export class Gardien {
     }
     if (trop && !connu) return { erreur: "trop" };
     if (!compte) return { erreur: "inconnue" };
-    if (!connu) { compte.reseaux = [...(compte.reseaux || []), lieu].slice(-RESEAUX_COMPTE); await this.st.put("c:" + compte.id, compte); }
+    const sansBoite = site && !compte.site;
+    if (sansBoite) compte.site = site;
+    if (!connu) compte.reseaux = [...(compte.reseaux || []), lieu].slice(-RESEAUX_COMPTE);
+    if (sansBoite || !connu) await this.st.put("c:" + compte.id, compte);
     return { compte, lieu };
   }
 
@@ -1002,13 +1022,13 @@ export class Gardien {
     switch (action) {
       case "creer": {
         if (await this.st.get("p:" + d.phrase)) return { erreur: "existe" };
-        const compte = { id: aleatoire(12), cree: maintenant, applis: { [d.appli]: { quand: maintenant, serveurs: d.serveurs || {} } }, agents: [] };
+        const compte = { id: aleatoire(12), cree: maintenant, site: d.site, applis: { [d.appli]: { quand: maintenant, serveurs: d.serveurs || {} } }, agents: [] };
         await this.st.put({ ["p:" + d.phrase]: compte.id, ["c:" + compte.id]: compte });
         return this.vue(compte);
       }
       case "synchro":
       case "retrouver": {
-        const { compte, erreur } = await this.compteDe(d.phrase, d.reseau);
+        const { compte, erreur } = await this.compteDe(d.phrase, d.reseau, d.site);
         if (erreur) return { erreur };
         // Retrouver : ce que cette appli avait rangé reste (même PC, liste de serveurs perdue).
         const avant = action === "retrouver" && compte.applis[d.appli] ? compte.applis[d.appli].serveurs : {};
@@ -1045,7 +1065,7 @@ export class Gardien {
         const { compte, lieu, erreur } = await this.compteDe(d.phrase, d.reseau);
         if (erreur) return { erreur };
         const serveurs = Object.assign({}, ...Object.values(compte.applis || {}).sort((x, y) => x.quand - y.quand).map((a) => a.serveurs), d.serveurs);
-        const neuf = { ...compte, avant: d.phrase, applis: { [d.appli]: { quand: maintenant, serveurs } }, agents: [], reseaux: [lieu], pcs: [] };
+        const neuf = { ...compte, avant: d.phrase, site: d.site, applis: { [d.appli]: { quand: maintenant, serveurs } }, agents: [], reseaux: [lieu], pcs: [] };
         await this.st.put({ ["p:" + d.nouvelle]: compte.id, ["c:" + compte.id]: neuf });
         await this.st.delete("p:" + d.phrase);
         for (const agent of compte.agents || []) await this.st.delete("g:" + agent);
@@ -1059,14 +1079,14 @@ export class Gardien {
         return this.vue(await this.st.get("c:" + compte.id));
       }
       case "lire": {
-        const { compte, erreur } = await this.compteDe(d.phrase, d.reseau);
+        const { compte, erreur } = await this.compteDe(d.phrase, d.reseau, d.site);
         if (erreur) return { erreur };
         if (d.ticket) await this.st.put("t:" + d.ticket, { compte: compte.id, expire: maintenant + DUREE_CODE });
         return this.vue(compte);
       }
       case "compte": {
         const compte = d.id && await this.st.get("c:" + d.id);
-        return compte ? { compte: { id: compte.id, applis: compte.applis, avant: compte.avant } } : { erreur: "inconnue" };
+        return compte ? { compte: { id: compte.id, applis: compte.applis, avant: compte.avant, site: compte.site } } : { erreur: "inconnue" };
       }
       case "code": {
         const t = await this.st.get("t:" + d.ticket);
@@ -1087,7 +1107,7 @@ export class Gardien {
         const deja = (await this.vue(compte)).agents.sort((x, y) => (x.vu || 0) - (y.vu || 0));
         for (const vieux of deja.slice(0, Math.max(0, deja.length - AGENTS_MAX + 1))) await this.supprimerAgent(vieux.id);
         compte = await this.st.get("c:" + d.compte);
-        const g = { id: aleatoire(12), compte: compte.id, client: d.client, qui: d.qui, exclus: d.exclus || [], cree: maintenant, vu: maintenant };
+        const g = { id: aleatoire(12), compte: compte.id, client: d.client, qui: d.qui, exclus: d.exclus || [], construire: d.construire === true, cree: maintenant, vu: maintenant };
         compte.agents = (compte.agents || []).concat(g.id);
         await this.st.put({ ["g:" + g.id]: g, ["c:" + compte.id]: compte });
         return this.jetons(g.id);
@@ -1114,7 +1134,7 @@ export class Gardien {
         const compte = g && await this.st.get("c:" + g.compte);
         if (!compte) return { erreur: "jeton" };
         if (maintenant - (g.vu || 0) > 600000) { g.vu = maintenant; await this.st.put("g:" + g.id, g); }
-        return { agent: { id: g.id, client: g.client, qui: g.qui, exclus: g.exclus || [] }, compte: { id: compte.id, applis: compte.applis }, expire: a.expire };
+        return { agent: { id: g.id, client: g.client, qui: g.qui, exclus: g.exclus || [], construire: g.construire === true }, compte: { id: compte.id, applis: compte.applis, site: compte.site }, expire: a.expire };
       }
       case "revoquer": {
         const a = await this.st.get("a:" + d.jeton);
