@@ -660,6 +660,32 @@ if (tour()) {
   await c.close();
 }
 
+// ---------- inviter, Cloudex fermé partout : le site donne le lien, ou dit pourquoi pas ----------
+for (const largeur of [1300, 390]) {
+  if (!tour()) continue;
+  const c = await contexteNeuf({ viewport: { width: largeur, height: 860 } });
+  const pc = { pc: "a".repeat(16), nom: "PC", pseudo: "Tom", version: "1", ouvert: false, sait: ["inviter", "lienChanger"], serveurs: ["survie"], etat: null }, demandes = [];
+  let reponse = { ok: false, erreur: "droit" };
+  await c.routeWebSocket("**/api/canal", () => {});
+  await c.route("**/*", (r) => {
+    const u = new URL(r.request().url());
+    if (u.origin !== B) return r.abort();
+    if (u.pathname === "/api/compte/invitation") { demandes.push(r.request().postDataJSON().id); return r.fulfill({ status: reponse.ok ? 200 : 409, json: reponse }); }
+    return u.pathname === "/api/compte" ? r.fulfill({ json: { relie: true, pseudo: "Tom", serveurs: ["survie"], pcs: [pc] } }) : r.continue();
+  });
+  const p = suivre(await c.newPage()), f = p.locator("dialog[open]");
+  await p.goto(B + "/survie");
+  await p.locator("#poInviter").click(); await f.waitFor();
+  const refus = await f.innerText();
+  await f.locator("button", { hasText: "Fermer" }).click();
+  reponse = { ok: true, code: "ABCD-EFGH-JKMN", motDePasse: null };
+  await p.locator("#poInviter").click(); await f.waitFor(); await attendre(p);
+  const donne = await f.innerText();
+  await capture(p, "inviter-ferme-" + largeur);
+  verifie("inviter, Cloudex fermé, " + largeur + " px : le lien s'affiche, ou la permission manquante", /pas la permission d’inviter/.test(refus) && donne.includes("/survie#invite/ABCD-EFGH-JKMN") && !donne.includes("Changer le lien") && demandes.join() === "survie,survie", { refus, donne, demandes });
+  await c.close();
+}
+
 // ---------- « Nouveau serveur » : là dès l'ouverture chez qui crée, jamais chez les autres ----------
 for (const largeur of [1100, 390]) {
   if (!tour()) continue;

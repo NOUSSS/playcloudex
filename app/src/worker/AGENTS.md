@@ -61,7 +61,8 @@
 - Jamais servis aux agents : coffre de l'Ender, codes, IP, clés (Geyser, playit), `player_history.db`,
   valeurs secrètes de `server.properties` (liste dans `mcp-outils.js`). Un code changé par l'admin
   coupe l'accès des comptes à ce serveur.
-- `/compte/retrouver` est la seule réponse qui rend des codes : à l'appli, contre la phrase.
+- Seules réponses qui rendent un code : `/compte/retrouver`, à l'appli contre la phrase, et `/site/compte/invitation`
+  (`cloudex-serveurs`), à un navigateur connecté qui a la permission d'inviter.
 - Se déploie après `cloudex-serveurs` (il en lit les liaisons).
 
 # Worker `cloudex-commun` (adresse MCP commune, mcp.playcloudex.com)

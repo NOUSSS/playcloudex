@@ -133,6 +133,25 @@ verifie("PC passé dans un autre compte : plus dans l'ancien, plus d'ordre", (aw
   verifie("phrase changée : l'ancienne n'ouvre plus ni page ni PC, la nouvelle marche", pc.ferme === 1000 && autre.ferme === 4005 && retour.ferme === 4001 && p2.ferme === 4001 && (await relier(VIEUX, CODES.survie)) === 410
     && (await entrer({ phrase: VIEUX })).erreur === "inconnu" && (await entrer({ phrase: NEUF })).ok, [pc.ferme, autre.ferme, retour.ferme, p2.ferme]);
 }
+// Inviter, tous les PC éteints : le site donne le lien à qui en a la permission, et à personne d'autre.
+{
+  const inviter = async (session, id = "survie") => { const r = await site("/site/compte/invitation", { method: "POST", headers: { "x-session": session }, corps: { id } }); return { statut: r.status, ...(await r.json()) }; };
+  const regler = (corps) => appel("/admin/droits", { method: "POST", headers: { "x-admin": "admin" }, corps: { id: "survie", ...corps } });
+  const CHEF = "mer pont clef roue", sha = (m) => createHash("sha256").update("cloudex-site:" + m).digest("hex");
+  const entrerAvec = async (mots, pc) => { const w = await relier(mots, CODES.survie); await dire(w, bonjour(pc, [CODES.survie])); await dire(w, { t: "parti", raison: "quitte" }); return (await entrer({ phrase: mots })).session; };
+  const t = await entrerAvec(TOM, A), chef = await entrerAvec(CHEF, "f".repeat(32));
+  for (const [mots, plus] of [[TOM, {}], [CHEF, { "x-admin": "admin" }]]) await appel("/acces/jeton", { method: "POST", headers: { "x-code": CODES.survie, "x-compte": sha(mots), "cf-connecting-ip": "203.0.113.7", ...plus }, corps: { pseudo: mots } });
+  const sans = await inviter(t), admin = await inviter(chef), ailleurs = await inviter(chef, "autre"), faux = await inviter(chef.slice(0, -4) + "0000"), rien = await inviter("");
+  await regler({ qui: "tous", droits: { inviter: true } });
+  const avec = await inviter(t), gens = (await (await appel("/admin/droits?id=survie", { headers: { "x-admin": "admin" } })).json()).gens;
+  await regler({ qui: gens.find((g) => g.pseudo === TOM).qui, droits: { inviter: false } });
+  const retire = await inviter(t);
+  verifie("inviter, PC éteints : l'admin et qui en a la permission ont le lien", admin.code === CODES.survie && avec.ok && avec.code === CODES.survie, [admin, avec]);
+  verifie("inviter, PC éteints : ni sans permission, ni retirée à lui seul, ni pour un autre serveur, ni sans connexion",
+    [sans, retire, ailleurs, faux, rien].map((x) => x.erreur).join() === "droit,droit,serveur,session,session" && ![sans, retire, ailleurs, faux, rien].some((x) => x.code), [sans, retire, ailleurs, faux, rien]);
+  const range = JSON.stringify([...objets].filter(([k]) => k.startsWith("#compte:")).map(([, o]) => o.compte.c));
+  verifie("compte : l'empreinte de la phrase n'est jamais rangée en clair", range.includes("sceau") && !range.includes(sha(TOM)), null);
+}
 // L'admin change le code : ce compte perd le serveur tout de suite.
 Object.assign(e, await entrer({ phrase: TOM })); page = await ouvrir(e.session);
 registre.serveurs.survie.code = "NEUF-NEUF-NEUF"; await relier(TOM, "NEUF-NEUF-NEUF");
