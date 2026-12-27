@@ -344,6 +344,40 @@ if (env.CALCUL_A_PART) {
   verifie("grosse journée : les vieilles générations et leurs fichiers partent", restes("mondes") < 40 && restes("objets") < 120, [restes("mondes"), restes("objets")]);
 }
 
+// Les compteurs de chaque jour survivent au ménage et aux retours à une sauvegarde, dès le premier jour, quel que soit le choix « Retours en arrière ».
+{
+  await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id: "jours", nom: "Jours", nouveau: true } });
+  await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id: "lagune", nom: "Lagune", jeu: "palworld", nouveau: true } });
+  const reg = registre(); reg.serveurs.jours.retours = reg.serveurs.lagune.retours = 0; await SEAU.put("registre/serveurs.json", JSON.stringify(reg));
+  const A = "aaaaaaaa-0000-4000-8000-000000000001", B = "aaaaaaaa-0000-4000-8000-000000000002", minuit = Math.floor(Date.now() / 86400000) * 86400000;
+  const ranger = async (id, texte) => { const h = createHash("sha256").update(texte).digest("hex"); await SEAU.put(id + "/objets/" + h, new Uint8Array(gzipSync(texte))); return { h, t: texte.length }; };
+  const envoyer = async (n, joursAvant, heure, joueurs, retour) => {
+    const fichiers = { "world/level.dat": { h: "0".repeat(64), t: 1 }, "usercache.json": await ranger("jours", JSON.stringify([{ uuid: A, name: "Zoe" }])) };
+    for (const [u, stats] of Object.entries(joueurs)) fichiers["world/players/stats/" + u + ".json"] = await ranger("jours", JSON.stringify({ stats }));
+    await SEAU.put("jours/mondes/" + n + ".json", JSON.stringify({ generation: n, fichiers }), { customMetadata: retour ? { retour: "1" } : {} });
+    objets.get("jours/mondes/" + n + ".json").quand = new Date(minuit - joursAvant * 86400000 + heure * 3600000);
+  };
+  const temps = (t, plus) => ({ "minecraft:custom": { "minecraft:play_time": t }, ...plus }), pierre = (n) => ({ "minecraft:mined": { "minecraft:stone": n } });
+  await envoyer(1, 9, 20, { [A]: temps(10, pierre(5)) });
+  await envoyer(2, 9, 23, { [A]: temps(20, pierre(9)) });
+  await envoyer(3, 8, 2, { [A]: temps(30, pierre(9)), [B]: temps(7) });      // après minuit : encore la même soirée
+  await envoyer(4, 7, 20, { [A]: temps(50, pierre(9)), [B]: temps(7) });
+  await envoyer(5, 7, 21, { [A]: temps(10, pierre(5)) }, true);               // retour à la génération 1
+  for (let n = 6; n < 12; n++) await envoyer(n, 7, 22, { [A]: temps(n * 10) });
+  for (const n of [1, 2, 3]) { objets.set("lagune/mondes/" + n + ".json", { v: JSON.stringify({ generation: n, fichiers: { "Level.sav": { h: "9".repeat(64), t: 1 } } }), etag: "i" + n, quand: new Date(minuit - (10 - 3 * n) * 86400000) }); }
+  for (let n = 4; n < 8; n++) objets.set("lagune/mondes/" + n + ".json", { v: "{}", etag: "i" + n, quand: new Date(minuit - 86400000 / 2 + n) });
+  await menage();
+  const lus = () => [...objets.keys()].filter((k) => k.startsWith("jours/releves/")).sort().map((k) => JSON.parse(objets.get(k).v)), tout = lus(), releves = tout.flatMap((m) => m.releves);
+  verifie("relevés : un par jour de jeu, plus avant et après un retour", releves.map((x) => x.g + (x.r ? "r" : "")).join() === "3,4,5r,11", releves);
+  const totaux = {}; for (const x of releves) for (const [u, k] of Object.entries(x.j)) Object.assign(totaux[u] = totaux[u] || {}, k);
+  verifie("relevés : tous les compteurs, pas seulement ceux de la page, et le pseudo", releves[0].j[A]["custom/play_time"] === 30 && releves[0].j[A]["mined/stone"] === 9 && releves[0].j[B]["custom/play_time"] === 7 && totaux[A]["custom/play_time"] === 110 && totaux[A]["mined/stone"] === 0 && tout[0].noms[A] === "Zoe", releves);
+  const mondes = (id) => [...objets.keys()].filter((k) => k.startsWith(id + "/mondes/")).map((k) => parseInt(k.split("/").pop())).sort((x, y) => x - y).join();
+  verifie("relevés : une fois relevées, les vieilles générations partent", mondes("jours") === "9,10,11", mondes("jours"));
+  verifie("relevés : un monde illisible garde une génération par jour en attendant", mondes("lagune") === "1,2,3,5,6,7" && ![...objets.keys()].some((k) => k.startsWith("lagune/releves/")), mondes("lagune"));
+  await menage();
+  verifie("relevés : rien n'est relevé deux fois", JSON.stringify(lus()) === JSON.stringify(tout), lus());
+}
+
 // Serveur d'un jeu que Cloudex ne fait plus tourner, encore au registre : il compte comme supprimé, et rien
 // de lui ne s'efface, pas même les personnages que seul le Coordinateur cite.
 {

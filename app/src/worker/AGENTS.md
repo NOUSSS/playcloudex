@@ -32,6 +32,8 @@
   renouvellements en même temps le perdraient.
 - `morts.json` se met à jour avant chaque ménage, sinon les générations effacées sont perdues. Les
   morts d'une partie abandonnée par un retour à une sauvegarde restent.
+- `<id>/releves/AAAA-MM.json` : les compteurs de chaque joueur, jour par jour, gardés pour toujours et tirés des générations avant que le
+  ménage les efface. Aucun écran ne les lit encore ; ni un ménage, ni un retour, ni une suppression de serveur n'y touche.
 - Carte : un chunk pré-généré que personne n'a vu n'est pas dessiné (`filtrePregen`) ; ni villages
   ni portails trouvés tout seuls, seulement les repères ajoutés.
 - `carte.wasm` (dessin de la carte) vient de `carte/construire.sh` : le commiter dans la même PR. Il ne relit que ses propres PNG : si leur format ou le dessin change, changer aussi `tuiles/v2` (`cleTuile`)
