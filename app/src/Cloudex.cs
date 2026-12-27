@@ -152,7 +152,9 @@ namespace Cloudex
                 SetProcessDPIAware();
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
+                if (!options.Apercu && !options.Test) Plantage.Ouvrir();
                 Lancer(options);
+                Plantage.Fermer();
             }
         }
 
@@ -164,6 +166,7 @@ namespace Cloudex
         {
             JournalFichier("[Appli] Erreur " + (fatal ? "fatale" : "inattendue") + " (" + ou + ") : " + erreur);
             if (!fatal) return;
+            Plantage.Appli();
             var arret = ArretUrgence;
             if (arret == null) return;
             JournalFichier("[Appli] L'appli va se fermer : arrêt du serveur de jeu pour qu'il enregistre le monde.");
@@ -1182,6 +1185,7 @@ namespace Cloudex
             StartPosition = FormStartPosition.CenterScreen;
 
             Program.ArretUrgence = ArretUrgence;
+            Plantage.Joueurs = () => joueurs;
             // Fenêtre réduite : la page n'est plus dessinée (animations, relecture du site toutes les
             // 15 s arrêtées), puis endormie (Allegement.cs) ; le C# continue d'héberger. Elle se remet à jour en revenant.
             Resize += (o, e) => SuivreFenetre();
@@ -1380,8 +1384,12 @@ namespace Cloudex
                     aEnvoyer.Clear();
                     if (apercu) { RemplirApercu(); break; }
                     PosterEcran();
+                    MontrerRapport();
                     if (!premiere) { if (installation != null) Poster(installation.Vue()); break; }
                     Initialiser();
+                    break;
+                case "rapport":
+                    RepondreRapport(Json.Vrai(message, "oui"));
                     break;
                 case "code":
                     AjouterCode(texte);
@@ -5089,6 +5097,8 @@ namespace Cloudex
             p.BeginOutputReadLine();
             p.BeginErrorReadLine();
             EmpecherVeille(true);
+            debutServeur = DateTime.UtcNow;
+            Plantage.Jeu(JeuPourRapport());
 
             if (options.SansAdresse) return;
             if (AvecAdresse) PreparerAdresse();
@@ -5441,6 +5451,8 @@ namespace Cloudex
             p.BeginOutputReadLine();
             p.BeginErrorReadLine();
             EmpecherVeille(true);
+            debutServeur = DateTime.UtcNow;
+            Plantage.Jeu(JeuPourRapport());
             apiPalworld = new ApiPalworld(portApi, motAdmin);
             palworldDepuis = DateTime.Now;
             prochainPalworld = DateTime.Now.AddSeconds(2);
@@ -6320,11 +6332,14 @@ namespace Cloudex
             directEtape = null;
             diagnostiquerAdresse = null;
             EmpecherVeille(false);
+            var presents = joueurs.ToArray();
             joueurs.Clear();
             bedrockHote = bedrockPort = null;
             adresseEtat = "";
             souciAdresse = null;
             Journal(prevu ? "[Appli] Serveur arrêté." : "[Appli] Le serveur s'est arrêté tout seul (code " + code + ").");
+            if (!prevu && Plantage.EstUn(code, Ici.Dossier, debutServeur)) Plantage.Serveur(presents);
+            Plantage.Jeu(null);
             // Paper lancé sans paperclip (démarrage rapide) et arrêté avant d'être prêt : après deux
             // fois, retour au lancement habituel pour cette version de Paper.
             if (!prevu && !aEteEnLigne && demarrageRapide != null)
@@ -6507,6 +6522,7 @@ namespace Cloudex
                 m.Result = IntPtr.Zero;
                 return;
             }
+            if (m.Msg == WM_ENDSESSION && m.WParam != IntPtr.Zero) Plantage.Fermer();   // Windows peut tuer l'appli juste après
             if (m.Msg == WM_ENDSESSION && extinction)
             {
                 if (m.WParam != IntPtr.Zero)
