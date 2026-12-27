@@ -14,7 +14,8 @@ const jeu = await import("file://" + process.argv[2]);
 
 const CODES = { survie: "ABCD-EFGH-JKMN", autre: "PQRS-TUVW-XYZ2" };
 let registre = { serveurs: { survie: { nom: "Survie", code: CODES.survie, adresses: { java: "survie.exemple.fr" } }, autre: { nom: "Autre", code: CODES.autre, adresses: { java: "autre.exemple.fr" } } } };
-const SEAU = { async get(k) { return k === "registre/serveurs.json" && registre ? { async json() { return structuredClone(registre); }, async text() { return JSON.stringify(registre); } } : null; }, async head() { return null; }, async put() {}, async delete() {}, async list({ delimiter }) { return { objects: delimiter ? [] : [{ key: "survie/mondes/1.json" }], delimitedPrefixes: ["survie/"], truncated: false }; } };
+const deposes = new Map();
+const SEAU = { async get(k) { if (deposes.has(k)) return { json: async () => JSON.parse(deposes.get(k)) }; return k === "registre/serveurs.json" && registre ? { async json() { return structuredClone(registre); }, async text() { return JSON.stringify(registre); } } : null; }, async head() { return null; }, async put(k, v, o) { if (k.startsWith("registre/comptes-pc/") && !(o?.onlyIf && deposes.has(k))) deposes.set(k, v); }, async delete() {}, async list({ delimiter }) { return { objects: delimiter ? [] : [{ key: "survie/mondes/1.json" }], delimitedPrefixes: ["survie/"], truncated: false }; } };
 const env = { SEAU, CLE_SITE: "cle", ADMIN: "admin", DOMAINE: "exemple.fr" }, objets = new Map();
 env.COORD = { idFromName: (n) => n, get: (id) => {
   if (!objets.has(id)) { const st = new Map(), prises = [];
@@ -151,6 +152,29 @@ verifie("PC passé dans un autre compte : plus dans l'ancien, plus d'ordre", (aw
     [sans, retire, ailleurs, faux, rien].map((x) => x.erreur).join() === "droit,droit,serveur,session,session" && ![sans, retire, ailleurs, faux, rien].some((x) => x.code), [sans, retire, ailleurs, faux, rien]);
   const range = JSON.stringify([...objets].filter(([k]) => k.startsWith("#compte:")).map(([, o]) => o.compte.c));
   verifie("compte : l'empreinte de la phrase n'est jamais rangée en clair", range.includes("sceau") && !range.includes(sha(TOM)), null);
+}
+// CLE_SITE changée : un navigateur connecté avant retrouve le même compte dès qu'un de ses PC s'est relié, et lui seul.
+{
+  const ZOE = "vache lampe herbe tasse", Z = "9".repeat(32), HIER = Date.UTC(2026, 11, 24, 12), vraie = Date.now;
+  const lire = async (session, suivre = "1") => (await site("/site/compte", { headers: { "x-session": session, ...(suivre ? { "x-suivre": suivre } : {}) } })).json();
+  const inviter = async (session) => (await site("/site/compte/invitation", { method: "POST", headers: { "x-session": session }, corps: { id: "survie" } })).json();
+  const signaler = () => appel("/acces/jeton", { method: "POST", headers: { "x-code": CODES.survie, "x-admin": "admin", "cf-connecting-ip": "203.0.113.7", "x-compte": createHash("sha256").update("cloudex-site:" + ZOE).digest("hex") }, corps: { pseudo: "Zoe" } });
+  env.CLE_SITE = "vieille"; Date.now = () => HIER;
+  const w = await relier(ZOE, CODES.survie); await dire(w, bonjour(Z, [CODES.survie])); await dire(w, { t: "parti", raison: "quitte" });
+  const vieux = await (await appel("/site/compte/entrer", { method: "POST", headers: { "x-site-cle": "vieille", "x-ip-visiteur": "203.0.113.5" }, corps: { phrase: ZOE } })).json();
+  objets.get("#compte:" + vieux.session.split(".")[0]).compte.c.sceau = undefined; deposes.clear();
+  env.CLE_SITE = "cle"; Date.now = vraie;
+  await signaler();
+  const avant = await lire(vieux.session), refus = await inviter(vieux.session);
+  const w2 = await relier(ZOE, CODES.survie); await dire(w2, bonjour(Z, [CODES.survie])); await dire(w2, { t: "parti", raison: "quitte" });
+  const sansSuivre = await lire(vieux.session, ""), suivi = await lire(vieux.session), encore = await lire(vieux.session), lien = await inviter(suivi.session || "");
+  verifie("compte renommé : le navigateur d'avant le retrouve quand son PC s'est relié, et invite", avant.relie && !avant.session && refus.erreur === "inconnu" && !sansSuivre.session && suivi.session && suivi.session.split(".")[0] !== vieux.session.split(".")[0] && suivi.duree > 0
+    && suivi.serveurs.join() === "survie" && encore.relie && !encore.session && lien.code === CODES.survie, { avant, refus, suivi, encore, lien });
+  Date.now = () => vraie() + 61000; const perime = await lire(vieux.session); Date.now = vraie;
+  // Qui annonce aujourd'hui le PC d'un autre ne passe pas dans son compte.
+  const v = await relier("vol nuit porte cave", CODES.survie); await dire(v, bonjour(Z, [CODES.survie]));
+  const vol = await lire((await entrer({ phrase: "vol nuit porte cave" })).session);
+  verifie("compte renommé : l'ancienne connexion ne sert plus, et le PC d'un autre n'ouvre pas son compte", !perime.relie && vol.relie && !vol.session, { perime, vol });
 }
 // L'admin change le code : ce compte perd le serveur tout de suite.
 Object.assign(e, await entrer({ phrase: TOM })); page = await ouvrir(e.session);

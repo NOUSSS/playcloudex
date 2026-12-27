@@ -14,6 +14,8 @@
 export const COMPTE = "#compte:";
 const SESSION = 180 * 24 * 3600 * 1000;   // durée d'une connexion au site
 const TICKET = 2 * 60 * 1000;
+// CLE_SITE a changé peu avant : chaque compte a pris un autre nom, et les navigateurs déjà connectés sont restés sur l'ancien.
+const CLE_NEUVE = Date.UTC(2026, 11, 24, 21);
 const VISITE = 3600 * 1000;               // dernière visite d'une connexion : notée une fois par heure au plus
 const SESSIONS_MAX = 20, PCS_MAX = 20;
 const PC_OUBLIE = 90 * 24 * 3600 * 1000;  // PC jamais revu : retiré de la liste
@@ -104,6 +106,16 @@ export async function lireCompte(env, temoin, appareil) {
   return (await poster(env, s.h, "/lire", { secret: s.secret, appareil })).json();
 }
 
+// Un navigateur resté sur le nom d'avant CLE_NEUVE : une connexion au même compte, sous son nom d'aujourd'hui, ou null.
+async function suivreCompte(env, temoin, appareil) {
+  const s = lireSession(temoin), { h } = s ? await (await poster(env, s.h, "/suite", { secret: s.secret })).json() : {};
+  if (!h || h === s.h) return null;
+  const r = await (await poster(env, h, "/entrer", { h, appareil })).json();
+  if (!r.ok) return null;
+  await poster(env, s.h, "/suivi", { secret: s.secret });
+  return r;
+}
+
 // Le code d'un serveur de ce compte, et l'empreinte du compte pour vérifier sa permission : { code, compte }, ou { erreur }.
 export async function lireInvitation(env, temoin, id) {
   const s = lireSession(temoin);
@@ -133,7 +145,11 @@ export async function routesCompte(req, env, url, reseau) {
     if (!s) return json({ erreur: "session" }, 401);
     return appeler(env, s.h, "/site", { headers: { upgrade: "websocket", "x-secret": s.secret } });
   }
-  if (url.pathname === "/site/compte" && req.method === "GET") return json(await lireCompte(env, temoin, lireAppareil(ua)));
+  if (url.pathname === "/site/compte" && req.method === "GET") {
+    // x-suivre : le site sait poser le nouveau témoin.
+    const neuf = req.headers.get("x-suivre") && await suivreCompte(env, temoin, lireAppareil(ua)).catch(() => null);
+    return json({ ...await lireCompte(env, neuf ? neuf.session : temoin, lireAppareil(ua)), ...(neuf ? { session: neuf.session, duree: neuf.duree } : {}) });
+  }
   if (url.pathname === "/site/compte/securite" && req.method === "GET") {
     const s = lireSession(temoin);
     return s ? poster(env, s.h, "/connexions", { secret: s.secret }) : json({ erreur: "session" }, 401);
@@ -171,10 +187,12 @@ export async function routesCompte(req, env, url, reseau) {
 
 const siRegistreAbsent = (valeur) => (e) => { if (e && e.registreAbsent) return valeur; throw e; };
 
+// comptesDesPc : { lire(pc), noter(pc, h) }, le premier compte où chaque PC s'est relié.
 // L'instance d'un compte. « serveursDe » : (codes, frais) -> [{ id, code }] valables (frais : registre relu), donné par cloudex-serveurs.js, seul à lire le registre.
 export class CompteSite {
-  constructor(ctx, serveursDe) {
+  constructor(ctx, serveursDe, comptesDesPc) {
     this.ctx = ctx;
+    this.comptesDesPc = comptesDesPc;
     this.serveursDe = serveursDe;
     this.etats = new Map();     // pc -> dernier état reçu ; en mémoire : redemandé au PC après un sommeil
   }
@@ -323,6 +341,17 @@ export class CompteSite {
       if (!s) return json({ erreur: "serveur" });
       return json(c.sceau ? { code: s.code, sceau: c.sceau } : { erreur: "inconnu" });   // aucun PC relié depuis que le sceau existe
     }
+    if (chemin === "/suite" || chemin === "/suivi") {
+      const s = c.sessions[await sha(String(corps.secret))], pcs = Object.entries(c.pcs);
+      if (!s || s.suivi || c.sceau || !pcs.length || pcs.some(([, p]) => p.vu > CLE_NEUVE)) return json({});
+      if (chemin === "/suivi") {   // une minute encore, pour les demandes déjà parties
+        Object.assign(s, { suivi: true, fin: t + 60000 });
+        await this.sauver();
+        return json({ ok: true });
+      }
+      for (const [pc] of pcs.sort((a, b) => b[1].vu - a[1].vu)) { const h = await this.comptesDesPc.lire(pc); if (h) return json({ h }); }
+      return json({});
+    }
     if (chemin === "/lire" || chemin === "/sortir") {
       const cle = await sha(String(corps.secret));
       const bon = Object.hasOwn(c.sessions, cle);
@@ -399,6 +428,7 @@ export class CompteSite {
         sait: (Array.isArray(m.sait) ? m.sait : []).filter((x) => typeof x === "string" && x.length <= 40).slice(0, 80), codes: valables.map((s) => s.code), ids: valables.map((s) => s.id) };
       this.c.pcs[pc] = neuf;
       if (a.sceau) this.c.sceau = a.sceau;
+      if (valables.length) await this.comptesDesPc.noter(pc, a.h).catch(() => {});
       const anciens = Object.entries(this.c.pcs).sort((x, y) => y[1].vu - x[1].vu).slice(PCS_MAX);
       for (const [k] of anciens) delete this.c.pcs[k];
       await this.sauver();
