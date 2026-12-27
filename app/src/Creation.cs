@@ -1714,9 +1714,7 @@ namespace Cloudex
             };
             using (var p = Process.Start(infos))
             {
-                GroupeProcessus.Rattacher(p);
-                try { p.PriorityClass = ProcessPriorityClass.BelowNormal; }
-                catch { }
+                EnFond(p);
                 var erreurs = p.StandardError.ReadToEndAsync();
                 var sortie = p.StandardOutput.ReadToEndAsync();
                 if (!Attendre(p, () => p.HasExited, 600, annul))
@@ -1733,6 +1731,14 @@ namespace Cloudex
                 detail = ("Java a répondu " + p.ExitCode + " " + (ligne.Length > 200 ? ligne.Substring(0, 200) : ligne)).Trim();
                 return false;
             }
+        }
+
+        // Un jeu ouvert que JeuOuvert ne reconnaît pas doit garder le processeur : au-dessus d'Idle, les fils internes de Java le lui prennent.
+        public static void EnFond(Process p)
+        {
+            GroupeProcessus.Rattacher(p);
+            try { p.PriorityClass = ProcessPriorityClass.Idle; }
+            catch { }
         }
 
         // Attend « fini » (secondes au plus). Trop long ou annulé : le processus est arrêté.
@@ -1881,9 +1887,7 @@ namespace Cloudex
             {
                 p.OutputDataReceived += (o, a) => { if (a.Data != null && a.Data.Contains("Done (")) pret.Set(); };
                 p.Start();
-                GroupeProcessus.Rattacher(p);
-                try { p.PriorityClass = ProcessPriorityClass.BelowNormal; }
-                catch { }
+                EnFond(p);
                 p.BeginOutputReadLine();
                 p.BeginErrorReadLine();
                 if (!Attendre(p, () => pret.IsSet || p.HasExited, 600, annul)) { detail = "serveur d'essai trop long à démarrer"; return false; }
@@ -2105,6 +2109,8 @@ namespace Cloudex
                 rate = DemarrageRapide.Essayer(serveur, java, jvm, l, annul, plugins);
                 if (rate != null) return rate;
                 File.WriteAllText(Essaye(dossierAot), l.Cle);
+                // Le cache du build d'ici ne servira plus : un seul à la fois sur le disque.
+                foreach (var f in Directory.GetFiles(dossierAot, "paper-*.aot")) File.Delete(f);
                 return paper.Nom + " prêt avec son démarrage rapide, mis au prochain lancement";
             }
         }
@@ -2127,9 +2133,7 @@ namespace Cloudex
             }
             using (var p = Process.Start(new ProcessStartInfo(java, "-Dpaperclip.patchonly=true -jar server.jar") { WorkingDirectory = serveur, UseShellExecute = false, CreateNoWindow = true }))
             {
-                GroupeProcessus.Rattacher(p);
-                try { p.PriorityClass = ProcessPriorityClass.BelowNormal; }
-                catch { }
+                DemarrageRapide.EnFond(p);
                 DemarrageRapide.Attendre(p, () => p.HasExited, 300, annul);
             }
             Directory.Delete(cache, true);
