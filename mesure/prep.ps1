@@ -9,7 +9,10 @@ if ((Get-FileHash "$t\wv.zip").Hash -ne '56f7f4b8bf9aee4b8efefbbdd4f67d5f74ebd1b
 foreach ($v in $env:VERSIONS -split ' ') {
   $n, $sha = $v -split '='; git worktree add -q --detach "$t\$n" $sha; New-Item -ItemType Directory -Force "$t\$n\app\bin" | Out-Null
   Copy-Item "$t\wv\lib\net462\Microsoft.Web.WebView2.Core.dll", "$t\wv\lib\net462\Microsoft.Web.WebView2.WinForms.dll", "$t\wv\runtimes\win-x64\native\WebView2Loader.dll" "$t\$n\app\bin"
-  & "$t\$n\app\src\compiler.ps1" -Sortie "$t\$n.exe"; if ($LASTEXITCODE) { throw "compil $n" }
+  $p = "$t\p-$n"; New-Item -ItemType Directory -Force "$p\bin" | Out-Null; Copy-Item "$t\$n\app\bin\*" "$p\bin"
+  & "$t\$n\app\src\compiler.ps1" -Sortie "$t\$n.exe"; if ($LASTEXITCODE) { throw "compil $n" }; Copy-Item "$t\$n.exe" "$p\Cloudex.exe"
 }
 & C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /codepage:65001 /platform:x64 "/out:$t\banc.exe" "$PSScriptRoot\banc.cs"; if ($LASTEXITCODE) { throw 'banc' }
+$csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'; & $csc /nologo /codepage:65001 /platform:x64 "/out:$t\parcours.exe" "$PSScriptRoot\parcours.cs"; if ($LASTEXITCODE) { throw 'parcours' }
+& $csc /nologo /codepage:65001 /target:library "/out:$t\FauxNat.dll" "$PSScriptRoot\FauxNat.cs"; if ($LASTEXITCODE) { throw 'fauxnat' }
 Get-Service SSDPSRV, upnphost | Format-Table Name, Status, StartType | Out-String | Write-Host

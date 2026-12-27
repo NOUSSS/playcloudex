@@ -11,14 +11,14 @@ concurrency:
 jobs:
   mesure:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        quoi: [netman, note]
+        quoi: [boxes, nat, parcours]
     name: ${{ matrix.quoi }}
     env:
-      VERSIONS: avant=a10678e
+      VERSIONS: avant=a10678e apres=e5edb0f
       QUOI: ${{ matrix.quoi }}
     steps:
       - run: git config --global core.autocrlf false
@@ -29,4 +29,4 @@ jobs:
       - shell: powershell
         run: ./mesure/prep.ps1
       - shell: pwsh
-        run: ./mesure/explorer5.ps1
+        run: ./mesure/${{ matrix.quoi }}.ps1

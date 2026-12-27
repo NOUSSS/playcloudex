@@ -20,12 +20,12 @@ static class Banc {
         f.SetApartmentState(a[2].EndsWith("mta") ? ApartmentState.MTA : ApartmentState.STA); f.Start(); f.Join(); if (box != "-") Console.WriteLine("   " + Http("/etat", null)); continue;
       }
       var j = new List<string>(); object o = null; string dit; var w = Stopwatch.StartNew();
-      try { o = T("ConnexionDirecte").GetMethods(Tout).First(m => m.Name == "Ouvrir" && m.GetParameters().Length == 5).Invoke(null, new object[] { "TCP", 25601, 25005, ip, new Action<string>(j.Add) }); dit = F(o, "Methode") + " " + F(o, "IpExterne"); }
+      try { o = T("ConnexionDirecte").GetMethods(Tout).First(m => m.Name == "Ouvrir").Invoke(null, new object[] { "TCP", 25601, 25005, ip, new Action<string>(j.Add), null }.Take(T("ConnexionDirecte").GetMethod("Ouvrir").GetParameters().Length).ToArray()); dit = F(o, "Methode") + " " + F(o, "IpExterne"); }
       catch (TargetInvocationException e) { dit = "échec : " + e.InnerException.Message; }
       temps.Add(w.Elapsed.TotalSeconds); dits.Add(dit); if (i == 0) { Console.WriteLine("   journal : " + string.Join(" | ", j)); }
-      Thread.Sleep(300); if (box != "-") { var e = Http("/etat", null); if (i == 0) Console.WriteLine("   box : " + e); }
+      Thread.Sleep(300); if (box != "-") { var e = Http("/etat", null); if (i == 0) Console.WriteLine("   box : " + e.Substring(0, Math.Min(260, e.Length))); }
       if (o != null) { T("ConnexionDirecte").GetMethod("Fermer", Tout).Invoke(null, new[] { o }); if (box != "-") { string e = Http("/etat", null); if (!e.Contains("\"red\": {}")) Console.WriteLine("   RESTE OUVERT " + e); } }
-      Thread.Sleep(box != "-" && r.Contains("\"rssdp\"") ? 9000 : 500);   // les réponses en retard d'un essai ne servent pas au suivant
+      Thread.Sleep(500);
     }
     if (temps.Count > 0) { temps.Sort(); Console.WriteLine("RESULTAT {0,-46} {1,6:0.00} s [{2:0.00}-{3:0.00}] x{4} {5}", a[5], temps[temps.Count / 2], temps[0], temps[temps.Count - 1], fois, string.Join(" ; ", dits.Distinct())); }
   }
