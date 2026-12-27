@@ -46,11 +46,13 @@ dire("ticket de connexion (" + parMethode.length + " envois)", parMethode.length
 // Ordres du site qui ne lancent ni ne posent rien d'un serveur : ils lisent, règlent, arrêtent ou publient.
 const SANS_LANCER = new Set(("adminRetirer adminsLire annulerPassage arretVide arreter bedrock boxAnnuler boxOuvrir boxPasser boxRevoir codeAjouter commande compteCouper compteLire compteRejoindre consolesLire consolesOuvrir "
   + "creationInfos creer creerAnnuler creerChezMoi diagnostic distance droitsChanger droitsLire inviter joueurGerer joueursLire laisserTourner lienChanger logicielChanger memeJoueur modpackChanger modsChanger modsLire ouvrirIci "
-  + "parefeu passer phraseChanger phraseMontrer pseudo reglagesChanger reglagesLire renoncer sauvegardesLire serveurSupprimer stockageJours stockageLire stockageReconnecter stockageVider ticketAppareil").split(" "));
+  + "parefeu passer phraseChanger phraseMontrer placeLiberer placeLire pseudo reglagesChanger reglagesLire renoncer retours sauvegardesLire serveurSupprimer stockageLire stockageReconnecter ticketAppareil").split(" "));
 const accord = new Set(((/OrdresAvecAccord = new HashSet<string> \{([^}]*)\}/.exec(cs) || [])[1] || "").match(/\w+/g)), ordres = [...new Set([...cs.matchAll(/\bordres\["(\w+)"\] =/g)].map((m) => m[1]))];
 const perdus = ordres.filter((o) => accord.has(o) === SANS_LANCER.has(o));
 dire("ordres du site (" + ordres.length + ")", ordres.length > 40 && ["heberger", "prendre", "packInstaller", "sauvegardeRevenir", "reparer"].every((o) => accord.has(o)) && !perdus.length,
   perdus + " : s'il lance ou pose quelque chose d'un serveur, dans OrdresAvecAccord (Canal.cs) ; sinon dans SANS_LANCER, ici");
+const relayes = new Set([.../^const ORDRES = \{([\s\S]*?)\n\};/m.exec(readFileSync(depot + "/app/src/worker/canal.js", "utf8"))[1].matchAll(/(\w+): \{/g)].map((m) => m[1])), sourds = ordres.filter((o) => !relayes.has(o));
+dire("ordres relayés par le cloud (" + relayes.size + ")", !sourds.length, sourds + " : à ajouter à ORDRES (worker/canal.js), sinon le site répond « Ça n'existe pas encore »");
 // Une box muette n'est attendue qu'une fois au lancement.
 appli("public static Box.Ouverture Ouvrir(string proto, int externe, int interne, string ipLocale, Action<string> journal", /Task\.Run\(\(\) => OuvrirWindows\((?:.|\n)*return Box\.Ouvrir\(/, "l'objet de Windows cherche pendant que Box cherche, pas après");
 appli("async void EssayerDirect()", /await annoncer\(null\)(?:.|\n)*ConnexionDirecte\.Ouvrir\(/, "un port ouvert à la main est annoncé avant de chercher la box");

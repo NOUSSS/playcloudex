@@ -47,7 +47,9 @@ if (process.env.CALCUL_A_PART) env.CALCUL_A_PART = "1";
 env.COORD = { idFromName: (n) => n, get: (id) => {
   if (!instances.has(id)) { const st = new Map();
     instances.set(id, new Coordinateur({ storage: { get: async (k) => st.get(k), put: async (k, v) => { st.set(k, structuredClone(v)); } }, blockConcurrencyWhile: (f) => f() }, env)); }
-  const o = instances.get(id); return { fetch: (r) => appels.run({ n: 0 }, async () => { const rep = await o.fetch(r); plusLongue = Math.max(plusLongue, appels.getStore().n); return rep; }) }; } };
+  const o = instances.get(id); return { fetch: (r) => { const p = appels.run({ n: 0 }, async () => { const rep = await o.fetch(r); plusLongue = Math.max(plusLongue, appels.getStore().n); return rep; }); if (id.startsWith("calcul:menage:")) elagages.push(p.catch(() => {})); return p; } }; } };
+// Les ménages lancés pendant une partie, que personne n'attend.
+const elagages = [];
 // Appels à R2 de la requête la plus gourmande (1 000 au plus en offre gratuite), comptés requête par requête.
 const appels = new AsyncLocalStorage();
 let plusLongue = 0;
@@ -221,37 +223,40 @@ verifie("ménage : l'objet cité par la version publiée entre-temps est toujour
 await menage();
 verifie("ménage suivant : l'objet de l'appli que rien ne cite est effacé, les autres restent", !objets.has("appli/objets/" + hC) && objets.has("appli/objets/" + hB) && objets.has("appli/objets/" + hA), [...objets.keys()].filter((k) => k.startsWith("appli/objets/")));
 
-// Générations gardées ; /mondes montre déjà ce que le ménage gardera.
+// Générations gardées : comptées en temps de jeu, et ce que /mondes montre survit au ménage qui suit.
 {
   const maintenant = Date.now(), min = 60000, jour = 86400000;
-  const poser = (n, quand) => { const k = "garde/mondes/" + n + ".json"; objets.set(k, { v: '{"fichiers":{}}', etag: "g" + n, quand: new Date(quand) }); };
-  for (let i = 0; i < 150; i++) poser(1000 + i, maintenant - (149 - i) * 2 * min);       // partie de 5 h qui finit maintenant
-  // À midi UTC : partie de l'heure du banc, elle passait parfois minuit et il en restait une par jour touché.
-  const midi = Math.floor((maintenant - 3 * jour) / jour) * jour + jour / 2;
-  for (let i = 0; i < 40; i++) poser(900 + i, midi + i * 2 * min);
-  for (let i = 0; i < 5; i++) poser(800 + i, maintenant - 40 * jour + i * 2 * min);     // il y a 40 jours
-  const coord = env.COORD.get("garde");
+  const poser = (n, quand, retour) => { const k = "garde/mondes/" + n + ".json"; objets.set(k, { v: '{"fichiers":{}}', etag: "g" + n, quand: new Date(quand), meta: retour ? { retour: "1" } : {} }); };
+  for (let i = 0; i < 40; i++) poser(900 + i, maintenant - 3 * jour + i * 2 * min);     // il y a 3 jours
+  for (let i = 0; i < 145; i++) poser(1000 + i, maintenant - jour - (144 - i) * 2 * min, i === 130);   // près de 5 h hier
+  for (let i = 145; i < 150; i++) poser(1000 + i, maintenant - (149 - i) * 2 * min);       // relancé il y a 8 minutes
+  const coord = env.COORD.get("garde"), numeros = () => [...objets.keys()].filter((k) => k.startsWith("garde/mondes/")).map((k) => parseInt(k.split("/").pop())).sort((a, b) => b - a);
   const vues = (await (await coord.fetch(new Request("https://coordinateur/mondes", { headers: { "x-salon": "garde" } }))).json()).generations.map((g) => g.generation);
   await menage();
-  const restes = [...objets.keys()].filter((k) => k.startsWith("garde/mondes/")).map((k) => parseInt(k.split("/").pop())).sort((a, b) => b - a);
-  const date = (n) => objets.get("garde/mondes/" + n + ".json").quand.getTime();
-  const recentes = restes.filter((n) => n >= 1000 && n < 1120);
-  const quarts = new Set(recentes.map((n) => Math.floor(date(n) / (15 * min))));
-  const quartsGardes = new Set(restes.filter((n) => n >= 1000).map((n) => Math.floor(date(n) / (15 * min))));
-  let tousLesQuarts = true;
-  for (let n = 1000; n < 1120; n++) if (!restes.includes(n) && !quartsGardes.has(Math.floor((maintenant - (1149 - n) * 2 * min) / (15 * min)))) tousLesQuarts = false;
-  verifie("ménage : les 30 dernières générations restent", [...Array(30).keys()].every((i) => restes.includes(1149 - i)), restes.slice(0, 40));
-  verifie("ménage : avant elles, une seule par quart d'heure, et aucun quart d'heure vide", recentes.length === quarts.size && tousLesQuarts, recentes);
-  verifie("ménage : il y a 3 jours, seule la dernière de la journée reste", restes.filter((n) => n >= 900 && n < 1000).join() === "939", restes.filter((n) => n < 1000));
-  verifie("ménage : plus rien d'il y a 40 jours", !restes.some((n) => n < 900), restes.filter((n) => n < 900));
-  verifie("/mondes montre exactement ce que le ménage garde", vues.join() === restes.join(), { vues: vues.length, restes: restes.length });
+  const restes = numeros(), trous = [...Array(149).keys()].map((i) => 1000 + i).filter((n) => !vues.some((v) => v <= n && n - v < (1149 - n <= 45 ? 15 : 60)));
+  verifie("ménage : les 10 dernières minutes restent", [0, 1, 2, 3, 4].every((i) => restes.includes(1149 - i)), restes);
+  verifie("ménage : relancer le lendemain laisse un point par demi-heure de jeu, puis un par 2 h", !trous.length && restes.length < 20, { trous, restes });
+  verifie("ménage : le monde d'avant un retour en arrière reste", vues.includes(1129) && restes.includes(1129), restes);
+  verifie("ménage : plus rien d'il y a 3 jours", !restes.some((n) => n < 1000), restes);
+  // Une sauvegarde choisie, le serveur s'arrête et publie : elle est toujours là.
+  for (let i = 150; i < 160; i++) poser(1000 + i, maintenant);
+  for (const [k, o] of objets) if (k.startsWith("garde/")) o.quand = new Date(o.quand - 9 * min);
+  await menage();
+  verifie("ménage : une sauvegarde montrée dix envois plus tôt n'est pas partie", vues.every((n) => numeros().includes(n)), { vues, apres: numeros() });
+  // La fin de la partie d'hier, montrée tout juste relancé.
+  for (const k of [...objets.keys()]) if (k.startsWith("garde/")) objets.delete(k);
+  for (let n = 1; n <= 42; n++) poser(n, n <= 40 ? maintenant - jour + n * 2 * min : maintenant - (43 - n) * 2 * min);
+  const reprise = (await (await coord.fetch(new Request("https://coordinateur/mondes", { headers: { "x-salon": "garde" } }))).json()).generations.map((g) => g.generation);
+  poser(43, maintenant);
+  await menage();
+  verifie("ménage : la fin de la partie d'hier, montrée, reste quand le serveur s'arrête", reprise.includes(40) && reprise.every((n) => numeros().includes(n)), { reprise, apres: numeros() });
 }
 
-// Place des serveurs et jours de versions gardés (/admin/stockage). Une génération par jour depuis 60 jours,
-// chacune avec un objet à elle, un objet commun à toutes, et une partie de 30 générations aujourd'hui.
+// Place des serveurs (/admin/stockage) et « Retours en arrière » de chacun (/retours). Une génération par jour depuis 60
+// jours, chacune avec un objet à elle, un objet commun à toutes, et une partie de 3 générations aujourd'hui.
 {
-  const jour = 86400000, midi = Math.floor(Date.now() / jour) * jour - jour / 2, h = (n) => String(n).padStart(64, "0");
-  await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id: "place", nom: "Place", nouveau: true } });
+  const jour = 86400000, midi = Math.floor(Date.now() / jour) * jour - jour / 2, h = (n) => String(n).padStart(64, "0"), id = "place";
+  await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id, nom: "Place", nouveau: true } });
   const generation = (n, quand, objet) => {
     objets.set("place/mondes/" + n + ".json", { v: JSON.stringify({ fichiers: { a: { h: h(0) }, b: { h: h(objet) } } }), etag: "p" + n, quand: new Date(quand) });
     objets.set("place/objets/" + h(objet), { v: "x", etag: "o" + n, quand: new Date(quand), taille: 10 });
@@ -259,30 +264,62 @@ verifie("ménage suivant : l'objet de l'appli que rien ne cite est effacé, les 
   objets.set("place/objets/" + h(0), { v: "x", etag: "o", quand: new Date(midi - 60 * jour), taille: 1000 });
   const poser = () => { for (let j = 1; j <= 60; j++) generation(100 - j, midi - (j - 1) * jour, 100 - j); };
   poser();
-  for (let i = 0; i < 30; i++) generation(200 + i, Date.now() - (30 - i) * 1000, 200);
-  await menage();
-  const place = async (corps) => (await appel("/admin/stockage", { methode: corps ? "POST" : "GET", entetes: admin, corps })).j;
-  let p = await place(), s = p.serveurs.find((x) => x.id === "place");
-  const ages = (max) => [...Array(60).keys()].filter((j) => Date.now() - (midi - j * jour) <= max * jour).length;
-  verifie("place : le monde actuel à part, les versions selon les jours gardés", p.jours === 30 && s.nom === "Place" && s.monde === 1010 && JSON.stringify(s.versions) === JSON.stringify({ 3: ages(3) * 10, 7: ages(7) * 10, 14: ages(14) * 10, 30: ages(30) * 10 }), s);
-  p = await place({ jours: 7 }); s = p.serveurs.find((x) => x.id === "place");
+  for (let i = 0; i < 3; i++) generation(500 + i, Date.now() - 1500000 - (3 - i) * 1000, 200);
+  const code = registre().serveurs.place.code, chez = { ...admin, "x-salon": id };
+  const choisir = async (retours, entetes = chez) => { const r = await appel("/retours", { methode: "POST", entetes, corps: { retours } }); await Promise.all(elagages); return r; };
   const restes = () => [...objets.keys()].filter((k) => k.startsWith("place/objets/")).length;
-  verifie("place : 7 jours choisis, les versions plus vieilles partent tout de suite, le reste annoncé reste", p.jours === 7 && s.monde === 1010 && s.versions[7] === ages(7) * 10 && restes() === 2 + ages(7), [s, restes()]);
-  const coord = env.COORD.get("place"), vues = async () => (await (await coord.fetch(new Request("https://coordinateur/mondes", { headers: { "x-salon": "place" } }))).json()).generations.length;
-  verifie("place : l'appli ne propose que les versions gardées", await vues() === 30 + ages(7), await vues());
-  await place({ jours: 90 }); poser(); await menage();
-  verifie("place : 90 jours gardés, le ménage de la nuit n'efface plus rien de 60 jours", restes() === 62, restes());
+  const place = async (corps) => (await appel("/admin/stockage", { methode: corps ? "POST" : "GET", entetes: admin, corps })).j;
+  const ages = (max) => [...Array(60).keys()].filter((j) => Date.now() - (midi - j * jour) <= max * jour).length;
+  await choisir(30);
+  let p = await place({}), s = p.serveurs.find((x) => x.id === id);
+  verifie("place : le monde actuel à part, les versions selon le choix du serveur", s.retours === 30 && s.nom === "Place" && s.monde === 1010 && JSON.stringify(s.versions) === JSON.stringify({ 0: 0, 1: 0, 7: ages(7) * 10, 30: ages(30) * 10 }), s);
+  let r = await choisir(7);
+  verifie("retours : 7 jours choisis, les versions plus vieilles partent tout de suite", r.statut === 200 && r.j.retours === 7 && restes() === 2 + ages(7), [r, restes()]);
+  const coord = env.COORD.get(id), vues = async () => (await (await coord.fetch(new Request("https://coordinateur/mondes", { headers: { "x-salon": id } }))).json()).generations.length;
+  verifie("retours : l'appli ne propose que les versions gardées", await vues() === 3 + ages(7), await vues());
+  r = await choisir(0);
+  const prise = (pour) => appel("/prendre", { methode: "POST", entetes: chez, corps: { machine: "PC-1", pseudo: "Alex", pour } });
+  const permise = await prise("sauvegardes");
+  verifie("retours désactivés : rien à proposer, le monde reste, réparer ou reprendre une partie mise de côté se peut encore", r.j.retours === 0 && await vues() === 0 && permise.statut === 200 && permise.j.ok && restes() === 2, [r, permise, restes()]);
+  verifie("retours : la place du serveur est recomptée tout de suite", (await place()).serveurs.find((x) => x.id === id).versions[30] === undefined, (await place()).serveurs);
+  await choisir(1);
+  await appel("/liberer", { methode: "POST", entetes: chez, corps: { jeton: permise.j.jeton } });
+  r = await choisir(3);
+  const sansDroit = await choisir(0, { "x-code": code });
+  verifie("retours : un choix inconnu ou sans la permission des réglages ne change rien", r.statut === 400 && sansDroit.statut === 409 && sansDroit.j.refusDroit === "reglages" && registre().serveurs.place.retours === 1, [r, sansDroit]);
   objets.set("place/objets/" + h(999), { v: "x", etag: "n", quand: new Date(), taille: 500 });
-  s = (await place({})).serveurs.find((x) => x.id === "place");
+  s = (await place({})).serveurs.find((x) => x.id === id);
   verifie("place : un objet que rien ne cite, trop récent pour partir, est compté en attente", s.attente === 500 && s.monde === 1010, s);
+  // Une appli d'avant : le même nombre de jours pour tous les serveurs.
   SEAU.avantListe = async (prefixe) => { if (prefixe === "place/objets/") throw new Error("R2 en panne"); };
   p = await place({ jours: 14 });
   SEAU.avantListe = null;
-  verifie("place : ménage en panne, le réglage vaut quand même et la réponse le dit", p.fini === false && p.jours === 14 && registre().garderJours === 14, p);
-  await place({ jours: 90 });
+  verifie("place : ménage en panne, le réglage vaut quand même et la réponse le dit", p.fini === false && p.jours === 30 && registre().garderJours === 14, p);
   r = await appel("/admin/stockage", { methode: "POST", entetes: admin, corps: { jours: 0 } });
-  const r3 = await appel("/admin/stockage", { entetes: { "x-code": registre().serveurs.place.code } });
-  verifie("place : 0 jour refusé, et rien sans la clé d'admin", r.statut === 400 && registre().garderJours === 90 && r3.statut === 403, [r, r3]);
+  const r3 = await appel("/admin/stockage", { entetes: { "x-code": code } });
+  verifie("place : 0 jour refusé, et rien sans la clé d'admin", r.statut === 400 && registre().garderJours === 14 && r3.statut === 403, [r, r3]);
+}
+
+// Une partie : les versions en trop et leurs objets partent pendant qu'elle dure, sans attendre la nuit ni un jour.
+{
+  await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id: "longue", nom: "Longue", nouveau: true } });
+  const code = registre().serveurs.longue.code, ent = { "x-code": code }, h = (n) => String(7000 + n).padStart(64, "0");
+  const { j: { jeton } } = await appel("/prendre", { methode: "POST", entetes: ent, corps: { machine: "PC-1", pseudo: "Alex" } });
+  const la = (sorte) => [...objets.keys()].filter((k) => k.startsWith("longue/" + sorte + "/")).length;
+  let r, plus = 0;
+  for (let n = 1; n <= 30; n++) {
+    await SEAU.put("longue/objets/" + h(n), "x");
+    r = await appel("/monde", { methode: "POST", entetes: ent, corps: { jeton, base: n - 1, fichiers: { "world/level.dat": { h: h(n), t: 1 } } } });
+    // Une génération toutes les 2 min.
+    for (const [k, o] of objets) if (k.startsWith("longue/")) o.quand = new Date(o.quand - 120000);
+    await Promise.all(elagages);
+    plus = Math.max(plus, la("objets"));
+  }
+  await SEAU.put("longue/objets/" + h(99), "x");   // un envoi en cours, pas encore publié
+  await appel("/liberer", { methode: "POST", entetes: ent, corps: { jeton } });
+  await Promise.all(elagages);
+  verifie("partie d'une heure : jamais plus de 25 versions gardées, 15 au plus à la fin", r.statut === 200 && plus <= 25 && la("mondes") <= 15, { plus, fin: la("mondes") });
+  verifie("partie : les objets partent avec leurs versions, pas ceux d'un envoi en cours", la("objets") === la("mondes") + 1 && objets.has("longue/objets/" + h(99)) && objets.has("longue/objets/" + h(30)), { objets: la("objets"), mondes: la("mondes") });
 }
 
 // Offre gratuite : dix heures de jeu à trois dans la journée, une génération toutes les 2 min. Le ménage tient
@@ -312,6 +349,49 @@ if (env.CALCUL_A_PART) {
   verifie("grosse journée : 1 000 appels à R2 au plus par requête", plusLongue <= 1000, plusLongue);
   verifie("grosse journée : toutes les morts sont lues avant d'effacer", h1.derniere === N && h1.morts.length === 3 * N, [h1.derniere, h1.morts.length]);
   verifie("grosse journée : les vieilles générations et leurs fichiers partent", restes("mondes") < 40 && restes("objets") < 120, [restes("mondes"), restes("objets")]);
+}
+
+// Les compteurs de chaque jour survivent au ménage et aux retours à une sauvegarde, dès le premier jour, quel que soit le choix « Retours en arrière ».
+{
+  await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id: "jours", nom: "Jours", nouveau: true } });
+  await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id: "lagune", nom: "Lagune", jeu: "palworld", nouveau: true } });
+  const reg = registre(); reg.serveurs.jours.retours = reg.serveurs.lagune.retours = 0; await SEAU.put("registre/serveurs.json", JSON.stringify(reg));
+  const A = "aaaaaaaa-0000-4000-8000-000000000001", B = "aaaaaaaa-0000-4000-8000-000000000002", minuit = Math.floor(Date.now() / 86400000) * 86400000;
+  const ranger = async (id, texte) => { const h = createHash("sha256").update(texte).digest("hex"); await SEAU.put(id + "/objets/" + h, new Uint8Array(gzipSync(texte))); return { h, t: texte.length }; };
+  const envoyer = async (n, joursAvant, heure, joueurs, retour) => {
+    const fichiers = { "world/level.dat": { h: "0".repeat(64), t: 1 }, "usercache.json": await ranger("jours", JSON.stringify([{ uuid: A, name: "Zoe" }])) };
+    for (const [u, stats] of Object.entries(joueurs)) fichiers["world/players/stats/" + u + ".json"] = await ranger("jours", JSON.stringify({ stats }));
+    await SEAU.put("jours/mondes/" + n + ".json", JSON.stringify({ generation: n, fichiers }), { customMetadata: retour ? { retour: "1" } : {} });
+    objets.get("jours/mondes/" + n + ".json").quand = new Date(minuit - joursAvant * 86400000 + heure * 3600000);
+  };
+  const temps = (t, plus) => ({ "minecraft:custom": { "minecraft:play_time": t }, ...plus }), pierre = (n) => ({ "minecraft:mined": { "minecraft:stone": n } });
+  await envoyer(1, 9, 20, { [A]: temps(10, pierre(5)) });
+  await envoyer(2, 9, 23, { [A]: temps(20, pierre(9)) });
+  await envoyer(3, 8, 2, { [A]: temps(30, pierre(9)), [B]: temps(7) });      // après minuit : encore la même soirée
+  await envoyer(4, 7, 20, { [A]: temps(50, pierre(9)), [B]: temps(7) });
+  await envoyer(5, 7, 21, { [A]: temps(10, pierre(5)) }, true);               // retour à la génération 1, d'avant B
+  for (let n = 6; n < 12; n++) await envoyer(n, 7, 22, { [A]: temps(n * 10) });
+  for (const n of [1, 2, 3]) { objets.set("lagune/mondes/" + n + ".json", { v: JSON.stringify({ generation: n, fichiers: { "Level.sav": { h: "9".repeat(64), t: 1 } } }), etag: "i" + n, quand: new Date(minuit - (10 - 3 * n) * 86400000) }); }
+  for (let n = 4; n < 8; n++) objets.set("lagune/mondes/" + n + ".json", { v: "{}", etag: "i" + n, quand: new Date(minuit - 86400000 / 2 + n) });
+  await menage();
+  const lus = () => [...objets.keys()].filter((k) => k.startsWith("jours/releves/")).sort().map((k) => JSON.parse(objets.get(k).v)), tout = lus(), releves = tout.flatMap((m) => m.releves);
+  verifie("relevés : un par jour de jeu, plus avant et après un retour", releves.map((x) => x.g + (x.r ? "r" : "")).join() === "3,4,5r,11", releves);
+  const totaux = {}; for (const x of releves) for (const [u, k] of Object.entries(x.j)) Object.assign(totaux[u] = totaux[u] || {}, k);
+  verifie("relevés : un joueur absent du monde où l'on revient n'y a plus rien", releves[2].j[B] === null, releves);
+  verifie("relevés : tous les compteurs, pas seulement ceux de la page, et le pseudo", releves[0].j[A]["custom/play_time"] === 30 && releves[0].j[A]["mined/stone"] === 9 && releves[0].j[B]["custom/play_time"] === 7 && totaux[A]["custom/play_time"] === 110 && totaux[A]["mined/stone"] === 0 && tout[0].noms[A] === "Zoe", releves);
+  const mondes = (id) => [...objets.keys()].filter((k) => k.startsWith(id + "/mondes/")).map((k) => parseInt(k.split("/").pop())).sort((x, y) => x - y).join();
+  verifie("relevés : une fois relevées, les vieilles générations partent", mondes("jours") === "9,10,11", mondes("jours"));
+  verifie("relevés : un monde illisible garde une génération par jour en attendant", mondes("lagune") === "1,2,3,5,6,7" && ![...objets.keys()].some((k) => k.startsWith("lagune/releves/")), mondes("lagune"));
+  // Illisible depuis plus de 30 jours, puis un relevé qui plante : le ménage continue, sans perdre un jour à relever.
+  for (const n of [1, 2]) objets.get("lagune/mondes/" + n + ".json").quand = new Date(minuit - (40 - n) * 86400000);
+  await menage();
+  verifie("relevés : rien n'est relevé deux fois", JSON.stringify(lus()) === JSON.stringify(tout), lus());
+  verifie("relevés : un monde illisible depuis 30 jours n'est plus attendu", mondes("lagune") === "3,5,6,7", mondes("lagune"));
+  SEAU.avantLecture = async (k) => { if (k.startsWith("jours/releves/")) throw new Error("illisible"); };
+  await envoyer(12, 6, 20, { [A]: temps(200) }); await envoyer(13, 6, 21, { [A]: temps(210) }); for (let n = 14; n < 18; n++) await envoyer(n, 5, 20, { [A]: temps(220) });
+  await menage();
+  SEAU.avantLecture = null;
+  verifie("relevés : en panne, ils n'arrêtent pas le ménage", mondes("jours") === "11,13,15,16,17", mondes("jours"));
 }
 
 // Serveur d'un jeu que Cloudex ne fait plus tourner, encore au registre : il compte comme supprimé, et rien

@@ -1760,8 +1760,14 @@ namespace Cloudex
             // .lock : verrous tenus par le serveur qui tourne (session.lock, inscription NetherNet de Geyser).
             foreach (var fin in new[] { ".tmp", ".log", ".log.gz", ".lck", ".lock", ".telechargement", ".ancien", ".partiel" })
                 if (nom.EndsWith(fin)) return false;
-            if (!relatif.Contains("/") && (nom.StartsWith("archive-") || nom.EndsWith(".zip") || nom.EndsWith(".tar.gz"))) return false;
-            return true;
+            return relatif.Contains("/") || !EstArchive(nom);
+        }
+
+        // Posée à la main à côté du monde.
+        public static bool EstArchive(string nom)
+        {
+            nom = nom.ToLowerInvariant();
+            return nom.StartsWith("archive-") || nom.EndsWith(".zip") || nom.EndsWith(".tar.gz");
         }
 
         public SynchroServeur(ServeurLocal ici)
@@ -1797,6 +1803,15 @@ namespace Cloudex
                     });
                 }
                 catch { }
+        }
+
+        // Ce PC n'a plus de monde à lui : le prochain démarrage reprend celui du cloud (Place).
+        public void Oublier()
+        {
+            IgnorerChangements = true;
+            SauverEtat();
+            Local = null;
+            File.Delete(Ici.Manifeste);
         }
 
         void SauverLocal(Manifeste m)

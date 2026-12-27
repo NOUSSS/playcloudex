@@ -28,13 +28,14 @@ const ORDRE_MAX = 64 * 1024, MESSAGE_MAX = 512 * 1024;
 const ORDRES = {
   heberger: {}, arreter: {}, passer: {}, annulerPassage: {}, prendre: {}, renoncer: {}, commande: {}, laisserTourner: {},
   // Créer et régler (CanalGestion.cs). creer porte ses choix sous « serveur » : « id » et « nom » sont déjà pris par l'ordre.
-  reglagesLire: {}, reglagesChanger: {}, bedrock: {}, consolesLire: {}, consolesOuvrir: {}, arretVide: {}, sauvegardesLire: {}, sauvegardeRevenir: {}, reparer: {}, serveurSupprimer: {},
+  reglagesLire: {}, reglagesChanger: {}, bedrock: {}, retours: {}, consolesLire: {}, consolesOuvrir: {}, arretVide: {}, sauvegardesLire: {}, sauvegardeRevenir: {}, reparer: {}, serveurSupprimer: {},
   creationInfos: { sansServeur: true }, creer: { sansServeur: true }, creerAnnuler: { sansServeur: true },
   // Premier hébergement et compte (CanalPoste.cs).
   parefeu: {}, boxRevoir: {}, boxOuvrir: {}, boxAnnuler: {}, boxPasser: {}, diagnostic: {}, inviter: { sansServeur: true },
   pseudo: { sansServeur: true }, distance: { sansServeur: true }, codeAjouter: { sansServeur: true }, compteLire: { sansServeur: true }, compteRejoindre: { sansServeur: true }, compteCouper: { sansServeur: true },
   phraseMontrer: { sansServeur: true }, phraseChanger: { sansServeur: true }, adminsLire: { sansServeur: true }, adminRetirer: { sansServeur: true }, lienChanger: { sansServeur: true },
   ticketAppareil: { sansServeur: true }, stockageLire: { sansServeur: true }, stockageJours: { sansServeur: true }, stockageReconnecter: { sansServeur: true }, stockageVider: { sansServeur: true },
+  placeLire: { sansServeur: true }, placeLiberer: { sansServeur: true },
   ouvrirIci: { sansServeur: true },
   // Son propre cloud (Groupes.cs) : le PC s'y relance, cette page le perd.
   creerChezMoi: { sansServeur: true },

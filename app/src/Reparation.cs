@@ -70,7 +70,6 @@ namespace Cloudex
         readonly Dictionary<string, Copie> refaits = new Dictionary<string, Copie>(StringComparer.OrdinalIgnoreCase);
         bool telecharge;
         string refus;                     // pourquoi un fichier indispensable n'a pas pu être retéléchargé
-        List<PointSauvegarde> points;
         public bool Pvp;                  // serveur PvP (Pvp.cs) : son plugin et son server.jar viennent de l'appli
         public string Coupe;              // hôte coupé dont la fin de partie n'est pas arrivée : publier la laisse de côté
         public int Exacts;                // chemins retrouvés à l'identique et renvoyés
@@ -454,7 +453,8 @@ namespace Cloudex
             return null;
         }
 
-        // La copie la plus récente de ce chemin : celle du cloud, celle du dossier de ce PC, ou sa dernière sauvegarde.
+        // La copie la plus récente de ce chemin : celle du cloud, ou celle du dossier de ce PC. Les parties mises de côté,
+        // que le cloud n'a jamais eues, ne s'y mélangent pas.
         Copie MeilleureCopie(Examen e, string chemin, Manquant m)
         {
             var c = m.Ancienne == null ? null : new Copie { F = m.Ancienne, Date = m.Date };
@@ -462,14 +462,6 @@ namespace Cloudex
             Fichier f;
             if (local != null && (c == null || local.Date > c.Date) && local.Fichiers.TryGetValue(chemin, out f) && Dossier(chemin, f))
                 c = new Copie { F = f, Date = local.Date, Lire = () => LireDossier(chemin) };
-            foreach (var s in Points())
-            {
-                if (c != null && s.Date <= c.Date) break;
-                if (!s.Fichiers.ContainsKey(chemin)) continue;
-                byte[] contenu = LirePoint(s, chemin);
-                if (contenu == null) continue;
-                return new Copie { F = new Fichier { H = Nuage.Sha(contenu), T = contenu.Length }, Date = s.Date, Lire = () => LirePoint(s, chemin) };
-            }
             return c;
         }
 
@@ -483,21 +475,6 @@ namespace Cloudex
             }
             catch (IOException) { return false; }
             catch (UnauthorizedAccessException) { return false; }
-        }
-
-        // Fins de partie seulement : les autres sortes sont des parties mises de côté, que le cloud n'a jamais eues.
-        List<PointSauvegarde> Points()
-        {
-            return points ?? (points = SauvegardesLocales.Lister(sauvegardes).Where(p => p.Sorte == "auto").ToList());
-        }
-
-        byte[] LirePoint(PointSauvegarde s, string chemin)
-        {
-            try { return SauvegardesLocales.LireUn(sauvegardes, s, chemin); }
-            catch (IOException) { return null; }
-            catch (InvalidDataException) { return null; }
-            catch (ArgumentException) { return null; }
-            catch (UnauthorizedAccessException) { return null; }
         }
 
         // Palworld : les .sav se citent entre eux. La partie entière la plus récente les remplace tous, du cloud ou de ce PC.
@@ -519,16 +496,6 @@ namespace Cloudex
                 date = local.Date;
                 par = local.Par;
                 monde = local.Fichiers.Where(f => DuMondePalworld(f.Key)).ToDictionary(f => f.Key, f => new Copie { F = f.Value, Lire = () => LireDossier(f.Key) });
-            }
-            foreach (var s in Points())
-            {
-                if (monde != null && s.Date <= date) break;
-                var lus = s.Fichiers.Keys.Where(DuMondePalworld).ToDictionary(k => k, k => LirePoint(s, k));
-                if (!SynchroServeur.AUnMonde(s.Fichiers) || lus.Values.Any(o => o == null)) continue;
-                date = s.Date;
-                par = s.Par;
-                monde = lus.ToDictionary(o => o.Key, o => new Copie { F = new Fichier { H = Nuage.Sha(o.Value), T = o.Value.Length }, Lire = () => o.Value });
-                break;
             }
             if (monde == null)
             {
@@ -921,7 +888,7 @@ namespace Cloudex
             foreach (var d in Json.Dico(r, "domaines") ?? new Dictionary<string, object>())
                 if (!(d.Value is bool && (bool)d.Value)) Journal("[Appli] Le domaine " + d.Key + " n'a pas pu être relié : relie-le de nouveau dans les réglages.");
             NuageOk();
-            Journal("[Appli] Liste des serveurs refaite. À revoir dans la gestion : la durée des sauvegardes (remise à 90 jours) et, si tu en avais, les pages privées et les joueurs cachés.");
+            Journal("[Appli] Liste des serveurs refaite. À revoir dans la gestion : les retours en arrière (remis à 30 jours) et, si tu en avais, les pages privées et les joueurs cachés.");
             // Le stockage effacé a pu emporter les mondes : chaque serveur montre alors son propre bouton.
             foreach (var s in serveurs)
             {

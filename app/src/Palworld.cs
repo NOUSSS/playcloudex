@@ -282,6 +282,17 @@ namespace Cloudex
             if (DejaBranche(monde)) RetirerJonction(Path.Combine(SaveGames, monde));
         }
 
+        // Enlève le serveur dédié de ce PC ; il se retélécharge. Les mondes n'y sont que des liens, sauf ceux mis de côté.
+        public static void Desinstaller()
+        {
+            if (Directory.Exists(SaveGames))
+            {
+                foreach (var d in Directory.GetDirectories(SaveGames).Where(d => (File.GetAttributes(d) & FileAttributes.ReparsePoint) != 0)) RetirerJonction(d);
+                if (Directory.GetDirectories(SaveGames).Length > 0) throw new Exception("des mondes d'avant Cloudex sont rangés dans " + SaveGames + ". Déplace-les d'abord");
+            }
+            foreach (var d in new[] { Dossier, DossierSteamCmd }) if (Directory.Exists(d)) Directory.Delete(d, true);
+        }
+
         // rmdir sur une jonction n'enlève que le lien, jamais ce qu'il y a dans le dossier visé.
         static void RetirerJonction(string lien)
         {

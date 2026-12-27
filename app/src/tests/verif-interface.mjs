@@ -82,9 +82,9 @@ const montres = new Set(liste("gestion.html", "JEUX_PVP").map((j) => j[0])), pag
 for (const n of [...montres].filter((x) => !page.has(x)).concat([...page].filter((x) => !montres.has(x)))) { console.log("ECHEC jeu PvP « " + n + " » : dans une seule des listes JEUX_PVP (gestion.html) et MODES_PVP (serveur.html)"); fautes++; }
 // Un ordre qui change quelque chose dit d'abord ce que ça entraîne, d'une fenêtre ou à l'écran : chaque ordre du site est rangé ici.
 const DITS = new Set(("logicielChanger modsChanger modpackChanger reglagesChanger bedrock serveurSupprimer sauvegardeRevenir reparer memeJoueur bannir heberger arreter passer lienChanger adminRetirer "
-  + "stockageJours compteRejoindre consolesOuvrir distance droitsChanger").split(" "));
+  + "placeLiberer retours compteRejoindre consolesOuvrir distance droitsChanger").split(" "));
 const SANS_SUITE = new Set(("annulerPassage prendre renoncer laisserTourner diagnostic commande arretVide debannir expulser operateur retirer joueurGerer pseudo inviter codeAjouter compteCouper ouvrirIci ticketAppareil packInstaller creer creerAnnuler creerChezMoi "
-  + "parefeu boxOuvrir boxRevoir boxAnnuler boxPasser stockageReconnecter stockageVider stockageLire droitsLire joueursLire modsLire reglagesLire sauvegardesLire consolesLire compteLire adminsLire creationInfos").split(" "));
+  + "parefeu boxOuvrir boxRevoir boxAnnuler boxPasser stockageReconnecter stockageLire placeLire droitsLire joueursLire modsLire reglagesLire sauvegardesLire consolesLire compteLire adminsLire creationInfos").split(" "));
 for (const f of pages.filter((f) => f.startsWith("site/"))) {
   const texte = readFileSync(depot + "/" + f, "utf8");
   for (const m of texte.matchAll(/\b(?:ordre|ordreA|donner|agir|auPc)\((?:[\w.]+, )?((?:[\w.]+ \? )?"\w+"(?: : "\w+")?)/g)) for (const [, nom] of m[1].matchAll(/"(\w+)"/g))

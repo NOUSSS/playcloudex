@@ -109,9 +109,11 @@ Revenir à une version du monde (Minecraft) : "Sauvegardes", "Revenir ici",
 quand personne n'héberge, ou chez l'hôte serveur allumé (il redémarre alors
 tout seul). Tout joueur peut le faire, en tapant le nom du serveur. Seul world\
 recule ; plugins, réglages et version publiée restent. Le monde d'avant reste
-dans la liste.
+dans la liste. En garder moins ("Réglages", "Retours en arrière") efface les
+versions en trop pour de bon.
 
-Sur ce PC, sauvegardes\<serveur>\ contient points\ (listes de fichiers) et
+Sur ce PC, seulement les parties mises de côté (deux PC ont joué en même temps,
+retour en arrière) : 3 par sorte, 30 jours. sauvegardes\<serveur>\ contient points\ (listes de fichiers) et
 objets\ (contenus partagés, parfois gardés par différence). Un zip que l'appli
 n'a pas fait n'est jamais touché. Sortir une sauvegarde dans un dossier neuf :
     Cloudex.exe --sortir-sauvegarde=<serveur>:<sorte>-<date>:<dossier>

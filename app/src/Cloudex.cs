@@ -1495,10 +1495,7 @@ namespace Cloudex
                     OuvrirCompte();
                     break;
                 case "stockage":
-                    OuvrirStockage(null);
-                    break;
-                case "stockageJours":
-                    OuvrirStockage((int)Json.Nombre(message, "jours"));
+                    OuvrirStockage();
                     break;
                 case "stockageReconnecter":
                     ReconnecterStockage();
@@ -1956,7 +1953,7 @@ namespace Cloudex
         // d'en reprendre ou d'en créer un.
         bool PeutChanger()
         {
-            return etat == Etat.Arrete && jeton == null && !relais && !prechargeEnCours && !envoiRate && !majEnCours && !synchroEnCours && !creationEnCours && !reparationEnCours;
+            return etat == Etat.Arrete && jeton == null && !relais && !prechargeEnCours && !envoiRate && !majEnCours && !synchroEnCours && !creationEnCours && !reparationEnCours && !liberationEnCours;
         }
 
         void ChoisirServeur(InfosServeur s)
@@ -3546,8 +3543,8 @@ namespace Cloudex
         {
             try
             {
-                var derniere = SauvegardesLocales.Derniere(Ici.Sauvegardes);
-                derniereSauvegarde = derniere == null ? null : derniere.Value.ToString("dd/MM/yyyy à HH:mm");
+                var local = synchro.Local;
+                derniereSauvegarde = local == null || local.Date <= 0 ? null : Quand(local.Date).Substring(3);
             }
             catch { derniereSauvegarde = null; }
         }
@@ -3839,6 +3836,7 @@ namespace Cloudex
             }
             RecevoirDAvance(t);
             AllegerEnAttente(t);
+            if (t >= prochaineLiberation) LibererInutile(t);
             if (t >= prochainCacheJava)
             {
                 prochainCacheJava = t.AddMinutes(1);
@@ -4188,6 +4186,7 @@ namespace Cloudex
             malgreCoupure = false;
             if (etat != Etat.Arrete || jeton != null || majEnCours || creationEnCours || reparationEnCours || apercu) return;
             if (!Connexion.Prete || actuel == null) return;
+            if (liberationEnCours) { ChangerEtat(Etat.Arrete, "Cloudex libère de la place sur ce PC. Réessaie dans un instant."); return; }
             if (hebergerAvant != DateTime.MinValue) OublierInvitation();
             if ((DateTime.Now - finAnnulation).TotalSeconds < SecondesAvantAnnuler) return;
             if (!AvoirPseudo()) return;
@@ -4283,11 +4282,11 @@ namespace Cloudex
         void RecevoirDAvance(DateTime t)
         {
             if (etat != Etat.Arrete || jeton != null || relais || majEnCours || creationEnCours || envoiRate
-                || prechargeEnCours || synchroEnCours || fermetureDemandee || distant == null || Hebergeur() != null) return;
+                || prechargeEnCours || synchroEnCours || liberationEnCours || fermetureDemandee || distant == null || Hebergeur() != null) return;
             if (t < prochaineAvance || (avance != null && !avance.IsCompleted)) return;
             var sync = synchro;
             long generation = Json.Nombre(distant, "generation");
-            if (sync == null || sync.Local == null || sync.EnvoiEnAttente || generation <= sync.Local.Generation || generation == avanceGeneration) return;
+            if (sync == null || sync.Local == null || sync.EnvoiEnAttente || generation <= sync.Local.Generation || generation == avanceGeneration || Place.Delaisse(sync.Ici)) return;
             avanceGeneration = generation;
             if (ConfianceAFaire()) return;
             var annulation = annulAvance = new CancellationTokenSource();
@@ -4636,6 +4635,7 @@ namespace Cloudex
             string id = actuel.Id, dossier = Ici.Sauvegardes;
             if (apercu) { PosterSauvegardesApercu(id); return; }
             long actuelle = Json.Nombre(distant, "generation");
+            bool desactives = actuel.Retours == 0;
             string erreur = null;
             long taille = 0;
             var liste = new List<Dictionary<string, object>>();
@@ -4662,7 +4662,7 @@ namespace Cloudex
                     }
                 }
                 catch (Exception ex) { erreur = ex.Message; }
-                foreach (var p in points.Where(p => p.Generation <= 0 || !dansLeCloud.Contains(p.Generation)))
+                foreach (var p in points.Where(p => !(desactives && p.Sorte == "auto") && (p.Generation <= 0 || !dansLeCloud.Contains(p.Generation))))
                     liste.Add(new Dictionary<string, object>
                     {
                         { "id", "p:" + p.Nom }, { "date", p.Date }, { "par", p.Par }, { "cloud", false }, { "pc", true },
@@ -4710,6 +4710,7 @@ namespace Cloudex
         async void RevenirA(string id)
         {
             if (!Peut("sauvegardes")) PosterRetour(SansDroit("sauvegardes"));
+            else if (actuel != null && actuel.Retours == 0 && (id ?? "").StartsWith("g:")) PosterRetour("les retours en arrière sont désactivés sur ce serveur");
             else if (ConfianceAFaire()) AvecConfiance(() => RevenirA(id), PosterRetour);
             else if (actuel != null && !apercu && !string.IsNullOrEmpty(id) && Mode() == "moi") RevenirEnHebergeant(id);
             else PosterRetour(await FaireRetour(id));
@@ -6165,6 +6166,7 @@ namespace Cloudex
         async void PrendreRelais()
         {
             if (relais || etat != Etat.Arrete || jeton != null || majEnCours || actuel == null) return;
+            if (liberationEnCours) { alerte = "Cloudex libère de la place sur ce PC. Réessaie dans un instant."; EnvoyerEtat(); return; }
             if (!AvoirPseudo()) return;
             if (!Peut("heberger")) { alerte = Interdit("heberger"); EnvoyerEtat(); return; }
             if (!MajAppli.Installee()) { alerte = "Attends la fin de la mise à jour de l'appli avant de prendre la main."; EnvoyerEtat(); return; }
@@ -6201,7 +6203,7 @@ namespace Cloudex
         // a. Il n'arrête son serveur qu'ensuite.
         async void Precharger()
         {
-            if (!relais || prechargeEnCours || jeton != null) return;
+            if (!relais || prechargeEnCours || jeton != null || liberationEnCours) return;
             if (prechargeImpossible) { DireRenoncement(); return; }
             var sync = synchro;
             long generation = Json.Nombre(distant, "generation");
@@ -6655,10 +6657,9 @@ namespace Cloudex
             }
             else
             {
-                // Copie locale après l'envoi : en cas de passage de main, l'autre PC n'attend pas le zip.
-                // Windows attend pour s'éteindre : le cloud a le monde, la copie locale attendra.
-                // Retour à une sauvegarde : une copie de plus pourrait effacer celle de ce PC où l'on revient.
-                if (aEteEnLigne && !extinction && retourApres == null) await SauvegardeLocale("auto");
+                // Pas de copie de plus sur ce PC : le monde y est encore, et le cloud l'a.
+                if (aEteEnLigne) Place.NoterHeberge(Ici);
+                MajDerniereSauvegarde();
                 ChangerEtat(Etat.Arrete, fin);
             }
             if (extinction) { FermerPourExtinction(); return; }
@@ -6671,7 +6672,7 @@ namespace Cloudex
         async void CacheJavaEnAttente()
         {
             if (cacheJavaEnCours || actuel == null || EstPalworld || synchro == null || etat != Etat.Arrete || jeton != null || relais || apercu
-                || majEnCours || synchroEnCours || creationEnCours || fermetureDemandee || finServeurEnCours || (avance != null && !avance.IsCompleted)
+                || majEnCours || synchroEnCours || liberationEnCours || creationEnCours || fermetureDemandee || finServeurEnCours || (avance != null && !avance.IsCompleted)
                 || (allegement != null && !allegement.IsCompleted) || ConfianceAFaire()) return;
             string dossier = Ici.Dossier, aot = DossierAot, jvm = ReglagesJvm(), cle;
             try { cle = dossier + "|" + jvm + "|" + File.GetLastWriteTimeUtc(Path.Combine(dossier, "server.jar")).Ticks + "|" + Directory.GetLastWriteTimeUtc(Paper.Reserve).Ticks; }
@@ -7034,7 +7035,7 @@ namespace Cloudex
         // ---------------------------------------------------------------- stockage et quotas (Stockage.cs)
 
         DateTime prochainStockage = DateTime.MinValue;
-        bool joursEnCours, reconnexionEnCours;
+        bool reconnexionEnCours;
 
         bool StockageVisible { get { return !apercu && Connexion.Installation != null && EstAdmin; } }
 
@@ -7071,16 +7072,13 @@ namespace Cloudex
             catch (Exception ex) { Journal("[Appli] Adresse du site pas vérifiée : " + ex.Message); }
         }
 
-        // Trois lectures à part : la plus lente (compter les mondes) ne retient pas les autres. jours : change
-        // d'abord le nombre de jours de versions gardés, les compteurs de Cloudflare se lisent ensuite.
-        async void OuvrirStockage(int? jours)
+        // Trois lectures à part : la plus lente (compter les mondes) ne retient pas les autres.
+        async void OuvrirStockage()
         {
-            if (!StockageVisible || (jours != null && joursEnCours)) return;
+            if (!StockageVisible) return;
             string cloud = Connexion.Url;
-            if (jours == null) LireDisque();
-            else joursEnCours = true;
-            var serveurs = LireServeurs(jours);
-            if (jours != null) await serveurs;
+            LireDisque();
+            LireServeurs();
             try
             {
                 var compteurs = await Task.Run(() => Stockage.Compteurs());
@@ -7094,23 +7092,10 @@ namespace Cloudex
             }
         }
 
-        async Task LireServeurs(int? jours)
+        async void LireServeurs()
         {
-            string rate = null;
-            try
-            {
-                var place = await Task.Run(() => Stockage.Serveurs(jours));
-                if (jours != null) Journal("[Appli] Versions des mondes gardées " + jours + " jours.");
-                PosterStockage("serveurs", place);
-            }
-            catch (Exception ex) { rate = RaisonAdmin(ex); }
-            if (jours != null)
-            {
-                // Le cloud a pu enregistrer le réglage avant que la réponse se perde : montrer celui qui vaut.
-                if (rate != null) try { PosterStockage("serveurs", await Task.Run(() => Stockage.Serveurs(null))); } catch (Exception) { }
-                joursEnCours = false;
-            }
-            if (rate != null) PosterStockage("erreurServeurs", rate);
+            try { PosterStockage("serveurs", await Task.Run(() => Stockage.Serveurs())); }
+            catch (Exception ex) { PosterStockage("erreurServeurs", RaisonAdmin(ex)); }
         }
 
         async void LireDisque()
@@ -7123,7 +7108,7 @@ namespace Cloudex
         {
             if (!StockageVisible || reconnexionEnCours) return;
             string erreur = await ReconnecterCloudflare();
-            if (erreur == null) OuvrirStockage(null);
+            if (erreur == null) OuvrirStockage();
             else PosterStockage("cloudflare", new Dictionary<string, object> { { "erreur", erreur }, { "reconnecter", !CompteCloudflare.Relie } });
         }
 
@@ -7144,7 +7129,7 @@ namespace Cloudex
             return erreur;
         }
 
-        bool CacheLibre { get { return etat == Etat.Arrete && jeton == null && !majEnCours && !creationEnCours && !synchroEnCours && !prechargeEnCours && !packEnCours; } }
+        bool CacheLibre { get { return etat == Etat.Arrete && jeton == null && !majEnCours && !creationEnCours && !synchroEnCours && !prechargeEnCours && !packEnCours && !liberationEnCours; } }
 
         async void ViderCache()
         {

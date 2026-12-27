@@ -328,6 +328,10 @@
   const DEFAUTS_MC = { difficulte: "normal", mode: "survival", sommeil: 100, joueursMax: 20, distanceVue: 10, distanceSimulation: 8, pvp: true, garderInventaire: false, monstres: true, phantoms: true, nether: true, blocsCommande: false };
   const BASCULES = [["pvp", "PvP"], ["garderInventaire", "Garder l’inventaire"], ["monstres", "Monstres"], ["phantoms", "Phantoms"], ["nether", "Portails du Nether"], ["blocsCommande", "Blocs de commande"]];
   const SERVEUR = [["bedrock", "Joueurs Bedrock", "Bedrock"], ["verifComptes", "Vérifier les comptes", "Name_Tag"], ["arretVide", "Éteindre s’il est vide", "Redstone_Lamp", objetPal("CampFire")]];
+  // Versions du monde gardées par le cloud (RETOURS, cloudex-serveurs.js).
+  const RETOURS = ["retours", "Retours en arrière", [[0, "Désactivés"], [1, "6 heures"], [7, "7 jours"], [30, "30 jours"]], (n) => n + " jours"];
+  // Ne touchent pas au monde : possibles à tout moment, un ordre chacun.
+  const A_PART = ["arretVide", "bedrock", "retours"];
   // Palworld : [titre, [clé du jeu, nom, valeurs, format, image], [clé du jeu, nom, image]]. Bornes et défauts : ReglagesPalworld (Reglages.cs).
   const objet = (id) => "/api/objet-palworld?id=" + id, repere = (n) => "/api/ui-palworld?sorte=boussole&n=" + n, lePal = (id) => "/api/pal?id=" + id;
   const enFr = (n) => String(n).replace(".", ","), fois = (n) => "× " + enFr(n), duree = (h) => (!h ? "Tout de suite" : h < 1 ? Math.round(h * 60) + " min" : enFr(Math.round(h * 100) / 100) + " h");
@@ -455,12 +459,12 @@
     if (!depart.serveur) { let la = false; depart.suivre((x) => { if (!la && x.serveur && zone.isConnected) { la = true; pageReglages(zone, x); } }); return; }
     const mc = ((depart.serveur || {}).jeu || "minecraft") === "minecraft";
     let c = depart, lus = null, refus = null, voulus = {}, poses = {}, erreur = null, envoi = false, lecture = false, cle = null, puces = null;
-    const actuelle = (k) => (k in poses ? poses[k] : !lus ? undefined : k === "arretVide" || k === "bedrock" ? lus[k] : k === "logo" ? lus.logo || "" : (lus.valeurs || {})[k]);
+    const actuelle = (k) => (k in poses ? poses[k] : !lus ? undefined : A_PART.includes(k) ? lus[k] ?? undefined : k === "logo" ? lus.logo || "" : (lus.valeurs || {})[k]);
     const voulue = (k) => (k in voulus ? voulus[k] : actuelle(k));
     const vouloir = (k, v) => { erreur = null; document.querySelectorAll(".pl-mot").forEach((x) => x.remove()); if (v === actuelle(k)) delete voulus[k]; else voulus[k] = v; montrer(); };
     // Attend le prochain démarrage du serveur qui tourne.
     const attendra = (k) => {
-      if (k === "arretVide" || !lus || !moment(c).enMarche) return false;
+      if (k === "arretVide" || k === "retours" || !lus || !moment(c).enMarche) return false;
       if (k === "bedrock") return !lus.bedrockAttend;
       return (k === "verifComptes" || !lus.enDirect) && !(typeof voulus[k] === "boolean" && (lus.redemarrage || []).includes(k));
     };
@@ -472,7 +476,6 @@
     const description = bouton("Description", changerDescription, "", "crayon"), fichier = el("input", { type: "file", accept: "image/*", hidden: true });
     fichier.addEventListener("change", choisirLogo);
     const blocLigne = el("div", { class: "ge-mc" }, ligne, el("div", { class: "ge-mc-boutons" }, el("span", {}, logo, sansLogo), description), fichier);
-    const tuileServeur = el("section", { class: "ge-tuile" }, el("div", { class: "ge-grille" }, SERVEUR.filter(([k]) => mc || k === "arretVide").map(([k, nom, duMinecraft, duPalworld]) => { const image = mc ? duMinecraft : duPalworld, b = bascule(image, nom, (v) => vouloir(k, v)); return suivre(k, nom, image, ouiNon, b, (v) => { b.champ.checked = !!v; }); })));
     // « Faim » existe pour les joueurs et pour les Pals : la barre dit lesquels.
     const enDouble = (nom) => PARTIE_PAL.filter((g) => g[1].some((x) => x[1] === nom)).length > 1;
     const choix = (titre, [k, nom, valeurs, autre, image = k]) => {
@@ -482,6 +485,7 @@
       return suivre(k, enDouble(nom) ? nom + " (" + titre.toLowerCase() + ")" : nom, image, dit, { ligne: el("label", { class: "ge-choix" }, imageMc(image), el("span", { texte: nom }), attend, champ), champ, attend },
         (v) => selectionner(champ, valeurs.some((x) => x[0] === v) || v === undefined ? valeurs : [...valeurs, [v, dit(v)]].sort((a, b) => a[0] - b[0]), v));
     };
+    const tuileServeur = el("section", { class: "ge-tuile" }, el("div", { class: "ge-grille" }, SERVEUR.filter(([k]) => mc || k === "arretVide").map(([k, nom, duMinecraft, duPalworld]) => { const image = mc ? duMinecraft : duPalworld, b = bascule(image, nom, (v) => vouloir(k, v)); return suivre(k, nom, image, ouiNon, b, (v) => { b.champ.checked = !!v; }); }), choix("", [...RETOURS, mc ? "distanceSimulation" : objetPal("ItemChest_02")])));
     const parDefaut = bouton("Réglages par défaut", () => { erreur = null; for (const [k, v] of ecarts()) { if (v === actuelle(k)) delete voulus[k]; else voulus[k] = v; } montrer(); });
     // La difficulté de Palworld n'est pas un réglage : elle en remplit plusieurs.
     const niveau = el("select", { class: "ge-champ" });
@@ -540,12 +544,11 @@
       const attente = m.enMarche && lus ? lus.redemarrage || [] : [];
       for (const s of suivis) {
         if (!s.ligne) continue;
-        const v = voulue(s.cle), hardcore = s.cle === "difficulte" && !!actuelle("hardcore"), fige = s.cle === "bedrock" && !!lus && (lus.bedrockFige || !permis);
-        s.ligne.hidden = (combats && s.cle !== "arretVide") || (!!lus && v === undefined);   // pas dans cette version de Minecraft
+        const v = voulue(s.cle), hardcore = s.cle === "difficulte" && !!actuelle("hardcore"), fige = !!lus && (s.cle === "bedrock" ? lus.bedrockFige || !permis : s.cle === "retours" && !(permis && c.peut("sauvegardes")));
+        s.ligne.hidden = (combats && s.cle !== "arretVide" && s.cle !== "retours") || (!!lus && v === undefined);   // pas dans cette version de Minecraft
         s.montre(v);
-        // Éteindre ou non, et Bedrock, ne touchent pas au monde : possibles à tout moment.
-        s.champ.disabled = hardcore || fige || !(s.cle === "arretVide" || s.cle === "bedrock" ? lus && m.ouvert && !envoi : actif);
-        s.ligne.title = hardcore ? "Hardcore : toujours difficile" : fige && permis ? "Ce serveur garde ses plugins tels quels" : "";
+        s.champ.disabled = hardcore || fige || !(A_PART.includes(s.cle) ? lus && m.ouvert && !envoi : actif);
+        s.ligne.title = hardcore ? "Hardcore : toujours difficile" : fige && permis && s.cle === "bedrock" ? "Ce serveur garde ses plugins tels quels" : "";
         s.attend.hidden = s.cle in voulus || !(attente.includes(s.cle) || (s.cle === "bedrock" && !!lus && m.enMarche && lus.bedrockAttend));
       }
       if (mc && !neuf) dessinerLigne(ligne, { nom: nomDe(c), description: m.enLigne || !lus ? voulue("description") || "" : null, logo: voulue("logo"), joueurs: ((m.mode === "autre" ? (c.serveur.hebergeur || {}).joueurs : e && e.joueurs) || []).length, max: voulue("joueursMax") || (e && e.maxJoueurs) || 20 });
@@ -564,7 +567,7 @@
       barreEnCours = liste.length ? barre : null;
       if (!liste.length) { puces = null; return; }
       occuper(garder, envoi); annuler.disabled = envoi;
-      if (!envoi) garder.disabled = !m.ouvert || (!actif && liste.some((s) => s.cle !== "arretVide" && s.cle !== "bedrock"));
+      if (!envoi) garder.disabled = !m.ouvert || (!actif && liste.some((s) => !A_PART.includes(s.cle)));
       dit.classList.toggle("rouge", !!erreur);
       dit.textContent = erreur || (liste.length > 1 ? liste.length + " changements pas enregistrés" : "1 changement pas enregistré");
       const tri = [...liste].sort((x, y) => attendra(y.cle) - attendra(x.cle)), k = JSON.stringify([envoi, tri.map((s) => [s.cle, s.de || actuelle(s.cle), s.a || voulus[s.cle], attendra(s.cle)])]);
@@ -582,6 +585,7 @@
       if (v.bedrock === false) l.push({ image: icone("Bedrock"), texte: "Les joueurs Bedrock et console ne pourront plus entrer", detail: "Leurs personnages restent gardés, si tu les remets un jour." });
       const version = window.CloudexServeur.version();
       if (v.bedrock && version) l.push(...(await C.alertesPaper(version, true)).filter((x) => x.image.endsWith("Bedrock")));
+      if (v.retours < actuelle("retours")) l.push({ image: mc ? PNG + IMAGES.distanceSimulation : objetPal("ItemChest_02"), risque: true, texte: v.retours ? "Les versions plus anciennes sont effacées pour de bon" : "Plus personne ne pourra revenir en arrière", detail: v.retours ? "Le monde actuel ne change pas." : "Les versions gardées sont effacées pour de bon. Le monde actuel ne change pas." });
       if (mc && v.difficulte === "peaceful") l.push({ image: icone("Creeper_Head"), risque: true, texte: "Les monstres déjà là disparaissent", detail: "Même ceux qui ont un nom. Ils ne reviennent pas si tu remontes la difficulté." });
       return l;
     }
@@ -602,13 +606,15 @@
       const fait = (...cles) => { for (const k of cles) { poses[k] = v[k]; delete voulus[k]; } };
       try {
         if ("arretVide" in v) { await c.ordre("arretVide", { actif: v.arretVide }); fait("arretVide"); }
+        if ("retours" in v) { await c.ordre("retours", { retours: v.retours }, 30000); fait("retours"); }
         if ("bedrock" in v) {
           const r = await c.ordre("bedrock", { actif: v.bedrock }, 70000);
           if (r.enMarche) { attend++; lus.bedrockAttend = !lus.bedrockAttend; }
           fait("bedrock");
           if (!r.pret) dire(r.panne ? "Panne temporaire chez GeyserMC : les joueurs Bedrock pourront entrer plus tard, sans rien refaire." : "Les joueurs Bedrock pourront entrer un peu plus tard, le temps d’un téléchargement.");
         }
-        const { arretVide, bedrock, logo: image, ...valeurs } = v, reste = Object.keys(v).filter((k) => k !== "arretVide" && k !== "bedrock");
+        const { logo: image, ...valeurs } = v, reste = Object.keys(v).filter((k) => !A_PART.includes(k));
+        for (const k of A_PART) delete valeurs[k];
         if (reste.length) {
           const r = await c.ordre("reglagesChanger", { valeurs, ...(image !== undefined ? { logo: image.split(",")[1] || "" } : {}) }, 170000);
           const plus = r.redemarrage || [];
@@ -616,7 +622,7 @@
           lus.redemarrage = (lus.redemarrage || []).filter((k) => !(k in v)).concat(plus);
           fait(...reste);
         }
-        dire(!enMarche || total === ("arretVide" in v ? 1 : 0) ? "Enregistré" : !attend ? "Changé en jeu" : attend < total ? "Changé en jeu, le reste au prochain démarrage" : "Enregistré, au prochain démarrage du serveur");
+        dire(!enMarche || total === ("arretVide" in v) + ("retours" in v) ? "Enregistré" : !attend ? "Changé en jeu" : attend < total ? "Changé en jeu, le reste au prochain démarrage" : "Enregistré, au prochain démarrage du serveur");
       } catch (e) { erreur = "Pas enregistré. " + e.message; }
       envoi = false; montrer();
     }
@@ -699,7 +705,7 @@
       occuper(relire, lecture);
       const l = (lues && lues.liste) || [], enMarche = m.mode === "moi" && !!m.g.retourEnMarche && c.etat.etat === "enligne" && !c.etat.passage, permis = c.peut("sauvegardes"), possible = permis && (m.libre || enMarche) && !retour;
       const raison = possible ? "" : !m.ouvert ? "Cloudex est fermé" : !permis ? "Tu n’as pas la permission" : m.hote ? m.hote + " héberge. Possible quand le serveur sera éteint" : m.mode === "moi" && m.enMarche && !m.g.retourEnMarche ? "Arrête d’abord le serveur" : "Réessaie dans un instant";
-      const texte = refus || (!lues ? "Chargement…" : lues.cloudMuet ? "Le cloud ne répond pas. Seules les sauvegardes de ce PC sont là." : !l.length ? "Aucune sauvegarde pour l’instant. La première arrive quelques minutes après le démarrage du serveur." : !permis ? "refus" : m.mode === "moi" && m.enMarche && !m.g.retourEnMarche ? "Arrête le serveur pour revenir à une sauvegarde." : "");
+      const texte = refus || (!lues ? "Chargement…" : lues.retours === 0 ? "Les retours en arrière sont désactivés sur ce serveur." + (l.length ? " Restent les parties mises de côté sur ce PC." : "") : lues.cloudMuet ? "Le cloud ne répond pas. Seules les sauvegardes de ce PC sont là." : !l.length ? "Aucune sauvegarde pour l’instant. La première arrive quelques minutes après le démarrage du serveur." : !permis ? "refus" : m.mode === "moi" && m.enMarche && !m.g.retourEnMarche ? "Arrête le serveur pour revenir à une sauvegarde." : "");
       if (note.dataset.dit !== texte) { note.dataset.dit = texte; note.replaceChildren(texte === "refus" ? C.avisRefus("sauvegardes") : texte); }
       note.hidden = !texte;
       taille.hidden = !lues || !lues.taillePc;

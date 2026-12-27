@@ -70,14 +70,14 @@
   // ?stockage=plein|presque|ok : Mon compte > Stockage (installation guidée) ; expire : connexion à Cloudflare
   // expirée ; ancien : Worker d'avant cette page ; refus : le changement de jours échoue.
   const sto = params.get("stockage");
-  let joursSto = 30, cacheSto = 1.2e9, stoExpire = sto === "expire";
+  let cacheSto = 1.2e9, stoExpire = sto === "expire";
   // ?manques=exact|recul|impossible|occupe : des fichiers du monde effacés dans R2, et ce que « Réparer » y trouve.
   // ?cloudPerdu=registre|seau : la liste des serveurs ou le stockage effacé (&joueur : vu par quelqu'un qui n'est pas l'admin).
   let manques = params.get("manques"), reparation = false, cloudPerdu = params.get("cloudPerdu");
-  const PART_STO = { 3: .13, 7: .3, 14: .55, 30: 1, 90: 1 }, ECHELLE_STO = sto === "presque" ? .36 : sto === "ok" ? .1 : 1;
-  const placeSto = () => serveurs.concat({ id: "vieux", nom: "Ancien monde", supprime: true }).map((s, i) => ({ id: s.id, nom: s.nom, supprime: !!s.supprime, monde: [3.1e9, 1.9e9, 6e8, 2e8][i % 4] * ECHELLE_STO,
-    versions: Object.fromEntries([3, 7, 14, 30, 90].filter((j) => j <= joursSto).map((j) => [j, [11.1e9, 4.9e9, 2.3e9, 6e8][i % 4] * PART_STO[j] * ECHELLE_STO])) }));
-  const totalSto = () => placeSto().reduce((n, s) => n + s.monde + s.versions[joursSto], 0);
+  const PART_STO = { 0: .01, 1: .05, 7: .3, 30: 1 }, ECHELLE_STO = sto === "presque" ? .36 : sto === "ok" ? .1 : 1;
+  const placeSto = () => serveurs.concat({ id: "vieux", nom: "Ancien monde", supprime: true }).map((s, i) => ({ id: s.id, nom: s.nom, supprime: !!s.supprime, monde: [3.1e9, 1.9e9, 6e8, 2e8][i % 4] * ECHELLE_STO, retours: [30, 1, 7, 0][i % 4],
+    versions: Object.fromEntries([0, 1, 7, 30].filter((j) => j <= [30, 1, 7, 0][i % 4]).map((j) => [j, [11.1e9, 4.9e9, 2.3e9, 6e8][i % 4] * PART_STO[j] * ECHELLE_STO])) }));
+  const totalSto = () => placeSto().reduce((n, s) => n + s.monde + s.versions[s.retours], 0);
   const posterSto = (m) => poster(Object.assign({ type: "stockage" }, m));
   const cloudflareSto = () => { posterSto({ cloudflare: stoExpire ? { erreur: null } : { mondes: totalSto(), envois: 312000, lectures: 1400000, appels: 18400 } }); envoyerEtat(); };
   // ?direct=actif|parefeu : connexion directe chez l'hôte (parefeu : « Héberger » ouvre la fenêtre d'étapes).
@@ -482,7 +482,7 @@
     },
     stockage() {
       plusTard(500, cloudflareSto);
-      plusTard(900, () => posterSto({ serveurs: sto === "ancien" ? null : { jours: joursSto, choix: [3, 7, 14, 30, 90], serveurs: placeSto() } }));
+      plusTard(900, () => posterSto({ serveurs: sto === "refus" ? null : { jours: 30, serveurs: placeSto() }, ...(sto === "refus" ? { erreurServeurs: "le cloud ne répond pas" } : {}) }));
       plusTard(700, () => posterSto({ pc: { disque: "C:", total: 953e9, libre: 442e9, mondes: 21e9, sauvegardes: 18.3e9, cache: cacheSto } }));
     },
     site(m) {
@@ -498,14 +498,6 @@
         if (casSite === "pris") etape(500, () => posterSite({ erreur: "quelque chose utilise déjà " + s + ". Choisis un autre nom" }));
         else etape(500, () => { posterSite({ attend: "certificat" }); etape(params.has("lent") ? 60000 : 1500, () => fini(s)); });
       }
-    },
-    stockageJours(m) {
-      plusTard(900, () => {
-        if (sto === "refus") { posterSto({ erreurServeurs: "le cloud ne répond pas" }); return; }
-        joursSto = m.jours;
-        posterSto({ serveurs: { jours: joursSto, choix: [3, 7, 14, 30, 90], serveurs: placeSto() } });
-        cloudflareSto();
-      });
     },
     stockageReconnecter() { plusTard(700, () => { stoExpire = false; actions.stockage(); }); },
     viderCache() { plusTard(500, () => { cacheSto = 0; posterSto({ pc: { disque: "C:", total: 953e9, libre: 443.2e9, mondes: 21e9, sauvegardes: 18.3e9, cache: 0 } }); }); },

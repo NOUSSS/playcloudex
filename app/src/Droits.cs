@@ -19,7 +19,7 @@ namespace Cloudex
         // Vérifié avant tout ordre du site (ExecuterOrdre), sur le serveur visé. « inviter » le fait lui-même : il ne l'affiche pas.
         static readonly Dictionary<string, string> DroitsDesOrdres = new Dictionary<string, string>
         {
-            { "heberger", "heberger" }, { "prendre", "heberger" }, { "commande", "console" }, { "reglagesChanger", "reglages" }, { "bedrock", "reglages" },
+            { "heberger", "heberger" }, { "prendre", "heberger" }, { "commande", "console" }, { "reglagesChanger", "reglages" }, { "bedrock", "reglages" }, { "retours", "reglages" },
             { "sauvegardeRevenir", "sauvegardes" }, { "modsChanger", "mods" }, { "modpackChanger", "mods" }, { "logicielChanger", "mods" }, { "joueurGerer", "joueurs" }, { "memeJoueur", "joueurs" }
         };
         readonly Dictionary<string, Dictionary<string, object>> droitsServeurs = new Dictionary<string, Dictionary<string, object>>();

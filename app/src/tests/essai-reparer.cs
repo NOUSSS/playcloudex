@@ -89,7 +89,7 @@ class EssaiReparer : EssaiCommun
         {
             Faire(Synchro, "Recuperer", Faire(Synchro, "Analyser", true), Faire(Synchro, "Telecharger", Generation()), System.Threading.CancellationToken.None);
         }
-        // Une sauvegarde de fin de partie du dossier tel qu'il est.
+        // Une partie mise de côté, du dossier tel qu'il est.
         public void Sauver()
         {
             // Creer écrit ses chemins avec « \ » : sous Linux, une copie à plat le lui donne.
@@ -102,7 +102,7 @@ class EssaiReparer : EssaiCommun
                 Directory.CreateDirectory(source);
                 foreach (var c in chemins) File.Copy(Chemin(c), Path.Combine(source, c.Replace('/', '\\')));
             }
-            Statique("SauvegardesLocales", "Creer", Sauvegardes, "auto", source, Fichiers(chemins), 0L, Nom, null);
+            Statique("SauvegardesLocales", "Creer", Sauvegardes, "conflit", source, Fichiers(chemins), 0L, Nom, null);
         }
     }
 
@@ -160,6 +160,32 @@ class EssaiReparer : EssaiCommun
         long g1 = hote.Jouer(v1);
         pote.Recevoir();
         Cas("monde envoyé et reçu, rien ne manque", g1 > 0 && Manques() == 0 && File.Exists(pote.Chemin(r0)));
+
+        // 0. « Libérer » la place de ce PC (Place) : seulement ce que le cloud a, entier, et tout en revient.
+        string codeIci = (string)codes["essai"];
+        Func<string> refusPlace = () => (string)Statique("Place", "Refus", pote.Synchro, codeIci);
+        pote.Poser("joueur-ancien.zip", Hasard(50, 9));
+        pote.Poser(joueur, Hasard(500, 6));
+        bool pasEnvoye = refusPlace() != null;
+        pote.Poser(joueur, v1[joueur]);
+        var enAttente = pote.Synchro.GetType().GetField("EnvoiEnAttente");
+        enAttente.SetValue(pote.Synchro, true);
+        bool attend = refusPlace() != null;
+        enAttente.SetValue(pote.Synchro, false);
+        bool permis = refusPlace() == null;
+        Effacer("essai", ancienne);
+        Local("POST", "/essai/avancer?s=61");
+        Statique("Reparation", "Demander", null, null);
+        bool abime = refusPlace() != null;
+        Reparer(hote, false, false);
+        Cas("libérer : refusé pour une partie pas envoyée, un envoi en attente ou un monde abîmé au cloud", pasEnvoye && attend && permis && abime && refusPlace() == null);
+        pote.Sauver();
+        Statique("Place", "Effacer", pote.Synchro, true);
+        Cas("libérer : le monde et les copies partent, l'archive posée à la main reste", Directory.GetFileSystemEntries(pote.Racine).Length == 1
+            && !Directory.Exists(Path.Combine(pote.Sauvegardes, "objets")) && File.Exists(pote.Chemin("joueur-ancien.zip")));
+        pote.Recevoir();
+        Cas("libérer : le monde revient du cloud à l'identique", v1.All(f => File.ReadAllBytes(pote.Chemin(f.Key)).SequenceEqual(f.Value)) && refusPlace() == null);
+        File.Delete(pote.Chemin("joueur-ancien.zip"));
 
         // 1. Effacé dans R2, encore dans le dossier de ce PC, sous un index qui dit autre chose.
         Effacer("essai", ancienne);
