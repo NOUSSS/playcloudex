@@ -941,6 +941,8 @@ namespace Cloudex
             Etape("lancement", mods != null ? "Premier lancement du modpack (quelques minutes)…" : importe ? "Paper ouvre le monde…" : Pvp ? "Premier lancement du serveur (création des cartes)…" : "Premier lancement de Paper (création du monde)…", 0, 0);
             var infos = new ProcessStartInfo(Java21.Pour(mods),
                 "-Xms1G -Xmx" + (mods == null ? 2 : FenetrePrincipale.MemoireJavaGo(mods)) + "G -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dterminal.jline=false -Dterminal.ansi=false "
+                    // Paper laisse 30 s pour couper avant de convertir un monde sans copie : ici, c'est déjà une copie.
+                    + (importe ? "-Dpaper.disableMigrationDelay=true " : "")
                     + (mods == null ? "-jar server.jar" : Logiciels.Arguments(mods)) + " --nogui")
             {
                 WorkingDirectory = temp,
@@ -980,7 +982,7 @@ namespace Cloudex
                 // Ligne vide : absorbe un éventuel BOM, sinon « stop » ne serait pas reconnu.
                 try { entree.WriteLine(); }
                 catch { }
-                // Un monde importé peut être à convertir : Paper attend déjà 30 s avant de s'y mettre.
+                // Un monde importé peut être à convertir d'abord, sur un disque lent.
                 var limite = DateTime.Now.AddMinutes(importe ? 30 : mods != null ? 20 : 5);
                 while (!pret.IsSet && !p.HasExited && DateTime.Now < limite && !Annulation.IsCancellationRequested) pret.Wait(500);
                 bool ok = pret.IsSet;
