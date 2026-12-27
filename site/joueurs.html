@@ -211,8 +211,8 @@
       if (!l) { racine.replaceChildren(el("p", { class: "ge-attend-pc" }, refus || el("span", { class: "ge-roue" }), !refus && "Lecture des joueurs", refus && el("button", { type: "button", class: "pl-bouton", texte: "Réessayer", clic: () => { refus = ""; lire(); } }))); return; }
       const libres = l.filter((j) => !j.banni), dehors = libres.filter((j) => !j.enJeu), filtres = dehors.filter((j) => j.nom.toLowerCase().includes(terme.toLowerCase()));
       const tape = document.activeElement === cherche;
-      racine.replaceChildren(...[peutEtre(), section("En jeu", libres.filter((j) => j.enJeu), "Personne en ce moment.", null, inviter),
-        !palworld() && dehors.length > 0 && section("Déjà venus", filtres, "Aucun joueur de ce nom.", dehors.length > 12 && cherche), refuses(), section("Bannis", l.filter((j) => j.banni))].filter(Boolean));
+      racine.replaceChildren(...[peutEtre(), section("En jeu", libres.filter((j) => j.enJeu), "Personne en ce moment.", null, inviter), refuses(),
+        !palworld() && dehors.length > 0 && section("Déjà venus", filtres, "Aucun joueur de ce nom.", dehors.length > 12 && cherche), section("Bannis", l.filter((j) => j.banni))].filter(Boolean));
       if (tape) cherche.focus();
     }
     const cherche = el("input", { class: "jo-cherche", type: "search", "aria-label": "Chercher un joueur", placeholder: "Chercher un joueur", autocomplete: "off" });
