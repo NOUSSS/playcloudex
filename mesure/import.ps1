@@ -35,7 +35,8 @@ function Importer($e, $n, $m, $annuler) {
   $s = "$W\s-$e-$n"; if (Test-Path $s) { Remove-Item $s -Recurse -Force }; Copy-Item "$W\modele" $s -Recurse
   $a = Empreinte $m; $l = & "$W\$e\import.exe" "$W\$e\Cloudex.exe" $m $s 26.3 @annuler; $b = Empreinte $m
   $j = "$(Get-Content "$s\logs\latest.log" -Raw -ErrorAction SilentlyContinue)"
-  Write-Host "$e $n $l ; original $(if ($a -eq $b) { 'intact' } else { 'TOUCHE' }) ; pause sautée $($j -match 'delay disabled') ; $([regex]::Match($j, 'Done \([\d.]+s').Value)"
+  $pret = [regex]::Match($j, 'Done \([\d.]+s').Value
+  Write-Host "$e $n $l ; original $(if ($a -eq $b) { 'intact' } else { 'TOUCHE' }) ; pause sautée $($j -match 'delay disabled') ; $pret"
   if ($a -ne $b) { $script:mal++ }
   $s
 }
@@ -48,7 +49,8 @@ if ($Cas -eq 'temps') {
     foreach ($e in 'avant', 'apres') { $s = Importer $e $v "$W\g-$v\world" @() ; python -I mesure\reperes.py "$s\world" }
     # Relancé comme un hébergement, sans l'option : plus rien à convertir.
     Push-Location $s; $h = 'stop' | & "$java\bin\java.exe" -Xmx2G -jar server.jar --nogui; Pop-Location
-    Write-Host "hébergement ensuite : $(@($h -match 'migration|Starting upgrade').Count) ligne de conversion ; $([regex]::Match(($h -join ' '), 'Done \([\d.]+s').Value)"
+    $pret = [regex]::Match(($h -join ' '), 'Done \([\d.]+s').Value
+    Write-Host "hébergement ensuite : $(@($h -match 'migration|Starting upgrade').Count) ligne de conversion ; $pret"
   }
   $s = Importer 'apres' '1.16.5' "$W\g-1.16.5\world" @('3')
   foreach ($k in 1..8) { foreach ($x in '', '\DIM-1', '\DIM1') { New-Item "$W\fab\$k$x\region" -ItemType Directory -Force | Out-Null; Copy-Item "$W\g-1.20.4\world$x\region\*.mca" "$W\fab\$k$x\region" } }
