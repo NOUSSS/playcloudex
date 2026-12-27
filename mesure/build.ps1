@@ -65,4 +65,4 @@ if ($env:QUOI -eq 'gene') {
   foreach ($i in 1..3) { Titre "un jeu que l'appli ne reconnaît pas, $i"; Write-Host "  seul                   $(& "$t\jeu.exe" 20)"
     PC apres $pc "$t\modele"; Banc $pc prepare { param($b, $p) while (-not (Test-Path "$p\app\serveurs\essai\aot\prochain\aot\essai")) { Start-Sleep -Milliseconds 200 }; for ($k = 0; -not $b.HasExited -and $k -lt 12; $k++) { $x = & "$t\jeu.exe" 10; if (-not $b.HasExited) { Write-Host "  pendant la préparation $x" } } } }
 }
-if ($script:rates) { throw "en échec : $($script:rates -join ', ')" }; 'Tout est bon'
+if ($script:rates) { throw "en échec : $($script:rates -join ', ')" }; 'Tout est bon'; exit 0
