@@ -19,6 +19,15 @@ for (const m of ["async void MajPluginsSeule()", "async void ChangerReglages(Dic
 appli("async Task<bool> EnvoyerEnJeu()", /await Enregistrer\("save-all"\);(?:.|\n)*\bSecondesAvantFlush\b(?:.|\n)*await Enregistrer\("save-all flush"\)(?:.|\n)*synchro\.Preparer\(/,
   "dans l'ordre : Enregistrer(\"save-all\"), l'attente SecondesAvantFlush, Enregistrer(\"save-all flush\"), puis synchro.Preparer");
 dire("« save-all flush »", (cs.match(/"save-all flush"/g) || []).length === 1, "il fige le jeu : une écriture du monde passe par EnvoyerEnJeu, qui le prépare");
+// Serveur neuf : le jeu se lance pendant le premier envoi, et la place n'est rendue qu'une fois tout arrivé.
+appli("async void Demarrer()", /generation == 0 && (?:.|\n)*await CommencerPremierEnvoi\(\)(?:(?!premierEnvoi)(?:.|\n))*LancerServeur\(\);/, "fait attendre le premier envoi (des jars, surtout) avant de lancer le jeu");
+appli("async Task<bool> CommencerPremierEnvoi()", /Cadence\.Joueurs = \(\) => [^;]*Etat\.EnLigne/, "ne limite plus l'envoi une fois le serveur en ligne : le ping des joueurs monte à plusieurs secondes");
+appli("async Task<bool> CommencerPremierEnvoi()", /\bpremierEnvoi = FinirPremierEnvoi\([^\n]*\);\n\s*return true;/, "attend la fin du premier envoi : le jeu attendrait avec lui");
+appli("async Task<bool> CommencerPremierEnvoi()", /\.Modde\) return null;/, "ne met plus Fabric et NeoForge à part : les joueurs n'auraient pas de mods à installer pendant l'envoi");
+appli("void SynchroniserAvantDemarrage(", /synchro\.Reconnaitre\(generation\);(?:.|\n)*synchro\.Local;/, "ne reconnaît plus un envoi de ce PC dont la réponse s'est perdue : la partie serait mise de côté");
+appli("public Manifeste Publier(", /sansReponse\.Add\(/, "ne note plus ce qu'il publie : une réponse perdue ne serait jamais reconnue");
+appli("public static void EnvoyerObjet(", /Cadence\.Attendre\(bloc\)/, "envoie sans limite pendant une partie : le ping des joueurs monte à plusieurs secondes");
+appli("async Task Liberer(bool passer, bool ajour = false)", /await premierEnvoi;\n(?:.|\n)*jeton = null;/, "rend la place avant la fin du premier envoi : le serveur ne serait que sur ce PC");
 
 // Le serveur d'un autre cloud ne lance ni ne pose rien ici sans un oui donné sur ce PC.
 for (const m of ["async void Demarrer()", "async void PrendreRelais()", "async void RevenirA(string id)", "async void Reparer(string accord)", "async void Rattraper()", "void RecevoirDAvance(DateTime t)",
