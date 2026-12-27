@@ -365,9 +365,9 @@ class EssaiEnvoiDifference : EssaiCommun
 
         Local("POST", "/essai/mode?m=page-troncons");
         var refusees = nuage.GetProperty("TronconsRefuses");
-        int refus = (int)refusees.GetValue(null, null);
+        int refusAvant = (int)refusees.GetValue(null, null);
         Cas("hors marche : une page à la place de la différence, la région arrive entière, le refus est compté et noté au journal (voir RecupererTroncons)",
-            recevoir(synchroIci, racineIci, avantHors, monde) && (int)refusees.GetValue(null, null) == refus + 1 && journal.Any(t => t.Contains("tronçons refusée 1 fois")));
+            recevoir(synchroIci, racineIci, avantHors, monde) && (int)refusees.GetValue(null, null) == refusAvant + 1 && journal.Any(t => t.Contains("tronçons refusée 1 fois")));
 
         Local("POST", "/essai/mode?m=");
 
