@@ -55,7 +55,7 @@
   .po-mots span { display: grid; place-items: center; height: 44px; overflow: hidden; background: var(--puits); border: 2px solid var(--filet); border-radius: 4px; font-size: 16px; user-select: text; }
   button.po-mots { grid-template-columns: repeat(4, minmax(0, 1fr)) 24px; width: 100%; padding: 0; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
   button.po-mots span { transition: background-color .2s; } button.po-mots:hover span, button.po-mots:focus-visible span { background: var(--survol); }
-  .po-mots i { display: grid; place-items: center; } .po-mots svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .po-mots .po-fin { grid-column: 1 / 5; } .po-mots i { grid-area: 1 / 5; display: grid; place-items: center; } .po-mots svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   /* Toute la ligne se copie d'un clic. */
   .po-lien { display: flex; align-items: center; gap: 8px; width: 100%; height: 40px; margin-top: 16px; padding: 0 12px; background: var(--puits); border: 2px solid var(--filet); border-radius: 4px; color: var(--texte); text-align: left; cursor: pointer; transition: background-color .2s, border-color .2s; }
   .po-lien code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 14px/36px var(--police); }
@@ -91,7 +91,7 @@
   }
   @media (max-width: 600px) {
     .po-jauges { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .po-mots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .po-mots { grid-template-columns: repeat(2, minmax(0, 1fr)); } .po-mots .po-fin { grid-column: 1 / 3; }
     button.po-mots { grid-template-columns: repeat(2, minmax(0, 1fr)) 24px; } .po-mots i { grid-area: 1 / 3 / 3; }
     .po-place .po-detail { display: none; }
   }
@@ -358,8 +358,8 @@
       if (e === "installe") return quitter(e, sansCode ? "Ça continue dans Cloudex" : "Installe Cloudex", el("ol", { class: "po-pas" },
         el("li", {}, "Dézippe Cloudex.zip.", el("small", { texte: "Il est dans tes téléchargements. Mets le dossier où tu veux, par exemple dans Documents." })),
         el("li", {}, "Ouvre Cloudex.exe.", el("small", { texte: "Si Windows a protégé ton PC : « Informations complémentaires », puis « Exécuter quand même »." })),
-        !sansCode ? el("li", {}, "Reviens ici.", el("small", {}, bouton("Ouvrir Cloudex", "principal", () => { suivi = ""; attend = 0; f.classList.remove("po-suite"); appeler(); }))) : !visiteur && CHEZ && el("li", { texte: "Choisis « Retrouver mes serveurs » et tape ta phrase." }),
-        sansCode && el("li", {}, "Suis sa fenêtre.", el("small", { texte: (CHEZ ? "" : !avecCode ? "Tes serveurs reviennent si Cloudex était déjà sur ce PC. Sinon, " + (visiteur ? "il te faudra le lien d’invitation de ton pote. " : "choisis « Retrouver mes serveurs » et tape ta phrase. ") : heberge ? "Elle démarre le serveur toute seule. " : "") + FERMER }))), erreur,
+        !sansCode ? el("li", {}, "Reviens ici.", el("small", {}, bouton("Ouvrir Cloudex", "principal", () => { suivi = ""; attend = 0; f.classList.remove("po-suite"); appeler(); }))) : !visiteur && CHEZ && el("li", { texte: "Choisis « Retrouver mes serveurs »." }),
+        sansCode && el("li", {}, "Suis sa fenêtre.", el("small", { texte: (CHEZ ? "" : !avecCode ? "Tes serveurs reviennent si Cloudex était déjà sur ce PC. Sinon, " + (visiteur ? "il te faudra le lien d’invitation de ton pote. " : "choisis « Retrouver mes serveurs ». ") : heberge ? "Elle démarre le serveur toute seule. " : "") + FERMER }))), erreur,
         el("button", { type: "button", class: "po-encore", texte: "Télécharger à nouveau", clic: (ev) => telecharger(ev.currentTarget) }));
       const fin = (...b) => el("div", { class: "pl-fin" }, bouton("Annuler", "", () => f.close()), ...b), suite = visiteur ? "La page se rouvre connectée" + (heberge ? ", et le serveur démarre tout seul." : ".") : "Reste ici, le serveur démarre tout seul juste après.";
       const contenu = e === "ouvre" ? ["Cloudex démarre", el("p", { texte: "Si le navigateur demande, accepte d’ouvrir Cloudex. " + suite }), roue("En attente de Cloudex…"), erreur, fin(bouton("Installer Cloudex", "", telecharger))]
@@ -571,9 +571,9 @@
     return false;
   }
   function autrePhrase() {
-    const champ = el("input", { "aria-label": "Phrase de compte", autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "200", placeholder: "Les 4 mots de ta phrase" });
+    const champ = el("input", { "aria-label": "Phrase de compte", autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "200", placeholder: "Ta phrase en entier" });
     const erreur = zoneErreur(), b = el("button", { class: "pl-bouton principal" }, el("span", { texte: "Utiliser" })), form = el("form", {}, champ, erreur, b), p = pcPour("compteRejoindre");
-    fenetre({ titre: "J’ai déjà une phrase", texte: (p ? p.nom : "Ton PC") + " passe dans ce compte et garde ses serveurs.", contenu: form });
+    fenetre({ titre: "J’ai déjà une phrase", texte: "Elle est sur ton autre PC.", contenu: el("div", {}, C.chemin("Sécurité"), form, el("p", { class: "po-note", texte: (p ? p.nom : "Ton PC") + " passe dans ce compte et garde ses serveurs." })) });
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const phrase = champ.value.trim();
@@ -598,9 +598,12 @@
   };
   // Une fois montrée, elle se copie d'un clic.
   const COPIE = '<svg viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>', FAIT = '<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>';   // copy et check de Lucide
+  // La fin (« @cloudex-… », installation guidée) dit à un PC neuf où est le compte : montrée avec les mots, elle se note avec eux.
   function casesMots(phrase) {
-    if (!phrase) return el("div", { class: "po-mots" }, Array.from({ length: 4 }, () => el("span", { texte: "••••" })));
-    const icone = el("i", { "aria-hidden": "true" }), b = el("button", { type: "button", class: "po-mots", title: "Copier la phrase" }, phrase.split(/[ @]/).slice(0, 4).map((texte) => el("span", { texte })), icone);
+    const [mots, fin] = phrase ? phrase.split("@") : ["•••• •••• •••• ••••", CHEZ.slice(1)];
+    const cases = [...mots.trim().split(" ").map((texte) => el("span", { texte })), fin && el("span", { class: "po-fin", texte: "@" + fin })];
+    if (!phrase) return el("div", { class: "po-mots" }, cases);
+    const icone = el("i", { "aria-hidden": "true" }), b = el("button", { type: "button", class: "po-mots", title: "Copier la phrase" }, cases, icone);
     icone.innerHTML = COPIE;
     b.addEventListener("click", async () => {
       try { await navigator.clipboard.writeText(phrase); } catch (e) { return; }
@@ -629,7 +632,7 @@
       if (!r) return;
       C.garder();   // le site ferme l'ancien compte, cette page passe dans le nouveau
       document.querySelectorAll("dialog.pl-fen").forEach((x) => x.close());
-      const lue = new Promise((ok) => fenetre({ titre: "Ta nouvelle phrase", texte: "Note ces 4 mots. Tape-les sur tes autres PC pour y retrouver ton compte Cloudex.", contenu: casesMots(r.phrase), boutons: [{ texte: "C’est noté", style: "principal" }] }).addEventListener("close", ok));
+      const lue = new Promise((ok) => fenetre({ titre: "Ta nouvelle phrase", texte: "Note-la en entier. Tes autres PC te la demanderont.", contenu: casesMots(r.phrase), boutons: [{ texte: "C’est noté", style: "principal" }] }).addEventListener("close", ok));
       const entree = entrerAvec(r.phrase);
       await lue;
       dire("Cette page se reconnecte…");
@@ -658,7 +661,7 @@
     };
     tout.append(couper("Tout déconnecter sauf cette page", "autres"));
     connexions.append(el("li", {}, roue("Un instant…")));
-    fenetre({ titre: "Sécurité", contenu: el("div", { class: "se" }, titre("Phrase de compte", "Ces 4 mots sont le mot de passe de ton compte Cloudex. Ils ramènent tes serveurs sur un autre PC."), blocPhrase(), titre("Connectés au site"), connexions, tout, partAdmin, erreur), boutons: [{ texte: "Fermer" }] });
+    fenetre({ titre: "Sécurité", contenu: el("div", { class: "se" }, titre("Phrase de compte", "Elle ramène tes serveurs sur un autre PC. Garde-la pour toi."), blocPhrase(), titre("Connectés au site"), connexions, tout, partAdmin, erreur), boutons: [{ texte: "Fermer" }] });
     lire(fetch("/api/compte/securite").then((r) => r.json())).then(montrer).catch((e) => { connexions.replaceChildren(); erreur.textContent = e.message; });
     if (pcPour("adminsLire")) auPc("adminsLire").then(montrerAdmins, () => {});
   }
@@ -668,12 +671,14 @@
     if (!l || !l.d) return el("b", { "aria-hidden": "true", texte: (a.nom || "?").slice(0, 1).toUpperCase() });
     const s = svg("<path/>", 24); s.firstChild.setAttribute("fill", l.couleur || "currentColor"); s.firstChild.setAttribute("d", l.d); return s;
   };
-  const agents = () => fenetreCompte("Agents IA", "Ajoute cette adresse à ton agent. Il lira tes serveurs, sans rien pouvoir y changer.", function dessiner(zone, c) {
+  const agents = () => fenetreCompte("Agents IA", "Ajoute cette adresse à ton agent (connecteur MCP). Il lit tes serveurs et y construit si tu le lui demandes, là où l’admin a autorisé l’IA.", function dessiner(zone, c) {
     const erreur = zoneErreur();
     zone.replaceChildren(el("div", { class: "po-logos" }, (c.exemples || []).map(logoAgent)), c.mcp ? aCopier(c.mcp) : "", el("ul", { class: "po-agents" }, (c.agents || []).map((a) => el("li", {}, logoAgent(a),
       el("span", {}, a.nom || "Agent", el("small", { texte: a.relie ? "Relié le " + new Date(a.relie).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) : "" })),
       bouton("Couper", "", async (b) => { const r = await faire(b, erreur, () => auPc("compteCouper", { agent: a.id })); if (r) dessiner(zone, { ...c, ...r }); })))), erreur);
   });
+
+  C.agentsIa = agents;   // réglage « Autoriser l’IA », gestion.html
 
   // ---------- stockage : l'admin d'une installation guidée ----------
   // R2 : 10 Go gratuits, puis 0,0185 $ par Go commencé et par mois (mêmes calculs que l'appli, app/ui/index.html).
@@ -737,13 +742,13 @@
     const lignes = el("div", { class: "po-lignes" });
     const ligne = (ordre, image, nom, valeur, clic) => { if (ordre && !pcPour(ordre)) return; const v = el("small", { texte: valeur || "" }); const b = el("button", { type: "button" }, el("img", { src: image, alt: "" }), el("span", { texte: nom }), v, icone.chevron()); b.addEventListener("click", () => clic(v)); lignes.append(b); };
     // Sur la page d'un serveur Palworld, des objets de Palworld.
-    const pal = surPalworld(), objet = (minecraft, palworld) => (pal ? "/api/objet-palworld?id=" + palworld : "/api/icone?nom=" + minecraft), moi = document.querySelector(".pl-compte img");
-    const ligneSecurite = () => ligne(null, objet("Name_Tag", "Consume_TreasureBoxKey03"), "Sécurité", "", securite);
+    const objet = C.objet, moi = document.querySelector(".pl-compte img");
+    const ligneSecurite = () => ligne(null, objet(...C.PHRASE), "Sécurité", "", securite);
     if (!p) { ligneSecurite(); return el("div", {}, el("p", { class: "po-note", texte: "Ouvre Cloudex sur un de tes PC pour changer ton compte." }), lignes); }
     const sans = sansMinecraft(p), pseudo = pseudoDe(p, sans);
     ligne("pseudo", sans ? (moi ? moi.src : "/api/pal?id=SheepBall") : "https://mc-heads.net/avatar/" + encodeURIComponent(pseudo || "MHF_Steve") + "/32", sans ? "Pseudo" : "Pseudo Minecraft", pseudo, (v) => changerPseudo({ ...p, [sans ? "pseudoPalworld" : "pseudo"]: v.textContent }, (t) => { v.textContent = t; }));
     ligne("codeAjouter", objet("Grass_Block", "PalSphere"), "Ajouter un serveur", "", () => ajouterServeur());
-    if (!telephone) ligne("ticketAppareil", objet("Ender_Pearl", "Consume_TreasureMap01"), "Relier un téléphone", "", relierTelephone);
+    if (!telephone) ligne("ticketAppareil", objet(...C.APPAREIL), "Relier un téléphone", "", relierTelephone);
     ligneSecurite();
     ligne("compteCouper", objet("Book_and_Quill", "Consume_TechnologyBook_G1"), "Agents IA", "", agents);
     ligne("stockageLire", LOGOS.cloudflare, "Stockage", "", stockage);

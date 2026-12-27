@@ -9,6 +9,7 @@ const workers = [
   { nom: "cloudex-serveurs", sources: ["app/src/worker/cloudex-serveurs.js", "app/src/worker/palworld.js", "app/src/worker/canal.js"], script: "app/src/worker/deployer.ps1", essais: ["API_CF", "API_DESEC", "API_DOH", "API_OAUTH"], guidee: ["VERSION"] },
   { nom: "cloudex-site", sources: ["site/worker.js"], script: "site/deployer.ps1", essais: [] },
   { nom: "cloudex-mcp", sources: ["app/src/worker/mcp.js", "app/src/worker/mcp-outils.js", "app/src/worker/mcp-monde.js"], script: "app/src/worker/deployer-mcp.ps1", essais: [] },
+  { nom: "cloudex-commun", sources: ["app/src/worker/commun.js"], script: "app/src/worker/deployer-commun.ps1", essais: [] },
   { nom: "cloudex-rapports", sources: ["app/src/worker/rapports.js"], script: "app/src/worker/deployer-rapports.ps1", essais: [] },
 ];
 let ok = 0, ko = 0;
@@ -39,10 +40,10 @@ for (const w of workers) for (const m of lire(w.script).matchAll(/name\s*=\s*'([
   ids.set(m[2], w.nom + "/" + m[1]);
 }
 // L'installation guidée (Installation.cs) monte les mêmes Workers d'après installation.json. Ce qui y
-// manque exprès : l'ancienne clé partagée, le jeton DNS, et sur le site le téléchargement de l'appli et l'adresse
+// manque exprès : l'ancienne clé partagée, le jeton DNS, le nom à l'adresse MCP commune (tiré de celui du Worker), et sur le site le téléchargement de l'appli et l'adresse
 // du cloud, tirée de son nom.
 const plan = JSON.parse(lire("app/src/worker/installation.json"));
-const absentes = ["CLE", "CF_DNS", "SEAU", "CODE_INVITATION", "EXEMPLE", "CLOUD"];
+const absentes = ["CLE", "CF_DNS", "SEAU", "CODE_INVITATION", "EXEMPLE", "CLOUD", "COMMUN"];
 for (const [i, nom] of [[0, "cloudex-serveurs"], [1, "cloudex-mcp"], [2, "cloudex-site"]]) {
   const p = plan.workers[i], w = workers.find((x) => x.nom === nom), declarees = new Set([...p.liaisons.map((l) => l.name), ...p.secrets]);
   verifie("installation guidée, " + p.nom + " : un nom qui n'est à aucune installation faite avec les scripts", !workers.some((x) => x.nom === p.nom));
