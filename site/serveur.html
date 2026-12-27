@@ -1487,7 +1487,7 @@
     if (!e) return;
     const dire = (b, t) => { const p = el("p", {}, el("b", { texte: b }), t); n.replaceChildren(tete({ nom: e.pseudo }), p); };
     // Un inconnu a pu taper ce pseudo : d'une autre connexion que cette page, pas de bouton à cliquer par erreur.
-    if (e.ici === false) return dire("Quelqu’un a essayé d’entrer avec " + e.pseudo + ", " + ilYa(e.quand) + ".", "C’est toi ? Ouvre cette page sur la connexion Internet où tu joues.");
+    if (e.ici === false) return dire("Quelqu’un a essayé d’entrer avec " + e.pseudo + ", " + ilYa(e.quand) + ".", e.plusieurs ? "Plusieurs connexions ont essayé. C’est toi ? Ouvre cette page sur celle où tu joues, ou Cloudex." : "C’est toi ? Ouvre cette page sur la connexion Internet où tu joues.");
     dire(e.pseudo + " n’a pas pu entrer, " + ilYa(e.quand) + ".", "Ce pseudo joue d’habitude depuis une autre connexion. Si c’est bien " + e.pseudo + ", laisse entrer.");
     const non = el("button", { classe: "bouton voile", type: "button", texte: "Ignorer" }), oui = el("button", { classe: "bouton principal", type: "button", texte: "Laisser entrer" });
     n.append(non, oui);
@@ -1499,6 +1499,7 @@
     }));
   }
   const REFUS_CESTMOI = { essai: "Reconnecte-toi dans Minecraft, puis reviens ici.", banni: "Cette connexion est bannie. Demande à l’hôte.", trop: "Trop d’essais. Attends une minute.",
+    plusieurs: "Plusieurs connexions ont essayé ce pseudo. Il faut ouvrir Cloudex sur le PC où on joue, puis se reconnecter.",
     garde: "Ce pseudo a les commandes du jeu. Ouvre Cloudex sur le PC où tu joues, puis reconnecte-toi." };
   // Page Joueurs aussi (joueurs.html), pour l'hôte.
   async function cestMoi(corps) {

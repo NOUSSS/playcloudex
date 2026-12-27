@@ -45,6 +45,7 @@ const CONNUS_MAX = 200;            // pseudos vus en jeu gardés par serveur
 // Qui peut entrer (voir en tête).
 const ACCES_APPLI = 7 * 24 * 3600 * 1000;    // une appli vue sur une connexion lui ouvre la porte 7 jours
 const ACCES_DEMANDE = 24 * 3600 * 1000;      // un essai refusé reste 24 h dans les applis
+const ACCES_VENU = 30 * 60 * 1000;           // un essai refusé s'ouvre d'un clic pendant 30 min
 const ACCES_REFUS_IP = 30 * 24 * 3600 * 1000; // la connexion d'un banni reste fermée 30 jours après son dernier essai
 const AVIS_LU = 10 * 60 * 1000;              // avertissement lu : le temps de se reconnecter quand même
 const ACCES_OUBLI = 60 * 1000;               // après un changement de code : le temps que l'ancien soit refusé partout (cache du registre)
@@ -4120,8 +4121,9 @@ export class Coordinateur {
     const non = (raison, plus) => {
       const cas = (plus && plus.cas) || raison;
       // D'où il vient, pour « Laisser entrer » (/acces/cestmoi). À part de « essais », que les applis lisent.
-      const venu = Object.entries(a.venus || {}).filter(([k, x]) => k !== cle && t - x.quand < ACCES_DEMANDE).slice(-ACCES_ESSAIS + 1);
-      a.venus = Object.fromEntries(raison === "pris" ? [...venu, [cle, { ip, quand: t }]] : venu);
+      const recents = (x) => Object.fromEntries(Object.entries(x || {}).filter(([, q]) => t - q < ACCES_VENU).sort((x, y) => y[1] - x[1]).slice(0, ACCES_IPS));
+      const autres = Object.entries(a.venus || {}).filter(([k]) => k !== cle).map(([k, x]) => [k, recents(x)]).filter(([, x]) => Object.keys(x).length).slice(-ACCES_ESSAIS + 1);
+      a.venus = Object.fromEntries(raison === "pris" ? [...autres, [cle, recents({ ...propre(a.venus, cle), [ip]: t })]] : autres);
       // Les robots (IP nue) ne sont pas montrés à l'hôte.
       if (cas !== "adresse") a.essais = [{ pseudo, raison: cas, quand: t, ...(plus && plus.autre ? { autre: plus.autre } : {}) },
         ...(a.essais || []).filter((e) => e.pseudo !== pseudo)].slice(0, ACCES_ESSAIS);
@@ -4566,11 +4568,17 @@ export class Coordinateur {
 
       case "/acces/cestmoi": {
         const a = s.acces, g = s.droits && propre(s.droits.gens, qui.cle);
-        if (corps.pseudo === undefined) return json({ ok: true, essais: Object.entries((a && a.venus) || {}).filter(([k, x]) => t - x.quand < ACCES_DEMANDE && propre(a.joueurs, k))
-          .map(([k, x]) => ({ pseudo: a.joueurs[k].pseudo, quand: x.quand, ici: memeConnexion(x.ip, corps.ip) })).sort((x, y) => y.quand - x.quand) });
-        const cle = texte(corps.pseudo, 17).toLowerCase(), j = a && propre(a.joueurs, cle), v = a && propre(a.venus, cle);
+        // Un inconnu peut taper ce pseudo aussi : la connexion de la page, sinon la seule qui a essayé. Plusieurs : aucune.
+        const venuDe = (k) => {
+          const l = Object.entries((a && propre(a.venus, k)) || {}).filter(([, q]) => t - q < ACCES_VENU).map(([ip, quand]) => ({ ip, quand, ici: memeConnexion(ip, corps.ip) })).sort((x, y) => y.quand - x.quand);
+          return l.find((x) => x.ici) || (l.length > 1 ? { quand: l[0].quand, ici: false, plusieurs: true } : l[0]);
+        };
+        if (corps.pseudo === undefined) return json({ ok: true, essais: Object.keys((a && a.venus) || {}).filter((k) => propre(a.joueurs, k)).map((k) => ({ k, v: venuDe(k) })).filter((x) => x.v)
+          .map(({ k, v }) => ({ pseudo: a.joueurs[k].pseudo, quand: v.quand, ici: v.ici, ...(v.plusieurs ? { plusieurs: true } : {}) })).sort((x, y) => y.quand - x.quand) });
+        const cle = texte(corps.pseudo, 17).toLowerCase(), j = a && propre(a.joueurs, cle), v = venuDe(cle);
+        if (v && v.plusieurs) return json({ ok: false, erreur: "plusieurs" }, 409);
         // « quand » : celui que la page a montré. Un autre a pu essayer depuis.
-        if (!j || !v || v.quand !== corps.quand || t - v.quand > ACCES_DEMANDE) return json({ ok: false, erreur: "essai" }, 409);
+        if (!j || !v || v.quand !== corps.quand) return json({ ok: false, erreur: "essai" }, 409);
         if (cleConnexion(a.ipsRefusees, v.ip) !== undefined) return json({ ok: false, erreur: "banni" }, 409);
         // L'hôte et les opérateurs ont les commandes du jeu : le lien ne suffit pas pour prendre leur pseudo.
         if (!this.estChef(g) && (await this.pseudosDePouvoir(s, salon)).has(cle)) return json({ ok: false, erreur: "garde" }, 409);

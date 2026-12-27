@@ -16,8 +16,17 @@ const { serveur, etat, uuid } = fauxSite(depot);
 await new Promise((ok) => serveur.listen(0, "127.0.0.1", ok));
 const B = "http://127.0.0.1:" + serveur.address().port;
 const nav = await chromium.launch();
+// Un bouton arrivé depuis moins de GARDE_CLIC (serveur.html) ignore le clic.
+const clicHeberger = async (p) => {
+  await p.waitForFunction(() => [...document.querySelectorAll(".ap-poste button")].some((b) => b.offsetWidth && /Héberger/.test(b.textContent) && performance.now() - b.depuis >= 600));
+  await p.locator(".ap-poste button:visible", { hasText: "Héberger" }).click();
+};
 // Le runner porte d'autres jobs : une page peut mettre longtemps à s'ouvrir.
-const contexteNeuf = async (o) => { const c = await nav.newContext(o); c.setDefaultTimeout(60000); return c; };
+const contexteNeuf = async (o) => {
+  const c = await nav.newContext(o), fermer = c.close.bind(c); c.setDefaultTimeout(60000);
+  c.close = async () => { await c.unrouteAll({ behavior: "ignoreErrors" }); await fermer(); };   // une réponse encore en route arrêtait le banc
+  return c;
+};
 
 let ok = 0, ko = 0;
 const verifie = (nom, cond, detail) => { console.log((cond ? "OK   " : "ECHEC") + " " + nom + (cond ? "" : " : " + JSON.stringify(detail))); cond ? ok++ : ko++; };
@@ -813,7 +822,7 @@ if (tour()) {
   await c.route(B + "/api/serveur?**", async (r) => { const rep = await r.fetch(); return r.fulfill({ response: rep, json: { ...await rep.json(), hebergeur: null } }); });
   const p = suivre(await c.newPage());
   await p.clock.install(); await p.goto(B + "/survie"); await jusqua(() => prise); dire({}); await attendre(p);   // sa réponse redessine les boutons : un clic au même instant se perdrait
-  await p.locator(".ap-poste button:visible", { hasText: "Héberger" }).click(); await p.clock.runFor(1000); await p.locator(".pl-mot", { hasText: "se met à jour" }).waitFor();
+  await clicHeberger(p); await p.clock.runFor(1000); await p.locator(".pl-mot", { hasText: "se met à jour" }).waitFor();
   dire({ etat: { ...libre, maj: true } }); await p.clock.runFor(6000); dire({ ouvert: false, etat: null, parti: "maj", vu: Date.now() + 6000 }); await p.clock.runFor(6000);
   const pendant = recus.length;
   dire({ etat: libre }); await p.clock.runFor(3000); await jusqua(() => recus.length > 1);
@@ -1006,7 +1015,7 @@ for (const largeur of [1100, 800]) {
   const p = suivre(await c.newPage()), erreurs = [], f = p.locator("dialog[open]"), nom = "« Héberger », Cloudex fermé, " + largeur + " px : ";
   p.on("pageerror", (e) => erreurs.push(e.message));
   await p.clock.install();
-  await p.goto(B + "/survie"); await canalDit; await p.locator(".ap-poste button:visible", { hasText: "Héberger" }).click();
+  await p.goto(B + "/survie"); await canalDit; await clicHeberger(p);
   await f.locator(".encours", { hasText: "Cloudex s’ouvre" }).waitFor();
   verifie(nom + "les étapes, rien à installer", !/install/i.test(await f.innerText()) && await f.locator("li").count() === 2, await f.innerText());
   await capture(p, "ouvrir-etapes-" + largeur);
@@ -1035,7 +1044,7 @@ for (const suite of ["autre compte", "pote"]) {
   await c.routeWebSocket("**/api/canal", (w) => { setTimeout(() => { w.send(JSON.stringify({ t: "pcs", pcs: [id("a", false)] })); dit(); }, 100); });
   const p = suivre(await c.newPage()), f = p.locator("dialog[open]");
   await p.clock.install();
-  await p.goto(B + "/survie"); await canalDit; await p.locator(".ap-poste button:visible", { hasText: "Héberger" }).click();
+  await p.goto(B + "/survie"); await canalDit; await clicHeberger(p);
   await f.locator(".encours").waitFor(); await p.clock.runFor(26000);
   await f.locator("button", { hasText: "Réessayer" }).click(); await f.locator("li", { hasText: "La page se rouvre" }).waitFor();
   if (suite === "pote") { hote = true; await sonder(p); } else pcs = [id("b", true)];

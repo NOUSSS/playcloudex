@@ -166,6 +166,10 @@ verifie("PC passé dans un autre compte : plus dans l'ancien, plus d'ordre", (aw
   const vieux = await moi({ code: CODES.survie, pseudo: "Malo", quand: l[0].quand - 1 }), encore = await jouer("Malo", "198.51.100.2");
   const oui = await moi({ pseudo: "Malo", quand: (await moi({}, t)).essais[0].quand }, t);
   verifie("laisser entrer : il entre d'ici ensuite, pas d'ailleurs, et un essai qui n'est plus celui montré est refusé", vieux.erreur === "essai" && !encore.entre && oui.ok && (await jouer("Malo", "198.51.100.2")).entre && !(await jouer("Malo", "198.51.100.3")).entre && !(await moi({}, t)).essais.some((x) => x.quand === l[0].quand), [vieux, encore, oui]);
+  await jouer("Malo", "198.51.100.5"); await jouer("Malo", "198.51.100.6");
+  const deux = (await moi({}, t, "survie", "2001:db8::1")).essais[0], force = await moi({ pseudo: "Malo", quand: deux.quand }, t, "survie", "2001:db8::1");
+  const sien = (await moi({}, t, "survie", "198.51.100.5")).essais[0], ouvre = await moi({ pseudo: "Malo", quand: sien.quand }, t, "survie", "198.51.100.5");
+  verifie("laisser entrer : deux connexions ont tapé ce pseudo, seule celle de la page s'ouvre", deux.plusieurs && force.erreur === "plusieurs" && sien.ici && ouvre.ok && (await jouer("Malo", "198.51.100.5")).entre && !(await jouer("Malo", "198.51.100.6")).entre, [deux, force, sien, ouvre]);
   await jouer("Hote", "198.51.100.4"); const q = (await moi({}, t)).essais.find((x) => x.pseudo === "Hote").quand, vole = await moi({ code: CODES.survie, pseudo: "Hote", quand: q }), lui = await moi({ pseudo: "Hote", quand: q }, chef);
   verifie("laisser entrer : le pseudo de l'hôte ne s'ouvre pas avec le lien, seulement par l'admin", vole.erreur === "garde" && lui.ok, [vole, lui]);
   // Agents IA, « Autoriser l'IA » éteint.
