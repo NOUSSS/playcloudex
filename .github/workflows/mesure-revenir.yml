@@ -1,0 +1,33 @@
+# Temporaire : reprise des sauvegardes sous le vrai Windows, cette branche seulement. Aucun secret, rien d'envoyé.
+name: Mesure revenir
+on:
+  push:
+    branches: ['claude/project-thread-37kuis-mesure-revenir']
+permissions:
+  contents: read
+jobs:
+  mesure:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - shell: pwsh
+        run: ./app/src/publier-github.ps1 -Sortie "$env:RUNNER_TEMP/version"
+      - shell: pwsh
+        run: |
+          $t = "$env:RUNNER_TEMP\pannes"; New-Item $t -ItemType Directory | Out-Null
+          Expand-Archive "$env:RUNNER_TEMP/version/Cloudex.zip" "$t\zip"
+          $exe = (Get-ChildItem "$t\zip" -Recurse -Filter Cloudex.exe)[0].FullName
+          Copy-Item $exe $t
+          @("create vdisk file=`"$t\petit.vhd`" maximum=20 type=fixed", "select vdisk file=`"$t\petit.vhd`"", 'attach vdisk', 'create partition primary', 'format fs=ntfs quick', 'assign letter=P') | Set-Content "$t\dp.txt" -Encoding ascii
+          diskpart /s "$t\dp.txt"
+          C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /codepage:65001 /langversion:5 /r:System.Web.Extensions.dll "/out:$t\pannes.exe" mesure\pannes.cs app\src\tests\essai-commun.cs
+          if ($LASTEXITCODE) { throw 'ne compile pas' }
+          & "$t\pannes.exe" "$t\Cloudex.exe" "$t\travail" 'P:\'
+          if ($LASTEXITCODE) { throw 'en échec' }
+      - if: always()
+        shell: pwsh
+        run: ./app/src/tests/essais-windows.ps1 -Zip "$env:RUNNER_TEMP/version/Cloudex.zip" -Travail "$env:RUNNER_TEMP/essais"
