@@ -1,0 +1,255 @@
+# Temporaire, cette branche seulement : le premier hébergement d'un serveur neuf sous le vrai Windows, contre le Worker en local.
+# Aucun secret, rien d'envoyé.
+name: Mesure création
+on:
+  push:
+    branches: ['claude/project-thread-37kuis-mesure-creation']
+permissions:
+  contents: read
+jobs:
+  mesure:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        quoi: [cas, mesure]
+    name: ${{ matrix.quoi }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Préparer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+          $t = "$env:RUNNER_TEMP\t"; $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'; $src = "$env:GITHUB_WORKSPACE\app\src"
+          function PC($exe, $r, $port, $neuf, $qui, [bool]$vrai) {
+            New-Item -ItemType Directory -Force "$r\app\serveurs\essai", "$r\serveurs\essai" | Out-Null; Copy-Item $exe "$r\Cloudex.exe"; Copy-Item "$t\banc.exe" $r; Copy-Item "$t\zip\Cloudex\app\*" "$r\app" -Recurse
+            if (-not $vrai) { Remove-Item "$r\app\java" -Recurse; New-Item -ItemType Directory "$r\app\java\bin" | Out-Null; Copy-Item "$t\java.exe" "$r\app\java\bin" }
+            $e = @{ "app\version-appli.txt" = '100'; "app\serveurs\essai\reste-allume.txt" = ''; "app\connexion.txt" = "url=http://127.0.0.1:$port"; "app\moi.json" = "{`"pseudo`":`"$qui`"}"; "app\serveurs.json" = '{"dernier":"essai","serveurs":[{"id":"essai","nom":"Essai","code":"ESSAI"}]}' }
+            foreach ($k in $e.Keys) { [IO.File]::WriteAllText("$r\$k", $e[$k]) }
+            if ($neuf) { Copy-Item "$neuf\*" "$r\serveurs\essai" -Recurse } }
+          function Nuage($port) { $p = Start-Process node "--import $(([Uri]"$src\tests\wasm-loader.mjs").AbsoluteUri) $t\worker.mjs $port $(([Uri]"$src\worker\cloudex-serveurs.js").AbsoluteUri)" -PassThru -NoNewWindow
+            for ($i = 0; -not (Test-Connection 127.0.0.1 -TcpPort $port -Quiet); $i++) { if ($i -eq 100) { throw 'pas de Worker' }; Start-Sleep -Milliseconds 200 }; $p }
+          function Banc($r, $port, $cas) { Push-Location $r; & "$r\banc.exe" "$r\Cloudex.exe" "$r\serveurs\essai" $port $cas | Out-Host; $c = $LASTEXITCODE; Pop-Location; if ($c -and $cas -ne 'mort') { $script:rates += $cas } }
+          $rates = @()
+          [IO.File]::WriteAllText("$env:RUNNER_TEMP\commun.ps1", @'
+          $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+          $t = "$env:RUNNER_TEMP\t"; $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'; $src = "$env:GITHUB_WORKSPACE\app\src"
+          function PC($exe, $r, $port, $neuf, $qui, [bool]$vrai) {
+            New-Item -ItemType Directory -Force "$r\app\serveurs\essai", "$r\serveurs\essai" | Out-Null; Copy-Item $exe "$r\Cloudex.exe"; Copy-Item "$t\banc.exe" $r; Copy-Item "$t\zip\Cloudex\app\*" "$r\app" -Recurse
+            if (-not $vrai) { Remove-Item "$r\app\java" -Recurse; New-Item -ItemType Directory "$r\app\java\bin" | Out-Null; Copy-Item "$t\java.exe" "$r\app\java\bin" }
+            $e = @{ "app\version-appli.txt" = '100'; "app\serveurs\essai\reste-allume.txt" = ''; "app\connexion.txt" = "url=http://127.0.0.1:$port"; "app\moi.json" = "{`"pseudo`":`"$qui`"}"; "app\serveurs.json" = '{"dernier":"essai","serveurs":[{"id":"essai","nom":"Essai","code":"ESSAI"}]}' }
+            foreach ($k in $e.Keys) { [IO.File]::WriteAllText("$r\$k", $e[$k]) }
+            if ($neuf) { Copy-Item "$neuf\*" "$r\serveurs\essai" -Recurse } }
+          function Nuage($port) { $p = Start-Process node "--import $(([Uri]"$src\tests\wasm-loader.mjs").AbsoluteUri) $t\worker.mjs $port $(([Uri]"$src\worker\cloudex-serveurs.js").AbsoluteUri)" -PassThru -NoNewWindow
+            for ($i = 0; -not (Test-Connection 127.0.0.1 -TcpPort $port -Quiet); $i++) { if ($i -eq 100) { throw 'pas de Worker' }; Start-Sleep -Milliseconds 200 }; $p }
+          function Banc($r, $port, $cas) { Push-Location $r; & "$r\banc.exe" "$r\Cloudex.exe" "$r\serveurs\essai" $port $cas | Out-Host; $c = $LASTEXITCODE; Pop-Location; if ($c -and $cas -ne 'mort') { $script:rates += $cas } }
+          $rates = @()
+          '@)
+          New-Item -ItemType Directory -Force $t | Out-Null
+          & "$src\publier-github.ps1" -Sortie "$t\v"; Expand-Archive "$t\v\Cloudex.zip" "$t\zip"; & "$src\compiler.ps1" -Sortie "$t\apres.exe"
+          git worktree add "$t\main" HEAD~2; if ($LASTEXITCODE) { throw 'ancien code absent' }; New-Item -ItemType Directory -Force "$t\main\app\bin" | Out-Null; Copy-Item app\bin\* "$t\main\app\bin" -Recurse -Force; & "$t\main\app\src\compiler.ps1" -Sortie "$t\avant.exe"
+          $u = [Text.UTF8Encoding]::new($false); foreach ($f in 'banc.cs', 'java.cs', 'worker.mjs') { $x = [IO.File]::ReadAllText($env:GITHUB_WORKSPACE + '\.github\workflows\mesure-creation.yml'); $x = ($x -split "# <$f>`n")[1]; $x = ($x -split " *# </$f>")[0]; [IO.File]::WriteAllText("$t\$f", ($x -replace '(?m)^    # ?', ''), $u) }
+          & $csc /nologo /codepage:65001 /langversion:5 /platform:x64 /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.IO.Compression.dll "/out:$t\banc.exe" "$t\banc.cs"; if ($LASTEXITCODE) { throw 'banc' }
+          & $csc /nologo /codepage:65001 "/out:$t\java.exe" "$t\java.cs"; if ($LASTEXITCODE) { throw 'java' }
+          Get-Item "$t\avant.exe", "$t\apres.exe" | ForEach-Object { "$($_.Name) $($_.Length)" }
+      - name: Cas
+        if: matrix.quoi == 'cas'
+        shell: pwsh
+        run: |
+          . "$env:RUNNER_TEMP\commun.ps1"
+          $n = "$t\faux"; New-Item -ItemType Directory "$n\world", "$n\plugins" | Out-Null; $h = [Random]::new()
+          function Gros($f, $o) { $b = [byte[]]::new($o); $h.NextBytes($b); [IO.File]::WriteAllBytes($f, $b) }
+          Gros "$n\server.jar" 6000000; 1..6 | ForEach-Object { Gros "$n\plugins\p$_.jar" 1000000 }
+          $e = @{ 'world\level.dat' = 'niveau'; 'world\partie.dat' = 'Z'; 'eula.txt' = "eula=true`n"; 'plugins\NE-PAS-METTRE-A-JOUR.txt' = ''; 'server.properties' = "server-port=25005`n"; 'ops.json' = '[{"uuid":"11111111-2222-3333-4444-555555555555","name":"Operatrice","level":4}]' }
+          foreach ($k in $e.Keys) { [IO.File]::WriteAllText("$n\$k", $e[$k]) }
+          $port = 21000
+          foreach ($c in 'normal', 'arret', 'plante', 'couper', 'refus', 'perdre', 'passage', 'vole', 'coupe', 'coupe2', 'mort', 'mort-ancien') {
+            Write-Host "=== $c"; $port++; $p = Nuage $port; $w = "$t\$c"; PC "$t\apres.exe" "$w\A" $port $n 'Tom' $false; $env:LENT = $(if ($c -eq 'couper') { '4' } else { '' }); Banc "$w\A" $port ($c -replace '-ancien')
+            if ($c -like 'mort*') { $env:ATTENDU = 'A'; Invoke-RestMethod "http://127.0.0.1:$port/essai/avancer?s=400" | Out-Null; Invoke-RestMethod "http://127.0.0.1:$port/essai/reglages?rtt=0" | Out-Null
+              PC $(if ($c -eq 'mort') { "$t\apres.exe" } else { "$t\avant.exe" }) "$w\B" $port $null 'Ami' $false; Banc "$w\B" $port 'ami'; Banc "$w\A" $port 'reprise'; Banc "$w\B" $port 'ami2' }
+            $p | Stop-Process -Force; Get-Process java -ErrorAction SilentlyContinue | Stop-Process -Force }
+          if ($rates) { throw "en échec : $($rates -join ', ')" }; 'Tout est bon'
+      - name: Mesure
+        if: matrix.quoi == 'mesure'
+        shell: pwsh
+        run: |
+          . "$env:RUNNER_TEMP\commun.ps1"
+          $b = Invoke-RestMethod 'https://fill.papermc.io/v3/projects/paper/versions/26.3/builds/latest' -UserAgent 'mesure/1.0'; $j = $b.downloads.'server:default'
+          $n = "$t\neuf"; New-Item -ItemType Directory "$n\plugins" | Out-Null; Invoke-WebRequest $j.url -OutFile "$n\server.jar" -UserAgent 'mesure/1.0'; if ((Get-FileHash "$n\server.jar").Hash -ne $j.checksums.sha256) { throw 'empreinte de Paper' }
+          [IO.File]::WriteAllText("$n\eula.txt", "eula=true`n"); [IO.File]::WriteAllText("$n\plugins\NE-PAS-METTRE-A-JOUR.txt", ''); [IO.File]::WriteAllText("$n\ops.json", '[]'); [IO.File]::WriteAllText("$n\server.properties", "server-port=25005`n")
+          Push-Location $n; 'stop' | & "$t\zip\Cloudex\app\java\bin\java.exe" -Xmx2G -jar server.jar nogui | Select-Object -Last 3; Pop-Location; Remove-Item "$n\logs" -Recurse -ErrorAction SilentlyContinue
+          "serveur neuf : {0:0.0} Mo" -f ((Get-ChildItem $n -Recurse -File | Measure-Object Length -Sum).Sum / 1e6)
+          $env:RESEAU = 'rtt=50&r2=50&debit=2500000'; $port = 22000
+          foreach ($i in 1..3) { foreach ($v in 'avant', 'apres') { Write-Host "=== $v"; $port++; $p = Nuage $port; $w = "$t\m$port"; PC "$t\$v.exe" $w $port $n 'Tom' $true; Banc $w $port 'mesure'; $p | Stop-Process -Force } }
+          if ($rates) { throw 'en échec' }
+# <banc.cs>
+    # // La vraie fenêtre de Cloudex sous mono, contre le vrai Worker local : premier hébergement d'un serveur neuf et ses pannes.
+    # using System; using System.Collections; using System.Collections.Generic; using System.Diagnostics; using System.IO; using System.IO.Compression; using System.Linq; using System.Net; using System.Reflection; using System.Threading.Tasks; using System.Web.Script.Serialization; using System.Windows.Forms;
+    # static class Banc {
+    #   const BindingFlags T = BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public|BindingFlags.Static;
+    #   static object f; static Type tf; static int ko; static string dossier, url, cas; static Stopwatch S0=new Stopwatch();
+    #   static object G(string n){ var c=tf.GetField(n,T); return c!=null?c.GetValue(f):tf.GetProperty(n,T).GetValue(f,null);} static void S(string n,object v){ tf.GetField(n,T).SetValue(f,v);}
+    #   static object Ch(object o,string n){ var c=o.GetType().GetField(n,T); return c!=null?c.GetValue(o):o.GetType().GetProperty(n,T).GetValue(o,null);}
+    #   static object A(string n,params object[] a){ var m0=tf.GetMethods(T).First(m=>m.Name==n&&m.GetParameters().Length>=a.Length&&m.GetParameters().Skip(a.Length).All(p=>p.IsOptional)); return m0.Invoke(f,a.Concat(m0.GetParameters().Skip(a.Length).Select(p=>p.DefaultValue)).ToArray());}
+    #   static string Etat(){ return G("etat").ToString(); }
+    #   static async Task<bool> Att(string quoi,Func<bool> c,int s=20){ for(int i=0;i<s*20;i++){ if(c()) return true; await Task.Delay(50);} Console.WriteLine("DELAI "+quoi+" etat="+Etat()+" detail="+G("detail")); return false; }
+    #   static void Cas(string n,bool b){ Console.WriteLine((b?"OK    ":"ECHEC ")+n); if(!b) ko++; }
+    #   static JavaScriptSerializer J=new JavaScriptSerializer{MaxJsonLength=int.MaxValue};
+    #   static byte[] Brut(string ch){ using(var w=new WebClient()) return w.DownloadData(url+ch); }
+    #   static Dictionary<string,object> B(string ch){ return (Dictionary<string,object>)J.DeserializeObject(System.Text.Encoding.UTF8.GetString(Brut(ch))); }
+    #   static Dictionary<string,object> P(string ch,object corps){ var q=(HttpWebRequest)WebRequest.Create(url+ch); q.Method="POST"; q.ContentType="application/json"; var o=System.Text.Encoding.UTF8.GetBytes(J.Serialize(corps)); using(var x=q.GetRequestStream()) x.Write(o,0,o.Length); WebResponse r; try{ r=q.GetResponse(); }catch(WebException e){ r=e.Response; } using(var l=new StreamReader(r.GetResponseStream())) return (Dictionary<string,object>)J.DeserializeObject(l.ReadToEnd()); }
+    #   static long Gen(){ return Convert.ToInt64(B("/essai/gen")["generation"]); }
+    #   static string Partie(long g){ var fs=(Dictionary<string,object>)B("/essai/monde?g="+g)["fichiers"]; var h=((Dictionary<string,object>)fs["world/partie.dat"])["h"]; using(var z=new GZipStream(new MemoryStream(Brut("/essai/objet?h="+h)),CompressionMode.Decompress)) using(var l=new StreamReader(z)) return l.ReadToEnd(); }
+    #   static void Entier(string n){ var a=B("/essai/absents"); Cas(n+" : toutes les générations ("+((object[])a["generations"]).Length+") ont leurs fichiers",((object[])a["absents"]).Length==0); }
+    #   static bool Ligne(){ return Etat()=="EnLigne"; } static bool Arretee(){ return Etat()=="Arrete"&&G("jeton")==null; }
+    #   static async Task Jouer(string t){ ((StreamWriter)G("entreeServeur")).WriteLine("ecrire "+t); await Att("jouer",()=>File.Exists(dossier+"/world/partie.dat")&&File.ReadAllText(dossier+"/world/partie.dat")==t,5); S("activite",true); }
+    #   static bool EnvoiPremier(){ return tf.GetField("premierEnvoi",T)!=null&&G("premierEnvoi")!=null&&!((Task)G("premierEnvoi")).IsCompleted; }
+    #   static void Journal(){ Console.WriteLine("--- journal\n"+string.Join("\n",((IEnumerable<string>)G("historique")).Reverse().Take(45).Reverse())); }
+    #   static async void Tout(){
+    #     try{
+    #       var ms=tf.Assembly.GetType("Cloudex.MesServeurs"); var s=((IList)ms.GetField("Liste").GetValue(null))[0];
+    #       if(G("actuel")==null||cas!="reprise") A("ChoisirServeur",s); ((HashSet<string>)G("confianceDonnee")).Add("essai|"+url); await (Task)A("RafraichirInfos"); A("Sonder"); await Att("distant",()=>G("distant")!=null);
+    #       ((System.Windows.Forms.Timer)G("minuteurNuage")).Start();
+    #       if(cas=="mesure"){ B("/essai/reglages?"+Environment.GetEnvironmentVariable("RESEAU")); B("/essai/compte?zero=1"); S0.Start(); A("Demarrer"); await Att("ligne",Ligne,300); double t=S0.Elapsed.TotalSeconds; long g=Gen();
+    #         Console.WriteLine("LIGNE {0:0.0} s, génération {1}",t,g); await Att("envoi",()=>!(bool)G("synchroEnCours"),300); double e=S0.Elapsed.TotalSeconds; Console.WriteLine("CLOUD {0:0.0} s, monté {1:0.0} Mo",Math.Max(t,e),Convert.ToDouble(B("/essai/compte")["recus"])/1e6);
+    #         B("/essai/reglages?rtt=0"); foreach(var l in ((IEnumerable<string>)G("historique")).Where(x=>x.Contains("Durées"))) Console.WriteLine("  "+l); await (Task)A("Arreter",null,false); await Att("arret",Arretee,60); Entier("mesure"); if(Environment.GetEnvironmentVariable("V")!=null) Journal(); Environment.Exit(ko); }
+    #       if(cas=="ami"){ A("Demarrer"); await Task.Delay(500); await Att("fin",Arretee,40); Console.WriteLine("  l'ami lit : "+G("detail")); Cas("l'ami ne lance rien",G("serveur")==null); S("finAnnulation",DateTime.MinValue); S("malgreCoupure",true); Console.WriteLine("  il confirme quand même");
+    #          // ancienne ou nouvelle appli d'un pote, sans monde, sur un serveur jamais arrivé au cloud
+    #         A("Demarrer"); await Task.Delay(500); await Att("fin",Arretee,40); Console.WriteLine("  l'ami lit : "+G("detail")); Cas("l'ami ne lance rien",G("serveur")==null); Cas("rien publié",Gen()==0); if(ko>0) Journal(); Environment.Exit(ko); }
+    #       if(cas=="ami2"){ A("Demarrer"); Cas("l'ami héberge",await Att("ligne",Ligne,60)); string v=File.ReadAllText(dossier+"/world/partie.dat"); Cas("avec le monde de la partie : "+v,v==Environment.GetEnvironmentVariable("ATTENDU")); Cas("et les gros fichiers",new FileInfo(dossier+"/server.jar").Length>5000000); await (Task)A("Arreter",null,false); await Att("a",Arretee,60); if(ko>0) Journal(); Environment.Exit(ko); }
+    #       if(cas=="reprise"){ // l'hôte rouvre Cloudex : le rattrapage part tout seul
+    #         Cas("partie envoyée toute seule",await Att("rattrapage",()=>Gen()>0&&Arretee(),60)); string v=Partie(Gen()); Cas("partie dans le cloud : "+v,v==Environment.GetEnvironmentVariable("ATTENDU")); Entier("reprise"); if(ko>0||Environment.GetEnvironmentVariable("V")!=null) Journal(); Environment.Exit(ko); }
+    #       B("/essai/reglages?rtt=20&r2=10&debit="+(Environment.GetEnvironmentVariable("DEBIT")??"1200000"));
+    #       if(cas=="refus") B("/essai/refuser?n=1");
+    #       if(cas=="coupe") B("/essai/couperApres?n=5");
+    #       if(cas=="perdre"||cas=="perdre2") B("/essai/perdre?n=1");
+    #       A("Demarrer");
+    #       if(cas=="refus"){ await Att("ligne",Ligne,60); Cas("opérateur refusé : ancien chemin, tout est au cloud avant le jeu",Gen()==1&&!EnvoiPremier()); Entier("refus"); await (Task)A("Arreter",null,false); await Att("a",Arretee,60); Environment.Exit(ko); }
+    #       if(cas=="annuler"){ await Att("envoi",EnvoiPremier); S("demarrageAnnule",true); await Att("rendue",Arretee,60); Cas("annulé : place rendue une fois le serveur au cloud, "+G("detail"),Gen()==1&&G("serveur")==null); Entier("annuler"); if(ko>0) Journal(); Environment.Exit(ko); }
+    #       if(cas=="couper"){ await Att("demarrage",()=>Etat()=="Demarrage"&&EnvoiPremier()); var t0=Stopwatch.StartNew(); await (Task)A("Arreter",null,true); Cas("arrêt demandé avant d'être prêt : pas coupé net",!(bool)G("lancementCoupe")); await Att("a",Arretee,60); Console.WriteLine("  arrêté en "+t0.Elapsed.TotalSeconds.ToString("0.0")+" s : "+G("detail")); Cas("au cloud",Gen()>=1); Entier("couper"); if(ko>0) Journal(); Environment.Exit(ko); }
+    #       Cas("en ligne avant la fin de l'envoi",await Att("ligne",Ligne,60)&&(cas=="coupe"||cas.StartsWith("perdre")||(EnvoiPremier()&&Gen()==0))); await Jouer("A");
+    #       if(cas=="normal"){
+    #         var acces=(object[])((Dictionary<string,object>)B("/etat")["acces"])["joueurs"]; Cas("pseudo de l'opérateur réservé dès maintenant",acces.Any(x=>(string)((Dictionary<string,object>)x)["pseudo"]=="Operatrice"));
+    #         var r=P("/prendre",new Dictionary<string,object>{{"machine","AMI"},{"pseudo","Ami"},{"coupureConnue",true},{"malgreCoupure",true},{"sait",new string[0]},{"pour","heberger"}}); Cas("un pote qui veut héberger : occupé",r.ContainsKey("occupe"));
+    #         var pr=(Dictionary<string,object>)null; Console.WriteLine("  à l'écran : "+G("progTexte")+" "+G("progFait")+"/"+G("progTotal"));
+    #         Cas("envoi fini, serveur toujours en ligne",await Att("envoi",()=>!EnvoiPremier(),60)&&Ligne()&&Gen()==1); Cas("génération 1 : monde d'avant la partie ("+Partie(1)+")",Partie(1)=="Z");
+    #         S("prochaineSynchro",DateTime.Now); await Att("periodique",()=>Gen()==2,20); Cas("l'envoi en jeu suit : "+Partie(Gen()),Partie(Gen())=="A"); await Jouer("B"); await (Task)A("Arreter",null,false); await Att("a",Arretee,60); Cas("arrêt : "+Partie(Gen()),Partie(Gen())=="B"); }
+    #       else if(cas=="arret"){ await (Task)A("Arreter",null,false); Cas("place gardée tant que l'envoi n'est pas fini",G("jeton")!=null&&Gen()==0); await Att("a",Arretee,60); Cas("arrêt avant la fin : "+Partie(Gen())+", "+G("detail"),Partie(Gen())=="A"&&!(bool)Ch(G("synchro"),"EnvoiEnAttente")); }
+    #       else if(cas=="plante"){ ((StreamWriter)G("entreeServeur")).WriteLine("plante"); await Task.Delay(500); await Att("a",Arretee,60); Cas("jeu planté pendant l'envoi : "+Partie(Gen()),Partie(Gen())=="A"); }
+    #       else if(cas=="mort"){ await Task.Delay(300); Console.WriteLine("  PC éteint, génération "+Gen()); foreach(var q in Process.GetProcessesByName("java")) q.Kill(); Process.GetCurrentProcess().Kill(); }
+    #       else if(cas=="coupe"){ Cas("réseau coupé : le jeu continue",await Att("rate",()=>!EnvoiPremier(),90)&&Ligne()); await Jouer("B"); B("/essai/couper?oui=0"); Cas("rien publié d'incomplet",Gen()==0); B("/essai/compte?zero=1"); S("prochaineSynchro",DateTime.Now); await Att("reprise",()=>Gen()>0,60); Cas("réseau revenu : "+Partie(Gen())+", remonté "+(Convert.ToDouble(B("/essai/compte")["recus"])/1e6).ToString("0.0")+" Mo",Partie(Gen())=="B"&&Ligne()); await (Task)A("Arreter",null,false); await Att("a",Arretee,60); }
+    #       else if(cas=="coupe2"){ B("/essai/couper?oui=1"); await (Task)A("Arreter",null,false); await Att("rate",()=>(bool)G("envoiRate"),150); Cas("arrêt sans réseau : place gardée, « "+G("detail")+" »",G("jeton")!=null&&(bool)G("envoiRate")); B("/essai/couper?oui=0"); S("prochainEssaiEnvoi",DateTime.Now); await Att("a",Arretee,60); Cas("réseau revenu : "+Partie(Gen()),Partie(Gen())=="A"); }
+    #       else if(cas=="perdre"){ await Att("fin",()=>!EnvoiPremier(),60); Cas("réponse perdue : le cloud a la génération 1, ce PC ne le sait pas",Gen()==1&&Ch(G("synchro"),"Local")==null); S("prochaineSynchro",DateTime.Now); await Att("suite",()=>Gen()==2,30); Cas("l'envoi suivant passe : "+Partie(Gen()),Partie(Gen())=="A"&&Ligne()); await (Task)A("Arreter",null,false); await Att("a",Arretee,60); }
+    #       else if(cas=="passage"){ A("LancerPassage"); await Att("p",()=>(bool)G("passage")); P("/candidater",new Dictionary<string,object>{{"machine","AMI"},{"pseudo","Ami"},{"precharge",false},{"sait",new[]{"logiciel","modpack"}}}); await Att("transfert",()=>(bool)G("transfert"));
+    #         await Task.Delay(1500); Cas("main demandée trop tôt : le serveur reste allumé",Ligne()&&EnvoiPremier()&&Gen()==0); await Jouer("B"); await Att("a",Arretee,90); Cas("main passée une fois tout arrivé : "+Partie(Gen()),Partie(Gen())=="B"); var r=P("/prendre",new Dictionary<string,object>{{"machine","AMI"},{"pseudo","Ami"},{"sait",new string[0]},{"pour","heberger"}}); Cas("l'ami prend la place, génération "+r["generation"],(bool)r["ok"]&&Convert.ToInt64(r["generation"])>=1); }
+    #       else if(cas=="vole"){ B("/essai/avancer?s=400"); var r=P("/prendre",new Dictionary<string,object>{{"machine","AMI"},{"pseudo","Ami"},{"coupureConnue",true},{"malgreCoupure",true},{"sait",new string[0]},{"pour","heberger"}}); Cas("place prise pendant l'envoi",(bool)r["ok"]); await Att("a",()=>Arretee()&&!(bool)G("synchroEnCours"),90); Console.WriteLine("  "+G("detail")); Cas("rien publié",Gen()==0); Cas("monde gardé ici",File.ReadAllText(dossier+"/world/partie.dat")=="A"); P("/liberer",new Dictionary<string,object>{{"jeton",r["jeton"]}}); S("finAnnulation",DateTime.MinValue); A("Demarrer"); await Att("ligne",Ligne,60); await (Task)A("Arreter",null,false); await Att("a",Arretee,60); Cas("hébergé de nouveau : "+Partie(Gen()),Partie(Gen())=="A"); }
+    #       else if(cas=="java"){ }
+    #       Entier(cas);
+    #     }catch(Exception e){Console.WriteLine("PLANTE "+e); ko++;}
+    #     if(ko>0||Environment.GetEnvironmentVariable("V")!=null) Journal();
+    #     Environment.Exit(ko);
+    #   }
+    #   [STAThread] static void Main(string[] a){
+    #     Console.OutputEncoding=new System.Text.UTF8Encoding(false); var asm=Assembly.LoadFrom(a[0]); Func<string,Type> Y=n=>asm.GetType("Cloudex."+n,true); tf=Y("FenetrePrincipale"); dossier=a[1]; url="http://127.0.0.1:"+a[2]; cas=a[3];
+    #     ServicePointManager.DefaultConnectionLimit=16; ServicePointManager.Expect100Continue=false; ServicePointManager.UseNagleAlgorithm=false; System.Threading.ThreadPool.SetMinThreads(24,24);
+    #     Y("Connexion").GetMethod("Charger",T).Invoke(null,null); Y("Connexion").GetField("Url").SetValue(null,url);
+    #     var o=Activator.CreateInstance(Y("Options"),new object[]{new[]{"x","--sans-adresse","--site-essai=1"}}); Y("Options").GetField("Lien").SetValue(o,"cloudex://fond/essai");
+    #     Application.ThreadException+=(x,y)=>Console.WriteLine("EXC "+y.Exception);
+    #     f=Activator.CreateInstance(tf,o); var h=((Form)f).Handle; S("initialise",true);
+    #     var t=new System.Windows.Forms.Timer{Interval=100}; t.Tick+=(x,y)=>{t.Stop();Tout();}; t.Start(); Application.Run();
+    #   }
+    # }
+# </banc.cs>
+# <java.cs>
+    # using System; using System.IO; using System.Threading;
+    # static class Java { static int Main(string[] a){ if(a.Length>0&&a[0]=="-version") return 0;
+    #   int lent; int.TryParse(Environment.GetEnvironmentVariable("LENT"),out lent); Thread.Sleep(lent>0?lent*1000:500); Console.WriteLine("[12:00:00 INFO]: Done (1.234s)! For help, type \"help\""); string l;
+    #   while((l=Console.ReadLine())!=null){ if(l.StartsWith("ecrire ")) File.WriteAllText("world/partie.dat",l.Substring(7)); else if(l.StartsWith("save-all")) Console.WriteLine("[12:00:00 INFO]: Saved the game"); else if(l=="plante") return 1; else if(l=="stop"){ Thread.Sleep(300); return 0; } } return 0; } }
+# </java.cs>
+# <worker.mjs>
+    # // Le vrai Worker en local (dérivé de worker-local.mjs), avec comptage et délais simulés.
+    # //   GET /essai/compte (et ?zero=1 : remet à zéro après) ; POST /essai/reglages?rtt=&r2=&debit= (ms, ms, octets/s montants)
+    # //   POST /essai/semer : corps { fichiers } ; pose un faux objet vide pour chaque empreinte (jamais relu)
+    # //   POST /essai/oublier : efface les objets que la génération courante ne cite pas (mémoire du banc)
+    # // Usage : node --import <tests>/wasm-loader.mjs worker-mesure.mjs <port> <cloudex-serveurs.js>
+    # import http from "node:http";
+    # const [port, chemin] = process.argv.slice(2);
+    # if (!crypto.DigestStream) crypto.DigestStream = class extends WritableStream {
+    #   constructor(algo) { const morceaux = []; let fini; const digest = new Promise((r) => { fini = r; });
+    #     super({ write(m) { morceaux.push(m); }, async close() { fini(await crypto.subtle.digest(algo, Buffer.concat(morceaux))); } }); this.digest = digest; }
+    # };
+    # const W = (await import(chemin)), objets = new Map(), VIDE = Buffer.alloc(0);
+    # const dormir = (ms) => ms > 0 ? new Promise((r) => setTimeout(r, ms)) : null;
+    # let rtt = 0, r2ms = 0, debit = 0, libreA = 0, aval = 0, libreB = 0;
+    # let c; const zero = () => { c = { http: {}, statuts: {}, recus: 0, rendus: 0, r2: { head: 0, get: 0, put: 0, list: 0 }, r2lus: 0, r2ecrits: 0, connexions: 0, cpu0: process.cpuUsage() }; }; zero();
+    # const taille = (v) => typeof v === "string" ? Buffer.byteLength(v) : v.length;
+    # const R2 = {
+    #   async get(k) { c.r2.get++; await dormir(r2ms); if (!objets.has(k)) return null; const v = objets.get(k); c.r2lus += taille(v);
+    #     return { body: new Response(v).body, size: taille(v), etag: "e", async text() { return typeof v === "string" ? v : new TextDecoder().decode(v); },
+    #       async json() { return JSON.parse(await this.text()); }, async arrayBuffer() { return v; } }; },
+    #   async head(k) { c.r2.head++; await dormir(r2ms); return objets.has(k) ? { key: k, size: taille(objets.get(k)) } : null; },
+    #   async put(k, v, options) { c.r2.put++;
+    #     if (options && options.onlyIf instanceof Headers && options.onlyIf.get("if-none-match") === "*" && objets.has(k)) return null;
+    #     const o = typeof v === "string" ? v : new Uint8Array(await new Response(v).arrayBuffer()); c.r2ecrits += taille(o); await dormir(r2ms); objets.set(k, o); return { key: k }; },
+    #   async delete(k) { for (const x of [].concat(k)) objets.delete(x); },
+    #   async list({ prefix = "", delimiter, cursor, limit = 1000 } = {}) { c.r2.list++; await dormir(r2ms);
+    #     const cles = [...objets.keys()].filter((k) => k.startsWith(prefix)).sort(), dossier = (k) => delimiter && k.indexOf(delimiter, prefix.length) + 1;
+    #     const plats = cles.filter((k) => !dossier(k)), debut = Number(cursor || 0), page = plats.slice(debut, debut + limit);
+    #     return { objects: page.map((key) => ({ key, size: taille(objets.get(key)), uploaded: new Date() })), truncated: debut + limit < plats.length, cursor: String(debut + limit),
+    #       delimitedPrefixes: [...new Set(cles.filter(dossier).map((k) => k.slice(0, dossier(k))))] }; },
+    # };
+    # const env = { SEAU: R2, ADMIN: "admin-essai", DOMAINE: "exemple.fr", ZONE_DNS: "z", SITE: "https://cloudex.exemple.fr" };
+    # const instances = new Map();
+    # env.COORD = { idFromName: (n) => n, get: (id) => { if (!instances.has(id)) { const st = new Map();
+    #   instances.set(id, new W.Coordinateur({ storage: { get: async (k) => st.get(k), put: async (k, v) => { st.set(k, structuredClone(v)); }, setAlarm: async () => {}, deleteAlarm: async () => {} }, blockConcurrencyWhile: (f) => f() }, env)); }
+    #   const o = instances.get(id); return { fetch: (r) => o.fetch(r) }; } };
+    # const ctx = { waitUntil() {}, passThroughOnException() {} };
+    # const appeler = (ch, init) => W.default.fetch(new Request("http://local" + ch, init), env, ctx);
+    # await appeler("/admin/serveur", { method: "POST", headers: { "x-admin": "admin-essai", "content-type": "application/json" }, body: JSON.stringify({ id: "essai", nom: "Essai", nouveau: true }) });
+    # const code = (await (await appeler("/admin/serveurs", { headers: { "x-admin": "admin-essai" } })).json()).serveurs.essai.code;
+    # const neuves = new WeakSet(), prises = new Set(); let coupe = false, perdre = 0, apres = 0, refuser = 0, avance = 0; const heure = Date.now; Date.now = () => heure() + avance;
+    # const s = http.createServer(async (req, res) => {
+    #   const m = []; for await (const x of req) m.push(x);
+    #   const corps = Buffer.concat(m), url = new URL(req.url, "http://local");
+    #   const dire = (j) => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(j)); };
+    #   if (url.pathname === "/essai/compte") { const u = process.cpuUsage(c.cpu0), r = { ...c, cpuMs: (u.user + u.system) / 1000 }; delete r.cpu0; dire(r); if (url.searchParams.get("zero")) zero(); return; }
+    #   if (url.pathname === "/essai/reglages") { const n = (x) => Number(url.searchParams.get(x) || 0); rtt = n("rtt"); r2ms = n("r2"); debit = n("debit"); aval = n("aval"); return dire({ rtt, r2ms, debit }); }
+    #   if (url.pathname === "/essai/couper") { coupe = url.searchParams.get("oui") === "1"; dire({ coupe }); if (coupe) for (const p of prises) if (p !== req.socket) p.destroy(); return; }
+    #   if (url.pathname === "/essai/couperApres") { apres = Number(url.searchParams.get("n")); return dire({ apres }); }   // coupe après n fichiers reçus
+    #   if (url.pathname === "/essai/perdre") { perdre = Number(url.searchParams.get("n")); return dire({ perdre }); }   // la réponse de POST /monde se perd
+    #   if (url.pathname === "/essai/refuser") { refuser = Number(url.searchParams.get("n")); return dire({ refuser }); }   // POST /acces/demande : 500
+    #   if (url.pathname === "/essai/avancer") { avance += 1000 * url.searchParams.get("s"); return dire({ avance }); }
+    #   if (url.pathname === "/essai/gen") return dire({ generation: Math.max(0, ...[...objets.keys()].filter((k) => k.startsWith("essai/mondes/")).map((k) => parseInt(k.split("/")[2]))) });
+    #   if (url.pathname === "/essai/monde") { const g = url.searchParams.get("g"), m = objets.get("essai/mondes/" + g + ".json"); return dire(m ? JSON.parse(m) : {}); }
+    #   if (url.pathname === "/essai/objet") { const o = objets.get("essai/objets/" + url.searchParams.get("h")); res.writeHead(o ? 200 : 404); return res.end(o ? Buffer.from(o) : undefined); }
+    #   if (url.pathname === "/essai/absents") { const la = []; for (const k of objets.keys()) if (k.startsWith("essai/mondes/")) for (const f of Object.values(JSON.parse(objets.get(k)).fichiers)) if (!objets.has("essai/objets/" + f.h)) la.push(k + " " + f.h); return dire({ absents: la, generations: [...objets.keys()].filter((k) => k.startsWith("essai/mondes/")) }); }
+    #   if (coupe) return req.socket.destroy();
+    #   if (url.pathname === "/acces/demande" && refuser > 0) { refuser--; res.writeHead(500); return res.end("{}"); }
+    #   if (url.pathname === "/essai/semer") { for (const f of Object.values(JSON.parse(corps).fichiers)) if (!objets.has("essai/objets/" + f.h)) objets.set("essai/objets/" + f.h, VIDE); return dire({ ok: true }); }
+    #   if (url.pathname === "/essai/oublier") { const gens = [...objets.keys()].filter((k) => k.startsWith("essai/mondes/")).sort((a, b) => parseInt(b.split("/")[2]) - parseInt(a.split("/")[2]));
+    #     const la = new Set(Object.values(JSON.parse(objets.get(gens[0])).fichiers).map((f) => "essai/objets/" + f.h));
+    #     for (const k of [...objets.keys()]) if (k.startsWith("essai/objets/") && !la.has(k)) objets.delete(k); for (const k of gens.slice(1)) objets.delete(k); return dire({ objets: objets.size }); }
+    #   if (!neuves.has(req.socket)) { neuves.add(req.socket); c.connexions++; await dormir(3 * rtt); }   // TCP + TLS 1.2
+    #   if (debit && corps.length > 65536) {   // une petite requête passe entre les gros envois, comme sur une vraie ligne
+    #     const t = Date.now(); libreA = Math.max(libreA, t) + corps.length / debit * 1000; await dormir(libreA - t); }
+    #   await dormir(rtt);
+    #   const cle = req.method + " " + url.pathname.replace(/[0-9a-f]{64}/, "H"); c.http[cle] = (c.http[cle] || 0) + 1; c.recus += corps.length;
+    #   const h = new Headers(); for (const [n, v] of Object.entries(req.headers)) if (typeof v === "string") h.set(n, v);
+    #   if ((h.get("x-code") || "ESSAI") === "ESSAI") h.set("x-code", code);
+    #   const rep = await appeler(url.pathname + url.search, { method: req.method, headers: h, body: corps.length ? corps : undefined });
+    #   if (coupe) return req.socket.destroy();
+    #   if (req.method === "PUT" && apres > 0 && --apres === 0) { coupe = true; for (const p of prises) p.destroy(); return; }
+    #   if (req.method === "POST" && url.pathname === "/monde" && rep.status === 200 && perdre > 0) { perdre--; return req.socket.destroy(); }
+    #   const b = Buffer.from(await rep.arrayBuffer()); c.rendus += b.length; c.statuts[rep.status] = (c.statuts[rep.status] || 0) + 1;
+    #   if (aval) { const t = Date.now(); libreB = Math.max(libreB, t) + b.length / aval * 1000; await dormir(libreB - t); }
+    #   res.writeHead(rep.status, Object.fromEntries(rep.headers)); res.end(b);
+    # }); s.on("connection", (p) => { prises.add(p); p.on("close", () => prises.delete(p)); p.on("error", () => {}); }); s.keepAliveTimeout = 90000; s.listen(Number(port), "127.0.0.1", () => console.log("prêt"));
+# </worker.mjs>
