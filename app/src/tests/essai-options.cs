@@ -1,7 +1,10 @@
 // Essai de la garde des actions lancées toutes seules : avec --serveur=<id>, elles ne visent que ce serveur
-// (Options.ActionPermise) ; et du refus de démarrer depuis un zip pas extrait (Chemins.DansUneArchive).
+// (Options.ActionPermise) ; et de Cloudex.exe ouvert sans dézipper (Chemins.DansUneArchive, Arrivee).
 // Usage : mcs -codepage:utf8 -out:/tmp/build/essai-options.exe essai-options.cs && mono /tmp/build/essai-options.exe <Cloudex.exe>
 using System;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
 using System.Reflection;
 using System.Text;
 
@@ -31,6 +34,30 @@ class EssaiOptions : EssaiCommun
             Cas("ouvert dans le zip, " + d + " : refusé", dedans(temp + d));
         foreach (var d in new[] { @"C:\Users\Zoe\Documents\Cloudex", @"C:\Users\Zoe\Downloads\Cloudex.zip\Cloudex", temp + "essai-cloudex", temp.TrimEnd('\\') })
             Cas("dossier extrait, " + d + " : permis", !dedans(d));
+
+        var arrivee = Assembly.LoadFrom(args[0]).GetType("Cloudex.Arrivee");
+        string la = Path.Combine(Path.GetTempPath(), "essai-arrivee-" + Guid.NewGuid().ToString("N")), exe = Path.Combine(la, "sorti.exe");
+        Directory.CreateDirectory(Path.Combine(la, "recus"));
+        File.WriteAllText(exe, "exe 1");
+        Action<string, string, string> zipper = (nom, contenu, cloud) =>
+        {
+            using (var z = ZipFile.Open(Path.Combine(la, "recus", nom), ZipArchiveMode.Create))
+                foreach (var f in new[] { new[] { "Cloudex.exe", contenu }, new[] { "app/connexion.txt", "url=" + cloud }, new[] { "app/invitation.txt", "CODE-" + nom } })
+                    using (var l = new StreamWriter(z.CreateEntry("Cloudex/" + f[0]).Open())) l.Write(f[1]);
+        };
+        zipper("Cloudex.zip", "exe 1", "a"); zipper("Cloudex (1).zip", "exe 2", "a"); zipper("Cloudex (2).zip", "exe 1", "b");
+        File.SetLastWriteTimeUtc(Path.Combine(la, "recus", "Cloudex.zip"), DateTime.UtcNow.AddDays(-1));
+        Func<string, string> trouver = e => Path.GetFileName((string)arrivee.GetMethod("Trouver").Invoke(null, new object[] { e, new[] { Path.Combine(la, "absent"), Path.Combine(la, "recus") } }));
+        Func<string, string, string> ranger = (zip, installe) => (string)arrivee.GetMethod("Ranger").Invoke(null, new object[] { Path.Combine(la, "recus", zip), Path.Combine(la, "Cloudex"), installe });
+        Func<string, string> invitation = e => File.ReadAllText(Path.Combine(Path.GetDirectoryName(e), "app", "invitation.txt"));
+        Cas("zip retrouvé : le même exe dedans, le plus récent", trouver(exe) == "Cloudex (2).zip");
+        Directory.CreateDirectory(Path.Combine(la, "Temp1_Cloudex.zip")); File.Copy(exe, Path.Combine(la, "Temp1_Cloudex.zip", "Cloudex.exe"));
+        Cas("zip retrouvé : celui que nomme le dossier temporaire", trouver(Path.Combine(la, "Temp1_Cloudex.zip", "Cloudex.exe")) == "Cloudex.zip");
+        string a = ranger("Cloudex.zip", null), encore = ranger("Cloudex (1).zip", null);
+        Cas("rangé une fois ; le zip suivant du même cloud ne donne que son invitation", a == encore && File.ReadAllText(a) == "exe 1" && invitation(a) == "CODE-Cloudex (1).zip");
+        string b = ranger("Cloudex (2).zip", a);
+        Cas("un autre cloud : son dossier à lui, l'ancien intact", b != a && invitation(b) == "CODE-Cloudex (2).zip" && invitation(a) == "CODE-Cloudex (1).zip" && !Directory.GetDirectories(la, "*.partiel").Any());
+        Directory.Delete(la, true);
 
         Console.WriteLine();
         Console.WriteLine(ok + " réussis, " + ko + " en échec");

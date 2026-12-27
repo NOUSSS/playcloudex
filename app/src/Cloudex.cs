@@ -23,6 +23,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Reflection;
@@ -128,6 +129,7 @@ namespace Cloudex
             // Avant d'enregistrer cloudex:// : le lien viserait un dossier bientôt effacé.
             if (Chemins.DansUneArchive(Chemins.Racine, Path.GetTempPath()))
             {
+                if (Arrivee.DepuisLeZip()) return;
                 MessageBox.Show("Cloudex ne marche pas depuis son zip.\n\nDézippe tout le dossier, par exemple dans Documents, puis ouvre Cloudex.exe depuis ce dossier.",
                     Chemins.NomAppli, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
@@ -441,6 +443,147 @@ namespace Cloudex
             temp = temp.TrimEnd('/', '\\');
             return racine.StartsWith(temp, StringComparison.OrdinalIgnoreCase) && racine.Length > temp.Length + 1
                 && (racine[temp.Length] == '\\' || racine[temp.Length] == '/') && Archive.IsMatch(racine.Substring(temp.Length + 1));
+        }
+    }
+
+    // Cloudex.exe ouvert sans dézipper : Windows n'a sorti que lui. Il retrouve son zip, le range dans le dossier de la personne
+    // et s'ouvre de là. Déjà installé pour le même cloud : c'est celui-là qui s'ouvre.
+    static class Arrivee
+    {
+        const string Dans = "Cloudex/";   // tout le zip est sous ce dossier (paquet.ps1, publier-github.ps1)
+
+        // Faux : zip pas retrouvé, ou pas rangé. L'appli dit alors de dézipper.
+        public static bool DepuisLeZip()
+        {
+            try
+            {
+                string profil = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                string zip = Trouver(Application.ExecutablePath, new[] { Telechargements(profil), Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
+                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) });
+                if (zip == null) return false;
+                string exe = null;
+                // Pas dans Documents : OneDrive y enverrait le monde pendant la partie.
+                Montrer(() => exe = Ranger(zip, Path.Combine(profil, Chemins.NomAppli), Installe()));
+                if (exe == null) return false;
+                Raccourci(exe);
+                Process.Start(exe);
+                return true;
+            }
+            catch (Exception ex) { Program.JournalFichier("[Appli] Pas installé depuis le zip : " + ex.Message); return false; }
+        }
+
+        // Le zip d'où vient cet exe : le même, octet pour octet, est dedans. Le nom que Windows a mis dans le dossier temporaire d'abord.
+        public static string Trouver(string exe, IEnumerable<string> dossiers)
+        {
+            string sha = null;
+            var zips = dossiers.Where(d => !string.IsNullOrEmpty(d) && Directory.Exists(d)).Distinct(StringComparer.OrdinalIgnoreCase)
+                .SelectMany(d => { try { return Directory.GetFiles(d, "*.zip"); } catch (UnauthorizedAccessException) { return new string[0]; } })
+                .OrderByDescending(z => exe.IndexOf(Path.GetFileName(z), StringComparison.OrdinalIgnoreCase) >= 0).ThenByDescending(File.GetLastWriteTimeUtc);
+            foreach (string z in zips)
+            {
+                try
+                {
+                    using (var zip = ZipFile.OpenRead(z))
+                    {
+                        var e = zip.GetEntry(Dans + MajAppli.NomExe);
+                        if (e == null || e.Length != new FileInfo(exe).Length) continue;
+                        if (sha == null) using (var f = File.OpenRead(exe)) sha = Empreinte(f);
+                        using (var f = e.Open()) if (Empreinte(f) == sha) return z;
+                    }
+                }
+                catch (InvalidDataException) { }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            return null;
+        }
+
+        static string Empreinte(Stream f)
+        {
+            using (var s = System.Security.Cryptography.SHA256.Create()) return BitConverter.ToString(s.ComputeHash(f));
+        }
+
+        // Rend l'exe à ouvrir. installe : celui que les liens cloudex:// ouvrent déjà, ou null.
+        public static string Ranger(string zip, string dossier, string installe)
+        {
+            string cloud, invitation;
+            using (var z = ZipFile.OpenRead(zip)) { cloud = Lire(z, "app/connexion.txt"); invitation = Lire(z, "app/invitation.txt"); }
+            string base_ = dossier;
+            for (int n = 2; ; n++)
+            {
+                foreach (string exe in new[] { installe, Path.Combine(dossier, MajAppli.NomExe) })
+                {
+                    if (exe == null || !File.Exists(exe)) continue;
+                    string app = Path.Combine(Path.GetDirectoryName(exe), "app"), connexion = Path.Combine(app, "connexion.txt");
+                    // Un autre cloud : chacun son dossier.
+                    if (cloud != null && (!File.Exists(connexion) || File.ReadAllText(connexion).Trim() != cloud.Trim())) continue;
+                    if (invitation != null) File.WriteAllText(Path.Combine(app, "invitation.txt"), invitation);
+                    return exe;
+                }
+                if (!Directory.Exists(dossier)) break;
+                dossier = base_ + " " + n;
+            }
+            string partiel = dossier + ".partiel";
+            if (Directory.Exists(partiel)) Directory.Delete(partiel, true);   // coupé la fois d'avant
+            ZipFile.ExtractToDirectory(zip, partiel);
+            Directory.Move(Path.Combine(partiel, Dans.TrimEnd('/')), dossier);
+            Directory.Delete(partiel, true);
+            return Path.Combine(dossier, MajAppli.NomExe);
+        }
+
+        static string Lire(ZipArchive zip, string nom)
+        {
+            var e = zip.GetEntry(Dans + nom);
+            if (e == null) return null;
+            using (var l = new StreamReader(e.Open())) return l.ReadToEnd();
+        }
+
+        static string Installe()
+        {
+            using (var cle = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Classes\cloudex\shell\open\command"))
+            {
+                var m = Regex.Match(cle == null ? "" : cle.GetValue("") as string ?? "", "^\"([^\"]+)\"");
+                return m.Success ? m.Groups[1].Value : null;
+            }
+        }
+
+        // Déplacé par la personne (autre disque) : Windows le note ici.
+        static string Telechargements(string profil)
+        {
+            using (var cle = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"))
+            {
+                string d = cle == null ? null : cle.GetValue("{374DE290-123F-4565-9164-39C4925E467B}") as string;
+                return string.IsNullOrEmpty(d) ? Path.Combine(profil, "Downloads") : Environment.ExpandEnvironmentVariables(d);
+            }
+        }
+
+        // Java compris, le zip met plusieurs secondes à sortir.
+        static void Montrer(Action travail)
+        {
+            Exception rate = null;
+            using (var f = new Form { Text = Chemins.NomAppli, FormBorderStyle = FormBorderStyle.FixedDialog, ControlBox = false, StartPosition = FormStartPosition.CenterScreen, ClientSize = new Size(320, 84) })
+            {
+                f.Controls.Add(new ProgressBar { Style = ProgressBarStyle.Marquee, Left = 20, Top = 46, Width = 280, Height = 14 });
+                f.Controls.Add(new Label { Text = "Cloudex s'installe…", Left = 18, Top = 18, AutoSize = true });
+                f.Shown += async (s, e) => { try { await Task.Run(travail); } catch (Exception ex) { rate = ex; } f.Close(); };
+                f.ShowDialog();
+            }
+            if (rate != null) throw rate;
+        }
+
+        // Dans le menu Démarrer : sans dossier choisi par la personne, elle ne saurait pas où le retrouver.
+        static void Raccourci(string exe)
+        {
+            try
+            {
+                var type = Type.GetTypeFromProgID("WScript.Shell");
+                object shell = Activator.CreateInstance(type);
+                object lien = type.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), Chemins.NomAppli + ".lnk") });
+                lien.GetType().InvokeMember("TargetPath", BindingFlags.SetProperty, null, lien, new object[] { exe });
+                lien.GetType().InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, lien, new object[] { Path.GetDirectoryName(exe) });
+                lien.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, lien, null);
+            }
+            catch (Exception ex) { Program.JournalFichier("[Appli] Raccourci pas posé : " + ex.Message); }
         }
     }
 

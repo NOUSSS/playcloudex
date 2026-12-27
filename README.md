@@ -80,7 +80,7 @@ et ça joue.
 
 ## Installer
 
-1. [Télécharge Cloudex.zip](https://github.com/NOUSSS/playcloudex/releases/latest/download/Cloudex.zip), dézippe-le et lance `Cloudex.exe`.
+1. [Télécharge Cloudex.zip](https://github.com/NOUSSS/playcloudex/releases/latest/download/Cloudex.zip), ouvre-le et lance `Cloudex.exe`, dedans.
    Si Windows affiche « Windows a protégé votre ordinateur » : Informations complémentaires, puis Exécuter quand même.
 2. Choisis « Créer mes serveurs » et connecte ton compte Cloudflare. Rien à copier.
 3. Crée ton serveur, puis envoie son lien d'invitation à tes potes.
