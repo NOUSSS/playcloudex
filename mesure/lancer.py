@@ -40,7 +40,7 @@ while 'mort' not in t and time.time() < lim:
     if cas != 'arret' and 'done' in t and ('fini' in t or not differe) and (not bot or 'la' in t): break
     time.sleep(.05)
 time.sleep(1.5)
-if cas == 'reload': dire('geyser reload'); time.sleep(8)
+if cas == 'reload': E('ATTENTE') or dire('geyser reload'); time.sleep(int(E('ATTENTE', '8')))
 if bot:
     try: bot.stdin.write(b'x\n'); bot.stdin.flush(); time.sleep(.3)
     except OSError: pass

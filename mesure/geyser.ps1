@@ -28,9 +28,16 @@ $c = Get-CimInstance Win32_Processor; Write-Host (Get-CimInstance Win32_Operatin
 function Lancer($jar, $nom, $coeurs = 4, $charge = 0) { Copy-Item "$t\$jar.jar" "$s\plugins\Cloudex.jar" -Force; python "$r\mesure\lancer.py" $s $nom $coeurs $charge }
 function Serie($nom, $n, $coeurs, $charge) { foreach ($i in 1..$n) { $o = 'vieux', 'neuf'; if ($i % 2 -eq 0) { $o = 'neuf', 'vieux' }; foreach ($q in $o) { Lancer $q "$nom-$q-$i" $coeurs $charge } } }
 Write-Host '== préparation'; Lancer 'vieux' 'prep1'; Write-Host '== mesures'
-Copy-Item "$r\mesure\prio.jar" "$t\p5.jar"; Copy-Item "$r\mesure\prio.jar" "$t\p3.jar"
-$c, $h, $n = switch ($quoi.Substring(0, 2)) { 'c4' { 4, 0, 3 } 'c2' { 2, 0, 2 } 'sa' { 4, 4, 1 } }
-$env:LIMITE = 200
-foreach ($i in 1..$n) { $o = 'vieux', 'neuf', 'p5', 'p3'; if ($i % 2 -eq 0) { [array]::Reverse($o) }
-    foreach ($q in $o) { $env:GEYSER_PRIO = $q.Substring(1); Lancer $q "$($quoi.Substring(0, 2))-$q-$i" $c $h } }
+if ($quoi -like 'c4*') { Serie 'c4' 4 4 0 }
+if ($quoi -eq 'c2') { Serie 'c2' 2 2 0 }
+if ($quoi -like 'sat*') { $env:LIMITE = 220; Serie 'sat' 1 4 4 }
+if ($quoi -eq 'pannes') {
+    $env:MONTRE = '1'
+    Write-Host '== normal, puis /geyser reload'; $env:CAS = 'reload'; Lancer 'neuf' 'reload'; $env:CAS = ''
+    Write-Host '== port pris'; $o = Start-Process python "$r\mesure\tenir.py" -PassThru; Start-Sleep 2; Lancer 'neuf' 'pris'; $o.Kill()
+    Write-Host '== arrêt pendant'; $env:CAS = 'arret'; $env:BOT = '0'; Lancer 'neuf' 'arret'; $env:CAS = ''
+    Remove-Item "$s\plugins\floodgate-spigot.jar"; Copy-Item "$s\plugins\Geyser-Spigot.jar" "$t\vrai.jar"
+    foreach ($f in 'filjeu', 'fige') { $env:FORME = $f; $env:LIMITE = 45; Remove-Item "$s\plugins\Cloudex\geyser-essai.txt" -ErrorAction SilentlyContinue; Copy-Item "$r\mesure\faux.jar" "$s\plugins\Geyser-Spigot.jar" -Force
+        foreach ($i in 1, 2) { Write-Host "== Geyser changé : $f, lancement $i"; Lancer 'neuf' "f-$f-$i" } }
+}
 exit 0
