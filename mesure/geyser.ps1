@@ -28,17 +28,8 @@ $c = Get-CimInstance Win32_Processor; Write-Host (Get-CimInstance Win32_Operatin
 function Lancer($jar, $nom, $coeurs = 4, $charge = 0) { Copy-Item "$t\$jar.jar" "$s\plugins\Cloudex.jar" -Force; python "$r\mesure\lancer.py" $s $nom $coeurs $charge }
 function Serie($nom, $n, $coeurs, $charge) { foreach ($i in 1..$n) { $o = 'vieux', 'neuf'; if ($i % 2 -eq 0) { $o = 'neuf', 'vieux' }; foreach ($q in $o) { Lancer $q "$nom-$q-$i" $coeurs $charge } } }
 Write-Host '== préparation'; Lancer 'vieux' 'prep1'; Write-Host '== mesures'
-if ($quoi -eq 'pannes') {
-    $env:MONTRE = '1'
-    Write-Host '== quatre processeurs : comme avant'; Lancer 'neuf' 'quatre'
-    $env:JDK_JAVA_OPTIONS = '-XX:ActiveProcessorCount=8'
-    Write-Host '== huit annoncés : à part, puis /geyser reload'; $env:CAS = 'reload'; Lancer 'neuf' 'reload'; $env:CAS = ''
-    Write-Host '== port pris'; $o = Start-Process python "$r\mesure\tenir.py" -PassThru; Start-Sleep 2; Lancer 'neuf' 'pris'; $o.Kill()
-    Write-Host '== sans Internet'; $env:SANSNET = '1'; Lancer 'neuf' 'sansnet'; $env:SANSNET = ''
-    Write-Host '== arrêt pendant'; $env:CAS = 'arret'; $env:BOT = '0'; Lancer 'neuf' 'arret'; $env:CAS = ''
-    Remove-Item "$s\plugins\floodgate-spigot.jar"; Copy-Item "$s\plugins\Geyser-Spigot.jar" "$t\vrai.jar"
-    foreach ($f in 'filjeu', 'rappelle', 'fige', 'deux', 'evenement') { $env:FORME = $f; $env:LIMITE = 45; Remove-Item "$s\plugins\Cloudex\geyser-essai.txt" -ErrorAction SilentlyContinue; Copy-Item "$r\mesure\faux.jar" "$s\plugins\Geyser-Spigot.jar" -Force
-        foreach ($i in 1, 2) { Write-Host "== Geyser changé : $f, lancement $i"; Lancer 'neuf' "f-$f-$i" } }
-    Write-Host '== vrai Geyser remis'; Copy-Item "$t\vrai.jar" "$s\plugins\Geyser-Spigot.jar" -Force; $env:LIMITE = 150; Lancer 'neuf' 'remis'
-} else { $env:JDK_JAVA_OPTIONS = '-XX:ActiveProcessorCount=8'; Serie 'c4' 4 4 0 }
+$env:JDK_JAVA_OPTIONS = '-XX:ActiveProcessorCount=8'; $env:CAS = 'reload'; $env:ATTENTE = '35'
+$o = 'vieux', 'neuf'; if ($quoi -in 'n2', 'n4') { [array]::Reverse($o) }
+foreach ($i in 1, 2, 3) { foreach ($q in $o) { Remove-Item "$s\world" -Recurse -Force -ErrorAction SilentlyContinue; Lancer $q "gen-$q-$i" 4 0 } }
+foreach ($i in 1, 2) { foreach ($q in $o) { Lancer $q "deja-$q-$i" 4 0 } }
 exit 0
