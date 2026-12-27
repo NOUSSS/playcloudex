@@ -2087,7 +2087,9 @@
       case "port": return { titre: "Libère le port " + x.externe, sous: "Ta box l’envoie déjà vers un autre appareil.", essai: true,
         corps: aRegler(["Redirections de ports", "Retire celle du port " + x.externe], page, "ouvrir") };
       case "ferme": return { titre: "Tes potes ne passent pas " + b.ta, sous: "Le port est ouvert, mais rien n’arrive jusqu’ici.", essai: true,
-        corps: aRegler(["Baisse le pare-feu de la box, ou coupe celui de ton antivirus"], page, "ouvrir") };
+        ...(x.parefeu ? { pc: true, sous: "Le port est ouvert, mais rien n’arrive jusqu’ici. " + x.parefeu + " les bloque peut-être." } : {}),
+        corps: x.parefeu ? aRegler([x.parefeu, "Pare-feu", "Autorise " + (/UDP/.test(x.proto) ? "Cloudex et PalServer" : "Cloudex et Java")]) + aRegler(["Sinon, baisse le pare-feu de la box"], page, "ouvrir")
+          : aRegler(["Baisse le pare-feu de la box, ou coupe celui de ton antivirus"], page, "ouvrir") };
       case "ip": return x.fai === "free"
         ? { titre: "Demande ton adresse complète", sous: "Free partage ton adresse entre plusieurs abonnés. L’adresse complète est gratuite.", essai: true,
             corps: aRegler(["Ma Freebox", "Demander une adresse IP fixe V4 full-stack"], x.page ? "Espace abonné" : null, "ouvrir") + note("Redémarre ensuite la Freebox.") }
