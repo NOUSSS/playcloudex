@@ -533,6 +533,29 @@ for (const [nom, voulus, inventaire, attendu] of [
   await c.close();
 }
 
+// Carte de l'Utilitaire Palworld : redessiner des milliers de repères à chaque lettre fige un téléphone.
+if (tour()) {
+  const c = await contexteNeuf({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await c.route("**/*", (r) => {
+    const u = new URL(r.request().url()), donnees = /^\/utilitaire\/(palworld(?:-carte)?)\.json$/.exec(u.pathname);
+    if (donnees) return r.fulfill({ path: depot + "/site/utilitaire-" + donnees[1] + ".json" });
+    return u.origin === B ? r.continue() : r.abort();
+  });
+  const p = suivre(await c.newPage());
+  await p.goto(B + "/utilitaire?jeu=palworld#carte"); await p.locator(".pw-repere").first().waitFor(); await attendre(p);
+  const combien = () => p.locator(".pw-repere").count(), avant = await combien();
+  await p.evaluate(() => { window.__repere = document.querySelector(".pw-repere"); });
+  await p.locator("#pwCartePal").pressSequentially("lam");
+  verifie("Carte de Palworld : une lettre cherchée ne redessine pas les repères (carteMaj)", await p.evaluate(() => window.__repere.isConnected), null);
+  await p.locator("#pwCartePal").press("Escape");   // la liste des suggestions couvre les couches
+  await p.locator('[data-couche="tour"]').click();
+  const sansTours = await combien();
+  await p.evaluate(() => { location.hash = "#pals"; }); await p.locator("#pwGrille").waitFor();
+  await p.evaluate(() => { location.hash = "#carte"; }); await p.locator("#pwPlan").waitFor(); await attendre(p);
+  verifie("Carte de Palworld : les repères suivent les couches choisies et reviennent avec l'onglet", sansTours > 0 && sansTours < avant && (await combien()) === sansTours, { avant, sansTours, apres: await combien() });
+  await c.close();
+}
+
 // ---------- l'Utilitaire suit le jeu du serveur ----------
 for (const [id, visiteur, cadre] of [["survie", "/utilitaire?version=26.2", "/utilitaire?version=26.2&id=survie&joueur=Tom&appli"], ["pal", "/utilitaire?jeu=palworld", "/utilitaire?jeu=palworld&appli"], ["pvp", null, null], ["pvp-ancien", null, null]]) {
   if (!tour()) continue;
