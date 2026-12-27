@@ -102,17 +102,17 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 ## Prudence
 
 - CI verte et relecture faite : fusionner et mettre en ligne soi-même, sans demander, puis le dire.
-  Demander seulement avant d'effacer ou convertir des données, ou pour un écran pas encore montré.
+  Demander seulement avant d'effacer ou convertir des données, ou pour un écran jamais montré.
 - Fusionner sur main un changement de l'appli la publie chez tous les joueurs : seulement ce qui
   est testé. Appli, site, Workers et plugin PvP se publient même quand quelqu'un héberge.
-- Worker en ligne : relire `/etat` dans la minute (401 sans code : il répond). En 5xx, ou l'hôte disparu,
+- Worker en ligne : relire `/etat` dans la minute (401 sans code : bon). En 5xx, ou l'hôte disparu,
   remettre la version d'avant (`--retour`). Un Worker neuf doit marcher avec
   l'état écrit par l'ancien, et l'ancien avec le sien (retour en arrière en pleine partie).
 - Ce qui change les données d'un serveur (monde, registre, format) : sauvegarder, et attendre que personne
   n'héberge.
-- Le Worker se met en ligne avant de fusionner une PR qui change aussi l'appli.
+- Une PR qui change aussi l'appli : mettre le Worker en ligne avant la fusion.
 - Aucun essai ni mesure sur le PC de quelqu'un qui joue ou héberge : ça fait saccader sa partie.
-- Après une publication, relire la version vraiment en ligne avant de dire que c'est publié.
+- Après une publication, relire la version en ligne avant de dire que c'est publié.
 - Essayer sans toucher au vrai monde : serveur `test`, dans une copie de l'appli. La création se
   teste contre un banc (sinon elle prend un vrai emplacement et écrit le DNS).
 
