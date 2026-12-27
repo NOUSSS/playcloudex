@@ -946,13 +946,14 @@ namespace Cloudex
                     }
                 }
             }
-            catch (Exception) { return false; }
+            catch (Exception) { if (!annulation.IsCancellationRequested) NoterTroncons(false); return false; }   // corps coupé
             finally { receptionsTroncons.Release(); }
+            bool bonne = false;
             calculs.Wait(annulation);
             try
             {
                 byte[] region = Regions.Appliquer(Completer(relatif, LireFichier(fichier)), difference, true);
-                bool bonne = Sha(region) == hash;
+                bonne = Sha(region) == hash;
                 NoterTroncons(bonne);
                 if (!bonne) return false;
                 File.WriteAllBytes(temporaire, region);
@@ -961,6 +962,7 @@ namespace Cloudex
             }
             catch (Exception)
             {
+                if (!bonne) NoterTroncons(false);   // la réponse n'est pas une différence
                 try { File.Delete(temporaire); }
                 catch { }
                 return false;
@@ -1997,6 +1999,7 @@ namespace Cloudex
                     catch { }
                 }
             long recus = 0;
+            int refus = Nuage.TronconsRefuses;
             var ici = RegionsIci(aRecevoir, fichiers);
             Nuage.EnParallele(objets, Nuage.TransfertsDAvance, f =>
             {
@@ -2006,7 +2009,13 @@ namespace Cloudex
                 RecevoirObjet(f, recu, ici, fichiers, annulation);
                 Interlocked.Add(ref recus, f.T);
             });
+            DireRefus(refus);
             return recus;
+        }
+
+        void DireRefus(int avant)
+        {
+            if (Nuage.TronconsRefuses > avant) Journal("[Appli] Différence des tronçons refusée " + (Nuage.TronconsRefuses - avant) + " fois : régions reçues en entier.");
         }
 
         // Met ce PC à jour avec une génération du cloud, en deux temps : tout est téléchargé à part
@@ -2041,7 +2050,7 @@ namespace Cloudex
                 dire("Récupération du monde…", Interlocked.Add(ref fait, f.T), total);
             });
             annulation.ThrowIfCancellationRequested();
-            if (Nuage.TronconsRefuses > refus) Journal("[Appli] Différence des tronçons refusée " + (Nuage.TronconsRefuses - refus) + " fois : régions reçues en entier.");
+            DireRefus(refus);
 
             // Mise en place. Un même contenu à plusieurs chemins : copié, le dernier déplacé.
             foreach (var groupe in aTelecharger.GroupBy(e => e.Value.H, StringComparer.OrdinalIgnoreCase))

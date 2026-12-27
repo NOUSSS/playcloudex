@@ -351,6 +351,12 @@ class EssaiEnvoiDifference : EssaiCommun
             && recevoir(synchro, racinePote, avantHors, monde));
         Cas("hors marche : une différence de tronçons abîmée en route ne sert pas, la région arrive entière", ecart(avant, compte(), "tronconsRendus") == 1);
 
+        Local("POST", "/essai/mode?m=page-troncons");
+        var refusees = nuage.GetProperty("TronconsRefuses");
+        int refus = (int)refusees.GetValue(null, null);
+        Cas("hors marche : une page à la place de la différence, la région arrive entière, le refus est compté et noté au journal (voir RecupererTroncons)",
+            recevoir(synchroIci, racineIci, avantHors, monde) && (int)refusees.GetValue(null, null) == refus + 1 && journal.Any(t => t.Contains("tronçons refusée 1 fois")));
+
         Local("POST", "/essai/mode?m=");
 
         // 8. Ligne pas encore connue : une région de moins de 1 Mo compressée ne suffit pas à la juger. Celles d'après ne l'attendent

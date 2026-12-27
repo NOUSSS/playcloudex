@@ -57,7 +57,7 @@ const code = crees.essai.code;
 
 const compte = { entiers: 0, empreintes: 0, morceaux: 0, troncons: 0, tronconsRendus: 0, octets: 0, octetsRendus: 0, listes: 0 };   // entiers : PUT /objet ; morceaux : PUT …/difference ; listes : POST /monde
 // Modes : « ancien » (Worker sans aucune différence), « sans-troncons », « corrompre » et « corrompre-troncons » (un octet changé en
-// route : la région refaite n'est pas la bonne), « objets-lents » (une seconde avant chaque objet).
+// route : la région refaite n'est pas la bonne), « page-troncons » (une page d'antivirus à la place de la différence), « objets-lents » (une seconde avant chaque objet).
 let mode = "";
 http.createServer(async (req, res) => {
   const morceaux = [];
@@ -95,7 +95,8 @@ http.createServer(async (req, res) => {
   const rep = await appeler(url.pathname + url.search, { method: req.method, headers: entetes, body: corps.length ? corps : undefined });
   let rendu = Buffer.from(await rep.arrayBuffer());
   if (/^\/objet\//.test(url.pathname) && req.method === "GET") compte.octetsRendus += rendu.length;
-  if (troncons && req.method === "GET" && rep.ok) { compte.tronconsRendus++; if (mode === "corrompre-troncons") { rendu = abimer(rendu); rep.headers.set("content-length", rendu.length); } }
+  if (troncons && req.method === "GET" && rep.ok) { compte.tronconsRendus++; if (mode === "corrompre-troncons") { rendu = abimer(rendu); rep.headers.set("content-length", rendu.length); }
+    if (mode === "page-troncons") { rendu = Buffer.from("<html>bloqué</html>"); rep.headers.set("content-length", rendu.length); } }
   res.writeHead(rep.status, Object.fromEntries(rep.headers));
   res.end(rendu);
 }).listen(Number(port), "127.0.0.1", () => console.log("prêt"));
