@@ -160,15 +160,15 @@
   const enMaj = (p) => (p.ouvert ? !!(p.etat && p.etat.maj) : p.parti === "maj" && Date.now() - p.vu < 3e5);
   const seReveille = () => Date.now() - reveille < REVEIL || C.ctx().pcs.some(enMaj);
   function reveiller() {
-    if (seReveille()) return;
-    const id = S ? S.id : C.ctx().pcs.flatMap((p) => p.serveurs)[0];
+    if (seReveille() || !peutReveiller()) return;
+    const connus = C.ctx().pcs.flatMap((p) => p.serveurs), id = S && connus.includes(S.id) ? S.id : connus[0];
     reveille = Date.now();
     location.href = id ? "cloudex://fond/" + id + CHEZ : "cloudex:";   // sans serveur : sa fenêtre passe devant
   }
   // Ce que montre une page qui attend Cloudex. la : le PC attendu est là ; suite : quoi faire alors ; seul : l'ouvrir sans autre clic.
   function reveil({ la = pcOuvert, suite, seul = true, nom } = {}) {
     const z = el("div", { class: "po-reveil", role: "status" });
-    let voulu = seul && clicRecent(), dit = "", pose = false;
+    let voulu = seul && clicRecent() && peutReveiller(), dit = "", pose = false;
     const suivre = () => {
       if (z.isConnected) pose = true; else if (pose) return clearInterval(tour);
       if (la()) { reveille = 0; if (suite && pose) { clearInterval(tour); return suite(); } }

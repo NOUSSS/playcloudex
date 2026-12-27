@@ -790,6 +790,26 @@ for (const quoi of ["Réglages", "Mon compte", "Nouveau serveur", "Se connecter"
   await c.close();
 }
 
+// Rien à ouvrir depuis un téléphone. Un autre PC déjà ouvert : l'ouvrir de nouveau ne donnerait pas celui qui crée.
+for (const mobile of [true, false]) {
+  if (!tour()) continue;
+  const c = await contexteNeuf(mobile ? { viewport: { width: 390, height: 860 }, isMobile: true, hasTouch: true } : { viewport: { width: 1300, height: 860 } }), appels = [];
+  const pc = { pc: "a".repeat(16), nom: "PC", pseudo: "Tom", version: "1", ouvert: false, sait: ["creer", "sauvegardesLire", "codeAjouter"], serveurs: ["survie"], etat: null };
+  const autre = { ...pc, pc: "b".repeat(16), ouvert: true, etat: { mode: "libre", gestion: { admin: false } } };
+  await c.routeWebSocket("**/api/canal", () => {});
+  await c.route("**/*", (r) => { const u = new URL(r.request().url()); return u.origin !== B ? r.abort() : u.pathname === "/api/compte" ? r.fulfill({ json: { relie: true, pseudo: "Tom", serveurs: ["survie"], pcs: mobile ? [pc] : [pc, autre] } }) : r.continue(); });
+  await c.addInitScript((id) => localStorage.setItem("cloudex-peut-creer", JSON.stringify({ pcs: [id], montre: false })), pc.pc);
+  const p = suivre(await c.newPage()), cdp = await c.newCDPSession(p);
+  await cdp.send("Page.enable"); cdp.on("Page.frameRequestedNavigation", (e) => { if (e.url.startsWith("cloudex:")) appels.push(e.url); });
+  await p.goto(B + "/survie"); await p.locator(".pl-pages > button").first().waitFor(); await attendre(p);
+  if (mobile) {
+    await p.locator(".pl-pages > button, .pl-suite button", { hasText: "Sauvegardes" }).first().click(); await p.locator(".po-reveil").waitFor(); await attendre(p);
+    const dit = await p.locator(".po-reveil").innerText();
+    verifie("Cloudex fermé, au téléphone : la page le dit et n'ouvre rien", !appels.length && /fermé sur PC/.test(dit) && !(await p.locator(".po-reveil button").count()), { dit, appels });
+  } else { const mot = await p.locator("#geNouveau").innerText(); verifie("Cloudex ouvert sur un PC qui ne crée pas : « Ajouter un serveur »", mot === "Ajouter un serveur", mot); }
+  await c.close();
+}
+
 // ---------- « Réparer » : une perte n'est jamais acceptée sans le second clic, et l'accord rendu est celui du bilan affiché ----------
 if (tour()) {
   const c = await contexteNeuf({ viewport: { width: 1100, height: 820 }, deviceScaleFactor: captures ? 2 : 1 });

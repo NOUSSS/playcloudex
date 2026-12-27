@@ -791,7 +791,7 @@
   const CREENT = "cloudex-peut-creer";
   const souvenirCreent = () => { let m = null; try { m = JSON.parse(localStorage.getItem(CREENT)); } catch (e) {} return { avant: (m && Array.isArray(m.pcs) && m.pcs) || [], montre: !!m && m.montre === true }; };
   const quiCree = () => { const { avant } = souvenirCreent(), creent = createurs(); return C.ctx().pcs.filter((p) => creent.includes(p) || (avant.includes(p.pc) && !(p.etat && p.etat.gestion))); };
-  const ouvrable = () => !!C.peutReveiller && C.peutReveiller();   // Cloudex fermé : le clic l'ouvre, le bouton reste
+  const ouvrable = () => !!C.peutReveiller && C.peutReveiller() && !C.ctx().pcs.some((p) => p.ouvert);   // Cloudex fermé : le clic l'ouvre, le bouton reste
   function peutCreer() {
     const m = souvenirCreent();
     if (!C.ctx().lu) return m.avant.length > 0 && (m.montre || ouvrable());
@@ -808,7 +808,7 @@
     let avant = false; try { avant = localStorage.getItem(AJOUTENT) === "1"; } catch (e) {}
     if (!lu) return avant;
     const oui = la.some((p) => p.etat && p.etat.gestion) || (la.length > 0 && avant);
-    if (!oui && avant && !pcs.some((p) => p.ouvert) && (attendPc() || ouvrable())) return true;
+    if (!oui && avant && ((attendPc() && !pcs.some((p) => p.ouvert)) || ouvrable())) return true;
     try { if (oui !== avant) localStorage.setItem(AJOUTENT, oui ? "1" : "0"); } catch (e) {}
     return oui;
   }
@@ -895,7 +895,7 @@
     const fin = (suite) => { if (feuille !== f) return; clearInterval(horloge); feuille = null; f.remove(); if (suite) suite(); };
     const horloge = setInterval(() => {
       if (createurs().length) fin(nouveauServeur);
-      else if (ouvrable() && !la()) debut = Date.now();   // la feuille dit où en est Cloudex
+      else if (ouvrable()) debut = Date.now();   // la feuille dit où en est Cloudex
       else if (Date.now() - debut > 15000 || !peutCreer()) fin(() => dire("Ton PC ne répond pas. Ouvre Cloudex dessus, puis réessaie.", true));
     }, 150);
     f.addEventListener("close", () => fin());
