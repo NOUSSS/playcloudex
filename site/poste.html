@@ -674,12 +674,14 @@
     if (!l || !l.d) return el("b", { "aria-hidden": "true", texte: (a.nom || "?").slice(0, 1).toUpperCase() });
     const s = svg("<path/>", 24); s.firstChild.setAttribute("fill", l.couleur || "currentColor"); s.firstChild.setAttribute("d", l.d); return s;
   };
-  const agents = () => fenetreCompte("Agents IA", "Ajoute cette adresse à ton agent. Il lira tes serveurs, sans rien pouvoir y changer.", function dessiner(zone, c) {
+  const agents = () => fenetreCompte("Agents IA", "Ajoute cette adresse à ton agent (connecteur MCP). Il lit tes serveurs et y construit si tu le lui demandes, là où l’admin a autorisé l’IA.", function dessiner(zone, c) {
     const erreur = zoneErreur();
     zone.replaceChildren(el("div", { class: "po-logos" }, (c.exemples || []).map(logoAgent)), c.mcp ? aCopier(c.mcp) : "", el("ul", { class: "po-agents" }, (c.agents || []).map((a) => el("li", {}, logoAgent(a),
       el("span", {}, a.nom || "Agent", el("small", { texte: a.relie ? "Relié le " + new Date(a.relie).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) : "" })),
       bouton("Couper", "", async (b) => { const r = await faire(b, erreur, () => auPc("compteCouper", { agent: a.id })); if (r) dessiner(zone, { ...c, ...r }); })))), erreur);
   });
+
+  C.agentsIa = agents;   // réglage « Autoriser l’IA », gestion.html
 
   // ---------- stockage : ce PC pour chacun, Cloudflare pour l'admin d'une installation guidée ----------
   // R2 : 10 Go gratuits, puis 0,0185 $ par Go commencé et par mois (mêmes calculs que l'appli, app/ui/index.html).

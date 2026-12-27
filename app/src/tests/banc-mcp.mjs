@@ -157,9 +157,10 @@ mettre("principal/reperes.json", { reperes: [{ nom: "Base", type: "maison", dim:
 
 const etats = { principal: { generation: 2, majMonde: date2, parQui: "Kenzo92", hebergeur: { pseudo: "Kenzo92", depuis: date1, signal: Date.now(), etat: "enligne", joueurs: ["Kenzo92"] },
   reserve: { machine: "machine-secrete-41", pseudo: "Malo481", jusqua: Date.now() + 600000 }, coupure: { machine: "machine-secrete-42", pseudo: "Malo481", quand: date1, envoi: date1 } } };
+let iaAutorisee = true;
 const env = {
   SEAU, POIVRE: "poivre-du-banc",
-  COORD: { idFromName: (n) => n, get: (id) => ({ fetch: async () => (etats[id] ? Response.json({ ...etats[id], maintenant: Date.now() }) : new Response("{}", { status: 404 })) }) },
+  COORD: { idFromName: (n) => n, get: (id) => ({ fetch: async (r) => (new URL(r.url).pathname === "/ia" ? Response.json((await r.json()).quoi === "etat" ? { ok: true, ia: iaAutorisee, direct: false, heberge: true } : { ok: false, erreur: "direct", heberge: true }) : etats[id] ? Response.json({ ...etats[id], maintenant: Date.now() }) : new Response("{}", { status: 404 })) }) },
   JEU: { fetch: async (r) => {
     const u = new URL(r.url);
     if (u.pathname === "/admin/serveurs") return new Response("{}", { status: r.headers.get("x-admin") === "cle-admin" ? 200 : 403 });
@@ -294,7 +295,7 @@ async function autoriserJusquauCode(phraseTapee, coches, d = demande()) {
   return { liste: p, ticket, proposes, fin: { statut: fin.status, texte }, lien: lien ? new URL(lien.replace(/&amp;/g, "&")) : null, f };
 }
 let a = await autoriserJusquauCode(phrase, ["principal"]);
-verifie("liste des serveurs du compte et « Construire », cochés", a.liste.statut === 200 && a.proposes.join() === "principal,pal" && (a.liste.texte.match(/ checked>/g) || []).length === 3 && /\/jeux\/palworld\.png/.test(a.liste.texte), a.liste.texte.slice(0, 200));
+verifie("liste des serveurs du compte, cochés", a.liste.statut === 200 && a.proposes.join() === "principal,pal" && (a.liste.texte.match(/ checked>/g) || []).length === 2 && /\/jeux\/palworld\.png/.test(a.liste.texte), a.liste.texte.slice(0, 200));
 verifie("la phrase n'est pas renvoyée dans un champ du formulaire", !/name="phrase"/.test(a.liste.texte), "");
 verifie("C'est relié : retour vers l'agent avec code, state et iss", a.fin.statut === 200 && /C'est relié/.test(a.fin.texte) && a.lien && a.lien.origin + a.lien.pathname === RETOUR && a.lien.searchParams.get("state") === "etat-123" && a.lien.searchParams.get("iss") === O && !!a.lien.searchParams.get("code"), a.fin.texte.slice(0, 400));
 r = await W.fetch(new Request(O + "/autoriser", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: a.f.toString() }), env, {});
@@ -360,8 +361,10 @@ verifie("faux jeton : 401 invalid_token", r.statut === 401 && /invalid_token/.te
 const outil = async (nom, args = {}) => { const x = await rpc("tools/call", { name: nom, arguments: args }); const res = x.j && x.j.result; return { erreur: !res || res.isError, texte: res && res.content ? res.content.map((c) => c.text || "").join("\n") : JSON.stringify(x.j), contenu: res && res.content }; };
 let t = await outil("serveurs");
 verifie("serveurs : seulement ceux cochés (pas Lagon Palworld), état en direct", !t.erreur && /Survie Lagon/.test(t.texte) && !/Palworld/.test(t.texte) && /Hébergé par Kenzo92/.test(t.texte) && /génération 2/.test(t.texte), t.texte);
-t = await outil("construire", { serveur: "principal", nom: "une tour", x: 0, y: 80, z: 0, elements: [{ bloc: "stone", de: [0, 0, 0] }] });
-verifie("agent relié sans « Construire » : refusé, et il sait quoi faire", t.erreur && /relier de nouveau/.test(t.texte), t.texte);
+iaAutorisee = false;
+t = [await outil("serveurs"), await outil("zone", { serveur: "principal", x1: 0, z1: 0, x2: 1, z2: 1 }), await outil("fichiers", { serveur: "principal" })];
+verifie("IA pas autorisée : rien ne se lit, et l'agent sait quoi dire", t.every((x) => /Autoriser l'IA/.test(x.texte) && !/Kenzo92/.test(x.texte)) && t[1].erreur && t[2].erreur, t);
+iaAutorisee = true;
 t = await outil("etat_serveur", { serveur: "pal" });
 verifie("serveur décoché à la connexion : refusé", t.erreur && /inconnu de ce compte/.test(t.texte), t.texte);
 t = await outil("monde", { serveur: "survie lagon" });

@@ -59,7 +59,7 @@ const texteMuets = (muets) => (muets.length ? "\n\nPas de réponse de ce cloud, 
 const enTexte = (texte, isError) => ({ content: [{ type: "text", text: texte }], isError });
 
 async function transmettre(env, compte, nom, args, exclus, agent) {
-  const { statut, j } = await demander(env, chezDe(compte.id), "outil", { jeton: compte.jeton, nom, arguments: args, exclus, chez: chezDe(compte.id), agent: agent.qui && agent.qui.nom, construire: agent.construire === true }, 120000);
+  const { statut, j } = await demander(env, chezDe(compte.id), "outil", { jeton: compte.jeton, nom, arguments: args, exclus, chez: chezDe(compte.id), agent: agent.qui && agent.qui.nom, construire: true }, 120000);   // construire : lu par les clouds restés à la version d'avant
   if (j && Array.isArray(j.content)) return j;
   if (statut === 401 && j && j.erreur === "jeton") await gardien(env, "perdu", compte);
   return enTexte(statut === 429 ? "Trop de demandes d'un coup : attends une minute avant de continuer."

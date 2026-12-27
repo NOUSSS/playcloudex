@@ -1,6 +1,5 @@
 // Outils du MCP de Cloudex. Chaque outil reçoit ctx = { env, ids (serveurs permis), admin, chez (nom de ce cloud à côté de
-// ceux des autres, par l'adresse commune), compte (empreinte pour les permissions), agent (son nom), construire (accordé à
-// cet agent) } et rend du texte (une image pour un .png). Le monde lu est la dernière génération envoyée par l'hôte, ou le
+// ceux des autres, par l'adresse commune), compte (empreinte de sa phrase), agent (son nom) } et rend du texte (une image pour un .png). Le monde lu est la dernière génération envoyée par l'hôte, ou le
 // jeu en direct quand le plugin de l'hôte est relié (« ordreJeu »).
 import { Buffer } from "node:buffer";
 import { gunzipSync, gzipSync } from "node:zlib";
@@ -77,7 +76,11 @@ async function serveurDe(ctx, demande, jeux) {
   const s = registre.serveurs[id];
   const jeu = s.jeu || "minecraft";
   if (jeux && !jeux.includes(jeu)) throw new ErreurOutil((s.nom || id) + " est un serveur " + NOMS_JEU[jeu] + " : cet outil ne sert que pour " + jeux.map((j) => NOMS_JEU[j]).join(" et ") + ".");
-  return { id, s, nom: s.nom || id, jeu, masques: masquesDe(ctx, s) };
+  const srv = { id, s, nom: s.nom || id, jeu, masques: masquesDe(ctx, s) };
+  // Le choix de l'admin vaut pour tous les outils : aucun ne lit un serveur sans passer ici.
+  srv.lien = await ordreJeu(ctx, srv, { quoi: "etat" });
+  if (!srv.lien.ia) throw new ErreurOutil(srv.nom + " : " + PAS_AUTORISEE + ".");
+  return srv;
 }
 // Comptes cachés de la page publique (doubles de l'admin…) : cachés aussi ici, sauf pour l'admin.
 const masquesDe = (ctx, s) => new Set(ctx.admin ? [] : (Array.isArray(s.joueursMasques) ? s.joueursMasques : []).map((u) => String(u).toLowerCase()));
@@ -688,17 +691,18 @@ outil({
     const ids = ctx.ids.filter((id) => Object.hasOwn(registre.serveurs, id));
     if (!ids.length) return "Aucun serveur dans ce compte.";
     const maintenant = Date.now();
-    const etats = await parallele(ids, 8, (id) => etatVisible(ctx, { id, masques: masquesDe(ctx, registre.serveurs[id]) }));
-    const permis = await parallele(ids, 8, (id) => permissionsIa(ctx, { id, jeu: registre.serveurs[id].jeu || "minecraft" }));
+    const liens = await parallele(ids, 8, (id) => appelerJeu(ctx, { id }, { quoi: "etat" }));
+    const etats = await parallele(ids, 8, (id, i) => liens[i].ia && etatVisible(ctx, { id, masques: masquesDe(ctx, registre.serveurs[id]) }));
     const l = ["Heure de Paris : " + heure(maintenant)];
     ids.forEach((id, i) => {
       const s = registre.serveurs[id], e = etats[i];
       l.push("", (s.nom || id) + " (serveur « " + id + (ctx.chez ? "@" + ctx.chez : "") + " ») · " + NOMS_JEU[s.jeu || "minecraft"]);
+      if (!liens[i].ia) { l.push("  " + (liens[i].ok ? "Rien à lire : " + PAS_AUTORISEE : "État indisponible") + "."); return; }
       l.push("  " + (e ? ligneHebergeur(e, maintenant) : "État indisponible."));
       if (e && e.generation) l.push("  Monde : génération " + e.generation + (e.majMonde ? ", envoyée le " + heure(e.majMonde) + " (" + ilYa(e.majMonde, maintenant) + ")" : "") + (e.parQui ? " par " + e.parQui : ""));
       const adr = Object.values(s.adresses || {}).filter((v) => typeof v === "string" && !/^[\d.:]+$/.test(v));
       if (adr.length) l.push("  Adresse : " + adr.join(", "));
-      if (permis[i]) l.push("  " + permis[i]);
+      if (!s.jeu || s.jeu === "minecraft") l.push("  " + ligneDirect(liens[i]) + ".");
     });
     return l.join("\n");
   },
@@ -874,37 +878,28 @@ function texteMort(x, noms, masques) {
 
 // ------------------------------------------------------------------ en direct (le plugin de l'hôte, par « /ia » de cloudex-serveurs)
 
-const SANS_COMPTE = "tes permissions ne sont pas encore connues ici : ouvre Cloudex une fois sur ton PC, puis réessaie";
 async function appelerJeu(ctx, srv, ordre) {
   const compte = ctx.compte ? await ctx.compte() : null;
-  if (!compte) return { ok: false, erreur: "compte" };
   try {
     return await (await ctx.env.COORD.get(ctx.env.COORD.idFromName(srv.id)).fetch(new Request("https://coordinateur/ia",
-      { method: "POST", headers: { "x-salon": srv.id, "x-compte": compte, "content-type": "application/json" }, body: JSON.stringify({ ...ordre, agent: ctx.agent || "" }) }))).json();
+      { method: "POST", headers: { "x-salon": srv.id, ...(compte ? { "x-compte": compte } : {}), "content-type": "application/json" }, body: JSON.stringify({ ...ordre, agent: ctx.agent || "" }) }))).json();
   } catch (e) { return { ok: false, erreur: "panne" }; }
 }
-function refusJeu(r, faire) {
+function refusJeu(r) {
   if (r.texte) return r.texte.replace(/\.$/, "");
-  if (r.erreur === "compte") return SANS_COMPTE;
-  if (r.erreur === "droit") return "l'admin de ce serveur n'a pas donné la permission « " + faire + " » à ton compte (site Cloudex, Réglages, Permissions)";
+  if (r.erreur === "ia") return PAS_AUTORISEE;
   if (r.erreur === "direct") return r.heberge ? "le serveur démarre, ou l'hôte n'a pas le Cloudex qu'il faut (Paper seulement, ni Fabric, ni NeoForge, ni PvP)" : "personne n'héberge ce serveur en ce moment";
   return "le serveur ne répond pas en direct";
 }
-const VOIR = "Son IA voit en direct", BATIR = "Son IA construit";
-async function ordreJeu(ctx, srv, ordre, faire) {
+async function ordreJeu(ctx, srv, ordre) {
   const r = await appelerJeu(ctx, srv, ordre);
   if (r.ok) return r;
-  const t = refusJeu(r, faire);
+  const t = refusJeu(r);
   throw new ErreurOutil(t[0].toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? "" : "."));
 }
 
-async function permissionsIa(ctx, srv) {
-  if (srv.jeu !== "minecraft") return null;
-  const r = await appelerJeu(ctx, srv, { quoi: "etat" });
-  if (!r.droits) return "Permissions de ton IA : inconnues, " + refusJeu(r) + ".";
-  const batir = !r.droits.iaConstruire ? "non" : ctx.construire ? "oui" : "oui, mais cet agent a été relié sans cocher « Construire » (à relier de nouveau)";
-  return "Permissions de ton IA : voir en direct " + (r.droits.iaVoir ? "oui" : "non") + ", construire " + batir + " · direct " + (r.direct ? "ouvert" : "fermé, " + refusJeu({ erreur: "direct", heberge: r.heberge }));
-}
+const PAS_AUTORISEE = "l'IA n'est pas autorisée sur ce serveur : l'admin peut l'autoriser sur le site Cloudex, page du serveur, Réglages, « Autoriser l'IA »";
+const ligneDirect = (r) => (r.direct ? "Jeu en direct : ouvert, tu peux aussi y construire" : "Jeu en direct : fermé, " + refusJeu({ erreur: "direct", heberge: r.heberge }));
 
 // Ce qui n'est pas le sol, pour le relief.
 const PLANTES = /_(leaves|log|stem|sapling|tulip|carpet|mushroom)$|^(vine|short_grass|tall_grass|short_dry_grass|tall_dry_grass|fern|large_fern|bush|firefly_bush|dead_bush|bamboo|sugar_cane|snow|cactus|cocoa|leaf_litter|wildflowers|dandelion|poppy|blue_orchid|allium|azure_bluet|oxeye_daisy|cornflower|lily_of_the_valley|sunflower|lilac|rose_bush|peony|lily_pad|pumpkin|melon|bee_nest|sweet_berry_bush|pink_petals|mangrove_roots)$/;
@@ -914,7 +909,7 @@ async function zoneJeu(ctx, srv, quoi, dim, b, plus) {
   const n = ((b.x2 >> 4) - (b.x1 >> 4) + 1) * ((b.z2 >> 4) - (b.z1 >> 4) + 1), [bas, haut] = HAUTEURS[dim];
   if (n > CHUNKS_DIRECT || (quoi === "blocs" && (b.x2 - b.x1 + 1) * (b.z2 - b.z1 + 1) * ((b.y2 ?? haut) - (b.y1 ?? bas) + 1) > LUS_DIRECT)) return { erreur: "zone trop grande pour le direct" };
   const r = await appelerJeu(ctx, srv, { quoi, dim, x1: b.x1, x2: b.x2, z1: b.z1, z2: b.z2, ...(b.y1 != null ? { y1: b.y1 } : {}), ...(b.y2 != null ? { y2: b.y2 } : {}), ...plus });
-  return r.ok ? r : { erreur: refusJeu(r, VOIR) };
+  return r.ok ? r : { erreur: refusJeu(r) };
 }
 const enteteDirect = (srv) => srv.nom + " · EN DIRECT, " + heure(Date.now());
 // Ni direct ni sauvegarde : dire aussi pourquoi le direct manque.
@@ -948,14 +943,14 @@ const nbtTextes = (l) => (Array.isArray(l) ? l : []).map((t) => { try { return l
 
 outil({
   name: "direct", title: "Le jeu en direct",
-  description: "Le serveur Minecraft en ce moment même : où est chaque joueur, sa vie, ce qu'il tient et le bloc qu'il regarde (utile quand on te dit « ici » ou « là où je regarde »), l'heure du jeu, la météo, et ce que tu as la permission de faire.",
+  description: "Le serveur Minecraft en ce moment même : où est chaque joueur, sa vie, ce qu'il tient et le bloc qu'il regarde (utile quand on te dit « ici » ou « là où je regarde »), l'heure du jeu et la météo.",
   inputSchema: { type: "object", properties: { serveur: P_SERVEUR }, additionalProperties: false },
   async executer(ctx, a) {
     const srv = await serveurDe(ctx, a.serveur, ["minecraft"]);
-    const [permis, r] = await Promise.all([permissionsIa(ctx, srv), appelerJeu(ctx, srv, { quoi: "joueurs" })]);
-    if (!r.ok) return srv.nom + "\n" + permis + "\nPas de direct : " + refusJeu(r, VOIR) + ".";
+    const r = await appelerJeu(ctx, srv, { quoi: "joueurs" });
+    if (!r.ok) return srv.nom + "\nPas de direct : " + refusJeu(r) + ".";
     const h = Math.floor((r.heure / 1000 + 6) % 24), min = Math.floor((r.heure % 1000) * 0.06), joueurs = r.joueurs.filter((j) => !srv.masques.has(String(j.uuid).toLowerCase()));
-    const l = [enteteDirect(srv), permis, "Dans le jeu il est " + h + " h " + String(min).padStart(2, "0") + ", " + (r.orage ? "orage" : r.pluie ? "pluie" : "temps clair") + " · " + r.tps + " tours par seconde (20 : fluide)",
+    const l = [enteteDirect(srv), "Dans le jeu il est " + h + " h " + String(min).padStart(2, "0") + ", " + (r.orage ? "orage" : r.pluie ? "pluie" : "temps clair") + " · " + r.tps + " tours par seconde (20 : fluide)",
       joueurs.length ? pluriel(joueurs.length, "joueur") + " en ligne :" : "Personne en ligne."];
     for (const j of joueurs) l.push("- " + uneLigne(j.nom) + " · " + j.dim + " (" + j.x + " " + j.y + " " + j.z + "), tourné vers " + ({ north: "le nord (z diminue)", south: "le sud (z augmente)", east: "l'est (x augmente)", west: "l'ouest (x diminue)" }[j.face] || j.face)
       + " · pv " + j.vie + " · faim " + j.faim + " · " + (MODES[j.mode] || "?") + (j.main ? " · tient " + court(j.main) : "") + (j.vise ? " · regarde " + texteEtat(etatTexte(j.vise.bloc)) + " en " + j.vise.x + " " + j.vise.y + " " + j.vise.z : ""));
@@ -1031,9 +1026,6 @@ export function assembler(elements) {
   if (!blocs.size) throw new ErreurOutil("Aucun bloc à poser.");
   return blocs;
 }
-function exigerConstruire(ctx) {
-  if (!ctx.construire) throw new ErreurOutil("Cet agent a été relié à Cloudex sans le droit de construire : la personne doit retirer le connecteur, le relier de nouveau et laisser « Construire » coché.");
-}
 function texteBilan(r) {
   const l = [];
   const dire = (n, liste, quoi) => { if (n) l.push(n + " " + quoi + " : " + liste.join(", ") + (n > liste.length ? ", …" : "")); };
@@ -1055,7 +1047,6 @@ outil({
       bloc: { type: "string" }, de: { type: "array", items: { type: "integer" }, minItems: 3, maxItems: 3 }, a: { type: "array", items: { type: "integer" }, minItems: 3, maxItems: 3 }, forme: { type: "string", enum: FORMES }, creux: { type: "boolean" },
       couches: { type: "array", items: { type: "array", items: { type: "string" } } }, legende: { type: "object", additionalProperties: { type: "string" } }, repete: { type: "integer", minimum: 1, maximum: 128 } }, additionalProperties: false } } }, additionalProperties: false },
   async executer(ctx, a) {
-    exigerConstruire(ctx);
     const srv = await serveurDe(ctx, a.serveur, ["minecraft"]), dim = dimension(a.dimension);
     if (!dim) throw new ErreurOutil("dimension : overworld, the_nether ou the_end.");
     const x = entier(a.x, "x"), y = entier(a.y, "y", 4096), z = entier(a.z, "z"), nom = uneLigne(String(a.nom || "")).replace(/[\p{Cc}\p{Cf}§]/gu, "").trim().slice(0, 60);
@@ -1067,7 +1058,7 @@ outil({
       if (!palette.has(e)) palette.set(e, palette.size);
       for (const n of [...ou.split(",").map(Number), palette.get(e)]) i = octets.writeInt16LE(n, i);
     }
-    const r = await ordreJeu(ctx, srv, { quoi: "construire", dim, x, y, z, nom, essai: a.essai === true, palette: [...palette.keys()], blocs: gzipSync(octets).toString("base64") }, BATIR);
+    const r = await ordreJeu(ctx, srv, { quoi: "construire", dim, x, y, z, nom, essai: a.essai === true, palette: [...palette.keys()], blocs: gzipSync(octets).toString("base64") });
     const l = [a.essai === true ? "Essai, rien n'est posé : " + pluriel(r.poses, "bloc") + " à changer" : r.id ? "Construit, " + pluriel(r.poses, "bloc") + " posés. Numéro " + r.id + " (annuler_construction pour revenir en arrière)" : "Rien à changer", ...texteBilan(r)];
     if (r.id) l.push("Relis la zone pour vérifier le résultat avant de dire que c'est fini");
     return l.join(".\n") + ".";
@@ -1079,15 +1070,14 @@ outil({
   description: "Remet les blocs qui étaient là avant une construction faite par une IA. Sans numéro : liste les constructions qui peuvent l'être (les 30 dernières), sans rien annuler. Ce qu'un joueur a rempli ou changé depuis reste. Les constructions des autres : seulement pour l'admin.",
   inputSchema: { type: "object", properties: { serveur: P_SERVEUR, numero: { type: "string", description: "Numéro de la construction, ou « derniere »." } }, additionalProperties: false },
   async executer(ctx, a) {
-    exigerConstruire(ctx);
     const srv = await serveurDe(ctx, a.serveur, ["minecraft"]);
     if (!a.numero) {
-      const { constructions } = await ordreJeu(ctx, srv, { quoi: "constructions" }, BATIR);
+      const { constructions } = await ordreJeu(ctx, srv, { quoi: "constructions" });
       return constructions.length ? ["Constructions, la plus récente d'abord :", ...constructions.map((c) => "- " + c.id + " · " + uneLigne(c.nom) + " · " + pluriel(c.n, "bloc") + " vers " + c.x + " " + c.y + " " + c.z + " (" + c.dim + ") · " + heure(c.quand) + (c.agent ? " · " + uneLigne(c.agent) : "") + (c.pour ? " pour " + uneLigne(c.pour) : ""))].join("\n") : "Aucune construction à annuler.";
     }
     const numero = String(a.numero).trim().toLowerCase();
     if (!/^([0-9a-f]{6}|derni[eè]re)$/.test(numero)) throw new ErreurOutil("numero : six caractères, ou « derniere ».");
-    const r = await ordreJeu(ctx, srv, { quoi: "annuler", id: numero.startsWith("d") && numero.length > 6 ? "" : numero }, BATIR);
+    const r = await ordreJeu(ctx, srv, { quoi: "annuler", id: numero.startsWith("d") && numero.length > 6 ? "" : numero });
     return ["« " + uneLigne(r.nom) + " » annulé, " + pluriel(r.poses, "bloc") + " remis", ...texteBilan(r), ...(r.reste ? [pluriel(r.reste, "bloc") + " à remettre plus tard, sous le même numéro, une fois la place libre ou le coffre vidé"] : [])].join(".\n") + ".";
   },
 });
@@ -1614,7 +1604,7 @@ export async function appelerOutil(ctx, nom, args) {
 
 export const INSTRUCTIONS = [
   "Cloudex : serveurs de jeu (Minecraft Paper, Palworld) hébergés à tour de rôle sur le PC d'un des potes ; le monde voyage par le cloud.",
-  "Commence par l'outil serveurs. Il dit aussi tes permissions sur chacun : voir en direct, construire. Minecraft Paper hébergé : direct, zone et entites lisent le jeu à l'instant même. Le reste, et tout quand personne n'héberge, vient de la dernière sauvegarde envoyée par l'hôte (toutes les 2 min environ) : dis son heure quand ça compte.",
+  "Commence par l'outil serveurs. Il dit aussi où l'admin a autorisé l'IA : ailleurs, rien ne se lit ni ne se construit, dis-le à la personne. Minecraft Paper hébergé : direct, zone et entites lisent le jeu à l'instant même. Le reste, et tout quand personne n'héberge, vient de la dernière sauvegarde envoyée par l'hôte (toutes les 2 min environ) : dis son heure quand ça compte.",
   "Construire : direct (où est la personne, ce qu'elle regarde), zone en relief puis en couches pour le terrain, construire, puis zone encore pour vérifier. Sur le vrai monde des joueurs : reste à l'endroit demandé, ne rase rien qu'on ne t'a pas demandé, et demande avant de remplacer ce que quelqu'un a bâti.",
   "Heures : heure de Paris. Coordonnées Minecraft : x est-ouest, z nord-sud, y la hauteur. Les chunks font 16 × 16, les régions 32 × 32 chunks.",
   "Pour une ferme ou une machine : zone (resume, puis couches avec proprietes sur une petite zone), entites (villageois : lit, métier, golem vu), chercher (poi, bloc), et pour les fermes à mobs le temps habité du chunk et les règles de jeu (outil monde). differences et historique montrent ce qui a changé et qui jouait.",
