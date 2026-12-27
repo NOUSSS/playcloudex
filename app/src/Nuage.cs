@@ -728,7 +728,9 @@ namespace Cloudex
             string sha = Sha(gz);
             Reessayer(() =>
             {
-                var req = Requete("PUT", "/objet/" + hash, salon, DelaiEnvoi(gz.Length));
+                int delai = DelaiEnvoi(gz.Length);
+                var depuis = System.Diagnostics.Stopwatch.StartNew();
+                var req = Requete("PUT", "/objet/" + hash, salon, delai);
                 req.ReadWriteTimeout = DelaiBloc;
                 if (admin != null) req.Headers["X-Admin"] = admin;
                 req.Headers["X-Sha256-Gz"] = sha;
@@ -739,7 +741,8 @@ namespace Cloudex
                     for (int fait = 0, bloc; fait < gz.Length; fait += bloc)
                     {
                         bloc = Math.Min(Cadence.Bloc, gz.Length - fait);
-                        Cadence.Attendre(bloc);
+                        // Sous Windows, ce délai compte aussi l'écriture du corps : à la moitié, l'envoi reprend toute la ligne pour finir à temps.
+                        if (depuis.ElapsedMilliseconds < delai / 2) Cadence.Attendre(bloc);
                         flux.Write(gz, fait, bloc);
                     }
                 using (req.GetResponse()) { }
