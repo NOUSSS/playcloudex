@@ -371,10 +371,10 @@
   const DROITS = [["heberger", "Héberger", "Beacon", objetPal("PalBoxV2")], ["reglages", "Changer les réglages", "difficulte", objetPal("RepairBench")], ["sauvegardes", "Revenir à une sauvegarde", "distanceSimulation", objetPal("ItemChest_02")],
     ["joueurs", "Gérer les joueurs", "Player_Head", "/api/pal?id=SheepBall", "Bannir, expulser, nommer opérateur"], ["console", "Utiliser la console", "Diamond_Pickaxe", "/api/objet-palworld?id=Material_Computer"], ["mods", "Changer les mods", "Knowledge_Book"], ["inviter", "Inviter des potes", "Book_and_Quill", objetPal("Signboard")]];
   const droitsIci = () => { const pal = surPalworld(), combats = window.CloudexServeur.pvp(); return DROITS.filter(([k, , , duPalworld]) => (pal ? duPalworld : k !== "mods" || !combats)).map(([k, nom, mc, duPalworld, plus]) => ({ k, nom, image: pal ? duPalworld : mc, plus })); };
-  // Les agents IA (MCP) sur ce serveur : un seul choix, pour tout et pour tous (« ia » dans cloudex-serveurs.js). À part des permissions de chacun.
+  // Les agents IA (MCP) sur ce serveur : un seul choix pour tous ; celui de l'admin lit sans lui (« ia » dans cloudex-serveurs.js). À part des permissions de chacun.
   const texteIa = () => {
     const d = window.CloudexServeur.donnees(), paper = !surPalworld() && !window.CloudexServeur.pvp() && !(d && d.mods && d.mods.logiciel !== "paper");
-    return "Un agent comme Claude, ChatGPT ou Codex, relié à Cloudex par MCP, " + (paper ? "voit le monde en direct et y construit, avec des blocs gratuits." : "lit le monde et les joueurs.") + " Vaut pour ton agent et ceux de tes potes.";
+    return "Un agent comme Claude, ChatGPT ou Codex, relié à Cloudex par MCP, " + (paper ? "voit le monde en direct et y construit, avec des blocs gratuits." : "lit le monde et les joueurs.") + (paper ? " Sans ce réglage, le tien lit seulement, et ceux de tes potes rien." : " Sans ce réglage, seulement le tien.");
   };
 
   const lireDroits = (c) => c.ordre("droitsLire", {}, 30000), saitDroits = (c) => !!(c.pc && c.pc.ouvert) && !!moment(c).g.admin && c.pc.sait.includes("droitsLire");
@@ -710,15 +710,14 @@
         return [tete_, el("div", { class: "ge-sauv" + (s.actuelle ? " actuelle" : "") }, el("b", { texte: heure(s.date) }), el("span", {}, s.par && el("span", { texte: "par " + s.par }), s.actuelle ? el("small", { texte: "Monde actuel" }) : !s.cloud && el("small", { texte: s.sorte && s.sorte !== "auto" ? "Mise de côté sur ce PC" : "Sur ce PC" })), b)].filter(Boolean);
       }));
     }
-    // Le monde recule pour tout le monde : on tape le nom du serveur (un retour se fait sans que les autres le sachent).
     // Chez l'hôte, serveur allumé : il redémarre sur la sauvegarde, sans rien arrêter soi-même.
-    const confirmer = (s) => { const allume = moment(c).mode === "moi"; confirmerNom({ titre: allume ? "Redémarrer sur cette sauvegarde\u00a0?" : "Revenir à cette sauvegarde ?", nom: nomDe(c), bouton: allume ? "Redémarrer" : "Revenir à cette sauvegarde",
-      texte: nomJour(s.date) + " à " + heure(s.date) + " : " + (allume ? "le serveur redémarre et " : "") + "le monde recule pour tout le monde. Celui d’aujourd’hui reste dans la liste.", action: async () => {
+    const confirmer = (s) => { const allume = moment(c).mode === "moi"; fenetre({ titre: (allume ? "Redémarrer" : "Revenir") + " à la sauvegarde " + nomJour(s.date).toLowerCase().replace(/^/, (_, i, t) => (/^[ah]/.test(t) ? "d’" : "du ")) + ", " + heure(s.date) + " ?",
+      texte: "Tout ce qui a été fait depuis disparaît du monde, pour tout le monde." + (allume ? " Le serveur redémarre, les joueurs sont déconnectés." : "") + " Le monde d’aujourd’hui reste dans la liste : tu pourras y revenir.", boutons: [{ texte: "Annuler" }, { texte: allume ? "Redémarrer" : "Revenir à cette sauvegarde", style: "danger", action: async () => {
         retour = s.id; montrer();
         try { await c.ordre("sauvegardeRevenir", { sauvegarde: s.id }, allume ? 600000 : 300000); dire(allume ? "Monde revenu à la sauvegarde, le serveur redémarre." : "Monde revenu à la sauvegarde pour tout le monde."); }
         catch (e) { fenetre({ titre: "Le monde n’a pas changé", texte: e.message, boutons: [{ texte: "Fermer" }] }); }
         retour = null; cle = null; montrer();
-      } }); };
+      } }] }); };
     c.suivre((x) => { c = x; montrer(); });
     montrer();
   }

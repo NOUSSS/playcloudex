@@ -63,8 +63,8 @@
   const REFUS = {
     refuse: () => "Banni. Pour qu’il revienne, débannis-le.",
     connexion: (e) => "Il joue sur la connexion de " + (e.autre || "quelqu’un") + ", banni. Pour qu’il entre, débannis " + (e.autre || "ce joueur") + ".",
-    garde: () => "Pseudo réservé à l’hôte ou à un joueur du serveur. Si c’est lui, il doit ouvrir Cloudex sur son PC, puis revenir.",
-    pris: () => "Ce pseudo joue d’habitude depuis une autre connexion. Si c’est lui, il doit ouvrir Cloudex sur son PC, puis revenir.",
+    garde: (e) => "Pseudo réservé à l’hôte ou à un joueur du serveur. Si c’est bien " + e.pseudo + ", laisse entrer.",
+    pris: (e) => "Ce pseudo joue d’habitude depuis une autre connexion. Si c’est bien " + e.pseudo + ", laisse entrer.",
     casse: (e) => "Son pseudo s’écrit " + e.autre + ". Il doit le corriger dans son launcher, sinon il commence un nouveau personnage.",
     renomme: (e) => "Son personnage est passé à " + e.autre + ". Il doit mettre ce pseudo dans son launcher, sinon il commence un nouveau personnage.",
     plein: () => "Trop de nouveaux pseudos aujourd’hui depuis sa connexion. Il peut réessayer demain.",
@@ -157,10 +157,16 @@
         el("span", { class: "jo-qui" }, el("b", { texte: n.nom }), el("small", { texte: "Joue sur la connexion de " + a.nom + ". C’est lui, ou quelqu’un d’autre chez lui ?" + (eteint() ? "" : " Si c’est " + a.nom + ", éteins le serveur pour transférer son personnage.") })),
         eteint() && el("button", { type: "button", class: "pl-bouton", clic: () => confirmer(a, n) }, image("Name_Tag"), "C’est " + a.nom)))));
     }
+    async function ouvrirA(e, b) {
+      b.disabled = true;
+      try { await S.cestMoi({ pseudo: e.pseudo, quand: e.quand }); b.remove(); dire(e.pseudo + " peut entrer. Dis-lui de se reconnecter."); }
+      catch (x) { b.disabled = false; dire(x.message, true); }
+    }
     function refuses() {
       const l = (entrees().essais || []).filter((e) => REFUS[e.raison]);
-      return l.length > 0 && el("section", {}, el("h2", { texte: "N’ont pas pu entrer" }), el("ul", {}, l.map((e) => el("li", { class: "jo-rang" }, S.tete(nomme(e.pseudo) || nomme(e.autre) || { nom: e.pseudo }),
-        el("span", { class: "jo-qui" }, el("span", { class: "jo-quand" }, el("b", { texte: e.pseudo }), el("small", { texte: S.ilYa(e.quand) })), el("small", { texte: REFUS[e.raison](e) }))))));
+      return l.length > 0 && el("section", {}, el("h2", { texte: "N’ont pas pu entrer" }), el("ul", {}, l.map((e) => el("li", { class: "jo-rang jo-peut" }, S.tete(nomme(e.pseudo) || nomme(e.autre) || { nom: e.pseudo }),
+        el("span", { class: "jo-qui" }, el("span", { class: "jo-quand" }, el("b", { texte: e.pseudo }), el("small", { texte: S.ilYa(e.quand) })), el("small", { texte: REFUS[e.raison](e) })),
+        ["pris", "garde"].includes(e.raison) && el("button", { type: "button", class: "pl-bouton", clic: (ev) => ouvrirA(e, ev.currentTarget) }, image("Oak_Door"), "Laisser entrer")))));
     }
     function ouvrirFiche(j) {
       fiche = fenetre({ titre: sansPoint(j.nom), contenu: el("div", { class: "jo-fiche" }, gestes(j, () => fiche.close())), boutons: [{ texte: "Fermer" }] });
@@ -254,11 +260,11 @@
       const transferer = eteint() && saitDonner() && parDate().length > 1 && el("button", { type: "button", class: "pl-bouton", clic: aChange }, image("Name_Tag"), "Transférer un personnage");
       if (l) {
         const libres = l.filter((j) => !j.banni), dehors = libres.filter((j) => !j.enJeu);
-        racine.replaceChildren(...[permis, peutEtre(), la && section("En jeu", libres.filter((j) => j.enJeu), "Personne en ce moment.", null, [inviter]),
+        racine.replaceChildren(...[permis, peutEtre(), la && section("En jeu", libres.filter((j) => j.enJeu), "Personne en ce moment.", null, [inviter]), refuses(),
           la ? palworld() ? d && venus(S.joueurs().filter((p) => !l.some((j) => j.nom === p.nom)), "Sur Palworld, un joueur se bannit quand il est en jeu.", null, true) : dehors.length > 0 && section("Déjà venus", cherches(dehors), "Aucun joueur de ce nom.", dehors.length > 12 && cherche)
             : palworld() ? venus(S.joueurs(), "Sur Palworld, un joueur se bannit quand il est en jeu.")
             : section("Déjà venus", cherches(dehors), terme ? "Aucun joueur de ce nom." : "Personne pour l’instant.", dehors.length > 12 && cherche, [inviter, transferer]),
-          jamais, refuses(), section("Bannis", l.filter((j) => j.banni))].filter(Boolean));
+          jamais, section("Bannis", l.filter((j) => j.banni))].filter(Boolean));
       } else racine.replaceChildren(...[permis, avis(), eteint() && peutEtre(), refuses(), (connus.length > 0 || S.mondeLu()) && venus(connus, null, transferer), jamais].filter(Boolean));
       if (tape) cherche.focus();
     }

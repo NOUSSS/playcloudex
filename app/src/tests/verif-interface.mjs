@@ -94,6 +94,8 @@ for (const f of pages.filter((f) => f.startsWith("site/"))) {
 // retirer d'ici celles qui partent.
 const A_FAIRE = /(?:[Rr]echarge|[Aa]ctualise) (?:la|ta) page|[Rr]econnecte-toi|[Cc]onnecte-toi de nouveau|\b(?:[Oo]uvre|[Rr]ouvre|[Ll]ance|[Rr]elance) Cloudex\b(?!\.(?:exe|zip)| toi-même)|\b[Oo]uvre-le(?: là-bas)?, puis/;
 const DEMANDEES = new Set([
+  "Reconnecte-toi dans Minecraft, puis reviens ici.",
+  "Ce pseudo a les commandes du jeu. Ouvre Cloudex sur le PC où tu joues, puis reconnecte-toi.",
   "Ton PC ne répond pas. Ouvre Cloudex dessus, puis réessaie.",
   "Ouvre Cloudex sur ton PC pour créer un serveur.",
   "Aucun serveur pour l’instant. Ouvre Cloudex sur ton PC pour créer le premier.",

@@ -16,8 +16,17 @@ const { serveur, etat, uuid } = fauxSite(depot);
 await new Promise((ok) => serveur.listen(0, "127.0.0.1", ok));
 const B = "http://127.0.0.1:" + serveur.address().port;
 const nav = await chromium.launch();
+// Un bouton arrivé depuis moins de GARDE_CLIC (serveur.html) ignore le clic.
+const clicHeberger = async (p) => {
+  await p.waitForFunction(() => [...document.querySelectorAll(".ap-poste button")].some((b) => b.offsetWidth && /Héberger/.test(b.textContent) && performance.now() - b.depuis >= 600));
+  await p.locator(".ap-poste button:visible", { hasText: "Héberger" }).click();
+};
 // Le runner porte d'autres jobs : une page peut mettre longtemps à s'ouvrir.
-const contexteNeuf = async (o) => { const c = await nav.newContext(o); c.setDefaultTimeout(60000); return c; };
+const contexteNeuf = async (o) => {
+  const c = await nav.newContext(o), fermer = c.close.bind(c); c.setDefaultTimeout(60000);
+  c.close = async () => { await c.unrouteAll({ behavior: "ignoreErrors" }); await fermer(); };   // une réponse encore en route arrêtait le banc
+  return c;
+};
 
 let ok = 0, ko = 0;
 const verifie = (nom, cond, detail) => { console.log((cond ? "OK   " : "ECHEC") + " " + nom + (cond ? "" : " : " + JSON.stringify(detail))); cond ? ok++ : ko++; };
@@ -848,6 +857,41 @@ for (const [id, largeur] of [["survie", 1280], ["survie", 390], ["pal", 1280]]) 
   await c.close();
 }
 
+// ---------- joueurs, vu par l'admin : le jeu et les permissions du compte dans la même fiche ----------
+for (const largeur of [1280, 390]) {
+  if (!tour()) continue;
+  const c = await contexteNeuf({ viewport: { width: largeur, height: 860 }, deviceScaleFactor: captures ? 2 : 1, isMobile: largeur < 500, hasTouch: largeur < 500 }), recus = [], erreurs = [];
+  const CLES = ["heberger", "reglages", "sauvegardes", "joueurs", "console", "mods", "inviter"], tous = { heberger: true, ia: false };
+  // Deux comptes ont pris le pseudo de Kenzo ; Yanis n'est jamais venu en jeu ; Mae (page publique) n'a pas de compte.
+  const gens = [["a", "Tom", true], ["b", "Lina"], ["c", "Kenzo"], ["d", "kenzo"], ["e", "Yanis"]].map(([qui, pseudo, admin]) => ({ qui, pseudo, admin: !!admin, moi: qui === "a", vu: Date.now(), plus: {} }));
+  const vue = () => ({ tous, gens: gens.map(({ plus, ...g }) => ({ ...g, propres: Object.keys(plus), droits: Object.fromEntries(CLES.map((k) => [k, g.admin || (plus[k] ?? !!tous[k])])) })) });
+  const pc = { pc: "a".repeat(16), nom: "PC", pseudo: "Tom", version: "1", ouvert: true, sait: ["joueursLire", "joueurGerer", "droitsLire", "droitsChanger"], serveurs: ["survie"],
+    etat: { mode: "libre", etat: "arrete", pseudo: "Tom", serveur: { id: "survie", nom: "Survie" }, gestion: { admin: true, joueursEteint: true, majMonde: 1 } } };
+  await c.routeWebSocket("**/api/canal", (w) => { w.onMessage((brut) => {
+    if (brut[0] !== "{") return;
+    const m = JSON.parse(brut); if (m.t !== "ordre") return;
+    if (m.nom === "droitsChanger") { recus.push(m.qui + " " + JSON.stringify(m.droits)); Object.assign(gens.find((g) => g.qui === m.qui).plus, m.droits); }
+    if (m.nom === "joueurGerer") recus.push(m.action + " " + m.joueur);
+    w.send(JSON.stringify({ t: "reponse", n: m.n, pc: m.pc, ok: true, ...(/^droits/.test(m.nom) ? vue() : { liste: [{ id: uuid(1), nom: "Tom", op: true }, { id: uuid(2), nom: "Kenzo" }, { id: uuid(4), nom: "Lina", op: m.action === "operateur" }] }) }));
+  }); setTimeout(() => w.send(JSON.stringify({ t: "pcs", pcs: [pc] })), 50); });
+  await c.route("**/*", (r) => { const u = new URL(r.request().url()); return u.origin !== B ? r.abort() : u.pathname === "/api/compte" ? r.fulfill({ json: { relie: true, pseudo: "Tom", serveurs: ["survie"], pcs: [pc] } }) : r.continue(); });
+  await c.route(B + "/api/serveur?**", async (r) => { const rep = await r.fetch(); return r.fulfill({ response: rep, json: { ...await rep.json(), hebergeur: null } }); });
+  const p = suivre(await c.newPage()), ligne = (nom) => p.locator(".jo-ouvre", { hasText: nom }).first(), fiche = p.locator("dialog[open]"), inter = (nom) => fiche.locator(".ge-inter", { hasText: nom }).first();
+  const fermee = async () => { await fiche.locator(".pl-fin button", { hasText: "Fermer" }).click(); await fiche.waitFor({ state: "detached" }); };
+  p.on("pageerror", (e) => erreurs.push(e.message));
+  await p.goto(B + "/survie#/joueurs"); await p.locator(".jo-ouvre .ge-droits").first().waitFor(); await attendre(p);
+  await capture(p, "joueurs-admin-" + largeur);
+  await ligne("Lina").click(); await inter("Utiliser la console").click(); await fiche.locator("button", { hasText: "Comme tout le monde" }).waitFor();
+  await inter("Opérateur").click(); await jusqua(() => recus.some((x) => x.startsWith("operateur")));
+  const lina = await fiche.count() === 1 && await inter("Gérer les joueurs").locator("input").isChecked(); await capture(p, "joueurs-admin-fiche-" + largeur); await fermee();
+  await ligne("Kenzo").click(); const choix = await fiche.locator(".jo-choix button").count(), avant = await fiche.locator(".ge-regler").count(); await fermee();
+  await ligne("Mae").click(); const mae = [await fiche.locator(".ge-regler").count(), /pas encore ouvert Cloudex/.test(await fiche.innerText())]; await fermee();
+  const jamais = await p.locator(".jo section", { hasText: "Pas encore vus en jeu" }).locator("li").allInnerTexts(), deborde = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  verifie("joueurs, vu par l'admin, " + largeur + " px : jeu et permissions dans la même fiche, deux comptes du même pseudo jamais confondus", !erreurs.length && lina && choix === 2 && avant === 0 && mae[0] === 0 && mae[1] && jamais.length === 1 && /Yanis/.test(jamais[0]) && deborde <= 0
+    && recus.join() === 'b {"console":true,"joueurs":true},operateur Lina', { lina, choix, avant, mae, jamais, deborde, recus, erreurs });
+  await c.close();
+}
+
 // PC occupé, puis relancé par sa mise à jour : « Héberger » repart tout seul quand il revient.
 if (tour()) {
   const c = await contexteNeuf({ viewport: { width: 1300, height: 860 } }), recus = [];
@@ -863,7 +907,7 @@ if (tour()) {
   await c.route(B + "/api/serveur?**", async (r) => { const rep = await r.fetch(); return r.fulfill({ response: rep, json: { ...await rep.json(), hebergeur: null } }); });
   const p = suivre(await c.newPage());
   await p.clock.install(); await p.goto(B + "/survie"); await jusqua(() => prise); dire({}); await attendre(p);   // sa réponse redessine les boutons : un clic au même instant se perdrait
-  await p.locator(".ap-poste button:visible", { hasText: "Héberger" }).click(); await p.clock.runFor(1000); await p.locator(".pl-mot", { hasText: "se met à jour" }).waitFor();
+  await clicHeberger(p); await p.clock.runFor(1000); await p.locator(".pl-mot", { hasText: "se met à jour" }).waitFor();
   dire({ etat: { ...libre, maj: true } }); await p.clock.runFor(6000); dire({ ouvert: false, etat: null, parti: "maj", vu: Date.now() + 6000 }); await p.clock.runFor(6000);
   const pendant = recus.length;
   dire({ etat: libre }); await p.clock.runFor(3000); await jusqua(() => recus.length > 1);
@@ -1056,7 +1100,7 @@ for (const largeur of [1100, 800]) {
   const p = suivre(await c.newPage()), erreurs = [], f = p.locator("dialog[open]"), nom = "« Héberger », Cloudex fermé, " + largeur + " px : ";
   p.on("pageerror", (e) => erreurs.push(e.message));
   await p.clock.install();
-  await p.goto(B + "/survie"); await canalDit; await p.clock.runFor(700); await p.locator(".ap-poste button:visible", { hasText: "Héberger" }).click();
+  await p.goto(B + "/survie"); await canalDit; await clicHeberger(p);
   await f.locator(".encours", { hasText: "Cloudex s’ouvre" }).waitFor();
   verifie(nom + "les étapes, rien à installer", !/install/i.test(await f.innerText()) && await f.locator("li").count() === 2, await f.innerText());
   await capture(p, "ouvrir-etapes-" + largeur);
@@ -1114,7 +1158,7 @@ for (const suite of ["autre compte", "pote"]) {
   await c.routeWebSocket("**/api/canal", (w) => { setTimeout(() => { w.send(JSON.stringify({ t: "pcs", pcs: [id("a", false)] })); dit(); }, 100); });
   const p = suivre(await c.newPage()), f = p.locator("dialog[open]");
   await p.clock.install();
-  await p.goto(B + "/survie"); await canalDit; await p.clock.runFor(700); await p.locator(".ap-poste button:visible", { hasText: "Héberger" }).click();
+  await p.goto(B + "/survie"); await canalDit; await clicHeberger(p);
   await f.locator(".encours").waitFor(); await p.clock.runFor(26000);
   await f.locator("button", { hasText: "Réessayer" }).click(); await f.locator("li", { hasText: "La page se rouvre" }).waitFor();
   if (suite === "pote") { hote = true; await sonder(p); } else pcs = [id("b", true)];
@@ -1135,20 +1179,39 @@ for (const [fiche, largeur] of [[true, 800], [true, 390], [false, 1101], [false,
   await p.context().close();
 }
 
-// ---------- reconnu à sa connexion, sans invitation dans ce navigateur : « Installer » la demande, puis télécharge ----------
+// ---------- pseudo refusé parce qu'il vient d'une autre connexion : « Laisser entrer » ----------
+for (const largeur of [1280, 390]) {
+  if (!tour()) continue;
+  etat.essai = { pseudo: "Mae", quand: Date.now() - 3 * 60e3, ici: false };
+  const q = await ouvrir("/survie", largeur), autre = q.locator("#cestMoi");
+  await autre.locator("b").waitFor();
+  const sans = await autre.locator("button").count();
+  await capture(q, "cest-moi-ailleurs-" + largeur);
+  await q.context().close();
+  etat.essai.ici = true;
+  const p = await ouvrir("/survie", largeur), n = p.locator("#cestMoi");
+  await n.locator("button", { hasText: "Laisser entrer" }).waitFor();
+  const demande = await n.innerText();
+  await capture(p, "cest-moi-" + largeur);
+  await n.locator("button", { hasText: "Laisser entrer" }).click();
+  await n.locator("b", { hasText: "Mae peut entrer." }).waitFor();
+  await capture(p, "cest-moi-fait-" + largeur);
+  const boutons = await n.locator("button").count();
+  verifie("« Laisser entrer », " + largeur + " px : l'essai refusé se voit, un clic ouvre la connexion ; d'une autre connexion, pas de bouton", demande.includes("Mae n’a pas pu entrer") && !sans && !boutons && etat.essai === null, [demande, sans, boutons]);
+  etat.essai = null;
+  await p.context().close();
+}
+
+// ---------- « Installer » sans invitation dans ce navigateur : Cloudex se télécharge, le lien se colle dans sa fenêtre ----------
 for (const largeur of [1280, 800]) {
   if (!tour()) continue;
   const p = await ouvrir("/survie", largeur), demandes = [];
   await p.context().route("https://github.com/**/Cloudex.zip", (r) => { demandes.push(1); return r.fulfill({ status: 204 }); });   // 204 : la page reste
   await p.locator("#hebergerHaut").click();
   await p.locator("dialog[open] button", { hasText: /^Installer$/ }).click();
-  const champ = p.locator("dialog[open] input"), envoyer = p.locator("dialog[open] form button");
-  await champ.fill("ZZZZ-ZZZZ-ZZZZ"); await envoyer.click();
-  await p.locator("dialog[open] .po-erreur", { hasText: "ne marche pas" }).waitFor();
-  await capture(p, "installer-invitation-" + largeur);
-  await champ.fill(B + "/survie#invite/ABCD-EFGH-JKMN"); await envoyer.click();
-  await p.locator("dialog[open] h2", { hasText: "Installe Cloudex" }).waitFor();
-  verifie("« Installer » sans invitation, " + largeur + " px : le lien collé télécharge Cloudex", demandes.length === 1 && await p.evaluate(() => localStorage.getItem("cloudex-code-survie")) === "ABCD-EFGH-JKMN" && !p.erreurs.length, { demandes, erreurs: p.erreurs });
+  await p.locator("dialog[open] h2", { hasText: "Ça continue dans Cloudex" }).waitFor();
+  await capture(p, "installer-sans-invitation-" + largeur);
+  verifie("« Installer » sans invitation, " + largeur + " px : télécharge, et dit où coller le lien", demandes.length === 1 && /Rejoindre des potes/.test(await p.locator("dialog[open]").textContent()) && !p.erreurs.length, { demandes, erreurs: p.erreurs });
   await p.context().close();
 }
 

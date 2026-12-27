@@ -91,6 +91,15 @@ export function fauxSite(depot) {
       const a = c.id.startsWith("pal") ? { palworld: "pal.exemple.fr:19201" } : etat.adresses || (c.code ? { java: "survie.exemple.fr" } : null);
       return json(res, a ? { ok: true, adresses: a } : { ok: false, erreur: "code" });
     }
+    // etat.essai : { pseudo, quand } d'un joueur refusé.
+    if (u.pathname === "/api/cestmoi") {
+      let c = ""; for await (const x of req) c += x;
+      c = JSON.parse(c);
+      if (c.pseudo === undefined) return json(res, { ok: true, essais: etat.essai ? [etat.essai] : [] });
+      const bon = !!etat.essai && c.pseudo === etat.essai.pseudo && c.quand === etat.essai.quand;
+      if (bon) etat.essai = null;
+      return json(res, bon ? { ok: true } : { ok: false, erreur: "essai" }, bon ? 200 : 409);
+    }
     if (u.pathname === "/api/serveurs") return json(res, { maintenant: T0, serveurs: etat.serveurs });
     if (u.pathname === "/api/joueurs") return json(res, pal ? joueursPal() : pvp ? joueursPvp(id === "pvp-neuf") : joueursMc());
     if (u.pathname === "/api/joueur") return json(res, pal ? fichePal() : ficheMc());

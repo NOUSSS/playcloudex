@@ -69,16 +69,16 @@ namespace Cloudex
             };
             foreach (var nom in new[] { "pseudo", "distance", "codeAjouter", "compteLire", "compteRejoindre", "compteCouper", "ticketAppareil", "phraseMontrer", "phraseChanger" }) ordresSansServeur.Add(nom);
 
-            // ---------- sécurité : la phrase ne part vers le site qu'après un oui sur ce PC
+            // ---------- sécurité : la phrase ne part vers le site qu'après un oui sur ce PC, ou un clic dans la fenêtre Cloudex
             ordres["phraseMontrer"] = async a =>
             {
-                await ExigerAccordDuSite("phraseMontrer", "Montrer ta phrase de compte sur le site ?", 60000);
+                if (!CliqueIci("phraseMontrer", a)) await ExigerAccordDuSite("phraseMontrer", "Montrer ta phrase de compte sur le site ?", 60000);
                 if (moi.Phrase == null || moi.Graine != null) VueCompte(await RangerCompte());
                 return VuePhrase();
             };
             ordres["phraseChanger"] = async a =>
             {
-                await ExigerAccordDuSite("phraseChanger", "Changer ta phrase de compte ?", 60000);
+                if (!CliqueIci("phraseChanger", a)) await ExigerAccordDuSite("phraseChanger", "Changer ta phrase de compte ?", 60000);
                 VueCompte(await ChangerPhrase());
                 return VuePhrase();
             };
@@ -189,6 +189,25 @@ namespace Cloudex
             if (siteAccepte != pour || DateTime.Now > siteAccepteFin)
                 await ExigerAccordIci(question + "\n\nLa demande vient du site. Réponds oui si c'est toi.", () => { siteAccepte = pour; siteAccepteFin = DateTime.Now.AddMinutes(10); }, attente);
             siteAccepte = null;
+        }
+
+        string cliqueIci;   // « <ordre>|<numéro> » annoncé par la page de la fenêtre Cloudex
+        DateTime cliqueIciFin;
+
+        // La fenêtre Cloudex annonce son clic à l'appli, sans passer par le site : l'ordre qui arrive avec le même numéro vient de ce
+        // PC. Une page ouverte ailleurs ne connaît pas ce numéro.
+        void NoterClic(string ordre, string numero)
+        {
+            if (numero == null || !Regex.IsMatch(numero, "^[0-9a-f-]{36}$")) return;
+            cliqueIci = ordre + "|" + numero;
+            cliqueIciFin = DateTime.Now.AddSeconds(30);
+        }
+
+        bool CliqueIci(string ordre, Dictionary<string, object> a)
+        {
+            if (cliqueIci == null || DateTime.Now > cliqueIciFin || cliqueIci != ordre + "|" + Json.Texte(a, "clic")) return false;
+            cliqueIci = null;
+            return true;
         }
 
         // « J'ai déjà une phrase » : ce PC passe dans ce compte. Le lien se rouvre sous le nouveau (SuivreCanal),
