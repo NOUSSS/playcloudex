@@ -13,6 +13,9 @@ commands:
     description: Note un repère là où tu es.
     aliases: [repère]
     usage: /repere ajouter <nom>
+  cloudex-annuler:
+    description: Remet les blocs d'avant une construction faite par une IA.
+    usage: /cloudex-annuler <numéro>
   cloudex-direct:
     description: "Réservé à l'appli Cloudex (console) : bascule des joueurs vers la connexion directe."
     usage: "/cloudex-direct <ip> <port> | fin"

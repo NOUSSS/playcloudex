@@ -21,7 +21,7 @@
 
 import { lireMondePalworld, especeDe } from "./palworld.js";
 import carteWasm from "./carte.wasm";
-import { canalPc, routesCompte, lireCompte, noterAdmin, lireAdmins, CompteSite, json, hex as hexDe } from "./canal.js";
+import { canalPc, routesCompte, lireCompte, noterAdmin, lireAdmins, CompteSite, LienJeu, json, hex as hexDe } from "./canal.js";
 import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 // Connexion directe : le Worker vérifie lui-même que le Minecraft de l'hôte répond avant d'y envoyer les joueurs.
@@ -80,9 +80,10 @@ function lireReglages(env) {
 // Permissions d'un serveur, et ce que chacun peut tant que l'admin n'a rien choisi. Une personne est son compte (X-Compte,
 // empreinte de sa phrase) : l'identifiant de son PC se lit dans /etat, il ne prouve rien. Sans compte, ou jamais vue :
 // les permissions de tout le monde. L'admin a toujours tout. « console » et « inviter » ne se vérifient que dans l'appli.
-const DROITS = { heberger: true, reglages: true, sauvegardes: true, joueurs: true, console: true, mods: false, inviter: false };
-// Un serveur neuf ne laisse aux potes que « héberger » : l'admin ouvre le reste. Ceux d'avant gardent DROITS.
-const DROITS_NEUF = Object.fromEntries(Object.keys(DROITS).map((k) => [k, k === "heberger"]));
+// iaVoir et iaConstruire : son agent (MCP), vérifiées dans « /ia ». Le monde sauvegardé, il le lit sans permission.
+const DROITS = { heberger: true, reglages: true, sauvegardes: true, joueurs: true, console: true, mods: false, inviter: false, iaVoir: true, iaConstruire: false };
+// Un serveur neuf ne laisse aux potes que « héberger » et le direct de leur agent : l'admin ouvre le reste. Ceux d'avant gardent DROITS.
+const DROITS_NEUF = Object.fromEntries(Object.keys(DROITS).map((k) => [k, k === "heberger" || k === "iaVoir"]));
 const PANNE_COURTE = 60 * 60 * 1000;   // retirer la permission ne coupe pas une partie en cours
 // Ce pour quoi une appli prend la place (/prendre) : la permission qu'il faut, null si c'est l'entretien du serveur.
 const POUR = { heberger: "heberger", reglages: "reglages", sauvegardes: "sauvegardes", mods: "mods", plugins: null, rattrapage: null, reparation: null };
@@ -3276,6 +3277,8 @@ export default {
 
     // Interne (synchroDns) : l'IP de l'hôte ne sort pas par cette route.
     if (url.pathname === "/direct/cible") return json({ erreur: "route" }, 404);
+    // Réservé à cloudex-mcp, qui dit pour quel agent il parle.
+    if (url.pathname === "/ia") return json({ erreur: "route" }, 404);
     // « appli » range les fichiers de l'appli, ce n'est pas un serveur.
     if (salon === "appli" && req.method !== "GET") return json({ erreur: "salon" }, 400);
 
@@ -3617,6 +3620,7 @@ export class Coordinateur {
     const d = s.droits || { tous: {}, gens: {} }, g = qui.cle ? propre(d.gens, qui.cle) : null, tout = qui.admin || this.estChef(g);
     const x = Object.fromEntries(Object.entries(DROITS).map(([k, office]) => [k, tout || (propre(g && g.droits, k) ?? propre(d.tous, k) ?? office)]));
     if (!x.joueurs) x.console = false;
+    if (!x.iaVoir) x.iaConstruire = false;   // construire sans rien voir détruirait
     return x;
   }
   // Vu ici : l'admin le trouve dans sa liste. Pleine, elle perd d'abord ceux dont rien n'est réglé, venus le moins longtemps.
@@ -4003,9 +4007,11 @@ export class Coordinateur {
       return [...vus.values()];
     }));
   }
-  webSocketMessage(ws, m) { return this.compte.message(ws, m); }
-  webSocketClose(ws) { return this.compte.fermee(ws); }
-  webSocketError(ws) { return this.compte.fermee(ws); }
+  get jeu() { return this.lienJeu || (this.lienJeu = new LienJeu(this.ctx)); }
+  lienDe(ws) { return LienJeu.est(ws) ? this.jeu : this.compte; }
+  webSocketMessage(ws, m) { return this.lienDe(ws).message(ws, m); }
+  webSocketClose(ws) { return this.lienDe(ws).fermee(ws); }
+  webSocketError(ws) { return this.lienDe(ws).fermee(ws); }
 
   fetch(req) { return direPerdu(this.traiter(req)); }
   async traiter(req) {
@@ -4053,6 +4059,23 @@ export class Coordinateur {
       // Ce que peut celui qui appelle (routeBedrock).
       case "/droits":
         return json({ droits });
+
+      // Le plugin de l'hôte ouvre le lien par où passent les agents (LienJeu).
+      case "/ia/lien":
+        if ((req.headers.get("upgrade") || "").toLowerCase() !== "websocket") return json({ erreur: "websocket" }, 426);
+        return s.verrou && s.verrou.jeton === req.headers.get("x-jeton") ? this.jeu.ouvrir(s.verrou.jeton) : perdu();
+
+      // L'agent d'un joueur, par cloudex-mcp (X-Compte : le compte relié) : { quoi, … } va au plugin. « etat » : ce qu'il peut faire.
+      case "/ia": {
+        const prise = s.verrou && this.jeu.prise(s.verrou.jeton), { quoi, ...reste } = corps;
+        const permis = { iaVoir: droits.iaVoir, iaConstruire: droits.iaConstruire }, g = s.droits && propre(s.droits.gens, qui.cle);
+        if (quoi === "etat") return json({ ok: true, droits: permis, direct: !!prise, heberge: !!s.verrou });
+        const droit = ["blocs", "entites", "joueurs"].includes(quoi) ? "iaVoir" : ["construire", "constructions", "annuler"].includes(quoi) ? "iaConstruire" : null;
+        if (!droit) return json({ ok: false, erreur: "quoi" }, 400);
+        if (!droits[droit]) return json({ ok: false, erreur: "droit", droits: permis }, 409);
+        if (!prise) return json({ ok: false, erreur: "direct", heberge: !!s.verrou }, 409);
+        return json(await this.jeu.demander(prise, { ...reste, quoi, pour: (g && g.pseudo) || "", admin: qui.admin || this.estChef(g) }));
+      }
 
       // Admin seulement (vérifié par le Worker). POST { qui, droits } : « qui » de la liste, ou « tous » ; une permission à
       // null redevient celle de tout le monde (pour « tous », celle d'office). { qui, admin: false } : n'est plus admin, sauf si
