@@ -1802,6 +1802,82 @@ async function fichesDuMonde(env, id, hashes) {
   return r;
 }
 
+// Fait « faire » sur chaque élément, plusieurs à la fois, et rend les réponses dans l'ordre de la liste. Cloudflare n'ouvre que six
+// connexions par requête ; « t » (taille du fichier) garde les gros pour quand il y a de la place en mémoire.
+const A_LA_FOIS = 6, POIDS_A_LA_FOIS = 4 * 1024 * 1024;
+async function aLaFois(liste, faire, places = A_LA_FOIS) {
+  const faits = [], enCours = new Set();
+  let poids = 0;
+  for (const [i, x] of liste.entries()) {
+    const t = x.t || 0;
+    while (enCours.size >= places || (enCours.size && poids + t > POIDS_A_LA_FOIS)) await Promise.race(enCours);
+    poids += t;
+    // Un échec reste dans « enCours » : l'attente suivante le rend.
+    const p = faire(x).then((v) => { faits[i] = v; poids -= t; enCours.delete(p); });
+    enCours.add(p);
+  }
+  await Promise.all(enCours);
+  return faits;
+}
+
+// Ce que la page tire de chaque fichier ({ h, t }), gardé sous l'empreinte du fichier : une génération neuve ne relit que ce qui a changé.
+// Un seul texte par sorte et par serveur : l'offre gratuite compte aussi les appels au cache. Le jour est dans la clé : tout est relu au
+// moins une fois par jour.
+const TIRES_MAX = 4e6, UN_JOUR = 86400;
+const tires = new Map();   // clé du cache -> texte, la plus récente à la fin
+// « lire » ne dépend que du contenu. undefined : illisible, relu la prochaine fois ; null : rien à montrer. Après « max » réponses à
+// montrer, le reste n'est pas lu.
+async function tirerDesFichiers(sorte, id, liste, lire, { max = Infinity, places } = {}) {
+  // Le code qui lit est dans la clé : dès qu'il change, plus rien de ce qu'il avait tiré ne sert (verif-gardes.mjs tient LECTEURS à jour).
+  const LECTEURS = [statsJoueur, dateUsercache, dimCourte, jsonDuMonde, octetsDuMonde, lireBorne, gunzip, lireNbt, OBJET_MAX, JSON_MAX, NBT_MAX, NBT_VALEURS, JSON.stringify(DIMS)];
+  const cle = "https://cache.cloudex-serveurs/fichiers/" + sorte + "/" + createHash("sha256").update([lire, ...LECTEURS].join("\n")).digest("hex").slice(0, 16) + "/" + Math.floor(Date.now() / 1000 / UN_JOUR) + "/" + id;
+  const cache = typeof caches !== "undefined" ? caches.default : null;
+  let texte = tires.get(cle), avant = new Map();
+  const apres = new Map();
+  // Cache en panne ou abîmé : tout se lit dans R2, comme s'il était vide.
+  try {
+    if (texte === undefined && cache) { const deja = await cache.match(cle); if (deja) texte = await deja.text(); }
+    if (texte) avant = new Map(JSON.parse(texte));
+  } catch (e) { texte = undefined; console.error("page de " + id + " : ce qui était gardé (" + sorte + ") est illisible, tout est relu", e && e.message); }
+  let montres = 0, neuf = false;
+  const valeurs = await aLaFois(liste, async ({ h }) => {
+    if (montres >= max) return undefined;
+    let v = avant.get(h);
+    if (v === undefined) { v = await lire(h); if (v !== undefined) neuf = true; }
+    if (v !== undefined) apres.set(h, v);
+    if (v) montres++;
+    return v;
+  }, places);
+  if (neuf) {
+    texte = JSON.stringify([...apres]);
+    try { if (cache) await cache.put(cle, new Response(texte, { headers: { "cache-control": "max-age=" + UN_JOUR } })); }
+    catch (e) { console.error("page de " + id + " : rien gardé (" + sorte + ")", e && e.message); }
+  }
+  if (texte !== undefined) {
+    tires.delete(cle);
+    tires.set(cle, texte);
+    let total = 0;
+    for (const t of tires.values()) total += t.length;
+    for (const [c, t] of tires) { if (total <= TIRES_MAX) break; tires.delete(c); total -= t.length; }
+  }
+  return valeurs;
+}
+
+// Le manifeste d'une génération, pour la page : chacune de ses routes le demande, et il ne change plus.
+const manifestesGardes = new Map();   // id -> { generation, m }
+const MANIFESTE_GARDE = 2 * 1024 * 1024;
+async function manifestePublic(env, id, generation) {
+  const garde = manifestesGardes.get(id);
+  if (garde && garde.generation === generation) return garde.m;
+  const o = await env.SEAU.get(id + "/mondes/" + generation + ".json"), m = o ? await o.json() : null;
+  if (m && !(o.size > MANIFESTE_GARDE)) {
+    manifestesGardes.delete(id);
+    manifestesGardes.set(id, { generation, m });
+    if (manifestesGardes.size > 2) manifestesGardes.delete(manifestesGardes.keys().next().value);
+  }
+  return m;
+}
+
 // Lecteur NBT minimal (level.dat) : listes et petits tableaux d'entiers en tableaux, longs en Number.
 const DECODEUR_NBT = new TextDecoder();
 function lireNbt(octets, octetsGardes) {
@@ -1868,13 +1944,13 @@ async function mondeMinecraft(env, id, fichiers) {
   const parMonde = {};
   for (const chemin of Object.keys(fichiers)) {
     const m = /^([^/]+)\/(?:players\/)?stats\/([0-9a-f-]{36})\.json$/i.exec(chemin);
-    if (m) (parMonde[m[1]] = parMonde[m[1]] || []).push({ uuid: m[2].toLowerCase(), h: fichiers[chemin].h });
+    if (m) (parMonde[m[1]] = parMonde[m[1]] || []).push({ uuid: m[2].toLowerCase(), h: fichiers[chemin].h, t: fichiers[chemin].t });
   }
   const nomMonde = Object.keys(parMonde).sort((x, y) => parMonde[y].length - parMonde[x].length || (y === "world") - (x === "world"))[0]
     || (fichiers["world/level.dat"] ? "world" : null);
   const resultat = { joueurs: [], monde: null };
   if (!nomMonde) return resultat;
-  try {
+  const mondeLu = (async () => { try {
     const niveau = fichiers[nomMonde + "/level.dat"] && await octetsDuMonde(env, id, fichiers[nomMonde + "/level.dat"].h);
     if (fichiers[nomMonde + "/level.dat"] && !niveau) resultat.partiel = true;
     const data = niveau && (lireNbt(await gunzip(niveau)) || {}).Data;
@@ -1891,7 +1967,7 @@ async function mondeMinecraft(env, id, fichiers) {
       const c = o && ((lireNbt(await gunzip(o)) || {}).data || {})["minecraft:overworld"];
       if (c && Number.isFinite(c.total_ticks) && c.total_ticks > 0) resultat.monde.jour = Math.floor(c.total_ticks / 24000) + 1;
     }
-  } catch (e) { resultat.partiel = true; }
+  } catch (e) { resultat.partiel = true; } })();
   const cache = fichiers["usercache.json"] ? await jsonDuMonde(env, id, fichiers["usercache.json"].h) : null;
   if (fichiers["usercache.json"] && !cache) resultat.partiel = true;
   const noms = {};
@@ -1908,12 +1984,16 @@ async function mondeMinecraft(env, id, fichiers) {
     .filter((j) => j.uuid !== "00000000-0000-0000-0000-000000000000" && noms[j.uuid])
     .sort((x, y) => (noms[y.uuid].derniere || 0) - (noms[x.uuid].derniere || 0))
     .slice(0, JOUEURS_PUBLICS_MAX);
-  const stats = await fichesDuMonde(env, id, liste.map((j) => j.h));
+  const stats = await tirerDesFichiers("stats", id, liste, async (h) => {
+    const j = await jsonDuMonde(env, id, h, 2 * 1024 * 1024);
+    return j ? statsJoueur(j) : undefined;
+  }, { places: A_LA_FOIS - 1 });
+  await mondeLu;
   if (stats.some((x) => !x)) resultat.partiel = true;
   resultat.joueurs = liste.map((j, i) => ({
     // Joueurs Bedrock (Floodgate) : uuid en 00000000-0000-0000-…, pseudo précédé d'un point.
     nom: noms[j.uuid].nom, uuid: j.uuid, bedrock: j.uuid.startsWith("00000000-0000-0000-"),
-    derniere: noms[j.uuid].derniere, ...statsJoueur(stats[i]),
+    derniere: noms[j.uuid].derniere, ...(stats[i] || statsJoueur(null)),
   }));
   return resultat;
 }
@@ -2199,7 +2279,7 @@ async function joueursPublics(env, id, s) {
   }
   const lire = async () => {
     let resultat = { generation: v.generation, jeu, joueurs: [] };
-    const m = v.generation ? await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json") : null;
+    const m = v.generation ? await manifestePublic(env, id, v.generation) : null;
     if (m) Object.assign(resultat, jeu === "palworld" ? await mondePalworld(env, id, m.fichiers || {}) : (s.genre || genreDe(m.fichiers)) === "pvp" ? await mondePvp(env, id, m.fichiers) : await mondeMinecraft(env, id, m.fichiers || {}));
     const doute = (v.generation && !m) || resultat.erreur || resultat.partiel;
     if (cache) await cache.put(cle, new Response(JSON.stringify(resultat), { headers: { "cache-control": "max-age=" + (doute ? GARDE_DOUTE : GARDE_LECTURE) } }));
@@ -2314,7 +2394,7 @@ async function iconePublique(env, id, s) {
   if ((s.jeu || "minecraft") !== "minecraft") return absent();
   const v = await etatDe(env, id);
   if (!v.generation) return absent();
-  const m = await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json");
+  const m = await manifestePublic(env, id, v.generation);
   const f = m && m.fichiers && m.fichiers["server-icon.png"];
   const png = f && await octetsDuMonde(env, id, f.h, 256 * 1024);
   const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -2341,28 +2421,34 @@ async function parGeneration(nom, id, generation, calcul) {
   return valeur;
 }
 
+// Les fichiers d'un manifeste dont le nom porte l'UUID d'un joueur.
+function fichesDe(fichiers, motif) {
+  const l = [];
+  for (const [chemin, f] of Object.entries(fichiers)) { const x = motif.exec(chemin); if (x) l.push({ uuid: x[1].toLowerCase(), h: f.h, t: f.t }); }
+  return l;
+}
+
 // Progrès (advancements/<uuid>.json) : pour chaque joueur, les progrès faits et quand (dernier
 // critère rempli). Les recettes débloquées n'en sont pas.
 async function progresPublics(env, id, s, masques) {
   const v = await etatDe(env, id);
   if ((s.jeu || "minecraft") !== "minecraft" || !v.generation) return { joueurs: [] };
   const r = await parGeneration("progres", id, v.generation, async () => {
-    const m = await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json");
+    const m = await manifestePublic(env, id, v.generation);
     const fichiers = (m && m.fichiers) || {};
-    const joueurs = [];
-    for (const [chemin, f] of Object.entries(fichiers)) {
-      const x = /^[^/]+\/(?:players\/)?advancements\/([0-9a-f-]{36})\.json$/i.exec(chemin);
-      if (!x || joueurs.length >= 200) continue;
-      const a = await jsonDuMonde(env, id, f.h);
-      if (!a || typeof a !== "object") continue;
+    const liste = fichesDe(fichiers, /^[^/]+\/(?:players\/)?advancements\/([0-9a-f-]{36})\.json$/i);
+    const lus = await tirerDesFichiers("progres", id, liste, async (h) => {
+      const a = await jsonDuMonde(env, id, h);
+      if (!a || typeof a !== "object") return undefined;
       const faits = [];
       for (const [cle, p] of Object.entries(a)) {
         if (!p || p.done !== true || !/^minecraft:[a-z_]+\/[a-z0-9_/]+$/.test(cle) || cle.startsWith("minecraft:recipes/")) continue;
         const dates = Object.values(p.criteria || {}).map(dateUsercache).filter(Number.isFinite);
         faits.push([cle.slice(10), dates.length ? Math.max(...dates) : null]);
       }
-      if (faits.length) joueurs.push({ uuid: x[1].toLowerCase(), faits: faits.slice(0, 300) });
-    }
+      return faits.length ? faits.slice(0, 300) : null;
+    }, { max: 200 });
+    const joueurs = liste.map(({ uuid }, i) => ({ uuid, faits: lus[i] })).filter((j) => j.faits).slice(0, 200);
     return { generation: v.generation, joueurs };
   });
   return { ...r, joueurs: r.joueurs.filter((j) => !masques.has(j.uuid)) };
@@ -2375,26 +2461,26 @@ async function progresPublics(env, id, s, masques) {
 // killed.minecraft:player monte. Rangé dans <id>/morts.json, qui survit au ménage et aux retours à une
 // sauvegarde. La première génération lue ne donne que la dernière mort de chacun, « avant » sa date.
 const MORTS_MAX = 2000;
-// Offre gratuite (1 000 appels par requête) : le reste à la requête d'après.
-const MORTS_LECTURES = 500;
+// Fichiers lus au plus par requête, le reste à la suivante : Cloudflare refuse au-delà de 1 000 appels en offre gratuite, 10 000 en payante.
+const MORTS_LECTURES = 500, MORTS_LECTURES_PAYANT = 8000;
 // Rend l'historique et s'il est à jour et rangé (« fini »).
-async function majMorts(env, id, budgetMs) {
+async function majMorts(env, id, budgetMs, max = MORTS_LECTURES) {
   const cle = id + "/morts.json";
   const objet = await env.SEAU.get(cle);
   let h = null;
   if (objet) try { h = JSON.parse(await objet.text()); } catch (e) {}
   if (!h || h.v !== 1) h = { v: 1, derniere: 0, date: 0, debut: 0, suivi: {}, morts: [] };
   const gens = (await listerTout(env.SEAU, id + "/mondes/"))
-    .map((o) => ({ n: parseInt(o.key.split("/").pop()), cle: o.key, date: o.uploaded.getTime() }))
+    .map((o) => ({ n: parseInt(o.key.split("/").pop()), cle: o.key, date: o.uploaded.getTime(), t: o.size }))
     .filter((g) => g.n > h.derniere).sort((a, b) => a.n - b.n);
   const debut = Date.now();
-  let change = false, lectures = 0, fini = true;
-  for (const g of gens) {
-    if (Date.now() - debut > budgetMs || (env.CALCUL_A_PART && lectures > MORTS_LECTURES)) { fini = false; break; }
-    // Un manifeste illisible se saute ; une panne de R2, elle, remonte.
-    const o = await env.SEAU.get(g.cle), texte = o && await o.text();
+  let change = false, lectures = 0, fini = true, textes = [];
+  for (const [i, g] of gens.entries()) {
+    if (Date.now() - debut > budgetMs || lectures > max) { fini = false; break; }
+    // Un manifeste illisible se saute ; une panne de R2, elle, remonte. Ils se lisent par six, d'avance ; les morts se comptent dans l'ordre.
+    if (i % A_LA_FOIS === 0) textes = await aLaFois(gens.slice(i, i + A_LA_FOIS), async (x) => { const o = await env.SEAU.get(x.cle); return o && o.text(); });
     let m = null;
-    try { m = JSON.parse(texte); } catch (e) {}
+    try { m = JSON.parse(textes[i % A_LA_FOIS]); } catch (e) {}
     lectures += 1 + await mortsDeGeneration(env, id, h, (m && m.fichiers) || {}, g);
     if (!h.debut) h.debut = g.date;
     h.derniere = g.n; h.date = g.date; change = true;
@@ -2409,7 +2495,7 @@ async function majMorts(env, id, budgetMs) {
 
 // Toutes les morts à lire, avant un ménage ; faux s'il en reste. Offre gratuite : une requête par morceau.
 async function rattraperMorts(env, id) {
-  if (!env.CALCUL_A_PART) return (await majMorts(env, id, 120000)).fini;
+  if (!env.CALCUL_A_PART) return (await majMorts(env, id, 120000, MORTS_LECTURES_PAYANT)).fini;
   for (let i = 0; i < 40; i++)
     if ((await (await calculer(env, "morts", id, new Request("https://coordinateur/morts"))).json()).fini) return true;
   return false;
@@ -2421,22 +2507,25 @@ async function mortsDeGeneration(env, id, h, fichiers, g) {
   if (!monde) return 0;
   let lectures = 0;
   const premiere = h.derniere === 0;
-  const lus = [];
+  const changes = [], lieux = [];
   for (const [chemin, f] of Object.entries(fichiers)) {
     const x = /^([^/]+)\/(?:players\/)?stats\/([0-9a-f-]{36})\.json$/i.exec(chemin);
     if (!x || x[1] !== monde) continue;
     const uuid = x[2].toLowerCase(), avant = h.suivi[uuid];
     if (avant && avant.s === f.h) continue;
-    lectures++;
-    const j = await jsonDuMonde(env, id, f.h);
-    if (!j || !j.stats || typeof j.stats !== "object") continue;
+    changes.push({ uuid, avant, h: f.h, t: f.t });
+  }
+  lectures += changes.length;
+  const lus = (await aLaFois(changes, async ({ uuid, avant, h: s }) => {
+    const j = await jsonDuMonde(env, id, s);
+    if (!j || !j.stats || typeof j.stats !== "object") return null;
     const nombre = (v) => (Number.isFinite(v) ? v : 0);
     const custom = j.stats["minecraft:custom"] || {};
     const k = {};
     for (const [e, v] of Object.entries(j.stats["minecraft:killed_by"] || {})) if (Number.isFinite(v) && v > 0) k[court(e)] = v;
-    lus.push({ uuid, avant, s: f.h, d: nombre(custom["minecraft:deaths"]), k,
-      p: nombre((j.stats["minecraft:killed"] || {})["minecraft:player"]), depuisMort: custom["minecraft:time_since_death"] });
-  }
+    return { uuid, avant, s, d: nombre(custom["minecraft:deaths"]), k,
+      p: nombre((j.stats["minecraft:killed"] || {})["minecraft:player"]), depuisMort: custom["minecraft:time_since_death"] };
+  })).filter(Boolean);
   const tueurs = lus.filter((c) => c.avant && c.p > (c.avant.p || 0)).map((c) => c.uuid);
   for (const c of lus) {
     // Joueur apparu après la première génération lue : il partait de zéro.
@@ -2458,19 +2547,21 @@ async function mortsDeGeneration(env, id, h, fichiers, g) {
         if (mort.n > 1 && h.date) mort.depuis = h.date;
       }
       const chemin = Object.keys(fichiers).find((x) => x.startsWith(monde + "/") && new RegExp("/(?:players/data|playerdata)/" + c.uuid + "\\.dat$", "i").test(x));
-      if (chemin) lectures++;
-      try {
-        const o = chemin && await octetsDuMonde(env, id, fichiers[chemin].h);
-        const l = o && (lireNbt(await gunzip(o)) || {}).LastDeathLocation;
-        if (l && Array.isArray(l.pos) && l.pos.length === 3) { mort.pos = l.pos.slice(0, 3); mort.dim = dimCourte(l.dimension) || "overworld"; }
-      } catch (e) {}
+      if (chemin) lieux.push({ mort, ...fichiers[chemin] });
       h.morts.push(mort);
     }
     // Retour à une sauvegarde (compteur qui redescend) : les morts déjà notées restent, toutes parties
     // confondues ; on repart du compteur repris.
     h.suivi[c.uuid] = { s: c.s, d: c.d, k: c.k, p: c.p };
   }
-  return lectures;
+  await aLaFois(lieux, async ({ mort, h: fiche }) => {
+    try {
+      const o = await octetsDuMonde(env, id, fiche);
+      const l = o && (lireNbt(await gunzip(o)) || {}).LastDeathLocation;
+      if (l && Array.isArray(l.pos) && l.pos.length === 3) { mort.pos = l.pos.slice(0, 3); mort.dim = dimCourte(l.dimension) || "overworld"; }
+    } catch (e) {}
+  });
+  return lectures + lieux.length;
 }
 
 // La page déplie une ligne par mort : 1 000 par entrée, 10 000 en tout, les plus récentes d'abord.
@@ -2574,18 +2665,21 @@ const REGEX_REGION = /^[^/]+\/(?:dimensions\/minecraft\/([a-z_]+)\/|(DIM-1\/|DIM
 async function cartePublique(env, id, s, masques) {
   const v = await etatDe(env, id);
   if ((s.jeu || "minecraft") !== "minecraft" || !v.generation) return null;
+  const reperesLus = lireReperes(env, id);
   const r = await parGeneration("carte3", id, v.generation, async () => {
-    const m = await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json");
+    const m = await manifestePublic(env, id, v.generation);
     const fichiers = (m && m.fichiers) || {};
     const monde = dossierMonde(fichiers);
     const resultat = { generation: v.generation, regions: {}, vues: {}, spawn: null, joueurs: [] };
     if (!monde) return resultat;
-    try {
-      const o = fichiers[monde + "/level.dat"] && await octetsDuMonde(env, id, fichiers[monde + "/level.dat"].h);
+    let panne = false;   // R2 n'a pas répondu : montré quand même, mais relu la prochaine fois
+    const octets = (h) => octetsDuMonde(env, id, h).catch(() => { panne = true; return null; });
+    const niveauLu = (async () => { try {
+      const o = fichiers[monde + "/level.dat"] && await octets(fichiers[monde + "/level.dat"].h);
       const data = ((o && lireNbt(await gunzip(o))) || {}).Data || {};
       const sp = data.spawn && Array.isArray(data.spawn.pos) ? data.spawn.pos : Number.isFinite(data.SpawnX) ? [data.SpawnX, data.SpawnY, data.SpawnZ] : null;
       if (sp) resultat.spawn = [sp[0], sp[1], sp[2]];
-    } catch (e) {}
+    } catch (e) {} })();
     const regions = regionsDuManifeste(fichiers);
     for (const [cle, h] of regions) {
       const [dim, x, z] = cle.split("/");
@@ -2596,22 +2690,22 @@ async function cartePublique(env, id, s, masques) {
       (d[n] = d[n] || []).push([Number(x), Number(z), h]);
     }
     // Joueurs : dernière position et lit (respawn depuis 1.21.5, SpawnX… avant).
-    for (const [chemin, f] of Object.entries(fichiers)) {
-      const x = /^[^/]+\/(?:players\/data|playerdata)\/([0-9a-f-]{36})\.dat$/i.exec(chemin);
-      if (!x || resultat.joueurs.length >= 200) continue;
+    const liste = fichesDe(fichiers, /^[^/]+\/(?:players\/data|playerdata)\/([0-9a-f-]{36})\.dat$/i);
+    const lus = await tirerDesFichiers("positions", id, liste, async (h) => {
       try {
-        const n = lireNbt(await gunzip(await octetsDuMonde(env, id, f.h))) || {};
-        const j = { uuid: x[1].toLowerCase() };
+        const n = lireNbt(await gunzip(await octets(h))) || {}, j = {};
         if (Array.isArray(n.Pos) && n.Pos.length === 3) { j.pos = n.Pos.map((c) => Math.floor(c)); j.dim = dimCourte(n.Dimension) || "overworld"; }
         const lit = n.respawn && Array.isArray(n.respawn.pos) ? { pos: n.respawn.pos, dim: n.respawn.dimension }
           : Number.isFinite(n.SpawnX) ? { pos: [n.SpawnX, n.SpawnY, n.SpawnZ], dim: n.SpawnDimension } : null;
         if (lit) j.lit = { pos: lit.pos.slice(0, 3), dim: dimCourte(lit.dim) || "overworld" };
-        if (j.pos || j.lit) resultat.joueurs.push(j);
-      } catch (e) {}
-    }
-    return resultat;
+        return j.pos || j.lit ? j : null;
+      } catch (e) { return undefined; }
+    }, { max: 200, places: A_LA_FOIS - 2 });   // les repères et level.dat se lisent en même temps
+    resultat.joueurs = liste.map(({ uuid }, i) => lus[i] && { uuid, ...lus[i] }).filter(Boolean).slice(0, 200);
+    await niveauLu;
+    return panne ? { douteux: true, valeur: resultat } : resultat;
   });
-  const [reperes, tus] = await Promise.all([lireReperes(env, id), nomsCaches(env, id, s, v.generation)]);
+  const [reperes, tus] = await Promise.all([reperesLus, nomsCaches(env, id, s, v.generation)]);
   return { ...r, joueurs: r.joueurs.filter((j) => !masques.has(j.uuid)),
     reperes: tus.size ? reperes.map(({ par, ...x }) => (par && !tus.has(par.toLowerCase()) ? { ...x, par } : x)) : reperes };
 }
@@ -2655,7 +2749,7 @@ function vuesDesRegions(regions) {
 async function regionsDe(env, id, generation) {
   const memo = regionsGardees.get(id);
   if (memo && memo.generation === generation) return memo.regions;
-  const m = await lireJson(env.SEAU, id + "/mondes/" + generation + ".json");
+  const m = await manifestePublic(env, id, generation);
   const fichiers = (m && m.fichiers) || {};
   const regions = regionsDuManifeste(fichiers), marque = fichiers[MARQUE_PREGEN];
   const pregen = marque && /^[0-9a-f]{64}$/.test(marque.h || "") ? marque.h : null;
@@ -2926,7 +3020,7 @@ async function fichePublique(env, id, s, uuid) {
   if ((s.jeu || "minecraft") !== "minecraft" || !v.generation) return null;
   return parGeneration("joueur", id, v.generation + "/" + uuid, async () => {
     const absente = { douteux: true, valeur: null };   // pas gardée : le joueur peut arriver
-    const m = await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json");
+    const m = await manifestePublic(env, id, v.generation);
     const fichiers = (m && m.fichiers) || {};
     const chemin = Object.keys(fichiers).find((c) => new RegExp("^[^/]+/(?:players/data|playerdata)/" + uuid + "\\.dat$", "i").test(c));
     if (!chemin) return absente;
@@ -2967,11 +3061,13 @@ async function bannisPublics(env, id, s) {
   const v = await etatDe(env, id);
   if (!v.generation) return [];
   return parGeneration("bannis", id, v.generation, async () => {
-    const m = await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json");
+    const m = await manifestePublic(env, id, v.generation);
     const f = m && m.fichiers && m.fichiers["banned-players.json"];
-    const liste = f ? await jsonDuMonde(env, id, f.h).catch(() => null) : null;
-    if (!m || (f && !Array.isArray(liste))) return { douteux: true, valeur: [] };
-    return (liste || []).filter((b) => b && typeof b.uuid === "string").map((b) => b.uuid.toLowerCase());
+    const [liste] = await tirerDesFichiers("bannis", id, f ? [f] : [], async (h) => {
+      const l = await jsonDuMonde(env, id, h).catch(() => null);
+      return Array.isArray(l) ? l.filter((b) => b && typeof b.uuid === "string").map((b) => b.uuid.toLowerCase()) : undefined;
+    });
+    return !m || (f && !liste) ? { douteux: true, valeur: [] } : liste || [];
   });
 }
 
@@ -2981,7 +3077,7 @@ async function nomsCaches(env, id, s, generation) {
   const uuids = masquesDe(s);
   if (!uuids.length || !generation || (s.jeu || "minecraft") !== "minecraft") return new Set();
   return new Set(await parGeneration("noms-caches/" + createHash("sha256").update(uuids.join()).digest("hex").slice(0, 16), id, generation, async () => {
-    const m = await lireJson(env.SEAU, id + "/mondes/" + generation + ".json"), f = m && m.fichiers && m.fichiers["usercache.json"];
+    const m = await manifestePublic(env, id, generation), f = m && m.fichiers && m.fichiers["usercache.json"];
     const liste = f ? await jsonDuMonde(env, id, f.h) : null;
     if (!m || (f && !Array.isArray(liste))) return { douteux: true, valeur: [] };
     return (liste || []).filter((e) => e && typeof e.name === "string" && uuids.includes(String(e.uuid).toLowerCase())).map((e) => e.name.toLowerCase());
