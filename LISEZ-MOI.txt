@@ -43,8 +43,9 @@ n'héberge qu'un serveur à la fois : pour en changer, arrête d'abord celui
 qui tourne.
 
 Cloudex réinstallé sur le même PC : tes serveurs reviennent tout seuls. Sur
-un autre PC, choisis "Retrouver mes serveurs" et tape ta phrase de compte
-(dans "Mon compte" sur l'ancien).
+un autre PC, choisis "Retrouver mes serveurs". Si tu les as créés, connecte
+le même compte Cloudflare. Sinon, tape ta phrase de compte en entier (sur
+l'ancien PC, dans "Mon compte", "Sécurité").
 
 Si une invitation ne marche plus, demande un nouveau lien à l'admin. S'il
 supprime un serveur, celui-ci quitte ta liste ; ses fichiers restent sur ton PC.

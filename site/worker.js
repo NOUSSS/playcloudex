@@ -478,7 +478,7 @@ const PAGE_ENTRER = `<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Cloudex</title>
 <!-- {{COMMUN}} -->
 <style>*{box-sizing:border-box}body{margin:0;background:var(--puits);color:var(--texte);font:14px/20px var(--police)}</style>
-</head><body data-entrer><!-- {{PILOTE}} --></body></html>`;
+</head><body data-entrer><svg width="0" height="0" style="position:absolute" aria-hidden="true">${/<symbol id="logo"[^]*?<\/symbol>/.exec(pageServeur)?.[0] || ""}</svg><!-- {{PILOTE}} --></body></html>`;
 
 // Installation guidée (Installation.cs) : le site s'appelle cloudex-web.<installation>.workers.dev. Son
 // accueil est la liste de ses serveurs, pas la landing. null : installation faite avec les scripts.

@@ -22,7 +22,7 @@
 import { lireMondePalworld, especeDe } from "./palworld.js";
 import carteWasm from "./carte.wasm";
 import { appliquer, difference, DIFFERENCE_OUVERTE } from "./regions.js";
-import { canalPc, routesCompte, lireCompte, noterAdmin, lireAdmins, CompteSite, json, hex as hexDe } from "./canal.js";
+import { canalPc, routesCompte, lireCompte, noterAdmin, lireAdmins, CompteSite, LienJeu, json, hex as hexDe } from "./canal.js";
 import { gzipSync, gunzipSync, deflateRawSync, crc32, constants as ZLIB } from "node:zlib";
 import { createHash } from "node:crypto";
 // Connexion directe : le Worker vérifie lui-même que le Minecraft de l'hôte répond avant d'y envoyer les joueurs.
@@ -81,7 +81,8 @@ function lireReglages(env) {
 // Permissions d'un serveur, et ce que chacun peut tant que l'admin n'a rien choisi. Une personne est son compte (X-Compte,
 // empreinte de sa phrase) : l'identifiant de son PC se lit dans /etat, il ne prouve rien. Sans compte, ou jamais vue :
 // les permissions de tout le monde. L'admin a toujours tout. « console » et « inviter » ne se vérifient que dans l'appli.
-const DROITS = { heberger: true, reglages: true, sauvegardes: true, joueurs: true, console: true, mods: false, inviter: false };
+// « ia » : les agents IA (MCP) lisent ce serveur et y construisent. Un seul choix pour tout le serveur, dans « tous », admin compris.
+const DROITS = { heberger: true, reglages: true, sauvegardes: true, joueurs: true, console: true, mods: false, inviter: false, ia: false };
 // Un serveur neuf ne laisse aux potes que « héberger » : l'admin ouvre le reste. Ceux d'avant gardent DROITS.
 const DROITS_NEUF = Object.fromEntries(Object.keys(DROITS).map((k) => [k, k === "heberger"]));
 const PANNE_COURTE = 60 * 60 * 1000;   // retirer la permission ne coupe pas une partie en cours
@@ -3376,6 +3377,8 @@ export default {
 
     // Interne (synchroDns) : l'IP de l'hôte ne sort pas par cette route.
     if (url.pathname === "/direct/cible") return json({ erreur: "route" }, 404);
+    // Réservé à cloudex-mcp, qui dit pour quel agent il parle.
+    if (url.pathname === "/ia") return json({ erreur: "route" }, 404);
     // « appli » range les fichiers de l'appli, ce n'est pas un serveur.
     if (salon === "appli" && req.method !== "GET") return json({ erreur: "salon" }, 400);
 
@@ -3717,6 +3720,7 @@ export class Coordinateur {
     const d = s.droits || { tous: {}, gens: {} }, g = qui.cle ? propre(d.gens, qui.cle) : null, tout = qui.admin || this.estChef(g);
     const x = Object.fromEntries(Object.entries(DROITS).map(([k, office]) => [k, tout || (propre(g && g.droits, k) ?? propre(d.tous, k) ?? office)]));
     if (!x.joueurs) x.console = false;
+    x.ia = propre(d.tous, "ia") === true;
     return x;
   }
   // Vu ici : l'admin le trouve dans sa liste. Pleine, elle perd d'abord ceux dont rien n'est réglé, venus le moins longtemps.
@@ -3731,7 +3735,7 @@ export class Coordinateur {
   vueDroits(s, qui) {
     const d = s.droits || { tous: {}, gens: {} };
     return { ok: true, tous: this.droitsDe(s, { cle: null, admin: false }),
-      gens: Object.entries(d.gens).sort((a, b) => b[1].vu - a[1].vu).map(([cle, g]) => ({ qui: cle, pseudo: g.pseudo, vu: g.vu, admin: this.estChef(g), moi: cle === qui.cle, propres: Object.keys(g.droits), droits: this.droitsDe(s, { cle, admin: false }) })) };
+      gens: Object.entries(d.gens).sort((a, b) => b[1].vu - a[1].vu).map(([cle, g]) => ({ qui: cle, pseudo: g.pseudo, vu: g.vu, admin: this.estChef(g), moi: cle === qui.cle, propres: Object.keys(g.droits).filter((k) => Object.hasOwn(DROITS, k)), droits: this.droitsDe(s, { cle, admin: false }) })) };
   }
 
   // Qui peut entrer, pour l'appli (jamais les IP).
@@ -4103,9 +4107,11 @@ export class Coordinateur {
       return [...vus.values()];
     }));
   }
-  webSocketMessage(ws, m) { return this.compte.message(ws, m); }
-  webSocketClose(ws) { return this.compte.fermee(ws); }
-  webSocketError(ws) { return this.compte.fermee(ws); }
+  get jeu() { return this.lienJeu || (this.lienJeu = new LienJeu(this.ctx)); }
+  lienDe(ws) { return LienJeu.est(ws) ? this.jeu : this.compte; }
+  webSocketMessage(ws, m) { return this.lienDe(ws).message(ws, m); }
+  webSocketClose(ws) { return this.lienDe(ws).fermee(ws); }
+  webSocketError(ws) { return this.lienDe(ws).fermee(ws); }
 
   fetch(req) { return direPerdu(this.traiter(req)); }
   async traiter(req) {
@@ -4154,6 +4160,22 @@ export class Coordinateur {
       case "/droits":
         return json({ droits });
 
+      // Le plugin de l'hôte ouvre le lien par où passent les agents (LienJeu).
+      case "/ia/lien":
+        if ((req.headers.get("upgrade") || "").toLowerCase() !== "websocket") return json({ erreur: "websocket" }, 426);
+        return s.verrou && s.verrou.jeton === req.headers.get("x-jeton") ? this.jeu.ouvrir(s.verrou.jeton) : perdu();
+
+      // L'agent d'un joueur, par cloudex-mcp (X-Compte : le compte relié) : { quoi, … } va au plugin. « etat » : l'IA est-elle autorisée ici.
+      case "/ia": {
+        const prise = s.verrou && this.jeu.prise(s.verrou.jeton), { quoi, ...reste } = corps;
+        const g = s.droits && propre(s.droits.gens, qui.cle);
+        if (quoi === "etat") return json({ ok: true, ia: droits.ia, direct: !!prise, heberge: !!s.verrou });
+        if (!["blocs", "entites", "joueurs", "construire", "constructions", "annuler"].includes(quoi)) return json({ ok: false, erreur: "quoi" }, 400);
+        if (!droits.ia) return json({ ok: false, erreur: "ia" }, 409);
+        if (!prise) return json({ ok: false, erreur: "direct", heberge: !!s.verrou }, 409);
+        return json(await this.jeu.demander(prise, { ...reste, quoi, pour: (g && g.pseudo) || "", admin: qui.admin || this.estChef(g) }));
+      }
+
       // Admin seulement (vérifié par le Worker). POST { qui, droits } : « qui » de la liste, ou « tous » ; une permission à
       // null redevient celle de tout le monde (pour « tous », celle d'office). { qui, admin: false } : n'est plus admin, sauf si
       // ce compte rappelle avec la clé.
@@ -4169,7 +4191,7 @@ export class Coordinateur {
         }
         if (this.estChef(g)) return json({ ok: false, erreur: "admin" }, 409);
         const neufs = corps.droits && typeof corps.droits === "object" ? Object.entries(corps.droits) : [], table = g ? g.droits : s.droits.tous;
-        if (!neufs.length || neufs.some(([k, v]) => !Object.hasOwn(DROITS, k) || (v !== null && typeof v !== "boolean"))) return json({ ok: false, erreur: "droits" }, 400);
+        if (!neufs.length || neufs.some(([k, v]) => !Object.hasOwn(DROITS, k) || (g && k === "ia") || (v !== null && typeof v !== "boolean"))) return json({ ok: false, erreur: "droits" }, 400);
         for (const [k, v] of neufs) if (v === null) delete table[k]; else table[k] = v;
         await this.sauver();
         return json(this.vueDroits(s, qui));
