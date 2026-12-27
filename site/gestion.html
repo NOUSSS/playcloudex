@@ -378,9 +378,21 @@
   const DROITS = [["heberger", "Héberger", "Beacon", objetPal("PalBoxV2")], ["reglages", "Changer les réglages", "difficulte", objetPal("RepairBench")], ["sauvegardes", "Revenir à une sauvegarde", "distanceSimulation", objetPal("ItemChest_02")],
     ["joueurs", "Gérer les joueurs", "Player_Head", "/api/pal?id=SheepBall", "Bannir, expulser, nommer opérateur"], ["console", "Utiliser la console", "Diamond_Pickaxe", "/api/objet-palworld?id=Material_Computer"], ["mods", "Changer les mods", "Knowledge_Book"], ["inviter", "Inviter des potes", "Book_and_Quill", objetPal("Signboard")]];
   const droitsIci = () => { const pal = surPalworld(), combats = window.CloudexServeur.pvp(); return DROITS.filter(([k, , , duPalworld]) => (pal ? duPalworld : k !== "mods" || !combats)).map(([k, nom, mc, duPalworld, plus]) => ({ k, nom, image: pal ? duPalworld : mc, plus })); };
+  // Les agents IA (MCP) sur ce serveur : un seul choix, pour tout et pour tous (« ia » dans cloudex-serveurs.js). À part des permissions de chacun.
+  const texteIa = () => {
+    const d = window.CloudexServeur.donnees(), paper = !surPalworld() && !window.CloudexServeur.pvp() && !(d && d.mods && d.mods.logiciel !== "paper");
+    return "Un agent comme Claude, ChatGPT ou Codex, relié à Cloudex par MCP, " + (paper ? "voit le monde en direct et y construit, avec des blocs gratuits." : "lit le monde et les joueurs.") + " Vaut pour ton agent et ceux de tes potes.";
+  };
+
   function tuilePermissions(depart) {
     let c = depart, lus = null, refus = null, lecture = false, cle = null;
     const liste = el("ul", { class: "ge-gens" }), note = el("p", { class: "ge-note" }), tuile = el("section", { class: "ge-tuile", hidden: true }, el("h4", { texte: "Permissions" }), note, liste);
+    const erreurIa = el("p", { class: "pl-erreur", role: "alert" }), ia = bascule(surPalworld() ? "/api/objet-palworld?id=Material_Computer" : "Spyglass", "Autoriser l’IA", async (oui) => {
+      ia.champ.disabled = true; erreurIa.textContent = "";
+      try { lus = await c.ordre("droitsChanger", { qui: "tous", droits: { ia: oui } }, 30000); } catch (e) { erreurIa.textContent = "Pas enregistré. " + e.message; }
+      montrer();
+    }, texteIa()), tuileIa = el("section", { class: "ge-tuile", hidden: true }, el("h4", { texte: "Agents IA" }), ia.ligne, erreurIa, el("div", {}, bouton("Relier mon agent", () => C.agentsIa())));
+    ia.attend.hidden = true;
     async function lire() {
       lecture = true; refus = null; montrer();
       try { lus = await c.ordre("droitsLire", {}, 30000); } catch (e) { refus = e.message; }
@@ -394,12 +406,14 @@
     function montrer() {
       const ouvert = !!(c.pc && c.pc.ouvert), k = JSON.stringify([c.pc && c.pc.pc, ouvert]);
       tuile.hidden = !(ouvert && moment(c).g.admin && c.pc.sait.includes("droitsLire"));
+      tuileIa.hidden = tuile.hidden || !lus || !("ia" in lus.tous);   // cloud d’avant ce réglage
       if (tuile.hidden) return;
       if (k !== cle && !lecture) { cle = k; lire(); return; }
       const texte = refus || (!lus ? "Chargement…" : lus.gens.some((g) => !g.admin) ? "" : "Tes potes apparaissent ici dès qu’ils ouvrent Cloudex.");
       note.textContent = texte; note.hidden = !texte;
       if (refus) note.append(bouton("Réessayer", lire));
       if (!lus) return;
+      ia.champ.checked = lus.tous.ia; ia.champ.disabled = false; ia.ligne.querySelector("small").textContent = texteIa();
       const ligne = (image, nom, petit, droits, clic) => el("li", {}, el(clic ? "button" : "div", clic ? { type: "button", clic } : {}, image, el("span", { class: "nom" }, nom, petit && el("small", { texte: petit })), images(droits), clic && ico("vers")));
       liste.replaceChildren(ligne(imageMc(surPalworld() ? objetPal("GuildChest") : "joueursMax"), "Tout le monde", "Ceux que tu ne règles pas à part", lus.tous, () => regler(null)),
         ...lus.gens.map((g) => ligne(tete(g.pseudo), g.pseudo || "Sans pseudo", avertir(g, g.admin ? "Admin" : autres(g) ? "Réglé à part" : "Comme tout le monde"), g.droits, g.moi && g.admin ? null : () => (g.admin ? retirerAdmin(g) : regler(g.qui)))));
@@ -433,7 +447,7 @@
     }
     c.suivre((x) => { c = x; montrer(); });
     montrer();
-    return tuile;
+    return [tuileIa, tuile];
   }
 
   function pageReglages(zone, depart) {
@@ -482,7 +496,7 @@
     const note = el("p", { class: "ge-note" }), supprimer = el("div", { class: "ge-fin", hidden: true }, bouton("Supprimer le serveur", confirmerSuppression, "discret"));
     const dit = el("p", { role: "status" }), lesPuces = el("div", { class: "ge-puces" }), annuler = bouton("Annuler", () => { voulus = {}; erreur = null; montrer(); }), garder = bouton("Enregistrer", demanderEnregistrer, "principal");
     const barre = el("div", { class: "ge-barre", hidden: true }, lesPuces, dit, el("div", { class: "ge-barre-boutons" }, annuler, garder));
-    const page = el("div", { class: "ge" }, note, mc && blocLigne, tuileServeur, partie, tuilePermissions(depart), supprimer, barre);
+    const page = el("div", { class: "ge" }, note, mc && blocLigne, tuileServeur, partie, ...tuilePermissions(depart), supprimer, barre);
     zone.replaceChildren(page);
     page.addEventListener("click", (ev) => {
       const x = page.classList.contains("pl-sans-droit") && ev.target.closest(".ge-choix, .ge-inter, .ge-mc-boutons, .ge-tete-tuile");

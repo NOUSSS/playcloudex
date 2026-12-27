@@ -35,7 +35,7 @@ syntaxe() {
   set -e
   for f in app/src/worker/cloudex-serveurs.js app/src/worker/canal.js app/src/worker/palworld.js app/src/worker/palworld-donnees.js \
            app/src/worker/mcp.js app/src/worker/mcp-outils.js app/src/worker/mcp-monde.js app/src/worker/mcp-mots.js \
-           app/src/worker/mcp-agents.js app/src/worker/mcp-images.js app/src/worker/rapports.js \
+           app/src/worker/mcp-agents.js app/src/worker/mcp-images.js app/src/worker/commun.js app/src/worker/rapports.js \
            app/src/coop/coop.js site/worker.js site/pack.js app/src/navigateur/hote-factice.js app/src/navigateur/servir.mjs; do
     node --input-type=module --check < "$D/$f" || { echo "syntaxe : $f"; exit 1; }   # « node --check fichier » laisse passer un module cassé
   done
@@ -80,6 +80,7 @@ if veut reste; then
   lent "Banc du site" 'site/|app/src/worker/|app/src/tests/(banc-site|wasm-)' banc "$ICI/banc-site.mjs" "$D"
   groupe "Banc « qui peut entrer »" banc "$ICI/banc-acces.mjs" "$WORKER"
   groupe "Banc du MCP (cloudex-mcp)" node "$ICI/banc-mcp.mjs" "$D"
+  groupe "Banc de l'adresse MCP commune" node "$ICI/banc-commun.mjs" "$D"
   groupe "Banc du registre et du ménage" banc "$ICI/banc-registre.mjs" "$WORKER"
   groupe "Banc du registre et du ménage, calcul à part" env CALCUL_A_PART=1 node --import "$ICI/wasm-loader.mjs" "$ICI/banc-registre.mjs" "$WORKER"
   [ -z "$MONDE_PALWORLD" ] || groupe "Banc Palworld" banc "$ICI/banc-palworld.mjs" "$WORKER" "$MONDE_PALWORLD"

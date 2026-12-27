@@ -417,6 +417,8 @@ verifie("autre port que celui de l'emplacement : refusé, rien d'écrit", r.j.di
 await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.2" });
 r = await appel("/direct/cible");
 verifie("/direct/cible fermée de l'extérieur", r.statut === 404 && !JSON.stringify(r.j).includes("82.66.1.2"), r);
+r = [await appel("/ia", { quoi: "etat" }), await appel("/ia/lien")];
+verifie("/ia fermée de l'extérieur, /ia/lien seulement en WebSocket", r[0].statut === 404 && r[1].statut === 426, r);
 r = await sansCode("/public/serveur?id=petit-bois");
 verifie("/public/serveur sans l'IP de l'hôte", r.statut === 200 && !JSON.stringify(r.j).includes("82.66.1.2"), r);
 r = await admin("/admin/dns", { id: "petit-bois" });
