@@ -325,10 +325,18 @@ namespace Cloudex
             return ici >= 0 && ici < d.Suite.Count - 1 ? d.Jar : null;
         }
 
+        static readonly Dictionary<string, string> empreintes = new Dictionary<string, string>();
+
+        // Relue seulement si le fichier a changé : un lancement la demande plusieurs fois.
         public static string Empreinte(string dossier)
         {
-            string jar = Path.Combine(dossier, "server.jar");
-            return File.Exists(jar) ? Nuage.HacherFichier(jar).ToLowerInvariant() : "";
+            var jar = new FileInfo(Path.Combine(dossier, "server.jar"));
+            if (!jar.Exists) return "";
+            string cle = jar.FullName + "|" + jar.Length + "|" + jar.LastWriteTimeUtc.Ticks, h;
+            lock (empreintes) if (empreintes.TryGetValue(cle, out h)) return h;
+            h = Nuage.HacherFichier(jar.FullName).ToLowerInvariant();
+            lock (empreintes) empreintes[cle] = h;
+            return h;
         }
 
         // Ce build fait-il avancer ce serveur, ou est-ce déjà le sien ? null : PaperMC pas lu.
@@ -2071,7 +2079,7 @@ namespace Cloudex
                     Directory.CreateDirectory(serveur);
                     Directory.CreateDirectory(aot);
                     DemarrageRapide.LierFichier(reserve, Path.Combine(serveur, "server.jar"));
-                    if (Paper.Empreinte(serveur) != paper.Sha256) { Effacer(dossierAot); throw new InvalidDataException(paper.Nom + " abîmé dans la réserve"); }
+                    if (!string.Equals(Nuage.HacherFichier(reserve), paper.Sha256, StringComparison.OrdinalIgnoreCase)) { Effacer(dossierAot); throw new InvalidDataException(paper.Nom + " abîmé dans la réserve"); }
                 }
                 var l = DemarrageRapide.Preparer(serveur, aot, java, jvm);
                 if (l == null)
@@ -2138,7 +2146,8 @@ namespace Cloudex
                 if (!File.Exists(Essaye(dossierAot)) || Paper.Convient(dossier, Paper.Empreinte(serveur)) != true) return null;
                 var l = DemarrageRapide.Preparer(serveur, aot, java, jvm);
                 if (!Pret(l, dossierAot)) return null;
-                if (DemarrageRapide.JarFaux(serveur, l) != null || !DemarrageRapide.CacheSain(serveur, java, jvm, l))
+                var jars = Task.Run(() => DemarrageRapide.JarFaux(serveur, l));
+                if (!DemarrageRapide.CacheSain(serveur, java, jvm, l) | jars.Result != null)
                 {
                     Program.JournalFichier("[Appli] Nouveau Paper préparé abîmé sur ce disque : effacé, il sera refait.");
                     Effacer(dossierAot);
