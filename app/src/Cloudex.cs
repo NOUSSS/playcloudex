@@ -714,7 +714,7 @@ namespace Cloudex
                     if (Autre(nom, Convert.ToInt64(ConnexionDirecte.Lire(p, "productState")))) return nom.Trim();
                 }
             }
-            catch (Exception ex) { journal("[Appli] Antivirus de ce PC illisible (" + classe + ") : " + (ex.InnerException ?? ex).Message); }
+            catch (Exception ex) { journal("antivirus de ce PC illisible (" + classe + ") : " + (ex.InnerException ?? ex).Message); }
             return null;
         }
 

@@ -235,7 +235,7 @@ namespace Cloudex
                     c = await Task.Run(() => EssaiBox.Faire(code, externe, interne, !pal, etapes.Add));
                     if (pal) c.Locale = false;   // pas de garde à l'entrée : l'adresse des joueurs n'y sert pas
                     cas = EssaiBox.Conclure(c);
-                    if (cas == "ferme" && cas != dernier) parefeuAutre = await Task.Run(() => Protections.Parefeu(etapes.Add));
+                    if (cas == "ferme" && cas != dernier) parefeuAutre = await Task.Run(() => Protections.Parefeu(t => Ui(() => Journal("[Appli] " + t))));
                     if (prise && cas == "port" && n == boxEssai) { PasserBox(suite); return; }
                 }
                 // Le port ne reste ouvert que si on lance ; Palworld joue en UDP, demandé à la box plus tard.
@@ -299,7 +299,7 @@ namespace Cloudex
             antivirusLu = true;
             Task.Run(() =>
             {
-                string nom = Protections.Antivirus(t => Ui(() => Journal(t)));
+                string nom = Protections.Antivirus(t => Ui(() => Journal("[Appli] " + t)));
                 if (nom != null) Ui(() => { antivirus = new Dictionary<string, object> { { "nom", nom }, { "dossiers", Corrections.AExclure() } }; EnvoyerEtat(); });
             });
             return null;
