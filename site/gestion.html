@@ -383,10 +383,10 @@
   const DROITS = [["heberger", "Héberger", "Beacon", objetPal("PalBoxV2")], ["reglages", "Changer les réglages", "difficulte", objetPal("RepairBench")], ["sauvegardes", "Revenir à une sauvegarde", "distanceSimulation", objetPal("ItemChest_02")],
     ["joueurs", "Gérer les joueurs", "Player_Head", "/api/pal?id=SheepBall", "Bannir, expulser, nommer opérateur"], ["console", "Utiliser la console", "Diamond_Pickaxe", "/api/objet-palworld?id=Material_Computer"], ["mods", "Changer les mods", "Knowledge_Book"], ["inviter", "Inviter des potes", "Book_and_Quill", objetPal("Signboard")]];
   const droitsIci = () => { const pal = surPalworld(), combats = window.CloudexServeur.pvp(); return DROITS.filter(([k, , , duPalworld]) => (pal ? duPalworld : k !== "mods" || !combats)).map(([k, nom, mc, duPalworld, plus]) => ({ k, nom, image: pal ? duPalworld : mc, plus })); };
-  // Les agents IA (MCP) sur ce serveur : un seul choix, pour tout et pour tous (« ia » dans cloudex-serveurs.js). À part des permissions de chacun.
+  // Les agents IA (MCP) sur ce serveur : un seul choix pour tous ; celui de l'admin lit sans lui (« ia » dans cloudex-serveurs.js). À part des permissions de chacun.
   const texteIa = () => {
     const d = window.CloudexServeur.donnees(), paper = !surPalworld() && !window.CloudexServeur.pvp() && !(d && d.mods && d.mods.logiciel !== "paper");
-    return "Un agent comme Claude, ChatGPT ou Codex, relié à Cloudex par MCP, " + (paper ? "voit le monde en direct et y construit, avec des blocs gratuits." : "lit le monde et les joueurs.") + " Vaut pour ton agent et ceux de tes potes.";
+    return "Un agent comme Claude, ChatGPT ou Codex, relié à Cloudex par MCP, " + (paper ? "voit le monde en direct et y construit, avec des blocs gratuits." : "lit le monde et les joueurs.") + (paper ? " Sans ce réglage, le tien lit seulement, et ceux de tes potes rien." : " Sans ce réglage, seulement le tien.");
   };
 
   function tuilePermissions(depart) {

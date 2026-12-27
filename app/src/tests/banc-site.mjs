@@ -416,7 +416,7 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
   const { default: Autre } = await import(join(dossier, "site-pages.mjs") + "?autre");
   const chez = async (chemin) => { const y = await Autre.fetch(new Request("https://cloudex.exemple.fr" + chemin), faite, { waitUntil() {} }); return { statut: y.status, t: await y.text() }; };
   const inconnu = await chez("/");
-  verifie("installation faite avec les scripts : l'accueil ne montre aucun serveur à un inconnu, et pas de liste publique", inconnu.t.includes("<body data-prive>") && inconnu.t.includes('href="#acces"') && !/"id":"(survie|pal|foret)"/.test(inconnu.t) && (await chez("/api/serveurs")).statut === 404, inconnu.t.slice(-300));
+  verifie("installation faite avec les scripts : l'accueil ne montre aucun serveur à un inconnu, et pas de liste publique", inconnu.t.includes("<body data-prive>") && inconnu.t.includes('href="/telecharger"') && !/"id":"(survie|pal|foret)"/.test(inconnu.t) && (await chez("/api/serveurs")).statut === 404, inconnu.t.slice(-300));
   verifie("installation faite avec les scripts : le lien vers l'appli ne change pas", (await chez("/survie")).t.includes('encodeURIComponent(ID) + ""'));
   // La fenêtre Cloudex qui a déjà les gros styles et scripts ne les reçoit plus : recollée, la page est celle d'une première visite.
   const servi = (chemin, noms, plus) => Autre.fetch(new Request("https://cloudex.exemple.fr" + chemin, { headers: { cookie: "a=1; cloudex-m=" + noms, ...plus } }), faite, { waitUntil() {} });

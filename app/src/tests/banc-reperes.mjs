@@ -1,4 +1,4 @@
-// Banc : repères sans code pour une connexion reconnue (site/worker.js → cloudex-serveurs en mémoire).
+// Banc : repères avec le code, « Mes serveurs » d'une connexion reconnue (site/worker.js → cloudex-serveurs en mémoire).
 // node banc-reperes.mjs <dépôt>
 const [, , depot] = process.argv;
 const mod = await import(depot + "/app/src/worker/cloudex-serveurs.js");
@@ -32,15 +32,10 @@ const repere = { nom: "Maison", type: "maison", dim: "overworld", x: 10, y: 64, 
 let r = await W.fetch(new Request("https://banc/acces/jeton", { method: "POST", headers: { "x-code": "CODEPAL99", "cf-connecting-ip": "2a01:e0a:1f2:3450:1111:2222:3333:4444", "content-type": "application/json" }, body: JSON.stringify({ pseudo: "Kenzo92" }) }), env, {});
 verifie("jeton donné", r.status === 200, await r.clone().json());
 r = await viaSite("2a01:e0a:1f2:3450:aaaa::5", "/api/reperes/droit?id=petit-bois");
-verifie("même /64 IPv6 reconnu", r.j.reconnu === true, r.j);
-r = await viaSite("2a01:e0a:1f2:3451::5", "/api/reperes/droit?id=petit-bois");
-verifie("autre /64 pas reconnu", r.j.reconnu === false, r.j);
-r = await viaSite("9.9.9.9", "/api/reperes/droit?id=petit-bois");
-verifie("inconnu IPv4 pas reconnu", r.j.reconnu === false, r.j);
+verifie("même connexion, sans compte : repères fermés", r.j.reconnu === false, r.j);
 r = await viaSite("2a01:e0a:1f2:3450::9", "/api/reperes", { id: "petit-bois", action: "ajouter", repere, par: "Kenzo92" });
-verifie("ajout sans code, connexion reconnue", r.statut === 200 && r.j.ok, r);
-r = await viaSite("9.9.9.9", "/api/reperes", { id: "petit-bois", action: "ajouter", repere, par: "Pirate" });
-verifie("ajout sans code refusé pour un inconnu", r.statut === 403 && r.j.erreur === "code", r);
+verifie("ajout sans code refusé, même sur la connexion d'un Cloudex", r.statut === 403 && r.j.erreur === "code", r);
+await viaSite("9.9.9.9", "/api/reperes", { id: "petit-bois", code: "CODEPAL99", action: "ajouter", repere, par: "Ami" });
 r = await viaSite("9.9.9.9", "/api/reperes", { id: "petit-bois", code: "CODEPAL99", action: "ajouter", repere: { ...repere, nom: "Ferme" }, par: "Ami" });
 verifie("ajout avec code toujours possible", r.statut === 200 && r.j.ok, r);
 r = await viaSite("9.9.9.9", "/api/reperes", { id: "petit-bois", code: "MAUVAISCODE", action: "ajouter", repere, par: "Pirate" });
@@ -70,7 +65,7 @@ verifie("refusé reste dehors malgré l'appli sur son IP", e.entre === false && 
 // l'adresse servie.
 const poster = async (entetes) => {
   const r = await site.fetch(new Request("https://cloudex.exemple.fr/api/reperes", { method: "POST", headers: { "CF-Connecting-IP": "2a01:e0a:1f2:3450::9", ...entetes },
-    body: JSON.stringify({ id: "petit-bois", action: "ajouter", repere: { ...repere, nom: "Origine" } }) }), envSite, {});
+    body: JSON.stringify({ id: "petit-bois", code: "CODEPAL99", action: "ajouter", repere: { ...repere, nom: "Origine" } }) }), envSite, {});
   return { statut: r.status, j: await r.json().catch(() => ({})) };
 };
 const refuse = (r) => r.statut === 400 && r.j.erreur === "origine";

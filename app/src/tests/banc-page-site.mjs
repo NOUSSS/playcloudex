@@ -1031,6 +1031,23 @@ for (const [fiche, largeur] of [[true, 800], [true, 390], [false, 1101], [false,
   await p.context().close();
 }
 
+// ---------- pseudo refusé parce qu'il vient d'une autre connexion : « C'est moi » ----------
+for (const largeur of [1280, 390]) {
+  if (!tour()) continue;
+  etat.essai = { pseudo: "Kenzo", quand: Date.now() - 3 * 60e3 };
+  const p = await ouvrir("/survie", largeur), n = p.locator("#cestMoi");
+  await n.locator("button", { hasText: "C’est moi" }).waitFor();
+  const demande = await n.innerText();
+  await capture(p, "cest-moi-" + largeur);
+  await n.locator("button", { hasText: "C’est moi" }).click();
+  await n.locator("b", { hasText: "C’est bon." }).waitFor();
+  await capture(p, "cest-moi-fait-" + largeur);
+  const boutons = await n.locator("button").count();
+  verifie("« C'est moi », " + largeur + " px : l'essai refusé se voit, un clic ouvre la connexion", demande.includes("Kenzo n’a pas pu entrer") && !boutons && etat.essai === null, [demande, boutons]);
+  etat.essai = null;
+  await p.context().close();
+}
+
 // ---------- « Installer » sans invitation dans ce navigateur : Cloudex se télécharge, le lien se colle dans sa fenêtre ----------
 for (const largeur of [1280, 800]) {
   if (!tour()) continue;

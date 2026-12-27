@@ -125,11 +125,11 @@ verifie("autre majuscule : refusé, avec le pseudo à remettre", !t.entre && t.r
 r = [await recent("malo", "7.0.0.1"), await recent("Malo", "7.0.0.1"), await recent("Malo", "7.0.0.1")];
 verifie("s'il insiste, il entre, et l'inverse aussi", r[0].entre === true && r[1].raison === "casse" && r[2].entre === true, r);
 t = await recent("malo", "7.0.0.2");
-verifie("d'une autre connexion : pris, sans dire la majuscule", t.raison === "pris" && dit(t, "Petit Bois", "Ouvre Cloudex"), t);
+verifie("d'une autre connexion : pris, sans dire la majuscule", t.raison === "pris" && dit(t, "Petit Bois", "C'est moi"), t);
 t = [await recent("Malo", "7.0.0.2", true), await recent("Malo", "7.0.0.2")];
 verifie("compte vérifié : entre d'ailleurs, sans ouvrir cette connexion", t[0].entre === true && t[1].raison === "pris", t);
-t = [await recent("MaloTV", "7.0.0.1"), await recent("MaloTV", "7.0.0.1")];
-verifie("nouveau pseudo sur sa connexion : prévenu une fois, puis entre", t[0].raison === "nouveau" && dit(t[0], "remets Malo ") && t[1].entre === true, t);
+t = await recent("MaloTV", "7.0.0.1");
+verifie("nouveau pseudo sur une connexion connue : entre du premier coup", t.entre === true, t);
 r = await appel("/etat");
 verifie("l'hôte voit que c'est peut-être Malo", r.j.acces.joueurs.find((j) => j.pseudo === "MaloTV").peutEtre === "Malo" && !JSON.stringify(r.j.acces).includes("7.0.0."), r.j.acces);
 r = await appel("/acces/decider", { pseudo: "MaloTV", ancien: "Malo", decision: "renommer" });
@@ -147,9 +147,9 @@ t = [await recent("MaloTV", "7.0.0.4"), await recent("MaloTV", "7.0.0.1"), await
 verifie("débanni : ses connexions rouvrent, celle d'un essai ne lui est pas donnée", t[0].raison === "pris" && t[1].entre === true && t[2].entre === true, t);
 r = await appel("/etat");
 verifie("les refus sont montrés à l'hôte, sans IP", r.j.acces.essais.some((e) => e.pseudo === "Ami" && e.raison === "pris") && !JSON.stringify(r.j.acces).includes("7.0.0."), r.j.acces.essais);
-for (const p of ["Flot1", "Flot2", "Flot3"]) await entrer(p, { ip: "5.6.7.7" });
-t = await entrer("Flot4", { ip: "5.6.7.7" });
-verifie("4e nouveau pseudo de la même IP dans la journée : refusé", !t.entre && t.raison === "plein", t);
+const dix = []; for (let i = 1; i <= 10; i++) dix.push((await entrer("Flot" + i, { ip: "5.6.7.7" })).entre);
+t = await entrer("Flot11", { ip: "5.6.7.7" });
+verifie("10 nouveaux pseudos de la même IP dans la journée, pas 11", dix.every(Boolean) && !t.entre && t.raison === "plein", t);
 // Bedrock par l'appli qui héberge
 r = await appel("/acces/demande", { pseudo: ".Inconnu360" });
 verifie("Bedrock jamais vu : noté tout seul", r.j.accepte === true && r.j.acces.joueurs.some(j => j.pseudo === ".Inconnu360") && r.j.acces.demandes.length === 0, r.j);
@@ -347,7 +347,7 @@ await appel("/liberer", { jeton: p.j.jeton });
   verifie("bannissement fini : entre", t[0].entre === true && t[1].raison === "refuse" && t[2].entre === true, t);
   await envoyer({ "ops.json": { h: "c".repeat(64), t: 1 }, "banned-players.json": await poser("e", []) });
   t = [await recent("Tricheur", "7.0.1.1"), await recent("Tricheur2", "7.0.1.1")];
-  verifie("pardon dans la console : il revient", t[0].entre === true && t[1].raison === "nouveau", t);
+  verifie("pardon dans la console : il revient", t.every((x) => x.entre === true), t);
   await appel("/liberer", { jeton: h.j.jeton });
 }
 // Liste pas encore faite (monde illisible) : qui entre est reconnu ensuite, sans rien prendre à un joueur connu. Puis un hôte
@@ -538,7 +538,7 @@ Date.now = vrai;
 // permission pendant qu'un autre héberge et passe la main. Il est refusé, sauf ici : lire, dire qui il est, ou ce que l'appli et
 // le plugin envoient sans tenir la place.
 const POUR_TOUS = new Set(("/serveur /etat /droits /pack /personnages /mondes /monde/manques /tuiles/preparer /reperes /inventaire /renoncer "
-  + "/dns /direct/entree /direct/essai /acces/reconnu /acces/mien /acces/jeton /acces/demande").split(" "));
+  + "/dns /direct/entree /direct/essai /acces/reconnu /acces/cestmoi /acces/mien /acces/jeton /acces/demande").split(" "));
 await admin("/admin/droits", { id: "petit-bois", qui: "tous", droits: { ...rien, mods: false } });
 p = await demander("/prendre", { machine: "pc-hote", pseudo: "Hote" }, { ...neuf, "x-admin": env.ADMIN });
 await demander("/signal", { jeton: p.j.jeton, etat: "enligne", joueurs: [] }, neuf);

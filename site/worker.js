@@ -373,8 +373,8 @@ function tuilePalworld(req, env, url) {
     (arbre ? "treemap8" : "map8") + "/z" + z + "x" + x + "y" + y + ".webp");
 }
 
-// Une écriture ne vient que de la page elle-même (corps en JSON, même origine) : une page piégée ouverte sur
-// une connexion reconnue changerait sinon les repères sans code.
+// Une écriture ne vient que de la page elle-même (corps en JSON, même origine) : une page piégée ouverte par
+// un joueur connecté changerait sinon les repères à sa place.
 function ecritureDeLaPage(req, url) {
   const type = (req.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
   return type === "application/json" && req.headers.get("Origin") === "https://" + url.host;
@@ -389,14 +389,13 @@ async function reperes(req, env, url) {
   const corps = await corpsJson(req);
   if (!corps || !ID.test(corps.id || "")) return json({ ok: false, erreur: "code" }, 400);
   const { code, ...reste } = corps;
-  // Sans code : le Worker des serveurs regarde si la connexion du visiteur est reconnue (appli ouverte
-  // dessus, ou joueur accepté depuis là).
+  // Sans code : le Worker des serveurs regarde si ce serveur est dans le compte connecté.
   const sansCode = !code;
   if (sansCode && !env.CLE_SITE) return json({ ok: false, erreur: "code" }, 403);
   if (!sansCode && (typeof code !== "string" || code.length > 80)) return json({ ok: false, erreur: "code" }, 400);
   try {
     const r = await env.JEU.fetch(sansCode
-      ? new Request("https://cloudex-serveurs/site/reperes", { method: "POST", headers: { "x-site-cle": env.CLE_SITE, "x-ip-visiteur": ipVisiteur(req), "content-type": "application/json" }, body: JSON.stringify(reste) })
+      ? new Request("https://cloudex-serveurs/site/reperes", { method: "POST", headers: { "x-site-cle": env.CLE_SITE, "x-ip-visiteur": ipVisiteur(req), "x-session": temoin(req), "content-type": "application/json" }, body: JSON.stringify(reste) })
       : new Request("https://cloudex-serveurs/reperes", { method: "POST", headers: { "x-code": code, "content-type": "application/json" }, body: JSON.stringify(reste) }));
     return new Response(r.body, { status: r.status === 401 ? 403 : r.status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
   } catch (e) {
@@ -428,12 +427,12 @@ async function tuile(req, env, url) {
   }
 }
 
-// La page demande si ce visiteur peut changer les repères sans code (connexion reconnue).
+// La page demande si ce visiteur peut changer les repères sans code (serveur de son compte).
 async function droitReperes(req, env, url) {
   const id = url.searchParams.get("id") || "";
   if (!env.JEU || !env.CLE_SITE || !ID.test(id)) return json({ reconnu: false });
   try {
-    const r = await env.JEU.fetch(new Request("https://cloudex-serveurs/site/reconnu?id=" + id, { headers: { "x-site-cle": env.CLE_SITE, "x-ip-visiteur": ipVisiteur(req) } }));
+    const r = await env.JEU.fetch(new Request("https://cloudex-serveurs/site/reconnu?id=" + id, { headers: { "x-site-cle": env.CLE_SITE, "x-ip-visiteur": ipVisiteur(req), "x-session": temoin(req) } }));
     const j = await r.json().catch(() => ({}));
     return new Response(JSON.stringify({ reconnu: !!j.reconnu }), { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
   } catch (e) {
@@ -521,6 +520,11 @@ async function compte(req, env, url) {
       const r = await versJeu(req, env, "/site/adresses", { method: "POST", body: JSON.stringify({ id: corps.id, code: corps.code }) });
       return json(await r.json(), r.status);
     }
+    if (url.pathname === "/api/cestmoi") {
+      if (!ID.test(corps.id || "")) return json({ erreur: "absent" }, 404);
+      const r = await versJeu(req, env, "/site/cestmoi", { method: "POST", body: JSON.stringify({ id: corps.id, code: corps.code, pseudo: corps.pseudo, quand: corps.quand }) });
+      return json(await r.json(), r.status);
+    }
     if (url.pathname === "/api/compte/couper") {
       const r = await versJeu(req, env, "/site/compte/couper", { method: "POST", body: JSON.stringify({ id: corps.id }) });
       return json(await r.json(), r.status);
@@ -596,7 +600,7 @@ async function cloud(req, env) {
 
 async function api(req, env, url) {
   if (url.pathname === "/api/fenetre") return json({ fenetre: FENETRE === true || (FENETRE === "admin" && !!installation(env)), admin: FENETRE === "admin" }, 200);
-  if (/^\/api\/(compte(\/[a-z]+)?|canal|adresses)$/.test(url.pathname)) {
+  if (/^\/api\/(compte(\/[a-z]+)?|canal|adresses|cestmoi)$/.test(url.pathname)) {
     if (await trop(req, env)) return json({ erreur: "trop" }, 429);
     return compte(req, env, url);
   }
