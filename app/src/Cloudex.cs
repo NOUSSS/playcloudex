@@ -1078,7 +1078,7 @@ namespace Cloudex
         bool invitation;                        // premier lancement venu d'une invitation : son serveur s'ajoute tout seul
         bool migration;                         // installation d'avant les codes : on récupère le code de son serveur
         bool migrationEnCours, autresEnCours, autoLance;
-        DateTime prochaineMigration, prochainesInfos, prochainsAutres, prochainSignalAcces;
+        DateTime prochaineMigration, prochainesInfos, autresLus, prochainSignalAcces;
         bool accesEnCours;                                              // l'appli se signale au cloud (qui peut entrer)
         readonly HashSet<string> demandesVues = new HashSet<string>();  // demandes d'entrée déjà signalées
         readonly Dictionary<string, object> etatsAutres = new Dictionary<string, object>();   // id → résumé (liste des serveurs)
@@ -1994,7 +1994,8 @@ namespace Cloudex
         // Le cloud commence à être sondé : au lancement, ou dès qu'une installation est trouvée.
         void DemarrerNuage()
         {
-            prochainSondage = prochaineMaj = prochaineMigration = prochainsAutres = DateTime.Now;
+            prochainSondage = prochaineMaj = prochaineMigration = DateTime.Now;
+            autresLus = DateTime.MinValue;
             bool deja = minuteurNuage.Enabled;
             minuteurNuage.Start();
             TicNuage();
@@ -3155,12 +3156,26 @@ namespace Cloudex
             catch { return false; }
         }
 
+        // La liste des serveurs est à l'écran : celle de l'interface locale, le site lit le cloud lui-même.
+        bool ListeVue { get { return pageprete && !rangee && WindowState != FormWindowState.Minimized; } }
+
+        // Chaque appel compte dans le quota gratuit de Cloudflare. Liste cachée : 10 s par serveur, donc rien ne change jusqu'à
+        // deux. 100 s au plus : cloud muet, un ordre du site se contente d'un état de moins de 2 minutes (ChoisirServeur).
+        bool AutresARelire(DateTime t)
+        {
+            var autres = MesServeurs.Liste.Where(s => actuel == null || s.Id != actuel.Id).ToList();
+            if (autres.Count == 0) return false;
+            object resume;
+            bool manque = autres.Any(s => !etatsAutres.TryGetValue(s.Id, out resume) || Json.Texte(resume as Dictionary<string, object>, "erreur") == "reseau");
+            return t >= autresLus.AddSeconds(ListeVue || manque ? 20 : Math.Max(20, Math.Min(100, 10 * autres.Count)));
+        }
+
         // Qui héberge les autres serveurs de la liste (affiché à côté de leur nom).
         async void SonderAutres()
         {
             if (autresEnCours) return;
             autresEnCours = true;
-            prochainsAutres = DateTime.Now.AddSeconds(20);
+            autresLus = DateTime.Now;
             try
             {
                 foreach (var s in MesServeurs.Liste.ToList())
@@ -3199,6 +3214,7 @@ namespace Cloudex
             MesServeurs.Liste.RemoveAll(x => x.Id == s.Id);
             etatsAutres.Remove(s.Id);
             derniersEtats.Remove(s.Id);
+            autresLus = DateTime.MinValue;   // d'autres ont pu partir avec lui
             Journal("[Appli] « " + (nom ?? s.Nom) + " » a été supprimé par l'admin : il n'est plus dans la liste.");
             if (affiche)
             {
@@ -3748,7 +3764,7 @@ namespace Cloudex
             }
             CederAuJeu(t);
             if (migration && t >= prochaineMigration) MigrerConnexion();
-            if (MesServeurs.Liste.Count > (actuel == null ? 0 : 1) && t >= prochainsAutres) SonderAutres();
+            if (AutresARelire(t)) SonderAutres();
             if (t >= prochainSignalAcces) SignalerConnexion();
             SuivreCanal(t);
             SuivreRelier(t);
