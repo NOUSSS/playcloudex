@@ -36,7 +36,8 @@ $meta = [ordered]@{
     main_module        = 'mcp.js'
     compatibility_date = '2026-06-01'
     # node:zlib (inflateSync) pour les chunks des régions.
-    compatibility_flags = @('nodejs_compat')
+    # global_fetch_strictly_public : appelé par cloudex-commun, il doit pouvoir le rappeler sur son domaine.
+    compatibility_flags = @('nodejs_compat', 'global_fetch_strictly_public')
     bindings           = @(
         @{ type = 'r2_bucket'; name = 'SEAU'; bucket_name = $reglages.seau },
         # Le Coordinateur de chaque serveur (qui héberge, qui joue), tenu par cloudex-serveurs.
@@ -55,6 +56,8 @@ $meta = [ordered]@{
     limits             = @{ cpu_ms = 120000 }
 }
 if ($reglages.offreGratuite) { $meta.bindings += @{ type = 'plain_text'; name = 'CALCUL_A_PART'; text = '1' } }
+# Nom de ce cloud à l'adresse commune (commun.js) : seulement sur le compte Cloudflare qui la tient.
+if ($reglages.nomCommun) { $meta.bindings += @{ type = 'plain_text'; name = 'COMMUN'; text = $reglages.nomCommun } }
 if ($existants -notcontains $nom) { $meta.migrations = @{ new_tag = 'v1'; new_sqlite_classes = @('Gardien') } }
 
 function Envoyer($meta) {
