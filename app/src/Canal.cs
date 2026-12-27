@@ -643,7 +643,9 @@ namespace Cloudex
             {
                 Ordre ordre;
                 if (!LesOrdres().TryGetValue(nom, out ordre)) throw new OrdreRefuse("Mets Cloudex à jour sur ce PC.", "version");
-                if (!ordresSansServeur.Contains(nom)) await AfficherPourOrdre(id);
+                bool affiche = !ordresSansServeur.Contains(nom);
+                if (affiche ? PeutChanger() : nom == "inviter") await RelirePourOrdre(id);   // « inviter » marche aussi pendant une partie
+                if (affiche) await AfficherPourOrdre(id);
                 string droit;
                 if (DroitsDesOrdres.TryGetValue(nom, out droit)) ExigerDroit(droit);
                 if (OrdresAvecAccord.Contains(nom)) await ExigerConfiance();
@@ -661,6 +663,34 @@ namespace Cloudex
             reponse["n"] = n;
             if (ordresFaits.ContainsKey(n)) ordresFaits[n] = reponse;
             Dire(reponse);
+        }
+
+        readonly Dictionary<string, Task> relectures = new Dictionary<string, Task>();   // id → dernière lecture ; en cours, ses ordres la partagent
+
+        // Liste cachée, l'état d'un autre serveur peut dater (AutresARelire) : relu avant de l'afficher, pour que deux ordres
+        // au même moment ne se gênent pas. Cloud muet : AfficherPourOrdre fait avec ce qu'il sait.
+        async Task RelirePourOrdre(string id)
+        {
+            var s = MesServeurs.Trouver(id);
+            Tuple<DateTime, Dictionary<string, object>> connu;
+            if (s == null || (actuel != null && actuel.Id == id)) return;
+            if (derniersEtats.TryGetValue(id, out connu) && DateTime.Now - connu.Item1 < TimeSpan.FromSeconds(30)) return;
+            Task lecture;
+            if (!relectures.TryGetValue(id, out lecture) || lecture.IsCompleted) relectures[id] = lecture = LirePourOrdre(s);
+            await lecture;
+            if (MesServeurs.Trouver(id) == null) throw new OrdreRefuse("Ce serveur a été supprimé.");
+        }
+
+        async Task LirePourOrdre(InfosServeur s)
+        {
+            string cloud = Connexion.Url;
+            try
+            {
+                var r = await Task.Run(() => Nuage.Appeler("GET", "/etat", null, null, null, 5000, s.Code));
+                if (cloud == Connexion.Url) RetenirEtat(s.Id, r.Donnees);
+            }
+            catch (ServeurSupprimeException ex) { ServeurSupprime(s, ex.Nom); }
+            catch (Exception ex) { Program.JournalFichier("[Appli] État de « " + s.Nom + " » pas relu avant un ordre : " + ex.Message); }
         }
 
         // L'appli ne s'occupe que d'un serveur à la fois : celui de l'ordre est affiché d'abord, une fois son état lu.

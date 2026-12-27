@@ -42,6 +42,8 @@ final class Fiche {
     // Rien à garder : venu sans jouer ni rien régler.
     boolean vide() { return modes.isEmpty() && kits.isEmpty() && parkour == 0 && parcours.isEmpty() && demandes && tableau; }
 
+    boolean nommee() { return nom != null && !nom.isEmpty(); }
+
     long record(Parcours p) { return p.salle() ? parcours.getOrDefault(p.id, 0L) : parkour; }
 
     void record(Parcours p, long t) { if (p.salle()) parcours.put(p.id, t); else parkour = t; }

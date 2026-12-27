@@ -793,34 +793,27 @@
   const encPossibles = (o) => SUR[o].split(" ").filter((id) => existe(id) && !MALEDICTIONS.includes(id));
   // Tout ce qui peut aller sur l'objet, malédictions comprises (elles passent à l'enclume et se paient).
   const surObjet = (o) => SUR[o].split(" ").filter(existe);
-  // g et d : { objet (faux pour un livre), ench: { id: niveau }, w: passages } ; ok : ce qui va sur l'objet
-  // (Set), quand la gauche est un objet ; abime : la gauche est un objet usé que la droite répare, 2 de plus.
-  function fusion(g, d, ok, abime) {
-    const ench = { ...g.ench };
-    let prix = 0, pris = false;
-    for (const [id, nd] of Object.entries(d.ench)) {
-      let va = !g.objet || ok.has(id);
-      for (const x of Object.keys(ench)) if (x !== id && !vontEnsemble(id, x)) { va = false; prix++; }
-      if (!va) continue;
-      const ng = ench[id] || 0, n = Math.min(E[id][1], ng === nd ? nd + 1 : Math.max(nd, ng));
-      ench[id] = n; pris = true;
-      prix += n * (d.objet ? E[id][2] : Math.max(1, Math.floor(E[id][2] / 2)));
-    }
-    return pris ? { ench, pas: prix + penalite(g.w) + penalite(d.w) + (abime ? 2 : 0), w: Math.max(g.w, d.w) + 1 } : null;
-  }
-  const cleEtat = (ench, w) => w + "|" + Object.keys(ench).sort().map((id) => id + ench[id]).join(",");
-  const atteint = (ench, voulu) => Object.keys(voulu).every((id) => (ench[id] || 0) >= voulu[id]);
   // Le meilleur arbre de fusion qui donne « voulu » ; pieces[0] est l'objet de départ, toujours à gauche.
-  // Chaque groupe de pièces garde ses résultats possibles (enchantements, passages) au plus bas coût.
+  // Chaque groupe de pièces garde ses résultats possibles (enchantements, passages) au plus bas coût. Tout est essayé
+  // à chaque clic, sur un téléphone aussi : un enchantement est donc un rang dans « ids », un objet un tableau de niveaux.
   function meilleurOrdre(type, pieces, voulu, limite) {
-    const ok = new Set(surObjet(type)), n = pieces.length, plein = (1 << n) - 1, objetDans = new Uint8Array(plein + 1), abimeDans = new Uint8Array(plein + 1), nb = new Uint8Array(plein + 1);
+    const n = pieces.length, plein = (1 << n) - 1, objetDans = new Uint8Array(plein + 1), abimeDans = new Uint8Array(plein + 1), nb = new Uint8Array(plein + 1);
     for (let m = 1; m <= plein; m++) { const reste = m & (m - 1), p = pieces[31 - Math.clz32(m & -m)]; objetDans[m] = objetDans[reste] | (p.objet ? 1 : 0); abimeDans[m] = abimeDans[reste] | (p.abime ? 1 : 0); nb[m] = nb[reste] + 1; }
+    const ABSENT = -Infinity, surLui = new Set(surObjet(type)), ids = [...new Set(pieces.flatMap((p) => Object.keys(p.ench)).concat(Object.keys(voulu)))], K = ids.length;
+    const ok = ids.map((id) => surLui.has(id)), maxi = ids.map((id) => E[id][1]), prixObjet = ids.map((id) => E[id][2]), prixLivre = prixObjet.map((c) => Math.max(1, Math.floor(c / 2)));
+    const genants = ids.map((a) => ids.flatMap((b, j) => (vontEnsemble(a, b) ? [] : [j])));
+    const buts = Object.keys(voulu).map((id) => [ids.indexOf(id), voulu[id]]);
+    // Un résultat se reconnaît à un seul nombre, ou à un texte quand ce nombre ne serait plus exact.
+    const departs = pieces.flatMap((p) => Object.values(p.ench)), base = Math.max(...maxi, ...departs) + 2;
+    const enNombre = departs.every((x) => Number.isInteger(x) && x >= 0) && (Math.max(...pieces.map((p) => p.w)) + n) * base ** K < Number.MAX_SAFE_INTEGER;
+    const cleDe = (v, w) => { if (!enNombre) return w + "|" + v.join(); let c = w; for (let i = 0; i < K; i++) c = c * base + (v[i] === ABSENT ? 0 : v[i] + 1); return c; };
+    // v : le niveau par rang ; porte : les rangs présents, dans l'ordre où ils sont arrivés sur l'objet.
     const etats = new Array(plein + 1);
-    pieces.forEach((p, i) => { etats[1 << i] = new Map([["", { m: 1 << i, ench: p.ench, w: p.w, cout: 0, maxi: 0 }]]); });
+    pieces.forEach((p, i) => { const porte = Object.keys(p.ench).map((id) => ids.indexOf(id)), v = new Float64Array(K).fill(ABSENT); for (const r of porte) v[r] = p.ench[ids[r]]; etats[1 << i] = [{ m: 1 << i, v, porte, w: p.w, cout: 0, maxi: 0 }]; });
     let mieux = null;
-    const garder = (s) => { if (atteint(s.ench, voulu) && (!mieux || s.cout < mieux.cout || s.cout === mieux.cout && (s.maxi < mieux.maxi || s.maxi === mieux.maxi && nb[s.m] < nb[mieux.m]))) mieux = s; };
-    garder(etats[1].get(""));
-    const masques = [];
+    const garder = (s) => { if (buts.every(([i, but]) => Math.max(0, s.v[i]) >= but) && (!mieux || s.cout < mieux.cout || s.cout === mieux.cout && (s.maxi < mieux.maxi || s.maxi === mieux.maxi && nb[s.m] < nb[mieux.m]))) mieux = s; };
+    garder(etats[1][0]);
+    const masques = [], v = new Float64Array(K);
     for (let m = 1; m <= plein; m++) if (nb[m] > 1) masques.push(m);
     masques.sort((a, b) => nb[a] - nb[b]);
     for (const m of masques) {
@@ -828,16 +821,32 @@
       for (let t = (m - 1) & m; t; t = (t - 1) & m) {
         const u = m ^ t;
         if (u & 1 || objetDans[u] && !objetDans[t] || !etats[t] || !etats[u]) continue;
-        for (const a of etats[t].values()) for (const b of etats[u].values()) {
-          const f = fusion({ objet: objetDans[t], ench: a.ench, w: a.w }, { objet: objetDans[u], ench: b.ench, w: b.w }, ok, objetDans[u] && abimeDans[t]);
-          if (!f || f.pas > limite) continue;
-          const cout = a.cout + b.cout + f.pas, maxi = Math.max(a.maxi, b.maxi, f.pas), cle = cleEtat(f.ench, f.w), deja = res.get(cle);
-          if (!deja || cout < deja.cout || cout === deja.cout && maxi < deja.maxi) res.set(cle, { m, ench: f.ench, w: f.w, cout, maxi, g: a, d: b, pas: f.pas, objet: !!objetDans[t] });
+        // La gauche est un objet usé que la droite répare : 2 niveaux de plus.
+        const livre = !objetDans[t], prixDe = objetDans[u] ? prixObjet : prixLivre, reparer = objetDans[u] && abimeDans[t] ? 2 : 0;
+        for (const a of etats[t]) for (const b of etats[u]) {
+          let pas = penalite(a.w) + penalite(b.w) + reparer, pris = false;
+          if (pas > limite) continue;
+          v.set(a.v);
+          for (const i of b.porte) {
+            let va = livre || ok[i];
+            for (const x of genants[i]) if (v[x] !== ABSENT) { va = false; pas++; }
+            if (!va) continue;
+            const nd = b.v[i], ng = v[i] === ABSENT ? 0 : v[i];
+            v[i] = Math.min(maxi[i], ng === nd ? nd + 1 : Math.max(nd, ng)); pris = true;
+            pas += v[i] * prixDe[i];
+          }
+          if (!pris || pas > limite) continue;
+          const w = Math.max(a.w, b.w) + 1, cout = a.cout + b.cout + pas, pire = Math.max(a.maxi, b.maxi, pas), cle = cleDe(v, w), deja = res.get(cle);
+          if (!deja || cout < deja.cout || cout === deja.cout && pire < deja.maxi)
+            res.set(cle, { m, v: v.slice(), porte: a.porte.concat(b.porte.filter((i) => a.v[i] === ABSENT && v[i] !== ABSENT)), w, cout, maxi: pire, g: a, d: b, pas });
         }
       }
-      if (res.size) { etats[m] = res; if (m & 1) for (const s of res.values()) garder(s); }
+      if (res.size) { etats[m] = [...res.values()]; if (m & 1) etats[m].forEach(garder); }
     }
-    return mieux;
+    // L'arbre gagnant, avec les noms : { m, ench: { id: niveau }, w: passages, cout, maxi } et, pour une fusion, g, d et pas.
+    const arbre = (s) => ({ m: s.m, ench: Object.fromEntries(s.porte.map((i) => [ids[i], s.v[i]])), w: s.w, cout: s.cout, maxi: s.maxi,
+      ...(s.g && { g: arbre(s.g), d: arbre(s.d), pas: s.pas, objet: !!objetDans[s.g.m] }) });
+    return mieux && arbre(mieux);
   }
   const etapesDe = (s) => { const r = []; (function suivre(x) { if (!x.g) return; suivre(x.g); suivre(x.d); r.push(x); })(s); return r; };
   // Une pile de l'inventaire en pièce pour le calcul.
@@ -1259,18 +1268,26 @@
 
   // Élevage comme dans le jeu : même espèce → elle-même ; un couple unique → son enfant ; sinon le pal dont
   // la puissance (CombiRank) est la plus proche de la moyenne des parents, le plus puissant à égalité.
-  let candidats = null;
+  // Gardés d'un couple à l'autre : l'enfant de chaque couple unique, et le pal le plus proche de chaque moyenne.
+  let uniques = null, candidats = null;
+  const plusProche = new Map();
   function enfant(a, b) {
     if (a === b) return a;
-    const u = PW.uniques.find(([x, y]) => (x === a && y === b) || (x === b && y === a));
-    if (u) return u[2];
+    if (!uniques) {
+      uniques = new Map();
+      for (const [x, y, e] of PW.uniques) for (const cle of [x + "|" + y, y + "|" + x]) if (!uniques.has(cle)) uniques.set(cle, e);
+      candidats = PW.combi.filter((id) => PW.pals[id] && !PW.uniques.some((u) => u[2] === id));
+    }
+    const u = uniques.get(a + "|" + b);
+    if (u) return u;
     const cible = Math.floor((PW.pals[a].rang + PW.pals[b].rang + 1) / 2);
-    candidats = candidats || PW.combi.filter((id) => PW.pals[id] && !PW.uniques.some((u) => u[2] === id));
+    if (plusProche.has(cible)) return plusProche.get(cible);
     let mieux = null, ecart = Infinity;
     for (const id of candidats) {
       const p = PW.pals[id], e = Math.abs(p.rang - cible);
       if (e < ecart || (e === ecart && p.rang > PW.pals[mieux].rang)) { mieux = id; ecart = e; }
     }
+    plusProche.set(cible, mieux);
     return mieux;
   }
   let tableEnfants = null;
@@ -1558,7 +1575,7 @@
     ["chromite", "Chromite", "/api/objet-palworld?id=Material_Chromium"], ["hexoquartz", "Hexoquartz", "/api/objet-palworld?id=Material_RainbowCrystal"],
   ];
   let CARTE = null;   // null : pas chargée ; false : en erreur
-  const cv = { t: 0, tx: 0, ty: 0, niveau: -1, couches: new Set(["donjon", "alpha", "tour"]), pal: "", nuit: false, centrer: false, lieu: "" };
+  const cv = { t: 0, tx: 0, ty: 0, niveau: -1, couches: new Set(["donjon", "alpha", "tour"]), pal: "", nuit: false, centrer: false, lieu: "", reperes: "" };
   // Position sur la carte (fractions) → coordonnées affichées par la carte du jeu.
   const coordJeu = (g, hh) => "X " + Math.round((g * 1448800 - 724400 - 158000) / 459) + " · Y " + Math.round(((1 - hh) * 1448800 - 1099400 + 123888) / 459);
   function chargerCarte() {
@@ -1620,7 +1637,7 @@
   function carteMaj() {
     const plan = document.getElementById("pwPlan"), etat = document.getElementById("pwCarteEtat");
     if (!plan) return;
-    if (!plan.firstChild) { plan.innerHTML = `<div class="pw-tuiles"></div><svg class="pw-zones" viewBox="0 0 256 256" preserveAspectRatio="none" aria-hidden="true"><path/></svg><div class="pw-reperes"></div>`; cv.niveau = -1; }
+    if (!plan.firstChild) { plan.innerHTML = `<div class="pw-tuiles"></div><svg class="pw-zones" viewBox="0 0 256 256" preserveAspectRatio="none" aria-hidden="true"><path/></svg><div class="pw-reperes"></div>`; cv.niveau = -1; cv.reperes = ""; }
     placerCarte();
     if (!CARTE) { etat.textContent = CARTE === false ? "La carte ne répond pas. Réessaie dans un moment." : ""; return chargerCarte(); }
     // Zones du pal choisi : une case de la grille = 32 px de la carte du jeu.
@@ -1644,7 +1661,8 @@
     const lieu = lieuxDe(cv.lieu);
     for (const r of lieu) html += `<button type="button" class="pw-repere vise" style="left:${r[0] / 40.96}%;top:${r[1] / 40.96}%" data-repere="lieu" data-g="${r[0]}" data-h="${r[1]}" data-nom="${h(cv.lieu)}" data-niv="" aria-label="${h(cv.lieu)}"><img src="${LIEUX[cv.lieu][1]}" alt="" loading="lazy"></button>`;
     if (cv.lieu && !id) etat.textContent = cv.lieu + (lieu.length > 1 ? " : " + lieu.length + " endroits" : "");
-    plan.querySelector(".pw-reperes").innerHTML = html;
+    // Redessiner des milliers de repères fige la page : seulement s'ils ont changé, pas à chaque lettre cherchée.
+    if (html !== cv.reperes) plan.querySelector(".pw-reperes").innerHTML = cv.reperes = html;
     if (cv.centrer) {
       cv.centrer = false;
       const pts = lieu.map((r) => [r[0] / 4096, r[1] / 4096]);

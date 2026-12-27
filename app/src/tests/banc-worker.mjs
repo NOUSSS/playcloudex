@@ -1,6 +1,7 @@
 // Banc en mémoire pour le Worker cloudex-serveurs : R2 et Durable Objects factices, aucun réseau.
 import { createHash, randomBytes } from "node:crypto";
-import { deflateSync, gunzipSync, gzipSync, inflateSync } from "node:zlib";
+import { syncBuiltinESMExports } from "node:module";
+import zlib, { deflateRawSync, deflateSync, gunzipSync, gzipSync, inflateRawSync, inflateSync } from "node:zlib";
 const [, , chemin] = process.argv;
 const h = (c) => c.repeat(64);
 const mod = await import(chemin);
@@ -13,7 +14,7 @@ const SEAU = {
   async head(k) { return objets.has(k) ? { key: k, size: 1 } : null; },
   async put(k, v) { objets.set(k, v instanceof ReadableStream ? new Uint8Array(await new Response(v).arrayBuffer()) : v); return { key: k }; },
   async delete(k) { for (const c of [].concat(k)) objets.delete(c); },
-  async list({ prefix = "" } = {}) { return { objects: [...objets.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })), truncated: false }; },
+  async list({ prefix = "" } = {}) { return { objects: [...objets.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key, uploaded: new Date() })), truncated: false }; },
 };
 const instances = new Map();
 const env = { SEAU, ADMIN: "admin-test", DOMAINE: "exemple.fr", ZONE_DNS: "zone-essai", SITE: "https://cloudex.exemple.fr" };
@@ -408,8 +409,51 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
   verifie("différence : fichier raccourci, seul le dernier bout est demandé", r.statut === 200 && JSON.stringify(r.j.manquants) === "[10]", r);
   r = await envoi("PUT", hCourt, hAncien, court.length, morceaux(court, [10]));
   verifie("différence : fichier raccourci refait", r.statut === 200 && sha(gunzipSync(objets.get("banc/objets/" + hCourt))) === hCourt, r);
+  // Région pleine : ses tronçons sont déjà compressés, zlib ne doit pas les recompresser (gzipRegion) ; un autre lecteur
+  // doit retrouver le même fichier. La version d'avant n'est demandée qu'une fois à R2.
+  {
+    const pleine = randomBytes(1100 * S); pleine.fill(0, 0, 2 * S);
+    for (let i = 2; i < 1100; i += 3) pleine.fill(0, i * S + 1000, (i + (i % 2)) * S + 3000);
+    const suite = Buffer.from(pleine); randomBytes(S).copy(suite, 500 * S);
+    objets.set("banc/objets/" + sha(pleine), new Uint8Array(gzipSync(pleine)));
+    const corps = morceaux(suite, [500]), { get, head } = SEAU, vrais = { gzipSync: zlib.gzipSync, deflateRawSync: zlib.deflateRawSync };
+    let compresses = 0, demandes = 0;
+    for (const n in vrais) zlib[n] = (o, ...x) => { compresses += o.length; return vrais[n](o, ...x); };
+    syncBuiltinESMExports();
+    SEAU.get = async (k) => { demandes += k.endsWith(sha(pleine)); return get(k); };
+    SEAU.head = async (k) => { demandes += k.endsWith(sha(pleine)); return head(k); };
+    r = await envoi("PUT", sha(suite), sha(pleine), suite.length, corps);
+    Object.assign(zlib, vrais); syncBuiltinESMExports(); Object.assign(SEAU, { get, head });
+    const g = objets.get("banc/objets/" + sha(suite));
+    verifie("différence : région pleine refaite, son gzip se relit et reste réduit", r.statut === 200 && !!g && gunzipSync(g).equals(suite) && g.length < suite.length * 0.9, [r, g && g.length]);
+    verifie("différence : région pleine rangée sans repasser ses tronçons dans zlib (ils sont déjà compressés : voir gzipRegion)", compresses < suite.length / 4, compresses + " octets compressés sur " + suite.length);
+    verifie("différence : version d'avant demandée une seule fois à R2 (get dit déjà si elle manque)", demandes === 1, demandes);
+  }
   r = await envoi("PUT", sha(Buffer.from("x")), hAncien, 1e9, morceaux(court, [10]));
   verifie("différence : taille hors bornes refusée", r.statut === 400, r);
+  // Par la différence des tronçons (/objet/<sha>/troncons, regions.js).
+  {
+    const { difference } = await import(new URL("regions.js", new URL(chemin, "file:///")));
+    const region = (graine) => { const r = Buffer.alloc(6 * S); for (let i = 0; i < 4; i++) { const z = deflateSync(Buffer.from("tronçon " + i + " " + "bloc ".repeat(500) + (i < 2 ? graine : ""))); r.writeUInt32BE((2 + i) << 8 | 1, 4 * i); r.writeUInt32BE(z.length + 1, (2 + i) * S); r[(2 + i) * S + 4] = 2; z.copy(r, (2 + i) * S + 5); } return r; };
+    const vieille = region("a"), jouee = region("b"), cible = sha(jouee), cle = "banc/objets/" + cible;
+    const troncons = (methode, corps, base = sha(vieille)) => W.fetch(new Request("https://banc/objet/" + cible + "/troncons", { method: methode, body: corps, headers: { ...qui, "x-base": base, "x-taille": String(jouee.length) } }), env, {});
+    objets.set("banc/objets/" + sha(vieille), new Uint8Array(gzipSync(vieille)));
+    const bonne = Buffer.from(difference(vieille, jouee)), ouverte = inflateRawSync(bonne), casse = [];
+    // Un octet changé ne donne jamais une autre région que la bonne.
+    const abimer = async (corps) => { const s = (await troncons("PUT", corps)).status, o = objets.get(cle); if (s === 200 ? sha(gunzipSync(o)) !== cible : s !== 400 && s !== 422 || o) casse.push(s); objets.delete(cle); return s; };
+    let refus = 0;
+    for (let k = 0; k < 300; k++) { const b = Buffer.from(ouverte); b[k % 2 ? 8 + k % 40 : (k * 7919) % b.length] ^= 1 + k % 255; refus += await abimer(deflateRawSync(b)) !== 200; }
+    for (const b of [randomBytes(500), bonne.subarray(0, 40), Buffer.alloc(0)]) refus += await abimer(b) === 400;
+    verifie("tronçons : une différence abîmée est refusée, rien de rangé (" + refus + " sur 303)", !casse.length && refus > 250, casse.slice(0, 5));
+    verifie("tronçons : version d'avant ou région absente → 404 base", (await troncons("PUT", bonne, "0".repeat(64))).status === 404 && (await troncons("GET")).status === 404);
+    objets.set(cle, new Uint8Array(gzipSync(jouee)));
+    const rendue = await troncons("GET"), dif = Buffer.from(await rendue.arrayBuffer());
+    verifie("tronçons : la différence se reçoit, bien plus petite", rendue.status === 200 && dif.equals(bonne) && dif.length < 200, [rendue.status, dif.length]);
+    env.SANS_TRONCONS = "1";
+    const coupes = await Promise.all([troncons("GET"), troncons("PUT", bonne)].map(async (x) => { const y = await x; return y.status + (await y.json()).erreur; }));
+    delete env.SANS_TRONCONS;
+    verifie("tronçons : le secret SANS_TRONCONS les coupe, comme un Worker d'avant", coupes.every((x) => x === "404route"), coupes);
+  }
   // Plusieurs à la fois : deux reconstructions au plus, les autres refusées tout de suite (429, l'appli
   // réessaie), jamais mises en attente sur une autre requête (workerd les couperait). Puis tout repasse.
   const lot = Array.from({ length: 6 }, () => { const o = Buffer.from(ancien); randomBytes(S).copy(o, 7 * S); return o; });
@@ -698,6 +742,50 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
   verifie("mods : liste illisible, appli d'avant refusée", (await jouer("{")).logiciel === "inconnu" && (await vieille()).statut === 409);
   verifie("mods : retour à une sauvegarde de Paper, tout le monde peut héberger", (await jouer(null)) === null && !!(await vieille()).j.jeton && (await appel("/public/pack?id=modde")).statut === 404);
 }
+// Une génération neuve où un seul joueur sur trente a bougé : la page ne relit que ses fichiers à lui, plusieurs à la fois et six au plus (ce
+// que Cloudflare ouvre par requête). Les morts d'une partie que personne n'a regardée se lisent de même.
+{
+  const adm = { "x-admin": "admin-test", "x-salon": "foule" }, poster = (c, corps) => appel(c, { methode: "POST", entetes: adm, corps }), fichiers = {}, aQui = new Map(), vraiGet = SEAU.get, lent = [], large = [];
+  await poster("/admin/serveur", { id: "foule", nom: "Foule", nouveau: true });
+  const uuid = (i) => "10000000-0000-4000-8000-0000000000" + (10 + i);
+  const poser = (chemin, o, i) => { const e = createHash("sha256").update(o).digest("hex"); objets.set("foule/objets/" + e, new Uint8Array(gzipSync(o))); fichiers[chemin] = { h: e, t: o.length }; aQui.set("foule/objets/" + e, i); };
+  const position = (i, g) => { const n = Buffer.alloc(39); n.set([10, 0, 0, 9, 0, 3, 80, 111, 115, 6, 0, 0, 0, 3]); n.writeDoubleBE(i, 14); n.writeDoubleBE(g, 22); return gzipSync(n); };
+  const joueur = (i, g) => {
+    poser("world/stats/" + uuid(i) + ".json", JSON.stringify({ stats: { "minecraft:custom": { "minecraft:deaths": g, "minecraft:play_time": i } } }), i);
+    poser("world/advancements/" + uuid(i) + ".json", JSON.stringify({ "minecraft:story/root": { done: true, criteria: { i, g } } }), i);
+    poser("world/playerdata/" + uuid(i) + ".dat", position(i, g), i);
+  };
+  for (let i = 0; i < 30; i++) joueur(i, 1);
+  poser("world/level.dat", gzipSync(Buffer.from([10, 0, 0, 0])));
+  poser("usercache.json", JSON.stringify(Array.from({ length: 30 }, (_, i) => ({ uuid: uuid(i), name: "J" + i, expiresOn: "2026-12-25 21:15:00 +0100" }))));
+  const jeton = (await poster("/prendre", { machine: "pc-a", pseudo: "A" })).j.jeton;
+  let g = 0, lus = [], enVol = 0, pic = 0;
+  const publier = async () => { r = await poster("/monde", { jeton, base: g, fichiers }); g = r.j.generation; };
+  SEAU.get = async (k) => { lus.push(k); pic = Math.max(pic, ++enVol); await new Promise(setImmediate); enVol--; return vraiGet(k); };
+  const lire = async (route, enNombre) => {
+    pic = 0;
+    const j = (await appel("/public/" + route + "?id=foule")).j;
+    if (enNombre && pic < 2) lent.push(route);
+    if (pic > 6) large.push(route + " : " + pic);
+    return j;
+  };
+  try {
+    await publier();
+    for (const route of ["joueurs", "carte", "progres", "morts"]) await lire(route, true);
+    joueur(7, 2); await publier(); lus = [];
+    const [j, c, p] = [await lire("joueurs"), await lire("carte"), await lire("progres")], relus = [...new Set(lus.filter((k) => aQui.get(k) !== undefined && aQui.get(k) !== 7))];
+    verifie("page d'un serveur, trente joueurs : tous lus, celui qui a bougé à jour", [j, c, p].every((x) => x.joueurs.length === 30) && j.joueurs.find((x) => x.uuid === uuid(7)).morts === 2, [j, c, p].map((x) => x.joueurs.length));
+    verifie("page d'un serveur, génération neuve : les fichiers qui n'ont pas changé ne sont pas relus (passe par tirerDesFichiers)", !relus.length, relus.length + " relus");
+    verifie("page d'un serveur, génération neuve : son manifeste n'est lu qu'une fois (passe par manifestePublic)", lus.filter((k) => k === "foule/mondes/" + g + ".json").length === 1, lus.filter((k) => k.includes("/mondes/")));
+    for (let k = 0; k < 14; k++) { joueur(7, g + 1); await publier(); }
+    lus = [];
+    const m = await lire("morts", true), deux = lus.filter((k, i) => lus.indexOf(k) !== i && aQui.has(k));
+    verifie("morts de quatorze générations d'un coup : toutes comptées, rien lu deux fois", m.generation === g && m.morts.filter((x) => x.uuid === uuid(7)).reduce((n, x) => n + x.n, 0) === g && !deux.length, [m.generation, g, deux]);
+    verifie("lectures de R2 : jamais une par une quand il y en a beaucoup (passe par aLaFois)", !lent.length, lent);
+    verifie("lectures de R2 : six à la fois au plus par requête (passe par aLaFois)", !large.length, large);
+  } finally { SEAU.get = vraiGet; }
+}
+verifie("tronçons : calculés à part sur toutes les offres (2 s au pire, un Worker gratuit n'a que 10 ms)", instances.has("calcul:envoi:banc") && instances.has("calcul:reception:banc"), [...instances.keys()]);
 if (env.CALCUL_A_PART) verifie("installation guidée : envois et page calculés à part", instances.has("calcul:envoi:banc") && instances.has("calcul:page:banc"), [...instances.keys()]);
 console.log(`\n${ok} réussis, ${ko} en échec`);
 process.exit(ko ? 1 : 0);

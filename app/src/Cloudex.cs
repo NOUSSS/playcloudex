@@ -80,7 +80,7 @@ namespace Cloudex
             // Les transferts du monde ne doivent pas faire attendre les appels courts (signal du verrou,
             // sondages), ni pour une connexion ni pour un fil : .NET n'en ajoute qu'un ou deux par seconde
             // au-delà du minimum.
-            ServicePointManager.DefaultConnectionLimit = Nuage.Transferts * 2;
+            ServicePointManager.DefaultConnectionLimit = Nuage.Transferts * 3;   // deux par fichier quand la ligne se tait (RecevoirObjet)
             int fils, filsEs;
             ThreadPool.GetMinThreads(out fils, out filsEs);
             ThreadPool.SetMinThreads(Math.Max(fils, Nuage.Transferts * 3), filsEs);
@@ -815,17 +815,17 @@ namespace Cloudex
             }
         }
 
-        static object Redirections()
+        // continuer : null, ou rend faux quand la recherche ne sert plus.
+        static object Redirections(Func<bool> continuer)
         {
             var t = Type.GetTypeFromProgID("HNetCfg.NATUPnP");
             if (t == null) return null;
             object nat = Activator.CreateInstance(t);
             // Windows cherche la box en arrière-plan : la liste peut manquer au premier appel.
-            for (int essai = 0; essai < 4; essai++)
+            for (var montre = Stopwatch.StartNew(); montre.ElapsedMilliseconds < Box.DureeLente && (continuer == null || continuer()); Thread.Sleep(250))
             {
                 object c = Lire(nat, "StaticPortMappingCollection");
                 if (c != null) return c;
-                Thread.Sleep(2500);
             }
             return null;
         }
@@ -837,27 +837,52 @@ namespace Cloudex
             catch { return null; }   // absente
         }
 
-        // Ouvre proto externe → ce PC:interne, par Box puis par l'objet UPnP de Windows. Le message de
-        // l'exception est la raison montrée à l'hôte.
-        public static Box.Ouverture Ouvrir(string proto, int externe, int interne, string ipLocale, Action<string> journal)
+        // Ouvre proto externe → ce PC:interne, par Box, sinon par l'objet UPnP de Windows, sinon par la réponse tardive d'une
+        // box lente. Tout cherche en même temps, mais un seul ouvre à la fois : les deux derniers attendent que Box ait
+        // renoncé. Le message de l'exception est la raison montrée à l'hôte.
+        public static Box.Ouverture Ouvrir(string proto, int externe, int interne, string ipLocale, Action<string> journal, string passerelle = null)
         {
-            try { return Box.Ouvrir(proto, externe, interne, ipLocale, null, journal); }
-            catch (InvalidOperationException ex) { if (ex.Message != "upnp") throw; }
-            try
-            {
-                string ip = OuvrirWindows(proto, externe, interne, ipLocale);
-                if (Box.Privee(ip)) { FermerWindows(proto, externe, ipLocale); throw new InvalidOperationException("ip"); }
-                if (journal != null) journal("Windows : port " + proto + " " + externe + " ouvert");
-                return new Box.Ouverture { Methode = "windows", Proto = proto, Externe = externe, Interne = interne, IpLocale = ipLocale, IpExterne = ip };
-            }
+            var attente = new TaskCompletionSource<bool>();
+            Task<bool> aOuvrir = attente.Task;   // Box a-t-elle renoncé ?
+            passerelle = passerelle ?? Box.Passerelle(ipLocale);
+            var windows = Task.Run(() => OuvrirWindows(proto, externe, interne, ipLocale, aOuvrir));
+            var tardives = Task.Run(() => passerelle == null || ServieVite(aOuvrir) ? new List<string>() : Box.Chercher(ipLocale, passerelle, Box.DureeLente));
+            // Une erreur de celle dont on se passe n'est pas un plantage.
+            Task.WhenAll(windows, tardives).ContinueWith(t => t.Exception);
+            try { return Box.Ouvrir(proto, externe, interne, ipLocale, passerelle, journal); }
             catch (InvalidOperationException ex)
             {
-                if (journal != null) journal("Windows : " + ex.Message);
-                if (ex.Message == "port-pris" || ex.Message == "ip") throw;
+                if (ex.Message != "upnp") throw;
+                attente.SetResult(true);
             }
-            catch (Exception ex) { if (journal != null) journal("Windows : " + ex.Message); }
-            throw new InvalidOperationException("upnp");
+            finally { attente.TrySetResult(false); }
+            Func<string, Func<Box.Ouverture>, Box.Ouverture> par = (nom, ouvrir) =>
+            {
+                try
+                {
+                    var o = ouvrir();
+                    if (journal != null) journal(nom + " : port " + proto + " " + externe + " ouvert");
+                    return o;
+                }
+                catch (Exception ex)
+                {
+                    if (journal != null) journal(nom + " : " + ex.Message);
+                    if (ex is InvalidOperationException && (ex.Message == "port-pris" || ex.Message == "ip")) throw;
+                    return null;
+                }
+            };
+            var faite = par("Windows", () =>
+            {
+                string ip = windows.GetAwaiter().GetResult() ?? OuvrirWindows(proto, externe, interne, ipLocale, null);
+                if (Box.Privee(ip)) { FermerWindows(proto, externe, ipLocale); throw new InvalidOperationException("ip"); }
+                return new Box.Ouverture { Methode = "windows", Proto = proto, Externe = externe, Interne = interne, IpLocale = ipLocale, IpExterne = ip };
+            }) ?? par("UPnP, réponse tardive", () => Box.OuvrirUpnp(proto, externe, interne, ipLocale, passerelle, tardives.GetAwaiter().GetResult(), false));
+            if (faite == null) throw new InvalidOperationException("upnp");
+            return faite;
         }
+
+        // Une box qui répond vite n'est pas cherchée une seconde fois.
+        static bool ServieVite(Task<bool> aOuvrir) { return aOuvrir.Wait(1000) && !aOuvrir.Result; }
 
         // Port 25565 de la box vers Paper, en plus du port de l'emplacement. Null si la box refuse (port déjà
         // pris…) ou si l'IP n'est pas la même : les jeux qui ne lisent pas le SRV n'entrent alors pas.
@@ -902,7 +927,7 @@ namespace Cloudex
         public static Box.Ouverture Renouveler(Box.Ouverture o)
         {
             if (o.Methode != "windows") return Box.Renouveler(o);
-            string ip = OuvrirWindows(o.Proto, o.Externe, o.Interne, o.IpLocale);
+            string ip = OuvrirWindows(o.Proto, o.Externe, o.Interne, o.IpLocale, null);
             return new Box.Ouverture { Methode = o.Methode, Proto = o.Proto, Externe = o.Externe, Interne = o.Interne, IpLocale = o.IpLocale, IpExterne = ip };
         }
 
@@ -912,11 +937,15 @@ namespace Cloudex
             else Box.Fermer(o);
         }
 
-        static string OuvrirWindows(string proto, int externe, int interne, string ipLocale)
+        // aOuvrir : null, ou dit si le port reste à ouvrir. Rend null, sans rien ouvrir, s'il ne l'est plus ou si la réponse
+        // tarde (EnSta n'attend pas plus).
+        static string OuvrirWindows(string proto, int externe, int interne, string ipLocale, Task<bool> aOuvrir)
         {
             return EnSta(() =>
             {
-                object liste = Redirections();
+                if (aOuvrir != null && ServieVite(aOuvrir)) return null;
+                object liste = Redirections(aOuvrir == null ? (Func<bool>)null : () => !aOuvrir.IsCompleted || aOuvrir.Result);
+                if (aOuvrir != null && !(aOuvrir.Wait(40000) && aOuvrir.Result)) return null;
                 if (liste == null) throw new Exception("la box ne répond pas");
                 object deja = Redirection(liste, externe, proto);
                 if (deja != null)
@@ -940,7 +969,7 @@ namespace Cloudex
             {
                 EnSta(() =>
                 {
-                    object liste = Redirections();
+                    object liste = Redirections(null);
                     object r = liste != null ? Redirection(liste, externe, proto) : null;
                     if (r != null && string.Equals(Lire(r, "InternalClient") as string, ipLocale, StringComparison.OrdinalIgnoreCase)
                         && Lire(r, "Description") as string == Description)
@@ -991,6 +1020,8 @@ namespace Cloudex
         static readonly Regex LienWarden = new Regex(@"https://panel\.warden\.cloud/claim/\S+");
         const int MaxHistorique = 800;
         const int MinutesEntreEnvois = 2;     // monde envoyé au cloud toutes les… (par différence : quelques Ko)
+        // Entre « save-all » et « save-all flush ». Plus long ne sert à rien : le jeu change vite d'autres tronçons.
+        const int SecondesAvantFlush = 5;
         const int MinutesPourReprendre = 3;
         // Serveur vide : arrêt tout seul, monde envoyé, place rendue. L'appli prévient pendant les dernières
         // secondes.
@@ -1076,7 +1107,7 @@ namespace Cloudex
         bool invitation;                        // premier lancement venu d'une invitation : son serveur s'ajoute tout seul
         bool migration;                         // installation d'avant les codes : on récupère le code de son serveur
         bool migrationEnCours, autresEnCours, autoLance;
-        DateTime prochaineMigration, prochainesInfos, prochainsAutres, prochainSignalAcces;
+        DateTime prochaineMigration, prochainesInfos, autresLus, prochainSignalAcces;
         bool accesEnCours;                                              // l'appli se signale au cloud (qui peut entrer)
         readonly HashSet<string> demandesVues = new HashSet<string>();  // demandes d'entrée déjà signalées
         readonly Dictionary<string, object> etatsAutres = new Dictionary<string, object>();   // id → résumé (liste des serveurs)
@@ -1993,7 +2024,8 @@ namespace Cloudex
         // Le cloud commence à être sondé : au lancement, ou dès qu'une installation est trouvée.
         void DemarrerNuage()
         {
-            prochainSondage = prochaineMaj = prochaineMigration = prochainsAutres = DateTime.Now;
+            prochainSondage = prochaineMaj = prochaineMigration = DateTime.Now;
+            autresLus = DateTime.MinValue;
             bool deja = minuteurNuage.Enabled;
             minuteurNuage.Start();
             TicNuage();
@@ -3154,12 +3186,26 @@ namespace Cloudex
             catch { return false; }
         }
 
+        // La liste des serveurs est à l'écran : celle de l'interface locale, le site lit le cloud lui-même.
+        bool ListeVue { get { return pageprete && !rangee && WindowState != FormWindowState.Minimized; } }
+
+        // Chaque appel compte dans le quota gratuit de Cloudflare. Liste cachée : 10 s par serveur, donc rien ne change jusqu'à
+        // deux. 100 s au plus : cloud muet, un ordre du site se contente d'un état de moins de 2 minutes (ChoisirServeur).
+        bool AutresARelire(DateTime t)
+        {
+            var autres = MesServeurs.Liste.Where(s => actuel == null || s.Id != actuel.Id).ToList();
+            if (autres.Count == 0) return false;
+            object resume;
+            bool manque = autres.Any(s => !etatsAutres.TryGetValue(s.Id, out resume) || Json.Texte(resume as Dictionary<string, object>, "erreur") == "reseau");
+            return t >= autresLus.AddSeconds(ListeVue || manque ? 20 : Math.Max(20, Math.Min(100, 10 * autres.Count)));
+        }
+
         // Qui héberge les autres serveurs de la liste (affiché à côté de leur nom).
         async void SonderAutres()
         {
             if (autresEnCours) return;
             autresEnCours = true;
-            prochainsAutres = DateTime.Now.AddSeconds(20);
+            autresLus = DateTime.Now;
             try
             {
                 foreach (var s in MesServeurs.Liste.ToList())
@@ -3198,6 +3244,7 @@ namespace Cloudex
             MesServeurs.Liste.RemoveAll(x => x.Id == s.Id);
             etatsAutres.Remove(s.Id);
             derniersEtats.Remove(s.Id);
+            autresLus = DateTime.MinValue;   // d'autres ont pu partir avec lui
             Journal("[Appli] « " + (nom ?? s.Nom) + " » a été supprimé par l'admin : il n'est plus dans la liste.");
             if (affiche)
             {
@@ -3747,7 +3794,7 @@ namespace Cloudex
             }
             CederAuJeu(t);
             if (migration && t >= prochaineMigration) MigrerConnexion();
-            if (MesServeurs.Liste.Count > (actuel == null ? 0 : 1) && t >= prochainsAutres) SonderAutres();
+            if (AutresARelire(t)) SonderAutres();
             if (t >= prochainSignalAcces) SignalerConnexion();
             SuivreCanal(t);
             SuivreRelier(t);
@@ -5841,7 +5888,7 @@ namespace Cloudex
             if (synchroEnCours) return;
             prochaineSynchro = DateTime.Now.Add(IntervalleEnvois());
             if (!activite && joueurs.Count == 0 && options.TestEnvoi == 0 && synchro.Local != null) return;   // personne n'a joué : rien de neuf
-            if (!await EnvoyerEnJeu() && etat == Etat.EnLigne && jeton != null)
+            if (!await EnvoyerEnJeu() && etat == Etat.EnLigne && serveur != null && jeton != null)
                 Journal("[Appli] Nouvel essai d'envoi dans " + MinutesEntreEnvois + " min.");
         }
 
@@ -5870,18 +5917,18 @@ namespace Cloudex
                     }
                     else
                     {
-                    var attente = new TaskCompletionSource<bool>();
-                    attenteSauvegarde = attente;
                     EnvoyerCommande("save-off");
                     ecritureCoupee = true;
-                    EnvoyerCommande("save-all flush");
-                    var finie = await Task.WhenAny(attente.Task, Task.Delay(120000));
-                    attenteSauvegarde = null;
-                    if (finie != attente.Task)
+                    // « flush » fige le jeu jusqu'à la dernière écriture ; « save-all » seul écrit pendant que le jeu
+                    // continue, mais répond avant d'avoir fini. Il passe donc d'abord, et « flush » a moins à attendre.
+                    bool enregistre = await Enregistrer("save-all");
+                    for (int i = 0; enregistre && i < SecondesAvantFlush * 10 && etat == Etat.EnLigne; i++) await Task.Delay(100);
+                    if (etat != Etat.EnLigne || serveur == null) return false;   // arrêté entre-temps : l'envoi final a tout
+                    if (!enregistre || !await Enregistrer("save-all flush"))
                     {
                         // Le serveur n'a pas dit « Saved the game » : ses fichiers sont peut-être encore en
                         // cours d'écriture, ils ne partent pas (le « finally » du bas lui rend l'écriture).
-                        Journal("[Appli] Le serveur n'a pas fini d'enregistrer le monde en 2 minutes : rien n'est envoyé cette fois.");
+                        if (etat == Etat.EnLigne && serveur != null) Journal("[Appli] Le serveur n'a pas fini d'enregistrer le monde en 2 minutes : rien n'est envoyé cette fois.");
                         return false;
                     }
                     // Sans hacher pendant l'analyse : Preparer lit et hache une seule fois ce qui a changé.
@@ -5916,6 +5963,17 @@ namespace Cloudex
                 synchroEnCours = false;
                 Progression(null, 0, 0);
             }
+        }
+
+        // Envoie la commande et attend « Saved the game ». Faux après 2 min, ou si le serveur s'arrête.
+        async Task<bool> Enregistrer(string commande)
+        {
+            var attente = new TaskCompletionSource<bool>();
+            attenteSauvegarde = attente;
+            EnvoyerCommande(commande);
+            var finie = await Task.WhenAny(attente.Task, Task.Delay(120000));
+            attenteSauvegarde = null;
+            return finie == attente.Task && attente.Task.Result;
         }
 
         TimeSpan IntervalleEnvois()
@@ -6510,6 +6568,7 @@ namespace Cloudex
             garderAllume = false;
             serveur = null;
             entreeServeur = null;
+            if (attenteSauvegarde != null) attenteSauvegarde.TrySetResult(false);   // l'envoi final attendrait cet envoi-là
             NoterBoxOuverte();
             FermerDirect();
             directEtat = "";
