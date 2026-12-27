@@ -689,19 +689,25 @@ for (const largeur of [1300, 390]) {
   lien.send(JSON.stringify({ t: "pcs", pcs: [{ ...pc, ouvert: true }] })); demandes.length = 0; await attendre(p);
   await p.locator("#poInviter").click(); await f.waitFor();
   verifie("inviter, PC coupé net, " + largeur + " px : le site prend le relais", (await f.innerText()).includes("#invite/ABCD-EFGH-JKMN") && demandes.join() === "pc,survie", demandes);
-  // Aucun PC de ce compte ne s'est relié : Cloudex rouvre la page sur le compte de ce PC, et le lien s'y affiche. Une seule fois.
+  // Aucun PC de ce compte ne s'est relié : Cloudex s'ouvre sans fenêtre, et le lien s'affiche dans cette page.
   await f.locator("button", { hasText: "Fermer" }).click();
   lien.send(JSON.stringify({ t: "pcs", pcs: [pc] })); reponse = { ok: false, erreur: "inconnu" }; await attendre(p);
   const voulu = () => p.evaluate(() => localStorage.getItem("cloudex-heberger")), appels = [], cdp = await c.newCDPSession(p);
   await cdp.send("Page.enable"); cdp.on("Page.frameRequestedNavigation", (e) => appels.push(e.url));
-  await p.locator("#poInviter").click(); await f.locator("li", { hasText: "La page se rouvre" }).waitFor();
-  const garde = await voulu();
+  await p.locator("#poInviter").click(); await f.locator("li", { hasText: "Cloudex s’ouvre" }).waitFor();
+  const rouvre = await f.locator("li", { hasText: "La page se rouvre" }).count(), garde = await voulu();
+  reponse = { ok: true, code: "ABCD-EFGH-JKMN", motDePasse: null }; lien.send(JSON.stringify({ t: "pcs", pcs: [{ ...pc, sait: [], ouvert: true, etat: { mode: "libre", serveur: { id: "survie", nom: "Survie" } } }] }));
+  await f.locator("text=#invite/").waitFor();
+  const oublie = !(await voulu());
+  verifie("inviter, compte sans PC relié, " + largeur + " px : Cloudex ouvert, le lien s'affiche dans la même page", !rouvre && oublie && appels.filter((x) => x.startsWith("cloudex:")).map((x) => x.split("@")[0]).join() === "cloudex://fond/survie", { rouvre, oublie, appels });
+  // Vraiment un autre compte : Cloudex rouvre la page, elle montre le lien. Une seule fois.
+  appels.length = 0;
   await p.evaluate((v) => addEventListener("pagehide", () => localStorage.setItem("cloudex-heberger", v)), garde);
   reponse = { ok: true, code: "ABCD-EFGH-JKMN", motDePasse: null }; await p.goto(B + "/survie"); await f.waitFor();
   const affiche = await f.innerText(), reste = await voulu();
   await p.evaluate((v) => addEventListener("pagehide", () => localStorage.setItem("cloudex-heberger", v)), garde);
   reponse = { ok: false, erreur: "inconnu" }; await p.goto(B + "/survie"); await p.locator("text=reconnecte-toi depuis Mon compte").waitFor();
-  verifie("inviter, navigateur sur un autre compte, " + largeur + " px : la page rouverte montre le lien, sans rouvrir Cloudex en boucle", JSON.parse(garde)[2] === "inviter" && affiche.includes("#invite/ABCD-EFGH-JKMN") && !reste && !(await f.count()) && appels.filter((x) => x.startsWith("cloudex:")).map((x) => x.split("@")[0]).join() === "cloudex://relier/survie", { garde, affiche, reste, appels });
+  verifie("inviter, navigateur sur un autre compte, " + largeur + " px : la page rouverte montre le lien, sans rouvrir Cloudex en boucle", affiche.includes("#invite/ABCD-EFGH-JKMN") && !reste && !(await f.count()) && !appels.some((x) => x.startsWith("cloudex:")), { garde, affiche, reste, appels });
   await c.close();
 }
 
@@ -732,7 +738,7 @@ for (const largeur of [1100, 390]) {
   const tout = await la();   // ni /api/compte ni le PC n'ont répondu
   await capture(p, "nouveau-serveur-" + largeur);
   if (tout) await b.click();
-  const attente = await p.locator(".ge-attend-pc").isVisible();
+  const attente = await p.locator(".ge-feuille .po-reveil").isVisible();
   lacher(); compte = null; await repond(true);
   // D'abord la question, rien de choisi d'avance ; le formulaire suit le clic.
   const choix = p.locator(".ge-trois button"), question = await choix.last().waitFor({ timeout: 5000 }).then(() => p.locator(".ge-feuille input").count(), () => 1);
@@ -747,6 +753,66 @@ for (const largeur of [1100, 390]) {
   const t = await p.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), m = r(".marque"), x = r(".pl-moi"); return { ecart: Math.abs(m.top + m.height / 2 - x.top - x.height / 2), droite: innerWidth - x.right, deborde: document.documentElement.scrollWidth - innerWidth }; });
   verifie("accueil, " + largeur + " px : la tête du compte à hauteur du logo", t.ecart < 12 && t.deborde <= 0, t);
   await capture(p, "accueil-compte-" + largeur);
+  await c.close();
+}
+
+// ---------- Cloudex fermé : le clic l'ouvre et la suite arrive seule ; une page rechargée ne le rouvre pas ----------
+for (const quoi of ["Réglages", "Mon compte", "Nouveau serveur", "Se connecter"]) {
+  if (!tour()) continue;
+  const c = await contexteNeuf({ viewport: { width: 1300, height: 860 }, deviceScaleFactor: captures ? 2 : 1 }), visiteur = quoi === "Se connecter";
+  const pc = { pc: "a".repeat(16), nom: "PC", pseudo: "Tom", version: "1", ouvert: false, sait: ["creer", "pseudo", "reglagesLire", "sauvegardesLire"], serveurs: ["survie"], etat: null };
+  let prise = null; const appels = [];
+  await c.routeWebSocket("**/api/canal", (w) => { prise = w; w.onMessage((brut) => {
+    if (brut[0] !== "{") return;
+    const m = JSON.parse(brut); if (m.t === "ordre") w.send(JSON.stringify({ t: "reponse", n: m.n, pc: m.pc, ok: true, domaines: ["exemple.fr"], ids: [], versions: ["26.2"], bedrock: true, arretVide: true, enDirect: true, redemarrage: [], valeurs: { difficulte: "normal", mode: "survival", sommeil: 100, joueursMax: 20 } }));
+  }); });
+  await c.route("**/*", (r) => { const u = new URL(r.request().url()); return u.origin !== B ? r.abort() : u.pathname === "/api/compte" ? r.fulfill({ json: visiteur ? { relie: false } : { relie: true, pseudo: "Tom", serveurs: ["survie"], pcs: [pc] } }) : r.continue(); });
+  await c.addInitScript((id) => localStorage.setItem("cloudex-peut-creer", JSON.stringify({ pcs: [id], montre: false })), pc.pc);
+  const p = suivre(await c.newPage()), erreurs = [], cdp = await c.newCDPSession(p);
+  p.on("pageerror", (e) => erreurs.push(e.message));
+  await cdp.send("Page.enable"); cdp.on("Page.frameRequestedNavigation", (e) => { if (e.url.startsWith("cloudex:")) appels.push(e.url.split(/[@?]/)[0]); });
+  await p.clock.install();
+  await p.goto(B + "/survie" + (quoi === "Réglages" ? "#/reglages" : "")); await attendre(p);
+  if (visiteur) {
+    await p.locator(".pl-entrer").click(); await p.locator("dialog[open] .po-etapes").waitFor(); await jusqua(() => appels.length);
+    const avant = await p.locator("dialog[open] input").count();
+    await p.clock.runFor(27000); await p.locator("dialog[open] input").waitFor();
+    await attendre(p); await capture(p, "reveil-muet-connecter");
+    verifie("se connecter : Cloudex s'ouvre tout de suite, la phrase seulement s'il ne répond pas", !erreurs.length && !avant && appels.join() === "cloudex://relier/survie", { avant, appels, erreurs });
+    await c.close(); continue;
+  }
+  const seul = appels.length, bouton = quoi !== "Réglages" || await p.locator(".po-reveil button", { hasText: "Ouvrir Cloudex" }).isVisible();
+  if (quoi === "Réglages") { await p.locator(".pl-pages button", { hasText: "Sauvegardes" }).click(); await p.locator(".po-reveil", { hasText: "s’ouvre" }).waitFor(); await p.locator(".pl-pages button", { hasText: quoi }).click(); }
+  else await p.locator(quoi === "Mon compte" ? ".pl-compte" : "#geNouveau").click();
+  await p.locator(".po-reveil", { hasText: "s’ouvre" }).waitFor(); await jusqua(() => appels.length); await attendre(p);
+  await capture(p, "reveil-ouvre-" + quoi);
+  await p.clock.runFor(27000); await p.locator(".po-reveil button", { hasText: "Réessayer" }).waitFor();
+  await attendre(p); await capture(p, "reveil-muet-" + quoi);
+  prise.send(JSON.stringify({ t: "pcs", pcs: [{ ...pc, ouvert: true, etat: { mode: "libre", serveur: { id: "survie", nom: "Survie" }, gestion: { admin: true, peutCreer: true } } }] }));
+  await p.clock.runFor(1000);
+  const suite = await p.locator({ "Réglages": ".ge button >> text=Réglages par défaut", "Mon compte": "dialog[open] .po-lignes button >> text=Pseudo", "Nouveau serveur": ".ge-trois button" }[quoi]).first().waitFor({ timeout: 10000 }).then(() => true, () => false);
+  await attendre(p); await capture(p, "reveil-suite-" + quoi);
+  verifie(quoi + ", Cloudex fermé : le clic l'ouvre une fois, puis la page se remplit", !erreurs.length && !seul && bouton && suite && !(await p.locator(".po-reveil").count()) && appels.join() === "cloudex://fond/survie", { seul, bouton, suite, appels, erreurs });
+  await c.close();
+}
+
+// Rien à ouvrir depuis un téléphone. Un autre PC déjà ouvert : l'ouvrir de nouveau ne donnerait pas celui qui crée.
+for (const mobile of [true, false]) {
+  if (!tour()) continue;
+  const c = await contexteNeuf(mobile ? { viewport: { width: 390, height: 860 }, isMobile: true, hasTouch: true } : { viewport: { width: 1300, height: 860 } }), appels = [];
+  const pc = { pc: "a".repeat(16), nom: "PC", pseudo: "Tom", version: "1", ouvert: false, sait: ["creer", "sauvegardesLire", "codeAjouter"], serveurs: ["survie"], etat: null };
+  const autre = { ...pc, pc: "b".repeat(16), ouvert: true, etat: { mode: "libre", gestion: { admin: false } } };
+  await c.routeWebSocket("**/api/canal", () => {});
+  await c.route("**/*", (r) => { const u = new URL(r.request().url()); return u.origin !== B ? r.abort() : u.pathname === "/api/compte" ? r.fulfill({ json: { relie: true, pseudo: "Tom", serveurs: ["survie"], pcs: mobile ? [pc] : [pc, autre] } }) : r.continue(); });
+  await c.addInitScript((id) => localStorage.setItem("cloudex-peut-creer", JSON.stringify({ pcs: [id], montre: false })), pc.pc);
+  const p = suivre(await c.newPage()), cdp = await c.newCDPSession(p);
+  await cdp.send("Page.enable"); cdp.on("Page.frameRequestedNavigation", (e) => { if (e.url.startsWith("cloudex:")) appels.push(e.url); });
+  await p.goto(B + "/survie"); await p.locator(".pl-pages > button").first().waitFor(); await attendre(p);
+  if (mobile) {
+    await p.locator(".pl-pages > button, .pl-suite button", { hasText: "Sauvegardes" }).first().click(); await p.locator(".po-reveil").waitFor(); await attendre(p);
+    const dit = await p.locator(".po-reveil").innerText();
+    verifie("Cloudex fermé, au téléphone : la page le dit et n'ouvre rien", !appels.length && /fermé sur PC/.test(dit) && !(await p.locator(".po-reveil button").count()), { dit, appels });
+  } else { const mot = await p.locator("#geNouveau").innerText(); verifie("Cloudex ouvert sur un PC qui ne crée pas : « Ajouter un serveur »", mot === "Ajouter un serveur", mot); }
   await c.close();
 }
 

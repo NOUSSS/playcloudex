@@ -18,6 +18,7 @@
   .pl-fen .po-erreur { margin-top: 12px; color: var(--erreur); } .pl-fen .po-erreur:empty { display: none; }
   .po-inviter svg { width: 18px; height: 18px; flex: none; }
   .pl-fen .po-attente { display: flex; align-items: center; gap: 10px; min-height: 20px; margin-top: 16px; color: var(--texte-2); }
+  .po-reveil { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; color: var(--texte-2); } .po-reveil p, .pl-fen .po-reveil p { display: flex; align-items: center; gap: 10px; margin: 0; } ul + .po-reveil, ul + div > .po-reveil { margin-top: 16px; } .pl-vide .po-reveil { flex-direction: column; }
   .po-roue { flex: none; width: 14px; height: 14px; border: 2px solid var(--cle); border-right-color: transparent; border-radius: 50%; animation: po-tourne .7s linear infinite; }
   @keyframes po-tourne { to { transform: rotate(1turn); } }
 
@@ -151,7 +152,47 @@
   C.aCopier = aCopier;   // aussi dans consoles.html et mods.html
   // Le PC à qui parler pour le compte : celui du serveur affiché, sinon le premier ouvert qui connaît cet ordre.
   const pcPour = (nom) => { const x = C.ctx(); return [x.pc, ...x.pcs].find((p) => p && p.ouvert && p.sait.includes(nom) && (!["inviter", "lienChanger"].includes(nom) || p.serveurs.includes(S.id))) || null; };
-  const auPc = (nom, args, delai) => { const p = pcPour(nom); return p ? C.ordre(p.pc, nom, args, delai) : Promise.reject(new Error("Cloudex est fermé sur ton PC. Ouvre-le, puis réessaie.")); };
+  // Cloudex fermé : le site l'ouvre lui-même et la suite arrive seule. Seulement juste après un clic : une page rechargée ou restée ouverte
+  // ne rouvre pas un Cloudex qu'on vient de quitter.
+  const REVEIL = 25000, pcOuvert = () => C.ctx().pcs.some((p) => p.ouvert), clicRecent = () => !!(navigator.userActivation && navigator.userActivation.isActive);
+  let reveille = 0;
+  const peutReveiller = () => !telephone && !dansCloudex && C.ctx().pcs.length > 0;
+  const enMaj = (p) => (p.ouvert ? !!(p.etat && p.etat.maj) : p.parti === "maj" && Date.now() - p.vu < 3e5);
+  const seReveille = () => Date.now() - reveille < REVEIL || C.ctx().pcs.some(enMaj);
+  function reveiller() {
+    if (seReveille() || !peutReveiller()) return;
+    const connus = C.ctx().pcs.flatMap((p) => p.serveurs), id = S && connus.includes(S.id) ? S.id : connus[0];
+    reveille = Date.now();
+    location.href = id ? "cloudex://fond/" + id + CHEZ : "cloudex:";   // sans serveur : sa fenêtre passe devant
+  }
+  // Ce que montre une page qui attend Cloudex. la : le PC attendu est là ; suite : quoi faire alors ; seul : l'ouvrir sans autre clic.
+  function reveil({ la = pcOuvert, suite, seul = true, nom } = {}) {
+    const z = el("div", { class: "po-reveil", role: "status" });
+    let voulu = seul && clicRecent() && peutReveiller(), dit = "", pose = false;
+    const suivre = () => {
+      if (z.isConnected) pose = true; else if (pose) return clearInterval(tour);
+      if (la()) { reveille = 0; if (suite && pose) { clearInterval(tour); return suite(); } }
+      else if (voulu && C.ctx().lu) { voulu = false; reveiller(); }
+      const e = la() ? "la" : C.ctx().pcs.some(enMaj) ? "maj" : voulu || seReveille() ? "ouvre" : reveille ? "muet" : "ferme";
+      if (e === dit) return;
+      dit = e;
+      const texte = { la: "Un instant…", maj: "Cloudex se met à jour…", ouvre: "Cloudex s’ouvre…", muet: "Cloudex ne répond pas.", ferme: "Cloudex est fermé" + (nom ? " sur " + nom : "") + "." }[e], ouvrir = () => { reveiller(); suivre(); };
+      z.replaceChildren(...(e === "muet" || e === "ferme" ? [el("p", { texte }), peutReveiller() ? bouton(e === "muet" ? "Réessayer" : "Ouvrir Cloudex", "", ouvrir) : ""] : [roue(texte)]));
+    };
+    const tour = setInterval(suivre, 300);
+    suivre();
+    return z;
+  }
+  Object.assign(C, { peutReveiller, reveil });
+  async function auPc(nom, args, delai) {
+    if (!pcPour(nom) && !pcOuvert() && peutReveiller() && (clicRecent() || seReveille())) {
+      reveiller(); dire("Cloudex s’ouvre…");
+      while (!pcPour(nom) && seReveille()) await new Promise((ok) => setTimeout(ok, 300));
+    }
+    const p = pcPour(nom);
+    if (!p) throw new Error("Cloudex est fermé sur ton PC. Ouvre-le, puis réessaie.");
+    return C.ordre(p.pc, nom, args, delai);
+  }
 
   // ---------- premier hébergement : l'accord de Windows, puis le départ ----------
   const ETAPES = [["windows", "Accord de Windows (une seule fois)"], ["port", "Essai de ta box depuis Internet"], ["demarrage", "Démarrage du serveur"], ["verif", "Adresse de jeu dirigée vers ton PC"]];
@@ -358,10 +399,11 @@
     oublier();
     const f = fenetre({ titre: "Cloudex s’ouvre" }), erreur = zoneErreur(), sansCode = !(CHEZ && code), avecCode = code && (visiteur || installer), INVITATION = "Colle le lien d’invitation de ton pote. Cloudex se télécharge ensuite.";
     // « ouvre » : les étapes, d'après ce que dit le PC. Rien après PATIENCE secondes : « bloque », et le guet continue.
-    const PATIENCE = 25, enMaj = (p) => (p.ouvert ? !!(p.etat && p.etat.maj) : p.parti === "maj" && Date.now() - p.vu < 3e5);
+    const PATIENCE = REVEIL / 1000;
     let ecran = "", attend = 0, majVue = false, etapesVues = "";
-    // rouvre : Cloudex rouvre la page, connectée au compte de ce PC. Aussi pour « Réessayer » : ce navigateur est peut-être sur un autre compte.
-    let rouvre = visiteur || invite;
+    // rouvre : Cloudex rouvre la page, connectée au compte de ce PC, dans une autre fenêtre. Déjà connecté ici, seulement pour « Réessayer » :
+    // ce navigateur est peut-être sur un autre compte.
+    let rouvre = visiteur;
     const appeler = () => { attend = 0; erreur.textContent = ""; if (heberge) vouloir(); else if (invite) vouloir("inviter"); montrer("ouvre"); location.href = lien(rouvre); };
     const pcEnMaj = () => C.ctx().pcs.find((x) => enMaj(x) && x.serveurs.includes(S.id));
     function etapes() {
@@ -386,6 +428,7 @@
     const FERMER = "Tu peux fermer cet onglet.";
     f.addEventListener("cancel", (ev) => { if (suivi) ev.preventDefault(); });
     f.addEventListener("click", (ev) => { if (suivi && ev.target === f) ev.stopImmediatePropagation(); }, true);
+    const phrase = C.formPhrase(); phrase.form.lastChild.classList.remove("principal");
     const montrer = (e) => {
       if (e === "installe") return quitter(e, sansCode ? "Ça continue dans Cloudex" : "Installe Cloudex", el("ol", { class: "po-pas" },
         el("li", {}, "Dézippe Cloudex.zip.", el("small", { texte: "Il est dans tes téléchargements. Mets le dossier où tu veux, par exemple dans Documents." })),
@@ -399,6 +442,7 @@
       ecran = e;
       const contenu = e === "ouvre" ? [heberge ? S.donnees().nom + " démarre" : "Cloudex s’ouvre", el("ul", { class: "po-etapes" }), erreur, fin()]
         : e === "bloque" ? ["Cloudex ne répond pas", el("p", { texte: coller ? "Ouvre Cloudex, clique sur « Rejoindre des potes », puis colle ce lien." : "Ouvre Cloudex toi-même : son icône est en bas à droite de Windows, à côté de l’heure. Sinon, lance Cloudex.exe, dans son dossier." + (heberge ? " Le serveur démarrera tout seul." : "") }), coller && aCopier(lienInvitation(code)), erreur,
+          connecter && visiteur && el("div", {}, el("p", { class: "pl-choix" }, "Cloudex est sur un autre PC", el("small", { texte: "Ta phrase de compte est là-bas." })), C.chemin("Sécurité"), phrase.form),
           el("div", { class: "pl-fin" }, el("button", { type: "button", class: "po-encore", texte: "Pas installé sur ce PC ?", clic: (ev) => telecharger(ev.currentTarget) }), bouton("Annuler", "", () => f.close()), bouton("Réessayer", "principal", () => { rouvre = true; appeler(); }))]
         : ["Pour héberger, il faut Cloudex", el("p", { texte: "Ce petit programme fait tourner le serveur sur ton PC. Pour jouer, tu n’en as pas besoin." }), erreur, fin(bouton("Ouvrir Cloudex", "", appeler), bouton("Installer", "principal", telecharger))];
       f.setAttribute("aria-label", contenu[0]);
@@ -440,7 +484,7 @@
       oublier();   // la suite se passe dans Cloudex
       montrer("installe");
     }
-    let tour = 0, ailleurs = 0;
+    let tour = 0, ailleurs = 0;   // ailleurs : depuis quand ce PC est ouvert là-bas et fermé ici
     const guet = setInterval(async () => {
       const h = (S.donnees() || {}).hebergeur;
       if (heberge && h && !visiteur && !suivi) return f.close();   // la page montre déjà qui héberge
@@ -449,12 +493,13 @@
       if (ecran === "bloque" && pcEnMaj()) montrer("ouvre");   // il est venu tard, et se met à jour
       if (ecran === "ouvre" && f.querySelector(".po-etapes")) { etapes(); if (++attend >= PATIENCE) montrer("bloque"); }
       // Pas pendant sa mise à jour : il se relance, et refuserait d'héberger.
-      // Inviter : la page qu'il rouvre passe devant celle-ci, et montre le lien.
-      if (!visiteur) { if (C.ctx().pcs.some((p) => p.ouvert && p.etat && !p.etat.maj && p.serveurs.includes(S.id))) { if (invite) return quitter("ailleurs", "Ça continue dans l’autre onglet", el("p", { texte: FERMER })); f.close(); if (!html.classList.contains("pl")) location.reload(); else if (heberge) heberger(); return; } }
+      // Inviter, page rouverte : elle passe devant celle-ci, et montre le lien.
+      if (!visiteur) { if (C.ctx().pcs.some((p) => p.ouvert && p.etat && !p.etat.maj && p.serveurs.includes(S.id))) { if (invite && rouvre) return quitter("ailleurs", "Ça continue dans l’autre onglet", el("p", { texte: FERMER })); f.close(); if (invite) return void inviter(document.getElementById("poInviter"), true); if (!html.classList.contains("pl")) location.reload(); else if (heberge) heberger(); return; } }
       // Cloudex a ouvert la page connectée dans un autre onglet : tout se suit là-bas.
-      if (++tour % 3) return;
-      // Un PC gardé par les deux comptes a le même nom des deux côtés : ouvert là-bas, fermé ici, deux fois de suite.
-      try { const j = await (await fetch("/api/compte")).json(); ailleurs = j.relie && (j.pcs || []).some((p) => p.ouvert && p.serveurs.includes(S.id) && !C.ctx().pcs.some((x) => x.pc === p.pc && x.ouvert)) ? ailleurs + 1 : 0; if (j.relie && (visiteur || ailleurs > 1)) quitter("ailleurs", "Ça continue dans l’autre onglet", el("p", { texte: FERMER })); } catch (e) {}
+      if (++tour % (!visiteur && ecran === "ouvre" ? 1 : 3)) return;
+      // Un PC gardé par les deux comptes a le même nom des deux côtés : ouvert là-bas, fermé ici, plus de 4 s (le temps que cette page se relie).
+      // La demande sert même sans cela : elle ramène ce navigateur au compte de ce PC (canal.js, retrouverCompte).
+      try { const j = await (await fetch("/api/compte")).json(); ailleurs = j.relie && (j.pcs || []).some((p) => p.ouvert && p.serveurs.includes(S.id) && !C.ctx().pcs.some((x) => x.pc === p.pc && x.ouvert)) ? ailleurs || Date.now() : 0; if (j.relie && (visiteur || (ailleurs && Date.now() - ailleurs > 4000))) quitter("ailleurs", "Ça continue dans l’autre onglet", el("p", { texte: FERMER })); } catch (e) {}
     }, 1000);
     f.addEventListener("close", () => { clearInterval(guet); oublier(); });
     if (installer) { montrer("choix"); telecharger(f.querySelector(".pl-fin button:last-child")); }
@@ -660,6 +705,7 @@
       const r = await surLePc(zone, erreur, "phraseMontrer");
       if (r) zone.replaceChildren(casesMots(r.phrase), el("div", { class: "po-regler" }, changer()));
     }), changer()), autre));
+    else if (!pcOuvert() && peutReveiller()) { const bloc = el("div", {}, reveil({ la: () => !!pcPour("compteLire"), suite: () => bloc.replaceWith(blocPhrase()) })); return bloc; }
     else zone.append(el("p", { class: "po-note", texte: pcPour("compteLire") ? "Mets Cloudex à jour sur ton PC pour la voir ou la changer." : "Ouvre Cloudex sur un de tes PC pour la voir ou la changer." }), autre ? el("div", { class: "po-regler" }, autre) : "");
     return el("div", {}, zone, erreur);
   }
@@ -800,14 +846,14 @@
   const ouvrirIci = (quoi) => auPc("ouvrirIci", { quoi }).then(() => dire("Ça s’ouvre dans Cloudex, sur ton PC."), (e) => dire(e.message, true));
   C.actions.cloudReconnecter = () => { dire("Cloudflare s’ouvre sur ton PC : dis oui là-bas."); auPc("stockageReconnecter", {}, 660000).catch((e) => dire(e.message, true)); };
 
-  C.surCompte(() => {
+  C.surCompte((c, refaire) => {
     const p = pcPour("pseudo");
     const lignes = el("div", { class: "po-lignes" });
     const ligne = (ordre, image, nom, valeur, clic) => { if (ordre && !pcPour(ordre)) return; const v = el("small", { texte: valeur || "" }); const b = el("button", { type: "button" }, el("img", { src: image, alt: "" }), el("span", { texte: nom }), v, icone.chevron()); b.addEventListener("click", () => clic(v)); lignes.append(b); };
     // Sur la page d'un serveur Palworld, des objets de Palworld.
     const objet = C.objet, moi = document.querySelector(".pl-compte img");
     const ligneSecurite = () => ligne(null, objet(...C.PHRASE), "Sécurité", "", securite);
-    if (!p) { ligneSecurite(); return el("div", {}, el("p", { class: "po-note", texte: "Ouvre Cloudex sur un de tes PC pour changer ton compte." }), lignes); }
+    if (!p) { ligneSecurite(); return el("div", {}, !pcOuvert() && peutReveiller() ? reveil({ la: () => !!pcPour("pseudo"), suite: refaire }) : el("p", { class: "po-note", texte: "Ouvre Cloudex sur un de tes PC pour changer ton compte." }), lignes); }
     const sans = sansMinecraft(p), pseudo = pseudoDe(p, sans);
     ligne("pseudo", sans ? (moi ? moi.src : "/api/pal?id=SheepBall") : "https://mc-heads.net/avatar/" + encodeURIComponent(pseudo || "MHF_Steve") + "/32", sans ? "Pseudo" : "Pseudo Minecraft", pseudo, (v) => changerPseudo({ ...p, [sans ? "pseudoPalworld" : "pseudo"]: v.textContent }, (t) => { v.textContent = t; }));
     ligne("codeAjouter", objet("Grass_Block", "PalSphere"), "Ajouter un serveur", "", () => ajouterServeur());
