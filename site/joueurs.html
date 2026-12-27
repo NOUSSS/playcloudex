@@ -70,7 +70,8 @@
     const enLigne = () => !!c.etat && c.etat.mode === "moi" && c.etat.etat === "enligne" && !c.etat.reglages;
     // Un changement serveur éteint prend la place un instant : la page reste la même.
     const change = () => !!c.etat && c.etat.mode === "moi" && !!c.etat.reglages;
-    const eteint = () => !!c.etat && (change() || (c.etat.mode === "libre" && !!c.serveur && !c.serveur.hebergeur));
+    // L'appli fait foi : le site croit encore ce PC hôte quelques secondes après le changement.
+    const eteint = () => !!c.etat && (change() || c.etat.mode === "libre");
     const gereEteint = () => eteint() && !!(c.etat.gestion || {}).joueursEteint;
 
     async function lire() {
@@ -180,7 +181,8 @@
       const h = c.serveur && c.serveur.hebergeur, texte = (t, ...plus) => el("p", { class: "jo-avis" }, t, ...plus);
       if (refus) return texte(refus, el("button", { type: "button", class: "pl-bouton", texte: "Réessayer", clic: () => { refus = ""; lire(); } }));
       if (c.etat && c.etat.mode === "moi" && !change()) return texte("Tu pourras gérer les joueurs une fois le serveur en ligne.");
-      if (h && !change()) return texte("Le serveur tourne chez " + h.pseudo + ". Les joueurs se gèrent depuis ce PC-là.");
+      if (h && !eteint() && ["reglages", "plugins", "retour"].includes(h.etat)) return texte(h.pseudo + " change quelque chose sur le serveur. La liste revient dans un instant.");
+      if (h && !eteint()) return texte("Le serveur tourne chez " + h.pseudo + ". Les joueurs se gèrent depuis ce PC-là.");
       if (!c.pc || !c.pc.ouvert) return attend || (attend = C.reveil({ la: () => { const p = C.ctx().pc; return !!p && p.ouvert; }, nom: c.pc && c.pc.nom }));
       return eteint() && !gereEteint() ? texte("Allume le serveur pour expulser, bannir ou nommer opérateur.") : texte(el("span", { class: "ge-roue" }), "Lecture des joueurs");
     }
@@ -201,21 +203,21 @@
       dessinee = k;
       if (transfert) { racine.replaceChildren(el("p", { class: "ge-attend-pc", role: "status" }, el("span", { class: "ge-roue" }), "Transfert du personnage. Garde Cloudex ouvert.")); return; }
       const tape = document.activeElement === cherche;
+      const transferer = eteint() && saitDonner() && parDate().length > 1 && el("button", { type: "button", class: "pl-bouton", clic: aChange }, image("Name_Tag"), "Transférer un personnage");
       if (l) {
         const libres = l.filter((j) => !j.banni), dehors = libres.filter((j) => !j.enJeu);
-        const transferer = eteint() && saitDonner() && parDate().length > 1 && el("button", { type: "button", class: "pl-bouton", clic: aChange }, image("Name_Tag"), "Transférer un personnage");
         racine.replaceChildren(...[peutEtre(), la && section("En jeu", libres.filter((j) => j.enJeu), "Personne en ce moment.", null, [inviter]),
           la ? !palworld() && dehors.length > 0 && section("Déjà venus", cherches(dehors), "Aucun joueur de ce nom.", dehors.length > 12 && cherche)
             : palworld() ? venus(S.joueurs(), "Sur Palworld, un joueur se bannit quand il est en jeu.")
             : section("Déjà venus", cherches(dehors), terme ? "Aucun joueur de ce nom." : "Personne pour l’instant.", dehors.length > 12 && cherche, [inviter, transferer]),
           refuses(), section("Bannis", l.filter((j) => j.banni))].filter(Boolean));
-      } else racine.replaceChildren(...[avis(), refuses(), (connus.length > 0 || S.mondeLu()) && venus(connus)].filter(Boolean));
+      } else racine.replaceChildren(...[avis(), eteint() && peutEtre(), refuses(), (connus.length > 0 || S.mondeLu()) && venus(connus, null, transferer)].filter(Boolean));
       if (tape) cherche.focus();
     }
     // La liste de la page publique, sans rien à y changer.
-    function venus(l, note) {
+    function venus(l, note, geste) {
       const vus = cherches(l);
-      return el("section", {}, el("div", { class: "jo-haut" }, el("h2", { texte: "Déjà venus" }), inviter), note && el("small", { texte: note }), l.length > 12 && cherche,
+      return el("section", {}, el("div", { class: "jo-haut" }, el("h2", { texte: "Déjà venus" }), inviter, geste), note && el("small", { texte: note }), l.length > 12 && cherche,
         vus.length ? el("ul", {}, vus.map(simple)) : el("small", { texte: terme ? "Aucun joueur de ce nom." : "Personne pour l’instant." }));
     }
     const cherche = el("input", { class: "jo-cherche", type: "search", "aria-label": "Chercher un joueur", placeholder: "Chercher un joueur", autocomplete: "off" });

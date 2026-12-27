@@ -4595,7 +4595,9 @@ export class Coordinateur {
         const decision = corps.decision;
         let partage = [];
         if (decision === "bannir") {
-          if (!refuse) partage = bannirAcces(a, cle, d ? d.pseudo : pseudo, t, { par });
+          // Banni serveur éteint : le monde envoyé l'a déjà fait refuser, sans dire par qui.
+          if (refuse) { partage = fermerConnexions(a, cle, Object.keys(refuse.ips || {}), t); refuse.par = refuse.par || par; }
+          else partage = bannirAcces(a, cle, d ? d.pseudo : pseudo, t, { par });
         } else if (decision === "debannir") debannirAcces(a, cle, par, t);
         // Le personnage de « ancien » vient de passer à « pseudo » (MemeJoueur.cs) : ses connexions aussi. L'ancien pseudo reste
         // pris et renvoie au nouveau.

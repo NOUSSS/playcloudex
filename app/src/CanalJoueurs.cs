@@ -133,7 +133,7 @@ namespace Cloudex
                     string motif = Regex.Replace(Json.Texte(a, "motif") ?? "", @"[\x00-\x1f\x7f§]+", " ").Trim();
                     if (motif.Length > 100) motif = motif.Substring(0, 100);
                     object partage = null;
-                    if (eteint) return Joueurs(await GererEteint(action, nom, id, motif));
+                    if (eteint) return await GererEteint(action, nom, id, motif);
                     if (EstPalworld) await GererPalworld(action, nom, id, motif);
                     else
                     {
@@ -168,7 +168,7 @@ namespace Cloudex
         }
 
         // Personne n'héberge : le changement part dans une nouvelle version du monde, que le prochain hôte lancera.
-        async Task<List<Dictionary<string, object>>> GererEteint(string action, string nom, string id, string motif)
+        async Task<Dictionary<string, object>> GererEteint(string action, string nom, string id, string motif)
         {
             bool palworld = EstPalworld;
             if (action == "expulser") throw new OrdreRefuse(nom + " n'est plus en jeu.");
@@ -191,8 +191,10 @@ namespace Cloudex
             }
             finally { reglagesEnCours = false; EnvoyerEtat(); FinMajPlugins(); }
             if (publie != null) Journal("[Appli] " + nom + " : " + action + ", serveur éteint (génération " + publie.Generation + ").");
-            if (!palworld && (action == "bannir" || action == "debannir")) await PrevenirGarde(nom, action);
-            return liste;
+            var r = Joueurs(liste);
+            object partage = !palworld && (action == "bannir" || action == "debannir") ? await PrevenirGarde(nom, action) : null;
+            if (partage != null) r["partage"] = partage;
+            return r;
         }
 
         static Dictionary<string, object> Joueurs(List<Dictionary<string, object>> liste)

@@ -804,21 +804,22 @@ for (const [id, largeur] of [["survie", 1280], ["survie", 390], ["pal", 1280]]) 
   const c = await contexteNeuf({ viewport: { width: largeur, height: 860 }, deviceScaleFactor: captures ? 2 : 1, isMobile: largeur < 500, hasTouch: largeur < 500 }), recus = [], erreurs = [];
   const pc = { pc: "a".repeat(16), nom: "PC", pseudo: "Tom", version: "1", ouvert: false, sait: ["joueursLire", "joueurGerer"], serveurs: [id], etat: null };
   const libre = (monde, plus) => ({ mode: "libre", etat: "arrete", pseudo: "Tom", serveur: { id, nom: "Survie" }, gestion: { joueursEteint: true, majMonde: monde }, ...plus });
-  let prise = null, liste = id === "pal" ? [{ id: "steam_1", nom: "Griffeur", banni: true }] : [{ id: uuid(1), nom: "Tom", op: true }, { id: uuid(2), nom: "Kenzo" }, { id: uuid(9), nom: "Griffeur", banni: true, motif: "Triche" }];
+  let prise = null, hote = null, liste = id === "pal" ? [{ id: "steam_1", nom: "Griffeur", banni: true }] : [{ id: uuid(1), nom: "Tom", op: true }, { id: uuid(2), nom: "Kenzo" }, { id: uuid(9), nom: "Griffeur", banni: true, motif: "Triche" }];
   const dire = (x) => prise.send(JSON.stringify({ t: "pcs", pcs: [{ ...pc, ...x }] }));
   await c.routeWebSocket("**/api/canal", (w) => { prise = w; w.onMessage((brut) => {
     if (brut[0] !== "{") return;
     const m = JSON.parse(brut); if (m.t !== "ordre") return;
     recus.push(m.nom + (m.action ? " " + m.action + " " + m.joueur : ""));
     if (m.action === "bannir") {   // la place est prise un instant : ce PC passe pour l'hôte
+      hote = { pseudo: "Tom", etat: "reglages", depuis: Date.now() };
       dire({ ouvert: true, etat: libre(1, { mode: "moi", etat: "synchro", reglages: true }) });
       liste = liste.map((j) => (j.id === m.joueurId ? { ...j, banni: true, motif: m.motif } : j));
     } else if (m.action === "debannir") liste = liste.filter((j) => j.id !== m.joueurId);
-    if (m.action) return void setTimeout(() => { w.send(JSON.stringify({ t: "reponse", n: m.n, pc: m.pc, ok: true, liste })); dire({ ouvert: true, etat: libre(2) }); }, 400);
+    if (m.action) return void setTimeout(() => { w.send(JSON.stringify({ t: "reponse", n: m.n, pc: m.pc, ok: true, liste })); dire({ ouvert: true, etat: libre(2) }); }, m.action === "bannir" ? 4500 : 400);
     w.send(JSON.stringify({ t: "reponse", n: m.n, pc: m.pc, ok: true, liste }));
   }); });
   await c.route("**/*", (r) => { const u = new URL(r.request().url()); return u.origin !== B ? r.abort() : u.pathname === "/api/compte" ? r.fulfill({ json: { relie: true, pseudo: "Tom", serveurs: [id], pcs: [pc] } }) : r.continue(); });
-  await c.route(B + "/api/serveur?**", async (r) => { const rep = await r.fetch(); return r.fulfill({ response: rep, json: { ...await rep.json(), hebergeur: null } }); });
+  await c.route(B + "/api/serveur?**", async (r) => { const rep = await r.fetch(); return r.fulfill({ response: rep, json: { ...await rep.json(), hebergeur: hote } }); });
   const p = suivre(await c.newPage()), jo = p.locator(".jo");
   p.on("pageerror", (e) => erreurs.push(e.message));
   await p.goto(B + "/" + id + "#/joueurs"); await jo.locator("li").first().waitFor(); await jusqua(() => prise); await attendre(p);
@@ -835,7 +836,10 @@ for (const [id, largeur] of [["survie", 1280], ["survie", 390], ["pal", 1280]]) 
     if (largeur < 500) { await kenzo.locator(".jo-gerer").click(); await p.locator("dialog[open] button", { hasText: "Bannir" }).click(); } else await kenzo.locator("button", { hasText: "Bannir" }).click();
     await p.locator("dialog[open] input").fill("Pause"); await p.locator("dialog[open] .danger").click();
     await kenzo.locator(".ge-roue").first().waitFor({ state: "attached" }); pendant = await jo.locator("li").count() > 2;
+    await jo.evaluate((x) => { window.vus = []; new MutationObserver(() => window.vus.push(...[...x.querySelectorAll(".jo-avis")].map((a) => a.innerText))).observe(x, { childList: true, subtree: true }); });
     await bannis.locator("li", { hasText: "Kenzo" }).waitFor();
+    // Le site croit encore ce PC hôte jusqu'à sa prochaine lecture : la liste ne doit pas s'effacer.
+    pendant = pendant && !(await p.evaluate(() => window.vus.length)); hote = null;
   }
   await bannis.locator("li", { hasText: "Griffeur" }).locator("button:visible", { hasText: "Débannir" }).click();
   await bannis.locator("li", { hasText: "Griffeur" }).waitFor({ state: "detached" });
