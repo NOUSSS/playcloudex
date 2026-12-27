@@ -30,7 +30,7 @@ function Serie($nom, $n, $coeurs, $charge) { foreach ($i in 1..$n) { $o = 'vieux
 Write-Host '== préparation'; Lancer 'vieux' 'prep1'; Write-Host '== mesures'
 if ($quoi -like 'c4*') { Serie 'c4' 4 4 0 }
 if ($quoi -eq 'c2') { Serie 'c2' 2 2 0 }
-if ($quoi -like 'sat*') { $env:LIMITE = 220; Serie 'sat' 1 4 4 }
+if ($quoi -like 'sat*') { $env:LIMITE = 220; Serie 'sat' 2 4 3 }
 if ($quoi -eq 'pannes') {
     $env:MONTRE = '1'
     Write-Host '== normal, puis /geyser reload'; $env:CAS = 'reload'; Lancer 'neuf' 'reload'; $env:CAS = ''
