@@ -165,7 +165,7 @@ const env = {
   JEU: { fetch: async (r) => {
     const u = new URL(r.url);
     if (u.pathname === "/admin/serveurs") return new Response("{}", { status: r.headers.get("x-admin") === "cle-admin" ? 200 : 403 });
-    if (u.pathname === "/public/morts" && rattrapage) { rattrapage.appels++; await rattrapage.fini; }
+    if (u.pathname === "/public/morts" && rattrapage) { rattrapage.appels++; await rattrapage.fini; mettre("principal/morts.json", { v: 1, derniere: 2, morts: [{ uuid: NOUSS, quand: date2, par: { "minecraft:zombie": 1 } }] }); }
     if (u.pathname === "/public/morts") return Response.json({ generation: 2, morts: [{ uuid: NOUSS, quand: date1, par: { "minecraft:zombie": 1 }, pos: [1, 64, 1], dim: "overworld" }] });
     return new Response("{}", { status: 404 });
   } },
@@ -390,6 +390,12 @@ verifie("joueur : morts à jour, rien n'est dit en retard", !/en retard/.test(t.
   finir(); await Promise.all(apresReponse); rattrapage = null;
   const c = await outil("joueur", { joueur: "kenzo92" });
   verifie("joueur : rattrapage fini, les morts sont à jour", /Morts récentes : .*zombie/.test(c.texte) && !/en retard/.test(c.texte), c.texte);
+  // Une version de retard, ce qu'on trouve pendant une partie, et trois fiches demandées ensemble : aucune ne part sans la dernière mort.
+  mettre("principal/morts.json", { v: 1, derniere: 1, morts: [] });
+  rattrapage = { appels: 0, fini: new Promise((f) => setTimeout(f, 200)) };
+  const trois = await Promise.all([1, 2, 3].map(() => outil("joueur", { joueur: "kenzo92" })));
+  rattrapage = null;
+  verifie("joueur : trois fiches à la fois, un rattrapage court, toutes complètes", trois.every((x) => /Morts récentes : .*zombie/.test(x.texte) && !/en retard/.test(x.texte)), trois.map((x) => x.texte.slice(-300)));
   objets.delete("principal/morts.json");
 }
 t = await outil("joueur", { joueur: "DoubleCache" });

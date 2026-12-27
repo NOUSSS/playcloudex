@@ -655,13 +655,15 @@ async function mortsRangees(env, id) {
   const o = await env.SEAU.get(id + "/morts.json"), j = o ? await o.json().catch(() => null) : null;
   return j ? { generation: j.derniere, morts: (j.morts || []).slice().reverse() } : null;
 }
-// Les morts sans attendre un long rattrapage : il continue après la réponse, sinon il ne serait jamais rangé, et un seul à la fois par
-// serveur. Celles rendues peuvent donc être en retard (« generation ») : le dire à celui qui les lit.
-const ATTENTE_MORTS = 1000, RATTRAPAGE_MAX = 30000;
-const rattrapages = new Map();   // id -> début
+// Les morts sans attendre un long rattrapage : il continue après la réponse, sinon il ne serait jamais rangé. Celles rendues peuvent donc
+// être en retard (« generation ») : le dire à celui qui les lit.
+const ATTENTE_MORTS = 1500, RATTRAPAGE_MAX = 30000;
+const rattrapages = new Map();   // id -> début ; un seul à la fois par serveur, dans cette instance du Worker
 async function mortsVite(env, id) {
-  let enCours = Date.now() - rattrapages.get(id) < RATTRAPAGE_MAX;
-  if (!enCours) {
+  const enCours = () => Date.now() - rattrapages.get(id) < RATTRAPAGE_MAX, limite = Date.now() + ATTENTE_MORTS;
+  // Lancé par une autre demande : Cloudflare interdit d'attendre sa promesse d'ici, on regarde s'il a fini.
+  if (enCours()) while (enCours() && Date.now() < limite) await new Promise((suite) => setTimeout(suite, 50));
+  else {
     rattrapages.set(id, Date.now());
     const calcul = jeuPublic(env, "/public/morts", { id }).finally(() => rattrapages.delete(id));
     env.apresReponse(calcul);
@@ -669,9 +671,8 @@ async function mortsVite(env, id) {
     const h = await Promise.race([calcul, new Promise((fini) => { minuteur = setTimeout(fini, ATTENTE_MORTS); })]);
     clearTimeout(minuteur);
     if (h) return h;
-    enCours = h === undefined;   // null : cloudex-serveurs a répondu, mais sans les morts
   }
-  return { ...(await mortsRangees(env, id).catch(() => null)), enCours };
+  return { ...(await mortsRangees(env, id).catch(() => null)), enCours: enCours() };
 }
 const jsonCompact = (v, max = 60000) => { const j = JSON.stringify(v); return j.length > max ? j.slice(0, max) + "… (coupé)" : j; };
 
