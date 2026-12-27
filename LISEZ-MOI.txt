@@ -25,7 +25,7 @@ INSTALLER (Windows 10 et 11)
      Contrôle des applications et du navigateur → Paramètres de Smart App
      Control → Désactivé), puis relancer l'appli.
 3. Clique sur le lien d'invitation de ton pote. Sur sa page, choisis
-   "Se connecter", puis "Ouvrir Cloudex". Si rien ne vient, colle le lien
+   "Se connecter" : Cloudex s'ouvre. Si rien ne vient, colle le lien
    dans "Rejoindre des potes".
    Un lien = un serveur.
 4. L'appli prend ton pseudo dans ton launcher Minecraft (ou dans Steam pour
