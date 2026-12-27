@@ -156,12 +156,12 @@ class EssaiEnvoiDifference : EssaiCommun
         var tours = new[] {   // ce qui arrive, mode du faux Worker, par tronçons, par secteurs
             Tuple.Create("neuve", "", 0, 0), Tuple.Create("sa version d'avant pas gardée ici", "", 0, 1), Tuple.Create("jouée", "", 1, 0),
             Tuple.Create("tronçons abîmés en route, refusés", "corrompre-troncons", 1, 1), Tuple.Create("jouée encore", "", 1, 0),
-            Tuple.Create("Worker à court de mémoire", "memoire-troncons", 1, 1), Tuple.Create("Worker à court de mémoire, encore", "memoire-troncons", 1, 1),
-            Tuple.Create("trois refus : plus d'essai", "", 0, 1), Tuple.Create("appli relancée", "", 0, 1), Tuple.Create("Worker sans les tronçons", "sans-troncons", 0, 1), Tuple.Create("après lui : plus d'essai", "", 0, 1) };
+            Tuple.Create("Worker à court de mémoire", "memoire-troncons", 1, 1), Tuple.Create("encore", "memoire-troncons", 1, 1), Tuple.Create("encore", "memoire-troncons", 1, 1),
+            Tuple.Create("trois refus de suite : plus d'essai", "", 0, 1), Tuple.Create("appli relancée", "", 0, 1), Tuple.Create("Worker sans les tronçons", "sans-troncons", 0, 1), Tuple.Create("après lui : plus d'essai", "", 0, 1) };
         for (int tour = 0; tour < tours.Length; tour++)
         {
             string quoi = "région, tronçons sur ligne lente, " + tours[tour].Item1;
-            if (tour == 8) nuage.GetField("tronconsRefuses", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, 0);
+            if (tour == 9) nuage.GetField("refusDeSuite", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, 0);
             Local("POST", "/essai/mode?m=" + tours[tour].Item2);
             monde[jouee] = jouer(tour);
             avant = compte();

@@ -807,9 +807,10 @@ namespace Cloudex
         static readonly Debit Montant = new Debit(12000000 / 8), Descendant = new Debit(40000000 / 8);
         static volatile bool tronconsAbsents;   // Worker d'avant cette route : plus d'essai jusqu'à la fermeture
         public static int TronconsRefuses { get { return tronconsRefuses; } }
-        static int tronconsRefuses;             // région refaite fausse, Worker à bout ou muet : après trois, plus d'essai non plus
+        static int tronconsRefuses, refusDeSuite;   // région refaite fausse, Worker à bout ou muet : après trois de suite, plus d'essai non plus
+        static void NoterTroncons(bool bons) { if (bons) refusDeSuite = 0; else { Interlocked.Increment(ref tronconsRefuses); Interlocked.Increment(ref refusDeSuite); } }
         const int RefusTroncons = 3, MoinsTroncons = 64 << 10;
-        static bool TronconsUtiles(Debit ligne) { return !tronconsAbsents && tronconsRefuses < RefusTroncons && ligne.Lente == true; }
+        static bool TronconsUtiles(Debit ligne) { return !tronconsAbsents && refusDeSuite < RefusTroncons && ligne.Lente == true; }
         public static bool GarderRegions { get { return TronconsUtiles(Montant); } }
 
         // Envoi d'une région par la différence de ses tronçons avec « ancien », la version « base_ » que le cloud a
@@ -844,10 +845,10 @@ namespace Cloudex
             {
                 envoyes = corps.Length;
                 var r = Difference("PUT", "troncons", hash, base_, taille, corps);
-                if (!r.Ok && r.Code != 404 && r.Code != 429) Interlocked.Increment(ref tronconsRefuses);
+                if (r.Code != 404 && r.Code != 429) NoterTroncons(r.Ok);
                 return r.Ok;
             }
-            catch (Exception) { Interlocked.Increment(ref tronconsRefuses); return false; }
+            catch (Exception) { NoterTroncons(false); return false; }
             finally { differences.Release(2); }
         }
         static readonly SemaphoreSlim calculs = new SemaphoreSlim(2);   // une région tient 40 Mo le temps du calcul
@@ -871,7 +872,7 @@ namespace Cloudex
         static int ligneEssayee;   // 1 : en cours, 2 : finie
         public static void RecupererRegion(string hash, string base_, string relatif, string fichier, string destination, long taille, CancellationToken annulation)
         {
-            if (taille >= RegionTroncons && taille <= Regions.TailleTrajet && !tronconsAbsents && tronconsRefuses < RefusTroncons && Descendant.Lente != false)
+            if (taille >= RegionTroncons && taille <= Regions.TailleTrajet && !tronconsAbsents && refusDeSuite < RefusTroncons && Descendant.Lente != false)
             {
                 if (Descendant.Lente == null && Interlocked.Exchange(ref ligneEssayee, 1) == 0)
                     using (var arret = CancellationTokenSource.CreateLinkedTokenSource(annulation))
@@ -911,7 +912,7 @@ namespace Cloudex
                     catch (WebException ex)
                     {
                         var rep = ex.Response as HttpWebResponse;
-                        if (rep == null || (int)rep.StatusCode >= 500) { if (!annulation.IsCancellationRequested) Interlocked.Increment(ref tronconsRefuses); return false; }
+                        if (rep == null || (int)rep.StatusCode >= 500) { if (!annulation.IsCancellationRequested) NoterTroncons(false); return false; }
                         string texte;
                         using (var l = new StreamReader(rep.GetResponseStream(), Encoding.UTF8)) texte = l.ReadToEnd();
                         if (rep.StatusCode == HttpStatusCode.NotFound && texte.Contains("\"route\"")) tronconsAbsents = true;
@@ -925,7 +926,9 @@ namespace Cloudex
             try
             {
                 byte[] region = Regions.Appliquer(Completer(relatif, LireFichier(fichier)), difference, true);
-                if (Sha(region) != hash) { Interlocked.Increment(ref tronconsRefuses); return false; }
+                bool bonne = Sha(region) == hash;
+                NoterTroncons(bonne);
+                if (!bonne) return false;
                 File.WriteAllBytes(temporaire, region);
                 Remplacer(temporaire, destination);
                 return true;
@@ -1776,7 +1779,7 @@ namespace Cloudex
         }
 
         // Les régions envoyées par différence, telles que le cloud les a : la prochaine part par la différence de ses tronçons
-        // (Nuage.EnvoyerTroncons). Le temps d'une partie, et sur une ligne lente seulement.
+        // (Nuage.EnvoyerTroncons). Le temps d'une partie, sur une ligne lente seulement, et un dixième de la place libre au plus.
         const long PlaceEnvoyees = 128L << 20;
         string DejaEnvoyees { get { return Ici.Envoi + "-regions"; } }
 
@@ -1784,18 +1787,24 @@ namespace Cloudex
         {
             try
             {
-                if (envoi.Bases.Count > 0) Directory.CreateDirectory(DejaEnvoyees);
-                if (!Directory.Exists(DejaEnvoyees)) return;
+                if (!Nuage.GarderRegions) { OublierEnvoyees(); return; }
+                long maxi = Math.Min(PlaceEnvoyees, new DriveInfo(Path.GetPathRoot(Path.GetFullPath(Ici.Envoi))).AvailableFreeSpace / 10), place = 0;
+                Directory.CreateDirectory(DejaEnvoyees);
                 foreach (var h in envoi.Bases.Keys)
                 {
                     string brut = Path.Combine(Ici.Envoi, h + ".brut"), garde = Path.Combine(DejaEnvoyees, h);
-                    if (Nuage.GarderRegions && File.Exists(brut) && !File.Exists(garde)) File.Move(brut, garde);
+                    if (File.Exists(brut) && !File.Exists(garde)) File.Move(brut, garde);
                 }
-                long place = 0;
                 foreach (var f in new DirectoryInfo(DejaEnvoyees).GetFiles().OrderByDescending(f => f.LastWriteTimeUtc))
-                    if (!utiles.Contains(f.Name) || (place += f.Length) > PlaceEnvoyees) f.Delete();
+                    if (!utiles.Contains(f.Name) || (place += f.Length) > maxi) f.Delete();
             }
             catch (Exception) { }   // elles repartiront par secteurs
+        }
+
+        void OublierEnvoyees()
+        {
+            try { if (Directory.Exists(DejaEnvoyees)) Directory.Delete(DejaEnvoyees, true); }
+            catch (Exception) { }
         }
 
         // Publie la nouvelle génération (aucune si rien n'a changé). Le Worker répond quels fichiers lui manquent : eux seuls
@@ -1868,8 +1877,7 @@ namespace Cloudex
             var envoi = Preparer(fichiers, manifesteBase != null ? manifesteBase.Hashes() : new HashSet<string>());
             envoi.MsPreparation = chrono.ElapsedMilliseconds;   // analyse comprise
             var m = Publier(envoi, jeton, generationBase, pseudo);
-            try { if (Directory.Exists(DejaEnvoyees)) Directory.Delete(DejaEnvoyees, true); }
-            catch (Exception) { }
+            OublierEnvoyees();
             return m;
         }
 
@@ -2035,6 +2043,7 @@ namespace Cloudex
             }
             Arbre.SauverIndex();
             SauverLocal(m);
+            OublierEnvoyees();   // il en reste si l'appli s'est fermée en pleine partie
             try { Directory.Delete(reception, true); }
             catch { }
         }

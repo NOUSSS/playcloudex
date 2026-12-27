@@ -3153,10 +3153,6 @@ async function routeObjet(req, env, url, salon, admin) {
   if (md) {
     if (salon === "appli") return json({ erreur: "salon" }, 400);
     const troncons = md[2] === "troncons";
-    if (troncons && env.SANS_TRONCONS) {   // un secret les coupe chez tous, sans rien publier (LISEZ-MOI-admin.txt)
-      if (req.body) await req.body.pipeTo(new WritableStream()).catch(() => {});
-      return json({ erreur: "route" }, 404);   // comme un Worker d'avant : l'appli n'essaie plus jusqu'à sa fermeture
-    }
     if (troncons && req.method === "GET") return routeDifferenceRecue(req, env, salon, md[1]);
     if (req.method !== "PUT" && (troncons || req.method !== "POST")) return json({ erreur: "methode" }, 405);
     return routeDifference(req, env, salon, md[1], troncons);
@@ -3348,8 +3344,13 @@ export default {
 
     // Fichiers par contenu, entiers ou par différence. Un fichier entier rendu ne calcule rien.
     if (url.pathname.startsWith("/objet/")) {
-      const calcul = req.method !== "GET" ? "envoi" : url.pathname.endsWith("/troncons") ? "reception" : null;
-      const r = env.CALCUL_A_PART && salon !== "appli" && calcul ? await calculer(env, calcul, salon, req) : await routeObjet(req, env, url, salon, admin);
+      const troncons = url.pathname.endsWith("/troncons"), calcul = req.method !== "GET" ? "envoi" : troncons ? "reception" : null;
+      if (troncons && env.SANS_TRONCONS) {   // un secret les coupe chez tous, sans rien publier (LISEZ-MOI-admin.txt)
+        if (req.body) await req.body.pipeTo(new WritableStream()).catch(() => {});
+        return json({ erreur: "route" }, 404);   // comme un Worker d'avant : l'appli n'essaie plus jusqu'à sa fermeture
+      }
+      // Les tronçons sont toujours calculés à part : jusqu'à 2 s, que seul un Durable Object permet à toutes les offres.
+      const r = (env.CALCUL_A_PART || troncons) && salon !== "appli" && calcul ? await calculer(env, calcul, salon, req) : await routeObjet(req, env, url, salon, admin);
       if (r) return r;
     }
 
