@@ -80,7 +80,7 @@ namespace Cloudex
             // Les transferts du monde ne doivent pas faire attendre les appels courts (signal du verrou,
             // sondages), ni pour une connexion ni pour un fil : .NET n'en ajoute qu'un ou deux par seconde
             // au-delà du minimum.
-            ServicePointManager.DefaultConnectionLimit = Nuage.Transferts * 2;
+            ServicePointManager.DefaultConnectionLimit = Nuage.Transferts * 3;   // deux par fichier quand la ligne se tait (RecevoirObjet)
             int fils, filsEs;
             ThreadPool.GetMinThreads(out fils, out filsEs);
             ThreadPool.SetMinThreads(Math.Max(fils, Nuage.Transferts * 3), filsEs);
