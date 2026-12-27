@@ -17,7 +17,7 @@ ssdp.on("message", (m, de) => {
   if (!reglage.upnp || !/^M-SEARCH/.test(m.toString())) return;
   journal.push("ssdp");
   const rep = "HTTP/1.1 200 OK\r\nST: urn:schemas-upnp-org:device:InternetGatewayDevice:1\r\nLOCATION: http://" + (reglage.autreAppareil ? "127.0.0.2" : "127.0.0.1") + ":" + portHttp + "/desc.xml\r\n\r\n";
-  ssdp.send(rep, de.port, de.address);
+  setTimeout(() => ssdp.send(rep, de.port, de.address), reglage.lente || 0);
 });
 ssdp.bind(portSsdp, "127.0.0.1");
 

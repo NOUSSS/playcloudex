@@ -59,7 +59,7 @@ namespace Cloudex
             return passerelle == null ? null : "http://" + passerelle + "/";
         }
 
-        // Hors du fil de l'interface (10 s au plus quand rien ne répond). ipv6 : essayé si l'IPv4 ne laisse
+        // Hors du fil de l'interface (10 s quand la box ne répond pas). ipv6 : essayé si l'IPv4 ne laisse
         // pas entrer. Une box qui a refusé l'UPnP est quand même essayée : port ouvert à la main, ou PC sans box.
         public static Constat Faire(string code, int externe, int interne, bool ipv6, Action<string> journal)
         {
@@ -67,7 +67,7 @@ namespace Cloudex
             string ipLocale = null;
             try { ipLocale = ConnexionDirecte.IpLocale(); c.Passerelle = Box.Passerelle(ipLocale); }
             catch (Exception) { c.Muet = true; return c; }   // pas de réseau : la réservation le dira
-            try { c.Ouverture = ConnexionDirecte.Ouvrir("TCP", externe, interne, ipLocale, journal); c.IpBox = c.Ouverture.IpExterne; }
+            try { c.Ouverture = ConnexionDirecte.Ouvrir("TCP", externe, interne, ipLocale, journal, c.Passerelle); c.IpBox = c.Ouverture.IpExterne; }
             catch (InvalidOperationException ex) { c.RaisonBox = ex.Message; }
             catch (Exception ex) { c.RaisonBox = "upnp"; journal(ex.Message); }
             var octets = new byte[16];
@@ -176,6 +176,7 @@ namespace Cloudex
         int boxEssai;                            // change à chaque essai, annulation ou passage outre : l'ancien s'arrête
         bool boxPassee, boxIpv6Accepte, boxPrise;
         bool boxLocale;                          // dernier essai : les joueurs arriveraient avec une adresse locale
+        bool boxALaMain;                         // le Worker est entré sans que la box ait rien ouvert : port ouvert à la main
         string boxOutre;                         // « Jouer seul » choisi en prenant la main : pas redemandé au lancement
         string boxIp, boxIp6, boxPour, boxPage;  // adresses vues par le Worker, serveur essayé, page à ouvrir
         DateTime boxQuand;
@@ -247,6 +248,7 @@ namespace Cloudex
                 if (cas != dernier || !montree) foreach (var e in etapes) Journal("[Appli] Ta box, " + e);
                 dernier = cas;
                 if (c != null) { boxIp = c.Joint4 ? c.IpVue : null; boxIp6 = c.Joint6 ? c.Ip6Vue : null; }
+                boxALaMain = c != null && c.Joint4 && o == null;
                 if (c != null && (c.Joint4 || c.Joint6)) boxLocale = c.Locale;
                 if (o != null && (cas != null && cas != "ipv6" || pal)) { var t = Task.Run(() => ConnexionDirecte.Fermer(o)); }
                 else if (o != null) directOuverture = o;
@@ -415,10 +417,26 @@ namespace Cloudex
                 directRaison = null;
                 if (directAvertiPour != "") Journal("[Appli] Tes potes entrent directement chez toi : personne entre vous.");
                 directAvertiPour = "";
+                if (directEtape != null) directEtape = "fini";
                 InfoAdresse("ok", "Adresse prête, tes potes peuvent se connecter.");
+            };
+            // L'adresse seule, avant le reste. ip : celle que la box dit avoir, null sans réponse d'elle.
+            Func<string, Task<bool>> annoncer = async ip =>
+            {
+                var x = new Dictionary<string, object> { { "jeton", j }, { "port", externe }, { "udp", pal } };
+                if (ip != null) x["ip"] = ip;
+                if (boxIp6 != null) x["ip6"] = boxIp6;
+                var d = (await dire(x)).Donnees;
+                bool entre = !fini() && Json.Vrai(d, "direct") && Json.Vrai(d, "joignable");
+                if (entre) entrent();
+                return entre;
             };
             try
             {
+                // Port ouvert à la main : l'adresse n'attend pas une box qui ne répondra sans doute pas.
+                bool annoncee = premier && boxALaMain && await annoncer(null);
+                if (fini()) { if (!portRepris()) FermerDirect(); return; }
+                if (premier) boxALaMain = annoncee;
                 string ipLocale = await Task.Run(() => ConnexionDirecte.IpLocale());
                 var etapes = new List<string>();
                 Box.Ouverture o = null;
@@ -431,13 +449,10 @@ namespace Cloudex
                     directOuverture = o;
                     // Au lancement, Java d'abord : l'adresse n'attend pas le 25565 ni Bedrock, longs à
                     // vérifier. Ils suivent juste après.
-                    if (premier && !pal)
+                    if (premier && !pal && !annoncee)
                     {
-                        var java = new Dictionary<string, object> { { "jeton", j }, { "port", externe }, { "udp", false }, { "ip", o.IpExterne } };
-                        if (boxIp6 != null) java["ip6"] = boxIp6;
-                        var r1 = await dire(java);
+                        await annoncer(o.IpExterne);
                         if (fini()) { if (!portRepris()) FermerDirect(); return; }
-                        if (Json.Vrai(r1.Donnees, "direct") && Json.Vrai(r1.Donnees, "joignable")) entrent();
                     }
                     if (!pal) await OuvrirEnPlus(o, interne, ipLocale, fini, portRepris);
                     if (fini()) { if (!portRepris()) FermerDirect(); return; }
