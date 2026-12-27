@@ -142,7 +142,7 @@ final class Groupes {
     }
 
     void equipes(Player j, Mode m) {
-        if (!pret(j)) return;
+        if (!pret(j) || pvp.travaux.attendre(m.carte, j, () -> equipes(j, m))) return;
         List<List<Player>> c = camps(de(j));
         if (c.get(0).isEmpty() || c.get(1).isEmpty()) { Texte.dire(j, "§cIl faut quelqu'un dans chaque équipe."); return; }
         Combat k = pvp.lancer(m, c, false, 0);
@@ -150,7 +150,7 @@ final class Groupes {
     }
 
     void chacunPourSoi(Player j, Mode m) {
-        if (!pret(j)) return;
+        if (!pret(j) || pvp.travaux.attendre(m.carte, j, () -> chacunPourSoi(j, m))) return;
         List<Player> l = new ArrayList<>(de(j).joueurs());
         Collections.shuffle(l, pvp.hasard);
         List<List<Player>> c = separer(List.of(l));

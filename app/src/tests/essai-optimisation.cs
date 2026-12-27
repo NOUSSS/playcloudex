@@ -1,6 +1,7 @@
 // Essai des optimisations d'office : régions complétées à 4 Ko, démarrage rapide de Paper, réglages de
 // Performances, place sur le disque (Allegement, sous Windows seulement), sauvegardes par différence, mesure
-// de Palworld, pré-génération ; et un site de plugins en panne pendant une création ou un lancement.
+// de Palworld, pré-génération, appels au cloud d'une appli qui ne fait rien ; et un site de plugins en panne pendant
+// une création ou un lancement.
 // Usage : mcs -codepage:utf8 -r:System.IO.Compression.dll -r:System.IO.Compression.FileSystem.dll -r:System.Web.Extensions.dll -out:/tmp/build/essai-optimisation.exe essai-optimisation.cs
 //         mono /tmp/build/essai-optimisation.exe <Cloudex.exe>
 using System;
@@ -53,6 +54,7 @@ static class EssaiOptimisation
             Mesure();
             PreGen(tmp);
             Pannes(tmp);
+            Appels();
             Place(tmp);
         }
         finally { try { Directory.Delete(tmp, true); } catch { } }
@@ -340,6 +342,132 @@ static class EssaiOptimisation
             && debut.Last() == "chunky start", string.Join(" | ", debut));
     }
 
+    // Le fil de la fenêtre, tenu par l'essai : la suite de chaque « await » attend Tourner.
+    class Fil : SynchronizationContext
+    {
+        readonly System.Collections.Concurrent.BlockingCollection<Action> suites = new System.Collections.Concurrent.BlockingCollection<Action>();
+        public override void Post(SendOrPostCallback d, object etat) { suites.Add(() => d(etat)); }
+        public void Tourner(Func<bool> encore)
+        {
+            Action suite;
+            while (encore()) { if (!suites.TryTake(out suite, 30000)) throw new Exception("l'appli attend sans fin"); suite(); }
+        }
+    }
+
+    // Chaque appel compte dans le quota gratuit de Cloudflare, partagé par tout le groupe. La vraie minuterie (TicNuage) d'une
+    // fenêtre jamais montrée, dont l'essai recule les heures notées au lieu d'attendre.
+    static void Appels()
+    {
+        if (Environment.OSVersion.Platform == PlatformID.Win32NT) return;   // la fenêtre demande WebView2 à côté de l'essai
+        const BindingFlags tout = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        var type = T("FenetrePrincipale");
+        var tic = type.GetMethod("TicNuage", tout);
+        object f = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(type);
+        var champs = type.GetFields(tout).Where(c => !c.IsStatic).ToList();
+        foreach (var c in champs.Where(c => c.GetValue(f) == null && c.FieldType.Namespace == "System.Collections.Generic" && c.FieldType.GetConstructor(Type.EmptyTypes) != null)) c.SetValue(f, Activator.CreateInstance(c.FieldType));
+        Action<string, object> mettre = (nom, v) => type.GetField(nom, tout).SetValue(f, v);
+        mettre("moi", Activator.CreateInstance(T("Moi")));
+        mettre("options", Activator.CreateInstance(T("Options"), new object[] { new[] { "x" } }));
+        mettre("ordres", null);   // LesOrdres les range
+        mettre("prochainSignalAcces", DateTime.MaxValue);   // il cherche le pseudo sur ce PC
+
+        var libre = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        libre.Start();
+        string url = "http://127.0.0.1:" + ((IPEndPoint)libre.LocalEndpoint).Port;
+        libre.Stop();
+        int appels = 0;
+        var cloud = new HttpListener();
+        cloud.Prefixes.Add(url + "/");
+        cloud.Start();
+        new Thread(() =>
+        {
+            while (true)
+            {
+                HttpListenerContext c;
+                try { c = cloud.GetContext(); } catch (Exception) { return; }
+                Interlocked.Increment(ref appels);
+                var corps = Encoding.UTF8.GetBytes("{\"generation\":1}");
+                c.Response.OutputStream.Write(corps, 0, corps.Length);
+                c.Response.Close();
+            }
+        }) { IsBackground = true }.Start();
+        var urlDe = T("Connexion").GetField("Url", tout);
+        object avant = urlDe.GetValue(null);
+        var liste = (IList)T("MesServeurs").GetField("Liste", tout).GetValue(null);
+        var fil = new Fil();
+        var filAvant = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(fil);
+        try
+        {
+            urlDe.SetValue(null, url);
+            Action<int> remplir = n =>
+            {
+                liste.Clear();
+                for (int i = 0; i < n; i++)
+                {
+                    object s = Activator.CreateInstance(T("InfosServeur"));
+                    foreach (string c in new[] { "Id", "Nom", "Code" }) s.GetType().GetField(c).SetValue(s, "s" + i);
+                    liste.Add(s);
+                }
+            };
+            Action<int> passer = secondes =>
+            {
+                Func<DateTime, DateTime> recule = d => d.Year < 2000 || d.Year > 9000 ? d : d.AddSeconds(-secondes);
+                foreach (var c in champs)
+                {
+                    if (c.FieldType == typeof(DateTime)) c.SetValue(f, recule((DateTime)c.GetValue(f)));
+                    var lus = c.GetValue(f) as Dictionary<string, Tuple<DateTime, Dictionary<string, object>>>;
+                    if (lus != null) foreach (string k in lus.Keys.ToList()) lus[k] = Tuple.Create(recule(lus[k].Item1), lus[k].Item2);
+                }
+            };
+            Func<int, int> minutes = n =>
+            {
+                int debut = appels;
+                for (int i = 0; i < n * 12; i++)
+                {
+                    tic.Invoke(f, null);
+                    fil.Tourner(() => (bool)type.GetField("autresEnCours", tout).GetValue(f));
+                    passer(5);
+                }
+                return appels - debut;
+            };
+            var compte = new Dictionary<string, int>();
+            foreach (int n in new[] { 2, 12 })
+                foreach (bool vue in new[] { false, true })
+                {
+                    remplir(n);
+                    mettre("pageprete", vue);
+                    compte[n + (vue ? " à l'écran" : " cachés")] = minutes(20);
+                }
+            Cas("appels au cloud : liste cachée, autant qu'à l'écran pour 2 serveurs, au plus le quart pour 12",
+                compte["2 cachés"] >= 2 && compte["2 cachés"] == compte["2 à l'écran"] && compte["12 cachés"] >= 12 && compte["12 cachés"] * 4 <= compte["12 à l'écran"],
+                string.Join(", ", compte.Select(c => c.Key + " : " + c.Value)) + " appels en 20 min, voir AutresARelire (Cloudex.cs)");
+
+            // Liste lue moins souvent : un ordre du site ne se contente pas de ce qu'elle savait.
+            Func<int> deuxOrdres = () =>
+            {
+                int debut = appels;
+                var ordres = new[] { 0, 1 }.Select(i => (System.Threading.Tasks.Task)type.GetMethod("RelirePourOrdre", tout).Invoke(f, new object[] { "s3" })).ToArray();
+                var tous = System.Threading.Tasks.Task.WhenAll(ordres);
+                tous.ContinueWith(x => { }, System.Threading.Tasks.TaskScheduler.FromCurrentSynchronizationContext());   // réveille Tourner
+                fil.Tourner(() => !tous.IsCompleted);
+                return appels - debut;
+            };
+            deuxOrdres();
+            int frais = deuxOrdres();
+            passer(60);
+            int vieux = deuxOrdres();
+            Cas("ordre du site : l'état de son serveur, vieux d'une minute, est relu une fois avant", frais == 0 && vieux == 1, frais + " puis " + vieux + " lectures, voir RelirePourOrdre (Canal.cs)");
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(filAvant);
+            urlDe.SetValue(null, avant);
+            liste.Clear();
+            cloud.Close();
+        }
+    }
+
     // Les sites des plugins, joués ici : chaque adresse https:// de l'appli mène à ce PC.
     class Sites : IWebRequestCreate
     {
@@ -570,6 +698,17 @@ static class EssaiOptimisation
         reduire();
         string dif = Directory.GetFiles(objets, "*.dif").Single(); byte[] abimee = File.ReadAllBytes(dif); abimee[abimee.Length / 2] ^= 1; File.WriteAllBytes(dif, abimee);
         Cas("sauvegardes : une différence abîmée est refusée, jamais rendue fausse", versions.Count(v => Path.GetFileName(dif).StartsWith(Sha(v)) && !fidele(v)) > 0);
+
+        // Piège : les plus anciennes portent une date bien plus tardive, que la réponse prendrait si leur liste était lue.
+        string points = Path.Combine(tmp, "date", "points"); var debut = new DateTime(2026, 11, 10, 12, 59, 0, DateTimeKind.Local);
+        Action<string, DateTime> poser = (nom, date) => File.WriteAllText(Path.Combine(points, nom + ".json"), "{\"date\":" + (long)(date.ToUniversalTime() - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds + ",\"fichiers\":{}}");
+        Directory.CreateDirectory(points);
+        File.WriteAllText(Path.Combine(points, "auto-2026-11-11_20-00-00.json"), "{");
+        poser("auto-2026-11-10_13-00-00", debut);
+        foreach (var nom in new[] { "conflit-2026-11-10_12-58-00", "auto-2026-11-09_22-00-00", "avant-synchro-2026-10-01_08-00-00" }) poser(nom, debut.AddYears(9));
+        object derniere = Appel(s, "Derniere", Path.GetDirectoryName(points));
+        Cas("sauvegardes : la date de la dernière se lit dans la plus récente lisible, sans ouvrir les plus anciennes", debut.Equals(derniere),
+            (derniere ?? "aucune") + " : Derniere tourne sur le fil de la fenêtre, trie les listes par leur nom et s'arrête à la première qui suffit");
     }
     static int Longueur(Array places, int i) { var p = places.GetValue(i); return (int)p.GetType().GetField("Longueur").GetValue(p); }
     static int Debut(Array places, int i) { var p = places.GetValue(i); return (int)p.GetType().GetField("Debut").GetValue(p); }

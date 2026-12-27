@@ -34,9 +34,9 @@ Commentaires, partout : ce que le code ne dit pas, sans récit (`verif-ecrits.mj
 - Une région `.mca` est hachée et envoyée complétée de zéros à un multiple de 4 Ko, comme Paper à
   l'arrêt (`Nuage.Completer`) ; sinon toutes les régions touchées repartent en entier. Pareil dans
   les sauvegardes de ce PC.
-- Une région que le cloud a déjà part par différence (secteurs changés, sha256 vérifié par le Worker) ;
-  au moindre refus, entière. Pas au téléchargement (gain trop faible). Les sauvegardes
-  de ce PC en gardent (`Regions.cs`) : ne plus republier une appli d'avant, elle effacerait les `.dif`.
+- Le cloud garde les régions entières ; une région voyage par ses tronçons changés sur une ligne lente, sinon
+  par ses secteurs changés ; au moindre refus, entière. Les sauvegardes de ce PC gardent des
+  différences (`Regions.cs`) : ne plus republier une appli d'avant, elle effacerait les `.dif`.
 - Passer la main : l'hébergeur envoie sans arrêter ; ne pas remettre l'arrêt avant l'envoi.
 - Ne pas retirer la lecture de l'ancien rangement à un seul serveur (`Migration.Locale`), qui peut rester.
 
@@ -58,7 +58,7 @@ Commentaires, partout : ce que le code ne dit pas, sans récit (`verif-ecrits.mj
   à l'entrée y est un agent de Java (`garde/construire.sh` refait `Garde.jar`), lancé à part si le jeu veut Java 21
   (`Java21`). Côté d'un mod : l'API v3 de Modrinth ; `client_side` (v2) et les modpacks se trompent.
 - Importer une survie (`Mondes.cs`) la copie en `world/`, l'original n'est jamais touché ; Paper la
-  convertit seul au 1er lancement (30 s d'attente en 26.x, d'où 30 min au plus). Version du serveur
+  convertit seul au 1er lancement, sans ses 30 s d'attente (30 min au plus). Version du serveur
   jamais sous celle du monde. La marque « fabric » ne dit pas si le monde a des blocs de mods : on lit
   les tronçons.
 - La pré-génération (Chunky) ne tourne que serveur vide et s'arrête dès qu'un joueur arrive, qu'un
