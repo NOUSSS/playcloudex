@@ -825,7 +825,7 @@
         b.parentNode.after(el("p", { class: "po-note", texte: "Cloudflare s’ouvre sur ton PC : dis oui là-bas." }));
         faire(b, erreur, async () => { await auPc("stockageReconnecter", {}, 660000); lire("stockageLire", 240000); });
       })));
-      blocs.push(el("div", { class: "po-jauges" }, jauge("Mondes gardés", c.mondes, "sur 10 Go gratuits", GRATUIT, c.mondes > GRATUIT ? "environ " + dollars(c.mondes) + " par mois" : ""), jauge("Envois", c.envois, "sur 1 million ce mois", 1e6),
+      blocs.push(el("div", { class: "po-jauges" }, jauge("Mondes gardés", c.mondes, "sur 10 Go gratuits", GRATUIT, c.mondes > GRATUIT ? "Cloudflare te prend environ " + dollars(c.mondes) + " par mois" : ""), jauge("Envois", c.envois, "sur 1 million ce mois", 1e6),
         jauge("Lectures", c.lectures, "sur 10 millions ce mois", 1e7), jauge("Appels du cloud", c.appels, "sur 100 000 aujourd’hui", 1e5)));
       if (p) {
         const ligne = (t, cs) => el("tr", {}, cs.map((x, i) => el(t, { class: i === 1 || i === 2 ? "po-detail" : null }, x)));
