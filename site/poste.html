@@ -280,10 +280,7 @@
     inconnu: "Ouvre Cloudex une fois sur ton PC, puis réessaie. Ensuite, ce ne sera plus nécessaire." };
   async function demanderLien() {
     if (pcPour("inviter")) try { return await auPc("inviter", {}, 8000); } catch (e) { if (e.cle === "droit") throw e; }
-    const demander = () => poster("/api/compte/invitation", { id: S.id }).catch(() => ({}));
-    let r = await demander();
-    // /api/compte remet ce navigateur sur le bon compte dès qu'un de ses PC s'est relié.
-    if (r.erreur === "inconnu") { await fetch("/api/compte").catch(() => {}); r = await demander(); }
+    const r = await poster("/api/compte/invitation", { id: S.id }).catch(() => ({}));
     if (r.ok) return r;
     throw Object.assign(new Error(REFUS_INVITER[r.erreur] || "Le site ne répond pas. Réessaie dans un instant."), { cle: r.erreur });
   }

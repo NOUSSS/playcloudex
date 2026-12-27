@@ -4355,9 +4355,6 @@ export class Coordinateur {
       const vus = new Map();
       for (const code of codes) { const id = serveurDuCode(registre, code); if (id && !vus.has(id)) vus.set(id, { id, code }); }
       return [...vus.values()];
-    }, {
-      lire: async (pc) => ((await lireJson(this.env.SEAU, "registre/comptes-pc/" + pc)) || {}).h || null,
-      noter: (pc, h) => this.env.SEAU.put("registre/comptes-pc/" + pc, JSON.stringify({ h }), { onlyIf: { etagDoesNotMatch: "*" } }),
     }));
   }
   get jeu() { return this.lienJeu || (this.lienJeu = new LienJeu(this.ctx)); }

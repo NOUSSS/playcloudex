@@ -496,11 +496,8 @@ async function compte(req, env, url) {
   }
   if (url.pathname === "/api/compte" && req.method === "GET") {
     if (!temoin(req)) return json({ relie: false }, 200);
-    try {
-      const { session, duree, ...j } = await (await versJeu(req, env, "/site/compte", { headers: { "x-suivre": "1" } })).json(), r = json(j, 200);
-      if (session) r.headers.append("Set-Cookie", poserCookie(session, duree));
-      return r;
-    } catch (e) { return json({ erreur: "serveurs" }, 502); }
+    try { return json(await (await versJeu(req, env, "/site/compte")).json(), 200); }
+    catch (e) { return json({ erreur: "serveurs" }, 502); }
   }
   // Les connexions au site de ce compte (écran Sécurité, poste.html).
   if (url.pathname === "/api/compte/securite" && req.method === "GET") {
