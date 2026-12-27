@@ -46,7 +46,7 @@
 - Offre gratuite de Cloudflare : 10 ms de calcul par requête dans un Worker. Une route qui décompresse,
   vérifie ou dessine passe par `calculer` (liaison `CALCUL_A_PART` : installations guidées, et `offreGratuite` dans `reglages.json`).
   Sans elle, un vrai compte gratuit tolère quelques lectures de Palworld, puis répond 502.
-  Les tronçons y passent même sans elle : jusqu'à 2 s de calcul par région, sur les 30 s d'un Durable Object.
+  Les tronçons y passent même sans elle : jusqu'à 2 s par région, sur les 30 s d'un Durable Object.
   Pour simuler le gratuit sur un compte payant, `cpu_ms: 10` coupe aussi les Durable Objects : y mettre le Worker seul.
 - `wrangler dev` ne marche pas (R2 local en erreur) : se teste dans Node, R2 et Durable Objects en
   mémoire (`app/src/tests/banc-worker.mjs` et les autres bancs). `miniflare@4`, dans un dossier hors
