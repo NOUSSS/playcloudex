@@ -4961,7 +4961,7 @@ namespace Cloudex
             }
             // En ligne avant d'être au cloud : l'envoi laisse de la place aux joueurs sur la ligne, sauf si un pote attend la main.
             Nuage.Cadence.Oublier();
-            Nuage.Cadence.Menager = () => sync.Local == null && etat == Etat.EnLigne && !transfert;
+            Nuage.Cadence.Joueurs = () => sync.Local == null && etat == Etat.EnLigne && !transfert ? Math.Max(1, joueurs.Count) : 0;
             premierEnvoi = FinirPremierEnvoi(sync, envoi, j);
             return true;
         }

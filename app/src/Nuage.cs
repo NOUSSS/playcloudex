@@ -749,12 +749,12 @@ namespace Cloudex
             });
         }
 
-        // Un envoi qui prend toute la ligne montante fait attendre le jeu derrière lui dans la box. Tant que Menager le dit,
-        // il laisse au jeu 30 % de ce que la ligne vient de donner, et au moins Reserve ; débit pas encore connu : pas de limite.
+        // Un envoi qui prend toute la ligne montante fait attendre le jeu derrière lui dans la box. Tant que Joueurs n'est
+        // pas 0, il laisse au jeu 30 % de ce que la ligne vient de donner, et au moins Reserve par joueur ; débit pas encore connu : pas de limite.
         public static class Cadence
         {
-            public static volatile Func<bool> Menager = () => false;
-            const double Reserve = 200000, Plancher = 50000;   // octets par seconde : ce que prend un joueur qui explore, et le moins que l'envoi garde
+            public static volatile Func<int> Joueurs = () => 0;
+            const double Reserve = 200000, Plancher = 50000;   // octets par seconde : ce que prend un joueur qui explore, et le moins que l'envoi garde (ou 20 %)
             const double Pause = 3;     // secondes sans rien écrire au début de la limite : ce qui attend déjà dans la box finit de partir
             const double Fenetre = 5;   // secondes. Trois avant de limiter ; la première ne compte pas, elle remplit les tampons de Windows.
             static readonly System.Diagnostics.Stopwatch horloge = System.Diagnostics.Stopwatch.StartNew();
@@ -763,12 +763,13 @@ namespace Cloudex
             static bool limitee;
             static int fenetres;
 
-            public static int Bloc { get { return Menager() ? 16 * 1024 : BlocEnvoi; } }
+            public static int Bloc { get { return Joueurs() > 0 ? 16 * 1024 : BlocEnvoi; } }
 
             public static void Attendre(int bloc)
             {
                 double attente = 0;
-                bool menager = Menager();
+                int joueurs = Joueurs();
+                bool menager = joueurs > 0;
                 lock (verrou)
                 {
                     double t = horloge.Elapsed.TotalSeconds, duree = t - debut;
@@ -786,7 +787,7 @@ namespace Cloudex
                     {
                         if (libre == 0) libre = t + Pause;
                         attente = Math.Max(0, libre - t);
-                        libre = Math.Max(libre, t) + bloc / Math.Max(debit - Math.Max(0.3 * debit, Reserve), Plancher);
+                        libre = Math.Max(libre, t) + bloc / Math.Max(debit - Math.Max(0.3 * debit, joueurs * Reserve), Math.Max(0.2 * debit, Plancher));
                     }
                 }
                 if (attente > 0) Thread.Sleep((int)(attente * 1000));
