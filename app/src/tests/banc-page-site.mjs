@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import fs from "node:fs";
 import { fauxSite } from "./faux-site.mjs";
 import { enMorceaux, tour } from "./morceaux.mjs";
-import { attendre, dessiner, fixe, jusqua, suivre } from "./attente.mjs";
+import { attendre, dessiner, fixe, jusqua, laisserPasser, suivre } from "./attente.mjs";
 
 const depot = process.argv[2], captures = process.argv[3] || null;
 let chromium;
@@ -69,7 +69,7 @@ for (const appli of [true, false]) {
   const lus = async () => { await p.goto("about:blank"); await p.goto(B + "/pal"); await attendre(p); return p.evaluate(() => ({ dedans: document.querySelectorAll("[data-m]").length, gardes: document.querySelectorAll('script[src^="/m/"], link[href^="/m/"]').length, recus: performance.getEntriesByType("resource").filter((r) => r.name.includes("/m/") && r.transferSize).length, cartes: document.querySelectorAll("#cartes > li:not(.squelette)").length })); };
   const avant = await lus();
   if (appli) await p.waitForFunction(() => [...document.querySelectorAll("[data-m]")].every((e) => document.cookie.includes(e.dataset.m)), null, { timeout: 20000 }).catch(() => {});
-  else await p.waitForTimeout(4000);
+  else await laisserPasser(p, 4000, "RETENIR (site/worker.js), qui range les morceaux après le chargement");
   const apres = await lus();
   if (appli) {
     verifie("fenêtre Cloudex, page déjà vue : ses gros styles et scripts viennent du navigateur, et elle s'affiche pareil", avant.dedans > 1 && apres.dedans === 0 && apres.gardes === avant.dedans && apres.recus === 0 && apres.cartes === avant.cartes && !erreurs.length, { avant, apres, erreurs });
