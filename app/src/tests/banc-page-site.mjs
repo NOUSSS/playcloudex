@@ -689,6 +689,19 @@ for (const largeur of [1300, 390]) {
   lien.send(JSON.stringify({ t: "pcs", pcs: [{ ...pc, ouvert: true }] })); demandes.length = 0; await attendre(p);
   await p.locator("#poInviter").click(); await f.waitFor();
   verifie("inviter, PC coupé net, " + largeur + " px : le site prend le relais", (await f.innerText()).includes("#invite/ABCD-EFGH-JKMN") && demandes.join() === "pc,survie", demandes);
+  // Aucun PC de ce compte ne s'est relié : Cloudex rouvre la page sur le compte de ce PC, et le lien s'y affiche. Une seule fois.
+  await f.locator("button", { hasText: "Fermer" }).click();
+  lien.send(JSON.stringify({ t: "pcs", pcs: [pc] })); reponse = { ok: false, erreur: "inconnu" }; await attendre(p);
+  const voulu = () => p.evaluate(() => localStorage.getItem("cloudex-heberger")), appels = [], cdp = await c.newCDPSession(p);
+  await cdp.send("Page.enable"); cdp.on("Page.frameRequestedNavigation", (e) => appels.push(e.url));
+  await p.locator("#poInviter").click(); await f.locator("li", { hasText: "La page se rouvre" }).waitFor();
+  const garde = await voulu();
+  await p.evaluate((v) => addEventListener("pagehide", () => localStorage.setItem("cloudex-heberger", v)), garde);
+  reponse = { ok: true, code: "ABCD-EFGH-JKMN", motDePasse: null }; await p.goto(B + "/survie"); await f.waitFor();
+  const affiche = await f.innerText(), reste = await voulu();
+  await p.evaluate((v) => addEventListener("pagehide", () => localStorage.setItem("cloudex-heberger", v)), garde);
+  reponse = { ok: false, erreur: "inconnu" }; await p.goto(B + "/survie"); await p.locator("text=reconnecte-toi depuis Mon compte").waitFor();
+  verifie("inviter, navigateur sur un autre compte, " + largeur + " px : la page rouverte montre le lien, sans rouvrir Cloudex en boucle", JSON.parse(garde)[2] === "inviter" && affiche.includes("#invite/ABCD-EFGH-JKMN") && !reste && !(await f.count()) && appels.filter((x) => x.startsWith("cloudex:")).map((x) => x.split("@")[0]).join() === "cloudex://relier/survie", { garde, affiche, reste, appels });
   await c.close();
 }
 

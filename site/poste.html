@@ -277,19 +277,21 @@
   }
   // PC allumé : lui, qui tient compte d'un lien tout juste changé. Fermé, ou coupé net et encore dit ouvert : le site, qui vérifie aussi la permission.
   const REFUS_INVITER = { session: "Tu n’es plus connecté. Recharge la page.", serveur: "L’invitation de ce compte pour ce serveur ne marche plus. Demande un nouveau lien à l’admin.",
-    inconnu: "Ouvre Cloudex une fois sur ton PC, puis réessaie. Ensuite, ce ne sera plus nécessaire." };
+    inconnu: "Ouvre Cloudex sur ton PC, puis, ici, reconnecte-toi depuis Mon compte." };
   async function demanderLien() {
     if (pcPour("inviter")) try { return await auPc("inviter", {}, 8000); } catch (e) { if (e.cle === "droit") throw e; }
     const r = await poster("/api/compte/invitation", { id: S.id }).catch(() => ({}));
     if (r.ok) return r;
     throw Object.assign(new Error(REFUS_INVITER[r.erreur] || "Le site ne répond pas. Réessaie dans un instant."), { cle: r.erreur });
   }
-  async function inviter(b) {
+  async function inviter(b, repris) {
     if (!C.ctx().peut("inviter")) return C.refuser("inviter");
     const erreur = zoneErreur();
-    let refuse = false;
-    const r = await faire(b, erreur, () => demanderLien().catch((e) => { refuse = e.cle === "droit"; throw e; }));
-    if (!r) return refuse ? C.refuser("inviter") : dire(erreur.textContent, true);
+    let refus;
+    const r = await faire(b, erreur, () => demanderLien().catch((e) => { refus = e.cle; throw e; }));
+    // Aucun PC de ce compte ne s'est relié : ce navigateur est souvent sur un autre compte que ce PC, qui rouvre la page sur le sien.
+    if (refus === "inconnu" && !repris && !telephone && !dansCloudex) return ouvrirCloudex(true, false, true);
+    if (!r) return refus === "droit" ? C.refuser("inviter") : dire(erreur.textContent, true);
     const f = montrerInvitation(r, "Inviter", "Avec ce lien, ton pote voit l’adresse du serveur et peut l’héberger à son tour.");
     if (pcPour("lienChanger")) { const c = bouton("Changer le lien", "", () => changerLien(f)); c.style.marginRight = "auto"; f.querySelector(".pl-fin").prepend(c); }
   }
@@ -347,10 +349,10 @@
   const CHEZ = "{{CHEZ}}", VOULU = "cloudex-heberger", DUREE = 6e5;
   const libre = () => { const d = S.donnees(); return !!d && !d.hebergeur; };
   // « Héberger » demandé avant que Cloudex soit là : la première page connectée le fait, une seule fois.
-  const vouloir = () => { if (libre()) localStorage.setItem(VOULU, JSON.stringify([S.id, Date.now()])); };
+  const vouloir = (quoi) => { if (quoi || libre()) localStorage.setItem(VOULU, JSON.stringify([S.id, Date.now(), quoi])); };
   const oublier = () => localStorage.removeItem(VOULU);
-  // connecter : « Se connecter », sans héberger. installer : l'invitation vient d'être collée, le téléchargement part.
-  function ouvrirCloudex(connecter, installer) {
+  // connecter : « Se connecter », sans héberger. installer : l'invitation vient d'être collée, le téléchargement part. invite : la page rouverte montre le lien.
+  function ouvrirCloudex(connecter, installer, invite) {
     const visiteur = html.classList.contains("pl-visiteur"), code = (localStorage.getItem("cloudex-code-" + S.id) || "").trim().toUpperCase().replace(/[^0-9A-Z]+/g, "-"), heberge = !connecter && libre();
     const lien = (relier) => "cloudex://" + (relier ? "relier/" : "fond/") + S.id + (CHEZ || (code && /^[a-z0-9.-]+$/.test("{{SITE}}") ? "@{{SITE}}" : "")) + (code ? "?code=" + encodeURIComponent(code) : "");
     oublier();
@@ -359,8 +361,8 @@
     const PATIENCE = 25, enMaj = (p) => (p.ouvert ? !!(p.etat && p.etat.maj) : p.parti === "maj" && Date.now() - p.vu < 3e5);
     let ecran = "", attend = 0, majVue = false, etapesVues = "";
     // rouvre : Cloudex rouvre la page, connectée au compte de ce PC. Aussi pour « Réessayer » : ce navigateur est peut-être sur un autre compte.
-    let rouvre = visiteur;
-    const appeler = () => { attend = 0; erreur.textContent = ""; if (heberge) vouloir(); montrer("ouvre"); location.href = lien(rouvre); };
+    let rouvre = visiteur || invite;
+    const appeler = () => { attend = 0; erreur.textContent = ""; if (heberge) vouloir(); else if (invite) vouloir("inviter"); montrer("ouvre"); location.href = lien(rouvre); };
     const pcEnMaj = () => C.ctx().pcs.find((x) => enMaj(x) && x.serveurs.includes(S.id));
     function etapes() {
       const p = pcEnMaj(), g = p && p.ouvert && p.etat.progression;
@@ -438,7 +440,7 @@
       oublier();   // la suite se passe dans Cloudex
       montrer("installe");
     }
-    let tour = 0;
+    let tour = 0, ailleurs = 0;
     const guet = setInterval(async () => {
       const h = (S.donnees() || {}).hebergeur;
       if (heberge && h && !visiteur && !suivi) return f.close();   // la page montre déjà qui héberge
@@ -447,11 +449,12 @@
       if (ecran === "bloque" && pcEnMaj()) montrer("ouvre");   // il est venu tard, et se met à jour
       if (ecran === "ouvre" && f.querySelector(".po-etapes")) { etapes(); if (++attend >= PATIENCE) montrer("bloque"); }
       // Pas pendant sa mise à jour : il se relance, et refuserait d'héberger.
-      if (!visiteur) { if (C.ctx().pcs.some((p) => p.ouvert && p.etat && !p.etat.maj && p.serveurs.includes(S.id))) { f.close(); if (!html.classList.contains("pl")) location.reload(); else if (heberge) heberger(); return; } }
+      // Inviter : la page qu'il rouvre passe devant celle-ci, et montre le lien.
+      if (!visiteur) { if (C.ctx().pcs.some((p) => p.ouvert && p.etat && !p.etat.maj && p.serveurs.includes(S.id))) { if (invite) return quitter("ailleurs", "Ça continue dans l’autre onglet", el("p", { texte: FERMER })); f.close(); if (!html.classList.contains("pl")) location.reload(); else if (heberge) heberger(); return; } }
       // Cloudex a ouvert la page connectée dans un autre onglet : tout se suit là-bas.
       if (++tour % 3) return;
-      const connus = C.ctx().pcs.map((p) => p.pc);
-      try { const j = await (await fetch("/api/compte")).json(); if (j.relie && (visiteur || (j.pcs || []).some((p) => p.ouvert && p.serveurs.includes(S.id) && !connus.includes(p.pc)))) quitter("ailleurs", "Ça continue dans l’autre onglet", el("p", { texte: FERMER })); } catch (e) {}
+      // Un PC gardé par les deux comptes a le même nom des deux côtés : ouvert là-bas, fermé ici, deux fois de suite.
+      try { const j = await (await fetch("/api/compte")).json(); ailleurs = j.relie && (j.pcs || []).some((p) => p.ouvert && p.serveurs.includes(S.id) && !C.ctx().pcs.some((x) => x.pc === p.pc && x.ouvert)) ? ailleurs + 1 : 0; if (j.relie && (visiteur || ailleurs > 1)) quitter("ailleurs", "Ça continue dans l’autre onglet", el("p", { texte: FERMER })); } catch (e) {}
     }, 1000);
     f.addEventListener("close", () => { clearInterval(guet); oublier(); });
     if (installer) { montrer("choix"); telecharger(f.querySelector(".pl-fin button:last-child")); }
@@ -463,6 +466,7 @@
     let v; try { v = JSON.parse(localStorage.getItem(VOULU)); } catch (e) {}
     if (!v || v[0] !== S.id || !html.classList.contains("pl")) return;
     if (Date.now() - v[1] > DUREE) return oublier();
+    if (v[2] === "inviter") { oublier(); return void setTimeout(() => inviter(document.getElementById("poInviter"), true)); }
     // Oublié seulement une fois fait : une mise à jour de Cloudex peut le relancer entre-temps, et sa fenêtre avec.
     let fin = Date.now() + 30000, maj = false;
     const guet = setInterval(() => {
