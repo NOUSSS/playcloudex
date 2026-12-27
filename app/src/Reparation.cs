@@ -885,7 +885,7 @@ namespace Cloudex
             foreach (var d in Json.Dico(r, "domaines") ?? new Dictionary<string, object>())
                 if (!(d.Value is bool && (bool)d.Value)) Journal("[Appli] Le domaine " + d.Key + " n'a pas pu être relié : relie-le de nouveau dans les réglages.");
             NuageOk();
-            Journal("[Appli] Liste des serveurs refaite. À revoir dans la gestion : la durée des sauvegardes (remise à 90 jours) et, si tu en avais, les pages privées et les joueurs cachés.");
+            Journal("[Appli] Liste des serveurs refaite. À revoir dans la gestion : les retours en arrière (remis à 30 jours) et, si tu en avais, les pages privées et les joueurs cachés.");
             // Le stockage effacé a pu emporter les mondes : chaque serveur montre alors son propre bouton.
             foreach (var s in serveurs)
             {

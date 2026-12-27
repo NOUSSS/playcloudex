@@ -349,7 +349,7 @@ namespace Cloudex
                     {
                         if (jeu)
                         {
-                            foreach (var d in new[] { Palworld.Dossier, Palworld.DossierSteamCmd }) if (Directory.Exists(d)) Directory.Delete(d, true);
+                            Palworld.Desinstaller();
                             return null;
                         }
                         string non = s == null ? null : Place.Refus(sync, s.Code);

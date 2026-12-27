@@ -4609,7 +4609,7 @@ namespace Cloudex
                     }
                 }
                 catch (Exception ex) { erreur = ex.Message; }
-                foreach (var p in points.Where(p => !desactives && (p.Generation <= 0 || !dansLeCloud.Contains(p.Generation))))
+                foreach (var p in points.Where(p => !(desactives && p.Sorte == "auto") && (p.Generation <= 0 || !dansLeCloud.Contains(p.Generation))))
                     liste.Add(new Dictionary<string, object>
                     {
                         { "id", "p:" + p.Nom }, { "date", p.Date }, { "par", p.Par }, { "cloud", false }, { "pc", true },
@@ -4657,7 +4657,7 @@ namespace Cloudex
         async void RevenirA(string id)
         {
             if (!Peut("sauvegardes")) PosterRetour(SansDroit("sauvegardes"));
-            else if (actuel != null && actuel.Retours == 0) PosterRetour("les retours en arrière sont désactivés sur ce serveur");
+            else if (actuel != null && actuel.Retours == 0 && (id ?? "").StartsWith("g:")) PosterRetour("les retours en arrière sont désactivés sur ce serveur");
             else if (ConfianceAFaire()) AvecConfiance(() => RevenirA(id), PosterRetour);
             else if (actuel != null && !apercu && !string.IsNullOrEmpty(id) && Mode() == "moi") RevenirEnHebergeant(id);
             else PosterRetour(await FaireRetour(id));
@@ -6037,6 +6037,7 @@ namespace Cloudex
         async void PrendreRelais()
         {
             if (relais || etat != Etat.Arrete || jeton != null || majEnCours || actuel == null) return;
+            if (liberationEnCours) { alerte = "Cloudex libère de la place sur ce PC. Réessaie dans un instant."; EnvoyerEtat(); return; }
             if (!AvoirPseudo()) return;
             if (!Peut("heberger")) { alerte = Interdit("heberger"); EnvoyerEtat(); return; }
             if (!MajAppli.Installee()) { alerte = "Attends la fin de la mise à jour de l'appli avant de prendre la main."; EnvoyerEtat(); return; }
@@ -6073,7 +6074,7 @@ namespace Cloudex
         // a. Il n'arrête son serveur qu'ensuite.
         async void Precharger()
         {
-            if (!relais || prechargeEnCours || jeton != null) return;
+            if (!relais || prechargeEnCours || jeton != null || liberationEnCours) return;
             if (prechargeImpossible) { DireRenoncement(); return; }
             var sync = synchro;
             long generation = Json.Nombre(distant, "generation");

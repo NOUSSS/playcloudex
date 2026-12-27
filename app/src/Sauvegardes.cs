@@ -240,8 +240,14 @@ namespace Cloudex
             catch (UnauthorizedAccessException) { return null; }
         }
 
+        static bool DuCloud(string dossier, string nom)
+        {
+            try { return PointSauvegarde.Depuis("", Json.Lire(Path.Combine(Points(dossier), nom + ".json"))).Generation > 0; }
+            catch { return false; }
+        }
+
         // Garde un mois les 3 dernières parties mises de côté de chaque sorte. Les fins de partie d'une appli d'avant
-        // partent : le cloud a ces mondes. Puis efface les contenus que plus aucune sauvegarde ne cite. Si une
+        // partent, si le cloud a eu ce monde. Puis efface les contenus que plus aucune sauvegarde ne cite. Si une
         // sauvegarde ne se lit pas, aucun contenu n'est effacé : on ne sait pas lesquels elle cite.
         static void Trier(string dossier)
         {
@@ -250,7 +256,7 @@ namespace Cloudex
             string limite = DateTime.Now.AddDays(-JoursGardes).ToString(FormatDate, CultureInfo.InvariantCulture);
             foreach (var sorte in Sortes)
                 foreach (var ancien in noms.Where(n => SorteDe(n) == sorte).OrderByDescending(n => n, StringComparer.Ordinal)
-                             .Where((n, i) => sorte == Auto || i >= Garder || string.CompareOrdinal(n.Substring(sorte.Length + 1), limite) < 0).ToList())
+                             .Where((n, i) => (sorte == Auto && DuCloud(dossier, n)) || i >= Garder || string.CompareOrdinal(n.Substring(sorte.Length + 1), limite) < 0).ToList())
                 {
                     try { File.Delete(Path.Combine(Points(dossier), ancien + ".json")); }
                     catch { }

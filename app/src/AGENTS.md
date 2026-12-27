@@ -32,13 +32,11 @@ Commentaires, partout : ce que le code ne dit pas, sans récit (`verif-ecrits.mj
 
 - Jamais d'écriture du monde sans le verrou, que tient le Worker (un seul hébergeur à la fois).
 - Une région `.mca` est hachée et envoyée complétée de zéros à un multiple de 4 Ko, comme Paper à
-  l'arrêt (`Nuage.Completer`) ; sinon toutes les régions touchées repartent en entier. Pareil dans
-  les sauvegardes de ce PC.
+  l'arrêt (`Nuage.Completer`) ; sinon toutes les régions touchées repartent en entier.
 - Une région que le cloud a déjà part par différence (secteurs changés, sha256 vérifié par le Worker) ;
-  au moindre refus, entière. Pas au téléchargement (gain trop faible). Les sauvegardes
-  de ce PC en gardent (`Regions.cs`) : ne plus republier une appli d'avant, elle effacerait les `.dif`.
-- Rien en double sur le PC : hors du monde lui-même, `sauvegardes/` ne garde que ce que le cloud n'a pas (deux PC en même
-  temps, retour en arrière). Un monde ne quitte ce PC (`Place`) que si le cloud l'a entier, ou après l'avoir dit.
+  au moindre refus, entière. Pas au téléchargement (gain trop faible).
+- `sauvegardes/` ne garde que ce que le cloud n'a pas, régions complétées et par différence (`Regions.cs`) : une appli
+  d'avant effacerait les `.dif`. Un monde ne quitte ce PC (`Place`) que si le cloud l'a entier.
 - Passer la main : l'hébergeur envoie sans arrêter ; ne pas remettre l'arrêt avant l'envoi.
 - Ne pas retirer la lecture de l'ancien rangement à un seul serveur (`Migration.Locale`), qui peut rester.
 

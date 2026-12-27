@@ -37,6 +37,8 @@ const accord = new Set(((/OrdresAvecAccord = new HashSet<string> \{([^}]*)\}/.ex
 const perdus = ordres.filter((o) => accord.has(o) === SANS_LANCER.has(o));
 dire("ordres du site (" + ordres.length + ")", ordres.length > 40 && ["heberger", "prendre", "packInstaller", "sauvegardeRevenir", "reparer"].every((o) => accord.has(o)) && !perdus.length,
   perdus + " : s'il lance ou pose quelque chose d'un serveur, dans OrdresAvecAccord (Canal.cs) ; sinon dans SANS_LANCER, ici");
+const relayes = new Set([.../^const ORDRES = \{([\s\S]*?)\n\};/m.exec(readFileSync(depot + "/app/src/worker/canal.js", "utf8"))[1].matchAll(/(\w+): \{/g)].map((m) => m[1])), sourds = ordres.filter((o) => !relayes.has(o));
+dire("ordres relayés par le cloud (" + relayes.size + ")", !sourds.length, sourds + " : à ajouter à ORDRES (worker/canal.js), sinon le site répond « Ça n'existe pas encore »");
 // Programmes lancés : ceux du dossier d'un serveur après LancementRefuse, les autres sans rien y lire.
 const LANCEURS = ("LancerServeur LancerGarde Lancer PremierLancement Creer Tour LancerInstalleur LancerSteamCmd Commande OuvrirParefeu SuivreRelier OuvrirPageBox "
   + "Main MessageRecu OuvrirLien OuvrirCloudflare ActionDomaine VerifierMaj LienSuivi OuvrirGroupe").split(" ");

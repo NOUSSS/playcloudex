@@ -223,21 +223,26 @@ verifie("ménage : l'objet cité par la version publiée entre-temps est toujour
 await menage();
 verifie("ménage suivant : l'objet de l'appli que rien ne cite est effacé, les autres restent", !objets.has("appli/objets/" + hC) && objets.has("appli/objets/" + hB) && objets.has("appli/objets/" + hA), [...objets.keys()].filter((k) => k.startsWith("appli/objets/")));
 
-// Générations gardées ; /mondes montre déjà ce que le ménage gardera.
+// Générations gardées : comptées en temps de jeu, et ce que /mondes montre survit au ménage qui suit.
 {
   const maintenant = Date.now(), min = 60000, jour = 86400000;
-  const poser = (n, quand) => { const k = "garde/mondes/" + n + ".json"; objets.set(k, { v: '{"fichiers":{}}', etag: "g" + n, quand: new Date(quand) }); };
-  for (let i = 0; i < 150; i++) poser(1000 + i, maintenant - (149 - i) * 2 * min);       // partie de 5 h qui finit maintenant
+  const poser = (n, quand, retour) => { const k = "garde/mondes/" + n + ".json"; objets.set(k, { v: '{"fichiers":{}}', etag: "g" + n, quand: new Date(quand), meta: retour ? { retour: "1" } : {} }); };
   for (let i = 0; i < 40; i++) poser(900 + i, maintenant - 3 * jour + i * 2 * min);     // il y a 3 jours
-  const coord = env.COORD.get("garde");
+  for (let i = 0; i < 145; i++) poser(1000 + i, maintenant - jour - (144 - i) * 2 * min, i === 130);   // près de 5 h hier
+  for (let i = 145; i < 150; i++) poser(1000 + i, maintenant - (149 - i) * 2 * min);       // relancé il y a 8 minutes
+  const coord = env.COORD.get("garde"), numeros = () => [...objets.keys()].filter((k) => k.startsWith("garde/mondes/")).map((k) => parseInt(k.split("/").pop())).sort((a, b) => b - a);
   const vues = (await (await coord.fetch(new Request("https://coordinateur/mondes", { headers: { "x-salon": "garde" } }))).json()).generations.map((g) => g.generation);
   await menage();
-  const restes = [...objets.keys()].filter((k) => k.startsWith("garde/mondes/")).map((k) => parseInt(k.split("/").pop())).sort((a, b) => b - a);
-  const quand = (n) => maintenant - (1149 - n) * 2 * min, tranche = (n) => Math.floor(quand(n) / (120 * min)), avant = restes.filter((n) => quand(n) < maintenant - 10 * min);
+  const restes = numeros(), trous = [...Array(149).keys()].map((i) => 1000 + i).filter((n) => !vues.some((v) => v <= n && n - v < (1149 - n <= 45 ? 15 : 60)));
   verifie("ménage : les 10 dernières minutes restent", [0, 1, 2, 3, 4].every((i) => restes.includes(1149 - i)), restes);
-  verifie("ménage : avant elles, une seule par tranche de 2 h, sur 5 h de jeu", new Set(avant.map(tranche)).size === avant.length && restes.includes(1000 + [...Array(150).keys()].findLastIndex((i) => tranche(1000 + i) === tranche(1000))), restes);
+  verifie("ménage : relancer le lendemain laisse un point par demi-heure de jeu, puis un par 2 h", !trous.length && restes.length < 20, { trous, restes });
+  verifie("ménage : le monde d'avant un retour en arrière reste", vues.includes(1129) && restes.includes(1129), restes);
   verifie("ménage : plus rien d'il y a 3 jours", !restes.some((n) => n < 1000), restes);
-  verifie("/mondes montre exactement ce que le ménage garde", vues.join() === restes.join(), { vues: vues.length, restes: restes.length });
+  // Une sauvegarde choisie, le serveur s'arrête et publie : elle est toujours là.
+  for (let i = 150; i < 160; i++) poser(1000 + i, maintenant);
+  for (const [k, o] of objets) if (k.startsWith("garde/")) o.quand = new Date(o.quand - 9 * min);
+  await menage();
+  verifie("ménage : une sauvegarde montrée dix envois plus tôt n'est pas partie", vues.every((n) => numeros().includes(n)), { vues, apres: numeros() });
 }
 
 // Place des serveurs (/admin/stockage) et « Retours en arrière » de chacun (/retours). Une génération par jour depuis 60
@@ -252,7 +257,7 @@ verifie("ménage suivant : l'objet de l'appli que rien ne cite est effacé, les 
   objets.set("place/objets/" + h(0), { v: "x", etag: "o", quand: new Date(midi - 60 * jour), taille: 1000 });
   const poser = () => { for (let j = 1; j <= 60; j++) generation(100 - j, midi - (j - 1) * jour, 100 - j); };
   poser();
-  for (let i = 0; i < 3; i++) generation(200 + i, Date.now() - (3 - i) * 1000, 200);
+  for (let i = 0; i < 3; i++) generation(500 + i, Date.now() - (3 - i) * 1000, 200);
   const code = registre().serveurs.place.code, chez = { ...admin, "x-salon": id };
   const choisir = async (retours, entetes = chez) => { const r = await appel("/retours", { methode: "POST", entetes, corps: { retours } }); await Promise.all(elagages); return r; };
   const restes = () => [...objets.keys()].filter((k) => k.startsWith("place/objets/")).length;
@@ -267,11 +272,10 @@ verifie("ménage suivant : l'objet de l'appli que rien ne cite est effacé, les 
   verifie("retours : l'appli ne propose que les versions gardées", await vues() === 3 + ages(7), await vues());
   r = await choisir(0);
   const prise = (pour) => appel("/prendre", { methode: "POST", entetes: chez, corps: { machine: "PC-1", pseudo: "Alex", pour } });
-  const refusee = await prise("sauvegardes");
-  verifie("retours désactivés : rien à proposer, un retour est refusé, le monde reste", r.j.retours === 0 && await vues() === 0 && refusee.statut === 409 && refusee.j.refusDroit === "sauvegardes" && restes() === 2, [r, refusee, restes()]);
-  await choisir(1);
   const permise = await prise("sauvegardes");
-  verifie("retours remis : un retour est de nouveau possible", permise.statut === 200 && permise.j.ok, permise);
+  verifie("retours désactivés : rien à proposer, le monde reste, réparer ou reprendre une partie mise de côté se peut encore", r.j.retours === 0 && await vues() === 0 && permise.statut === 200 && permise.j.ok && restes() === 2, [r, permise, restes()]);
+  verifie("retours : la place du serveur est recomptée tout de suite", (await place()).serveurs.find((x) => x.id === id).versions[30] === undefined, (await place()).serveurs);
+  await choisir(1);
   await appel("/liberer", { methode: "POST", entetes: chez, corps: { jeton: permise.j.jeton } });
   r = await choisir(3);
   const sansDroit = await choisir(0, { "x-code": code });
@@ -307,7 +311,7 @@ verifie("ménage suivant : l'objet de l'appli que rien ne cite est effacé, les 
   await SEAU.put("longue/objets/" + h(99), "x");   // un envoi en cours, pas encore publié
   await appel("/liberer", { methode: "POST", entetes: ent, corps: { jeton } });
   await Promise.all(elagages);
-  verifie("partie d'une heure : jamais plus de 20 versions gardées, 7 au plus à la fin", r.statut === 200 && plus <= 20 && la("mondes") <= 7, { plus, fin: la("mondes") });
+  verifie("partie d'une heure : jamais plus de 25 versions gardées, 13 au plus à la fin", r.statut === 200 && plus <= 25 && la("mondes") <= 13, { plus, fin: la("mondes") });
   verifie("partie : les objets partent avec leurs versions, pas ceux d'un envoi en cours", la("objets") === la("mondes") + 1 && objets.has("longue/objets/" + h(99)) && objets.has("longue/objets/" + h(30)), { objets: la("objets"), mondes: la("mondes") });
 }
 

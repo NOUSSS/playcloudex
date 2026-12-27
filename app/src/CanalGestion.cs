@@ -230,7 +230,8 @@ namespace Cloudex
             var s = actuel;
             if (!a.ContainsKey("retours")) throw new OrdreRefuse("Ce choix n'existe pas.");
             var r = await Task.Run(() => Nuage.Appeler("POST", "/retours", new Dictionary<string, object> { { "retours", Json.Nombre(a, "retours") } }, null, null, 15000, s.Code));
-            if (Json.Texte(r.Donnees, "refusDroit") != null) throw new OrdreRefuse(Interdit("reglages"), "droit");
+            string droit = Json.Texte(r.Donnees, "refusDroit");
+            if (droit != null) throw new OrdreRefuse(Interdit(droit), "droit");
             if (!r.Ok) throw new OrdreRefuse("Le cloud n'a pas pris en compte ce choix (" + r.Code + ").");
             s.MajDepuis(r.Donnees);
             MesServeurs.Enregistrer();

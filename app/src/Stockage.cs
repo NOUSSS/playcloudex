@@ -46,7 +46,10 @@ namespace Cloudex
             var r = Nuage.Appeler("GET", "/etat", null, null, null, 15000, code);
             if (!r.Ok) return "le cloud ne répond pas. Réessaie dans un instant";
             long ici = sync.Local == null ? 0 : sync.Local.Generation, cloud = Json.Nombre(r.Donnees, "generation");
-            return cloud <= 0 || cloud < ici || Json.Nombre(r.Donnees, "manques") > 0 ? "il manque des fichiers à ce monde dans le cloud, et celui de ce PC peut servir à le réparer" : null;
+            bool abime = cloud <= 0 || cloud < ici || Json.Nombre(r.Donnees, "manques") > 0;
+            // Compté chaque nuit seulement : recompté ici, ce PC a peut-être la dernière copie.
+            if (!abime) try { abime = Reparation.Compter(Reparation.Demander(null, code)) > 0; } catch (ReparationAbsenteException) { }
+            return abime ? "il manque des fichiers à ce monde dans le cloud, et celui de ce PC peut servir à le réparer" : null;
         }
 
         // Le monde de ce PC, et les parties mises de côté si « tout ». Les archives posées à la main restent.

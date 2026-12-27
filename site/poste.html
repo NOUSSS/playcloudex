@@ -695,7 +695,8 @@
     const f = fenetre({ titre: "Stockage", contenu: el("div", {}, zone, erreur), boutons: [{ texte: "Fermer" }] });
     f.classList.add("po-large");
     let vu = {};
-    const lire = (nom, delai) => { if (pcPour(nom)) auPc(nom, {}, delai).then((r) => { vu = { ...vu, ...r }; dessiner(); }).catch((e) => { vu[nom] = true; dessiner(); erreur.textContent = e.message; }); };
+    const sait = (nom) => !!pc && pc.sait.includes(nom), auPc = (nom, args, delai) => C.ordre(pc.pc, nom, args, delai);   // toujours le PC dont la place est montrée
+    const lire = (nom, delai) => { if (sait(nom)) auPc(nom, {}, delai).then((r) => { vu = { ...vu, ...r }; dessiner(); }).catch((e) => { vu[nom] = true; dessiner(); erreur.textContent = e.message; }); };
     const titre = (texte) => el("h3", { class: "po-titre", texte });
     const image = (s) => el("img", { alt: "", src: s.id === "cache:" ? TELECHARGE : IMAGE_JEU[s.jeu] || COFFRE });
     const poids = (s) => s.monde + (s.sauvegardes || 0);
@@ -750,7 +751,7 @@
       return blocs;
     }
     function dessiner() {
-      const cloud = !!pcPour("stockageLire"), la = vu.cloudflare || vu.stockageLire;
+      const cloud = sait("stockageLire"), la = vu.cloudflare || vu.stockageLire;
       zone.replaceChildren(...(vu.disque ? surLePc() : []), ...(vu.cloudflare ? surCloudflare() : []), ...((vu.disque || vu.placeLire) && (!cloud || la) ? [] : [roue(vu.disque ? "Calcul de la place chez Cloudflare…" : "Calcul de la place…")]));
     }
     lire("placeLire", 120000); lire("stockageLire", 240000);
