@@ -12,6 +12,23 @@
   // entrer dans un iframe, comme le fait le vrai site pour https://appli.survie).
   if (params.get("origineSite")) window.cloudexOrigineSite = params.get("origineSite");
 
+  // Sorti du vrai tri (Plantage.Tri) sur un journal inventé.
+  const RAPPORT = [
+    "2026-12-24 21:02:11 [Appli] Serveur affiché : Survie ***.",
+    "2026-12-24 21:02:14 [Appli] Démarrage du serveur…",
+    "2026-12-24 21:02:14 [Appli] Lancement de Paper : démarrage rapide.",
+    "2026-12-24 21:02:41 [Appli] Adresse prête, tes potes peuvent se connecter.",
+    "2026-12-24 21:03:20 [Appli] *** arrive pour la première fois sur Survie ***.",
+    "2026-12-24 21:05:02 > ***",
+    "2026-12-24 21:12:43 [Appli] Monde envoyé au cloud (14 fichier(s) modifié(s)).",
+    "2026-12-24 21:14:08 [Appli] Erreur fatale (autre fil) : System.IO.IOException: Le *** ne peut pas *** au fichier 'C:\\Users\\***\\Cloudex\\serveurs\\***\\world\\level.dat', *** il est en cours d'*** par un autre ***.",
+    "   at System.IO.__Error.WinIOError(Int32 errorCode, String maybeFullPath)",
+    "   at System.IO.File.ReadAllBytes(String path)",
+    "   at Cloudex.SynchroServeur.Preparer(Manifeste m)",
+    "   at System.Threading.ThreadHelper.ThreadStart()",
+    "2026-12-24 21:14:08 [Appli] L'appli va se fermer : arrêt du serveur de jeu pour qu'il enregistre le monde.",
+  ].join("\n");
+
   const serveurs = [
     { id: "principal", nom: "Survie Lagon", jeu: "minecraft", joignable: true,
       adresses: { java: "minecraft.exemple.fr", bedrock: "exemple.wdn.gg", portBedrock: "443", nethernet: true } },
@@ -214,8 +231,14 @@
     valeurs: { description: "Le serveur des potes", verifComptes: false, joueursMax: 20, distanceVue: 10, distanceSimulation: 10, difficulte: "normal", mode: "survival", hardcore: false, sommeil: 100,
       pvp: true, garderInventaire: false, monstres: true, phantoms: true, nether: true, blocsCommande: false } };
 
+  let rapportRate = /rate/.test(params.get("rapport") || "");
   const relancer = (recherche) => plusTard(600, () => { location.search = recherche; });
   const actions = {
+    rapport({ oui }) {
+      if (!oui) return poster({ type: "rapport", fini: true });
+      if (rapportRate) { rapportRate = false; return plusTard(600, () => poster({ type: "rapport", rate: true })); }
+      plusTard(600, () => { poster({ type: "rapport", envoye: true }); plusTard(1200, () => poster({ type: "rapport", fini: true })); });
+    },
     creerChezMoi() { relancer("?installer&ailleurs"); },
     revenirAuGroupe() { relancer("?potes&s=principal"); },
     ouvrirAilleurs({ id }) { if (params.has("refus")) poster({ type: "lienServeur", titre: "Pas tout de suite", refus: "Ce PC s'occupe d'un serveur (Survie Lagon). Réessaie quand il aura fini." }); else journal("[Appli] Autre groupe : " + id); },
@@ -249,6 +272,10 @@
         envoyerEtat();
       });
       envoyerEtat();
+      // ?rapport=appli ou serveur : ouverte après un plantage. « rate » en plus : l'envoi échoue la première fois.
+      const plante = params.get("rapport");
+      if (plante) poster({ type: "rapport", rapport: { quoi: /serveur/.test(plante) ? "serveur" : "appli", quand: maintenant() - 3600000, version: 151, windows: "Windows 11 25H2 (26200.7462)",
+        jeu: /palworld/.test(plante) ? "Palworld" : "Minecraft 26.3", journal: RAPPORT } });
       if (neuf && ailleurs.length) poster({ type: "ecran", nom: "connexion" });
       // ?lien : comme si un lien cloudex:// venait de proposer un serveur (question « Ajouter … ? »).
       if (params.has("lien")) poster({ type: "lienServeur", nom: params.get("lien") || "Le serveur de Tom" });
