@@ -1,11 +1,10 @@
 // Met en ligne un Worker sans jeton : écrit le code à passer tel quel à l'outil « execute » du connecteur Cloudflare.
-//   node app/src/mettre-en-ligne.mjs <worker>                     lit les empreintes des fichiers en ligne
-//   node app/src/mettre-en-ligne.mjs <worker> '<lecture>' [ref]   envoie ce qui diffère de ref (origin/main par défaut) ;
-//                                       « liaisons-relues » après ref : le script de mise en ligne a changé, sans liaison
-//                                       ni réglage neuf, ou ils sont déjà posés (PATCH …/settings par le connecteur)
+//   node app/src/mettre-en-ligne.mjs <worker>                     lit les empreintes et les réglages en ligne
+//   node app/src/mettre-en-ligne.mjs <worker> '<lecture>' [ref]   envoie ce qui diffère de ref (origin/main par défaut)
 //   node app/src/mettre-en-ligne.mjs <worker> --retour <version>  remet une version d'avant
 // Seules les lignes changées partent : le connecteur ne lit aucun fichier. Chaque fichier est refait à partir de celui
-// en ligne, et rien ne part si une seule empreinte diffère de celle du dépôt. Liaisons et secrets ne bougent pas.
+// en ligne, et rien ne part si une seule empreinte diffère de celle du dépôt. Liaisons et secrets ne bougent pas : s'il en manque
+// une en ligne, le script s'arrête et la nomme.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 
@@ -61,21 +60,26 @@ function retouches(avant, apres, chemin) {
   return faites.reverse();
 }
 
-const [worker, lecture, suite, relues] = process.argv.slice(2);
+const [worker, lecture, suite] = process.argv.slice(2);
 const deployeur = DEPLOYEURS[worker];
 if (!deployeur) arret(`Worker attendu : ${Object.keys(DEPLOYEURS).join(", ")}`);
 
 if (!lecture) {
   code(worker, `  const f = {};
   for (const [n, x] of Object.entries(await lire())) f[n] = await sha(x.o);
-  return f;`);
+  const r = (await cloudflare.request({ method: "GET", path: base + "/settings" })).result;
+  const reglages = ["date " + r.compatibility_date, ...(r.compatibility_flags || []).map((d) => "drapeau " + d),
+    ...r.bindings.map((b) => b.type + " " + b.name + (b.simple ? " " + b.simple.limit + "/" + b.simple.period : ""))];
+  const derniere = (await cloudflare.request({ method: "GET", path: base + "/versions", query: { per_page: 1 } })).result.items[0].id;
+  return { fichiers: f, reglages, versionRemise: derniere !== (await enLigne()) };`);
 } else if (lecture === "--retour") {
   if (!/^[0-9a-f-]{36}$/.test(suite || "")) arret("Version attendue après --retour.");
   code(worker, `  await cloudflare.request({ method: "POST", path: base + "/deployments", body: { strategy: "percentage", versions: [{ version_id: ${JSON.stringify(suite)}, percentage: 100 }] } });
   return { enLigne: await enLigne() };`);
 } else {
   const ref = suite || "origin/main";
-  const vu = JSON.parse(lecture);
+  const { fichiers: vu, reglages, versionRemise } = JSON.parse(lecture);
+  if (ref.startsWith("origin/")) git("fetch", "-q", "origin");
   const dossier = deployeur.slice(0, deployeur.lastIndexOf("/") + 1);
   const ps1 = git("show", `${ref}:${deployeur}`).toString("utf8");
   const boucle = ps1.match(/foreach \(\$m in ([^)]*)\)/);
@@ -83,12 +87,24 @@ if (!lecture) {
   if (!noms.length) noms.push(...Object.keys(vu)); // un seul fichier, écrit autrement dans le script
   const principal = ps1.match(/main_module\s*=\s*'([^']+)'/)[1];
 
-  const attendus = {}, changes = {}, neufs = {}, bases = [];
+  // Réglages que le script de mise en ligne pose toujours : sans l'un d'eux, le Worker s'en passe en silence.
+  const poses = ["date " + ps1.match(/compatibility_date\s*=\s*'([^']+)'/)[1]];
+  for (const m of (ps1.match(/compatibility_flags\s*=\s*@\(([^)]*)\)/)?.[1] || "").matchAll(/'([^']+)'/g)) poses.push("drapeau " + m[1]);
+  for (const m of ps1.matchAll(/^\s*@\{ type = '(\w+)'; name = '(\w+)';(.*)$/gm)) {
+    const l = m[3].match(/limit = (\d+); period = (\d+)/);
+    poses.push(`${m[1]} ${m[2]}${l ? ` ${l[1]}/${l[2]}` : ""}`);
+  }
+  const manquent = poses.filter((x) => !reglages.includes(x));
+  if (manquent.length) {
+    arret(`${worker} n'a pas en ligne : ${manquent.join(", ")}. À poser d'abord par le connecteur (PATCH …/settings, les autres liaisons en « inherit »), puis relire.`);
+  }
+
+  const attendus = {}, changes = {}, neufs = {};
   for (const nom of noms) {
     const chemin = dossier + nom;
     const neuf = git("show", `${ref}:${chemin}`);
     attendus[nom] = sha(neuf);
-    if (vu[nom] === attendus[nom]) { bases.push(git("log", "-1", "--format=%ct %H", ref, "--", chemin).toString().trim()); continue; }
+    if (vu[nom] === attendus[nom]) continue;
     if (vu[nom] && /\.jpg$/.test(nom)) {
       console.error(`${nom} : l'image en ligne reste l'ancienne, elle ne part que du PC de l'admin (${deployeur}).`);
       attendus[nom] = vu[nom];
@@ -96,17 +112,13 @@ if (!lecture) {
     }
     if (!TEXTE.test(nom)) arret(`${nom} a changé et n'est pas du texte : à envoyer du PC de l'admin (${deployeur}).`);
     if (!vu[nom]) { neufs[nom] = neuf.toString("utf8"); continue; }
-    const base = git("log", "--format=%ct %H", ref, "--", chemin).toString().split("\n").filter(Boolean)
-      .find((c) => { try { return sha(git("show", `${c.split(" ")[1]}:${chemin}`)) === vu[nom]; } catch { return false; } });
+    const base = git("log", "--format=%H", ref, "--", chemin).toString().split("\n").filter(Boolean)
+      .find((c) => { try { return sha(git("show", `${c}:${chemin}`)) === vu[nom]; } catch { return false; } });
     if (!base) arret(`${nom} : la version en ligne n'est dans aucun commit de ${ref}. Une autre branche est en ligne ?`);
-    changes[nom] = retouches(base.split(" ")[1], ref, chemin);
-    bases.push(base);
+    changes[nom] = retouches(base, ref, chemin);
   }
-  if (!Object.keys(changes).length && !Object.keys(neufs).length) arret(`${worker} : déjà à jour avec ${ref}.`);
-  // Le fichier en ligne le plus récent dit de quand date la mise en ligne.
-  const date = bases.sort((a, b) => parseInt(b) - parseInt(a))[0]?.split(" ")[1];
-  if (relues !== "liaisons-relues" && date && git("diff", "--name-only", date, ref, "--", deployeur).length) {
-    arret(`${deployeur} a changé depuis la version en ligne : liaisons ou réglages à relire (git diff ${date.slice(0, 9)} ${ref} -- ${deployeur}).`);
+  if (!Object.keys(changes).length && !Object.keys(neufs).length) {
+    arret(versionRemise ? `${worker} : la dernière version a été retirée (--retour), une d'avant est en ligne.` : `${worker} : déjà à jour avec ${ref}.`);
   }
   const envoi = JSON.stringify({ attendus, changes, neufs });
   if (envoi.length > TROP) arret(`${Math.round(envoi.length / 1000)} Ko à recopier, trop pour le connecteur : à envoyer du PC de l'admin (${deployeur}).`);
