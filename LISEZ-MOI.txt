@@ -16,8 +16,10 @@ Rejoindre un serveur Minecraft :
 
 INSTALLER (Windows 10 et 11)
 ----------------------------
-1. Dézippe le dossier où tu veux (par exemple dans Documents).
-2. Double-clic sur "Cloudex.exe".
+1. Ouvre "Cloudex.zip", sans rien dézipper.
+2. Double-clic sur "Cloudex.exe", dedans : il s'installe dans ton dossier
+   personnel (C:\Users\toi\Cloudex) et dans le menu Démarrer. Pour le
+   mettre ailleurs, dézippe-le où tu veux.
    - "Windows a protégé votre PC" : clique sur "Informations
      complémentaires", puis "Exécuter quand même". Une seule fois.
    - "Smart App Control a bloqué une application" : il faut le désactiver
