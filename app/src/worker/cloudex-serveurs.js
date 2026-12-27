@@ -1627,8 +1627,11 @@ async function routesAdmin(req, env, url) {
     const avant = registre.serveurs[corps.id] || { cree: Date.now() };
     const s = { ...avant, maj: Date.now() };
     if (typeof corps.nom === "string" && corps.nom.trim()) s.nom = corps.nom.trim().slice(0, 40);
-    const page = nomEnAdresse(avant.nom);
-    if (page && page !== nomEnAdresse(s.nom)) s.pagesAvant = [...new Set([...(avant.pagesAvant || []), page])].slice(-20);
+    const page = nomEnAdresse(avant.nom), neuve = nomEnAdresse(s.nom);
+    if (page && page !== neuve) {
+      s.pages = { ...avant.pages, [page]: pageDepuis(avant, page) };
+      s.pages[neuve] = s.pages[neuve] || s.maj;
+    }
     if (!s.nom) return json({ erreur: "nom" }, 400);
     if (corps.jeu !== undefined) {
       if (!JEUX.includes(corps.jeu)) return json({ erreur: "jeu" }, 400);
@@ -1872,13 +1875,13 @@ function serveurPublic(registre, id) {
 }
 
 // La page d'un serveur sur le site répond à son identifiant, à son nom et aux noms d'avant : un lien déjà envoyé marche toujours.
-// Un nom porté par deux serveurs va au plus ancien.
+// Un nom va pour toujours au premier serveur qui l'a porté (pages : nom -> depuis quand, noté au premier changement de nom).
 const nomEnAdresse = (nom) => String(nom || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40).replace(/^-+|-+$/g, "");
+const pageDepuis = (s, page) => (s.pages ? propre(s.pages, page) : nomEnAdresse(s.nom) === page ? s.cree || 1 : undefined);
 function serveurDeLaPage(registre, adresse) {
   const serveurs = registre.serveurs || {};
   if (!adresse || propre(serveurs, adresse)) return adresse;
-  const par = (f) => Object.keys(serveurs).filter((id) => f(serveurs[id])).sort((a, b) => (serveurs[a].cree || 0) - (serveurs[b].cree || 0))[0];
-  return par((s) => nomEnAdresse(s.nom) === adresse) || par((s) => (s.pagesAvant || []).includes(adresse));
+  return Object.keys(serveurs).filter((id) => pageDepuis(serveurs[id], adresse)).sort((a, b) => pageDepuis(serveurs[a], adresse) - pageDepuis(serveurs[b], adresse))[0];
 }
 function pageDuServeur(registre, id) {
   const adresse = nomEnAdresse(registre.serveurs[id].nom);

@@ -1434,6 +1434,11 @@
     const r = await fetch("/api/" + route + "?id=" + encodeURIComponent(ID) + (plus || ""), { cache: "no-store" });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(j.erreur || String(r.status)), { statut: r.status });
+    if (route === "serveur" && j.id && j.id !== ID) {   // page servie pendant une panne, sans son identifiant : le code reçu avec le lien le suit
+      try { const c = localStorage.getItem(CLE_CODE); if (c) { localStorage.setItem("cloudex-code-" + j.id, c); localStorage.removeItem(CLE_CODE); } } catch (e) {}
+      location.reload();
+      return new Promise(() => {});
+    }
     return j;
   }
 
@@ -4088,7 +4093,7 @@
     const adresse = adresseUtilitaire();
     for (const a of document.querySelectorAll("a.util")) { a.hidden = !adresse; if (adresse) a.href = adresse; }
   }
-  window.CloudexServeur = { id: ID, adresse: ADRESSE, donnees: () => d, pvp: estPvp, version: () => (d && d.mods && d.mods.minecraft) || (joueurs && joueurs.monde && joueurs.monde.version) || null, utilitaire: adresseUtilitaire, mondeLu: () => !!d && (jeuAttendu() !== "minecraft" || !!joueurs), relire: () => rafraichir(), joueurs: () => (joueurs && joueurs.joueurs) || [], tete, ilYa, adresses: (code) => lireAdresses(code), console: () => (adresses && adresses.console) || null, brancher: dansAppli,
+  window.CloudexServeur = { id: ID, adresse: ADRESSE, sur: !!META.dataset.adresse, lire, donnees: () => d, pvp: estPvp, version: () => (d && d.mods && d.mods.minecraft) || (joueurs && joueurs.monde && joueurs.monde.version) || null, utilitaire: adresseUtilitaire, mondeLu: () => !!d && (jeuAttendu() !== "minecraft" || !!joueurs), relire: () => rafraichir(), joueurs: () => (joueurs && joueurs.joueurs) || [], tete, ilYa, adresses: (code) => lireAdresses(code), console: () => (adresses && adresses.console) || null, brancher: dansAppli,
     avatarPal: (pseudo) => { const j = joueurNomme(pseudo); return j && j.meilleurs && j.meilleurs[0] ? avatarPal(j).src : null; } };
   function dansAppli(appli) {
     const clic = (cible) => appli({ cloudex: "clic", cible });

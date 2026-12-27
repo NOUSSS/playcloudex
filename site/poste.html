@@ -372,6 +372,7 @@
   async function lireInvitation() {
     const code = (/^#invite\/([0-9A-Za-z-]{4,40})(?:@[a-z0-9-]{1,63})?$/.exec(location.hash) || [])[1];
     if (!S || !code) return;
+    if (!S.sur) await S.lire("serveur").catch(() => {});
     history.replaceState(null, "", location.pathname + location.search);
     const cle = "cloudex-code-" + S.id;
     let rate = await S.adresses(code);   // gardé par lireAdresses (serveur.html) seulement s'il est bon

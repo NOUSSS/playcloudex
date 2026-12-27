@@ -268,7 +268,7 @@ function description(s) {
 function pageDe(modele, id, s, url, adresse) {
   const origine = url.origin;
   // Sans theme-color : Discord en ferait la couleur du liseré de l'aperçu.
-  let html = modele.replace('<meta name="cloudex-serveur" content="">', '<meta name="cloudex-serveur" content="' + id + '" data-adresse="' + adresse + '">')
+  let html = modele.replace('<meta name="cloudex-serveur" content="">', '<meta name="cloudex-serveur" content="' + id + '"' + (adresse ? ' data-adresse="' + adresse + '"' : "") + ">")
     .replace(/<meta name="theme-color"[^>]*>\n?/, "");
   if (!s) return html;
   const nom = s.nom || id, desc = description(s);
@@ -279,7 +279,7 @@ function pageDe(modele, id, s, url, adresse) {
     '<meta property="og:locale" content="fr_FR">',
     '<meta property="og:title" content="' + echapper(nom) + '">',
     '<meta property="og:description" content="' + echapper(desc) + '">',
-    '<meta property="og:url" content="' + echapper(origine + "/" + adresse) + '">',
+    '<meta property="og:url" content="' + echapper(origine + "/" + (adresse || id)) + '">',
     '<meta name="twitter:card" content="summary">',
     '<meta name="twitter:title" content="' + echapper(nom) + '">',
     '<meta name="twitter:description" content="' + echapper(desc) + '">',
@@ -294,7 +294,7 @@ async function reponsePage(req, env, demandee, url) {
   // Trop de demandes : la page sans son état, qu'elle ira lire elle-même. Une adresse jamais vue se demande quand même, pour savoir de quel serveur il s'agit.
   const modele = reglee("serveur", pageServeur, env, url), s = req.method === "HEAD" || (await trop(req, env) && pagesConnues.has(demandee)) ? null : await vueServeur(env, demandee);
   if (s) pagesConnues.set(demandee, { id: s.id, adresse: s.adresse && !PAGES_RESERVEES.has(s.adresse) ? s.adresse : s.id });
-  const { id, adresse } = pagesConnues.get(demandee) || { id: demandee, adresse: demandee };
+  const { id, adresse } = pagesConnues.get(demandee) || { id: demandee };   // sans adresse : la page demandera elle-même qui c'est
   return servirPage(req, modele, CSP_SERVEUR, { leger: true, html: pageDe(modele, id, s, url, adresse), "X-Robots-Tag": "noindex" });
 }
 const PAGES_RESERVEES = new Set(["presentation", "telecharger", "api", "apercu.jpg", "creation-pvp.jpg", "index.html", "utilitaire", "entrer"]);
