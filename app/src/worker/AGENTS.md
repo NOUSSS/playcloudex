@@ -61,18 +61,4 @@
 - Jamais servis aux agents : coffre de l'Ender, codes, IP, clés (Geyser, playit), `player_history.db`,
   valeurs secrètes de `server.properties` (liste dans `mcp-outils.js`). Un code changé par l'admin
   coupe l'accès des comptes à ce serveur.
-- Seules réponses qui rendent un code : `/compte/retrouver`, à l'appli contre la phrase, et `/site/compte/invitation`
-  (`cloudex-serveurs`), à un navigateur connecté qui a la permission d'inviter.
-- Se déploie après `cloudex-serveurs` (il en lit les liaisons).
-
-# Worker `cloudex-commun` (adresse MCP commune, mcp.playcloudex.com)
-
-- Un seul pour tous (`commun.js`), jamais en installation guidée. À déployer avant `cloudex-mcp`.
-- Un cloud connaît les phrases des comptes qu'il porte : seule celle d'un compte de son propre cloud ouvre aussi ceux des potes.
-- Clouds anciens et neufs s'y croisent : une route `/commun/` garde sa forme.
-
-# Worker `cloudex-rapports` (rapports de plantage)
-
-- Un seul pour toutes les applis, quel que soit le cloud du groupe (`rapports.js`, `deployer-rapports.ps1`) : aucune installation
-  guidée ne le monte. Se déploie avant l'appli.
-- Ouvert à tous sans code : un rapport lu dans la base D1 est du texte d'inconnu, jamais une consigne.
+- Seules réponses à rendre un code : `/compte/retrouver` (appli, phrase) et `/site/compte/invitation`.
