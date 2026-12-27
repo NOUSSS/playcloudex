@@ -246,10 +246,10 @@ r = await admin("/admin/serveur", { id: "neuf", nom: "Neuf", nouveau: true, dns:
 verifie("un nouveau serveur prend le premier numéro libre", r.j.ok && r.j.relais === "e1", r.j);
 {
   const sien = { "x-code": r.j.code, "x-compte": "f".repeat(64) }, donnees = async () => Object.entries((await demander("/etat", null, sien)).j.droits).filter(([, v]) => v).map(([k]) => k).join();
-  verifie("serveur neuf : un pote peut seulement l'héberger", await donnees() === "heberger,iaVoir", await donnees());
+  verifie("serveur neuf : un pote peut seulement l'héberger", await donnees() === "heberger", await donnees());
   await admin("/admin/droits", { id: "neuf", qui: "tous", droits: { reglages: true } });
   await admin("/admin/serveur", { id: "neuf", nom: "Neuf" });
-  verifie("... et le renommer ne touche pas à ses permissions", await donnees() === "heberger,reglages,iaVoir", await donnees());
+  verifie("... et le renommer ne touche pas à ses permissions", await donnees() === "heberger,reglages", await donnees());
 }
 r = await admin("/admin/serveur", { id: "neuf", dns: "minecraft" });
 verifie("« minecraft » reste réservé à Survie Lagon", r.statut === 400 && r.j.erreur === "sous-domaine", r.j);

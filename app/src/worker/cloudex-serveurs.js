@@ -80,10 +80,10 @@ function lireReglages(env) {
 // Permissions d'un serveur, et ce que chacun peut tant que l'admin n'a rien choisi. Une personne est son compte (X-Compte,
 // empreinte de sa phrase) : l'identifiant de son PC se lit dans /etat, il ne prouve rien. Sans compte, ou jamais vue :
 // les permissions de tout le monde. L'admin a toujours tout. « console » et « inviter » ne se vérifient que dans l'appli.
-// iaVoir et iaConstruire : son agent (MCP), vérifiées dans « /ia ». Le monde sauvegardé, il le lit sans permission.
-const DROITS = { heberger: true, reglages: true, sauvegardes: true, joueurs: true, console: true, mods: false, inviter: false, iaVoir: true, iaConstruire: false };
-// Un serveur neuf ne laisse aux potes que « héberger » et le direct de leur agent : l'admin ouvre le reste. Ceux d'avant gardent DROITS.
-const DROITS_NEUF = Object.fromEntries(Object.keys(DROITS).map((k) => [k, k === "heberger" || k === "iaVoir"]));
+// « ia » : les agents IA (MCP) lisent ce serveur et y construisent. Un seul choix pour tout le serveur, dans « tous », admin compris.
+const DROITS = { heberger: true, reglages: true, sauvegardes: true, joueurs: true, console: true, mods: false, inviter: false, ia: false };
+// Un serveur neuf ne laisse aux potes que « héberger » : l'admin ouvre le reste. Ceux d'avant gardent DROITS.
+const DROITS_NEUF = Object.fromEntries(Object.keys(DROITS).map((k) => [k, k === "heberger"]));
 const PANNE_COURTE = 60 * 60 * 1000;   // retirer la permission ne coupe pas une partie en cours
 // Ce pour quoi une appli prend la place (/prendre) : la permission qu'il faut, null si c'est l'entretien du serveur.
 const POUR = { heberger: "heberger", reglages: "reglages", sauvegardes: "sauvegardes", mods: "mods", plugins: null, rattrapage: null, reparation: null };
@@ -3620,7 +3620,7 @@ export class Coordinateur {
     const d = s.droits || { tous: {}, gens: {} }, g = qui.cle ? propre(d.gens, qui.cle) : null, tout = qui.admin || this.estChef(g);
     const x = Object.fromEntries(Object.entries(DROITS).map(([k, office]) => [k, tout || (propre(g && g.droits, k) ?? propre(d.tous, k) ?? office)]));
     if (!x.joueurs) x.console = false;
-    if (!x.iaVoir) x.iaConstruire = false;   // construire sans rien voir détruirait
+    x.ia = propre(d.tous, "ia") === true;
     return x;
   }
   // Vu ici : l'admin le trouve dans sa liste. Pleine, elle perd d'abord ceux dont rien n'est réglé, venus le moins longtemps.
@@ -3635,7 +3635,7 @@ export class Coordinateur {
   vueDroits(s, qui) {
     const d = s.droits || { tous: {}, gens: {} };
     return { ok: true, tous: this.droitsDe(s, { cle: null, admin: false }),
-      gens: Object.entries(d.gens).sort((a, b) => b[1].vu - a[1].vu).map(([cle, g]) => ({ qui: cle, pseudo: g.pseudo, vu: g.vu, admin: this.estChef(g), moi: cle === qui.cle, propres: Object.keys(g.droits), droits: this.droitsDe(s, { cle, admin: false }) })) };
+      gens: Object.entries(d.gens).sort((a, b) => b[1].vu - a[1].vu).map(([cle, g]) => ({ qui: cle, pseudo: g.pseudo, vu: g.vu, admin: this.estChef(g), moi: cle === qui.cle, propres: Object.keys(g.droits).filter((k) => Object.hasOwn(DROITS, k)), droits: this.droitsDe(s, { cle, admin: false }) })) };
   }
 
   // Qui peut entrer, pour l'appli (jamais les IP).
@@ -4065,14 +4065,13 @@ export class Coordinateur {
         if ((req.headers.get("upgrade") || "").toLowerCase() !== "websocket") return json({ erreur: "websocket" }, 426);
         return s.verrou && s.verrou.jeton === req.headers.get("x-jeton") ? this.jeu.ouvrir(s.verrou.jeton) : perdu();
 
-      // L'agent d'un joueur, par cloudex-mcp (X-Compte : le compte relié) : { quoi, … } va au plugin. « etat » : ce qu'il peut faire.
+      // L'agent d'un joueur, par cloudex-mcp (X-Compte : le compte relié) : { quoi, … } va au plugin. « etat » : l'IA est-elle autorisée ici.
       case "/ia": {
         const prise = s.verrou && this.jeu.prise(s.verrou.jeton), { quoi, ...reste } = corps;
-        const permis = { iaVoir: droits.iaVoir, iaConstruire: droits.iaConstruire }, g = s.droits && propre(s.droits.gens, qui.cle);
-        if (quoi === "etat") return json({ ok: true, droits: permis, direct: !!prise, heberge: !!s.verrou });
-        const droit = ["blocs", "entites", "joueurs"].includes(quoi) ? "iaVoir" : ["construire", "constructions", "annuler"].includes(quoi) ? "iaConstruire" : null;
-        if (!droit) return json({ ok: false, erreur: "quoi" }, 400);
-        if (!droits[droit]) return json({ ok: false, erreur: "droit", droits: permis }, 409);
+        const g = s.droits && propre(s.droits.gens, qui.cle);
+        if (quoi === "etat") return json({ ok: true, ia: droits.ia, direct: !!prise, heberge: !!s.verrou });
+        if (!["blocs", "entites", "joueurs", "construire", "constructions", "annuler"].includes(quoi)) return json({ ok: false, erreur: "quoi" }, 400);
+        if (!droits.ia) return json({ ok: false, erreur: "ia" }, 409);
         if (!prise) return json({ ok: false, erreur: "direct", heberge: !!s.verrou }, 409);
         return json(await this.jeu.demander(prise, { ...reste, quoi, pour: (g && g.pseudo) || "", admin: qui.admin || this.estChef(g) }));
       }
@@ -4092,7 +4091,7 @@ export class Coordinateur {
         }
         if (this.estChef(g)) return json({ ok: false, erreur: "admin" }, 409);
         const neufs = corps.droits && typeof corps.droits === "object" ? Object.entries(corps.droits) : [], table = g ? g.droits : s.droits.tous;
-        if (!neufs.length || neufs.some(([k, v]) => !Object.hasOwn(DROITS, k) || (v !== null && typeof v !== "boolean"))) return json({ ok: false, erreur: "droits" }, 400);
+        if (!neufs.length || neufs.some(([k, v]) => !Object.hasOwn(DROITS, k) || (g && k === "ia") || (v !== null && typeof v !== "boolean"))) return json({ ok: false, erreur: "droits" }, 400);
         for (const [k, v] of neufs) if (v === null) delete table[k]; else table[k] = v;
         await this.sauver();
         return json(this.vueDroits(s, qui));
