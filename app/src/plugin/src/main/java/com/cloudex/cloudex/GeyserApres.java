@@ -104,10 +104,11 @@ final class GeyserApres implements Listener, EventRegistrar {
         };
     }
 
-    // Geyser finit en touchant aux permissions et aux écouteurs du serveur : le fil du jeu l'attend, comme s'il était dessus.
+    // Geyser finit en touchant aux permissions et aux écouteurs du serveur : le fil du jeu l'attend, comme s'il était
+    // dessus. Un instant : au-delà de 10 s, Paper se croirait planté.
     void retenirLeJeu() {
         if (!lance) return;
-        try { plugin.getServer().getScheduler().runTask(plugin, () -> { jeuRetenu.countDown(); bloque = !attendre(fini, 30); }); }
+        try { plugin.getServer().getScheduler().runTask(plugin, () -> { jeuRetenu.countDown(); bloque = !attendre(fini, 8); }); }
         catch (IllegalPluginAccessException arret) { return; }   // arrêt en cours : finir() retient déjà le jeu
         attendre(jeuRetenu, 30);
     }
