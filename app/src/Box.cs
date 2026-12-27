@@ -67,7 +67,7 @@ namespace Cloudex
             var methodes = new List<KeyValuePair<string, Func<Ouverture>>>();
             if (passerelle != null)
             {
-                methodes.Add(new KeyValuePair<string, Func<Ouverture>>("UPnP", () => OuvrirUpnp(proto, externe, interne, ipLocale, passerelle, false)));
+                methodes.Add(new KeyValuePair<string, Func<Ouverture>>("UPnP", () => OuvrirUpnp(proto, externe, interne, ipLocale, passerelle, Chercher(ipLocale, passerelle, 2500), false)));
                 methodes.Add(new KeyValuePair<string, Func<Ouverture>>("PCP", () => OuvrirPcp(proto, externe, interne, ipLocale, passerelle, null)));
                 methodes.Add(new KeyValuePair<string, Func<Ouverture>>("NAT-PMP", () => OuvrirPmp(proto, externe, interne, ipLocale, passerelle)));
             }
@@ -105,7 +105,7 @@ namespace Cloudex
                 case "main": return o;   // redirection faite à la main par l'hôte : on n'y touche pas
                 case "pcp": return OuvrirPcp(o.Proto, o.Externe, o.Interne, o.IpLocale, o.Passerelle, o.Nonce);
                 case "nat-pmp": return OuvrirPmp(o.Proto, o.Externe, o.Interne, o.IpLocale, o.Passerelle);
-                default: return OuvrirUpnp(o.Proto, o.Externe, o.Interne, o.IpLocale, o.Passerelle, true);
+                default: return OuvrirUpnp(o.Proto, o.Externe, o.Interne, o.IpLocale, o.Passerelle, Chercher(o.IpLocale, o.Passerelle, DureeLente), true);
             }
         }
 
@@ -139,7 +139,8 @@ namespace Cloudex
 
         // Adresses de description annoncées par la box. Un autre appareil de la maison (répéteur, deuxième routeur)
         // est laissé de côté : ouvrir chez lui ne servirait à rien.
-        static List<string> Chercher(string ipLocale, string passerelle)
+        // duree (ms) : attendue seulement si rien ne répond.
+        public static List<string> Chercher(string ipLocale, string passerelle, int duree)
         {
             var trouvees = new List<string>();
             using (var s = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
@@ -154,7 +155,7 @@ namespace Cloudex
                         try { s.SendTo(Encoding.ASCII.GetBytes(q), cible); } catch { }
                     }
                 var tampon = new byte[2048];
-                DateTime fin = DateTime.UtcNow.AddMilliseconds(2500);
+                DateTime fin = DateTime.UtcNow.AddMilliseconds(duree);
                 while (DateTime.UtcNow < fin && trouvees.Count < 4)
                 {
                     int reste = (int)(fin - DateTime.UtcNow).TotalMilliseconds;
@@ -297,11 +298,13 @@ namespace Cloudex
             catch (ErreurUpnp) { return null; }   // 714 : pas d'entrée (certaines box répondent 402 ou 501)
         }
 
-        // renouvellement : la redirection est la nôtre, quelle que soit la description que la box rend
+        // Une box lente met jusque-là à répondre à la recherche.
+        public const int DureeLente = 9000;
+
+        // adresses : ce que Chercher a trouvé. renouvellement : la redirection est la nôtre, quelle que soit la description que la box rend
         // (certaines la tronquent ou la perdent).
-        static Ouverture OuvrirUpnp(string proto, int externe, int interne, string ipLocale, string passerelle, bool renouvellement)
+        public static Ouverture OuvrirUpnp(string proto, int externe, int interne, string ipLocale, string passerelle, List<string> adresses, bool renouvellement)
         {
-            var adresses = Chercher(ipLocale, passerelle);
             if (adresses.Count == 0) throw new Exception("pas de réponse à la recherche");
             Exception derniere = null;
             foreach (var adresse in adresses)
