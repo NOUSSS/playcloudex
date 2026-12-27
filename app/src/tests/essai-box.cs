@@ -128,6 +128,12 @@ class EssaiBox : EssaiCommun
         object o = Ouvrir("TCP", 25602);
         Cas("Aucune méthode : raison upnp", o.ToString() == "InvalidOperationException:upnp", o.ToString());
 
+        var autre = box.Assembly.GetType("Cloudex.Protections").GetMethod("Autre");
+        Func<string, long, bool> actif = (nom, etat) => (bool)autre.Invoke(null, new object[] { nom, etat });
+        Cas("Antivirus d'un autre éditeur : seulement s'il est actif, et pas celui de Windows",
+            actif("Avast Antivirus", 0x41000) && actif("Bitdefender Antivirus", 0x41000) && !actif("Avast Antivirus", 0x40000) && !actif("Avast Antivirus", 0x43000)
+            && !actif("Windows Defender", 0x61100) && !actif("Antivirus Microsoft Defender", 0x61100) && !actif(null, 0x41000), "");
+
         Regler("{\"ip\":\"100.70.1.2\"}");
         o = Ouvrir("TCP", 25602);
         string e = Etat();
