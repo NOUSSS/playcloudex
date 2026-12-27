@@ -461,12 +461,20 @@ namespace Cloudex
                 string zip = Trouver(Application.ExecutablePath, new[] { Telechargements(profil), Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
                     Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) });
                 if (zip == null) return false;
-                string exe = null;
-                // Pas dans Documents : OneDrive y enverrait le monde pendant la partie.
-                Montrer(() => exe = Ranger(zip, Path.Combine(profil, Chemins.NomAppli), Installe()));
-                if (exe == null) return false;
-                Raccourci(exe);
-                Process.Start(exe);
+                string[] range = null;
+                // Ouvert deux fois de suite : le second attend le premier, et trouve l'appli installée.
+                using (var seul = new Mutex(false, "Cloudex-installation"))
+                {
+                    // Pas dans Documents : OneDrive y enverrait le monde pendant la partie.
+                    Montrer(() =>
+                    {
+                        try { seul.WaitOne(); } catch (AbandonedMutexException) { }
+                        try { range = Ranger(zip, Path.Combine(profil, Chemins.NomAppli), Installe()); }
+                        finally { seul.ReleaseMutex(); }
+                    });
+                }
+                Raccourci(range[0]);
+                Process.Start(range[0], range[1] == null ? "" : "--groupe=" + range[1]);
                 return true;
             }
             catch (Exception ex) { Program.JournalFichier("[Appli] Pas installé depuis le zip : " + ex.Message); return false; }
@@ -503,32 +511,67 @@ namespace Cloudex
             using (var s = System.Security.Cryptography.SHA256.Create()) return BitConverter.ToString(s.ComputeHash(f));
         }
 
-        // Rend l'exe à ouvrir. installe : celui que les liens cloudex:// ouvrent déjà, ou null.
-        public static string Ranger(string zip, string dossier, string installe)
+        // Rend l'exe à ouvrir, et le groupe qui a reçu l'invitation (Groupes.cs, null : aucune). installe : l'exe que les liens
+        // cloudex:// ouvrent déjà, ou null.
+        public static string[] Ranger(string zip, string dossier, string installe)
         {
-            string cloud, invitation;
-            using (var z = ZipFile.OpenRead(zip)) { cloud = Lire(z, "app/connexion.txt"); invitation = Lire(z, "app/invitation.txt"); }
-            string base_ = dossier;
+            string cloud = null, invitation, voulu = dossier;
+            using (var z = ZipFile.OpenRead(zip))
+            {
+                foreach (string l in (Lire(z, "app/connexion.txt") ?? "").Split('\n')) if (l.StartsWith("url=")) cloud = l.Substring(4).Trim().TrimEnd('/');
+                invitation = Lire(z, "app/invitation.txt");
+            }
+            string partiel = voulu + ".partiel";
+            if (Directory.Exists(partiel)) Directory.Delete(partiel, true);   // coupé la fois d'avant
+            if (installe != null && !Entiere(Path.GetDirectoryName(installe))) installe = null;
             for (int n = 2; ; n++)
             {
-                foreach (string exe in new[] { installe, Path.Combine(dossier, MajAppli.NomExe) })
+                foreach (string racine in new[] { installe == null ? null : Path.GetDirectoryName(installe), dossier })
                 {
-                    if (exe == null || !File.Exists(exe)) continue;
-                    string app = Path.Combine(Path.GetDirectoryName(exe), "app"), connexion = Path.Combine(app, "connexion.txt");
-                    // Un autre cloud : chacun son dossier.
-                    if (cloud != null && (!File.Exists(connexion) || File.ReadAllText(connexion).Trim() != cloud.Trim())) continue;
-                    if (invitation != null) File.WriteAllText(Path.Combine(app, "invitation.txt"), invitation);
-                    return exe;
+                    if (racine == null || !File.Exists(Path.Combine(racine, MajAppli.NomExe))) continue;
+                    var tous = Groupes.Tous(racine);
+                    // Sans cloud, le zip va à tous. Un cloud inconnu d'ici : chacun son dossier.
+                    var g = cloud == null ? tous[0] : tous.FirstOrDefault(x => x.Url != null && Connexion.MemeCloud(x.Url, cloud));
+                    if (g == null) continue;
+                    if (!Entiere(racine)) Completer(zip, partiel, racine);
+                    if (invitation != null) File.WriteAllText(Path.Combine(Groupes.Dossier(racine, g.Nom), "app", "invitation.txt"), invitation);
+                    return new[] { Path.Combine(racine, MajAppli.NomExe), invitation == null ? null : g.Nom ?? "" };
                 }
                 if (!Directory.Exists(dossier)) break;
-                dossier = base_ + " " + n;
+                dossier = voulu + " " + n;
             }
-            string partiel = dossier + ".partiel";
-            if (Directory.Exists(partiel)) Directory.Delete(partiel, true);   // coupé la fois d'avant
             ZipFile.ExtractToDirectory(zip, partiel);
-            Directory.Move(Path.Combine(partiel, Dans.TrimEnd('/')), dossier);
+            for (int essai = 1; ; essai++)
+            {
+                // L'antivirus lit encore ce qui vient d'arriver.
+                try { Directory.Move(Path.Combine(partiel, Dans.TrimEnd('/')), dossier); break; }
+                catch (IOException) { if (essai == 20) throw; Thread.Sleep(250); }
+                catch (UnauthorizedAccessException) { if (essai == 20) throw; Thread.Sleep(250); }
+            }
             Directory.Delete(partiel, true);
-            return Path.Combine(dossier, MajAppli.NomExe);
+            return new[] { Path.Combine(dossier, MajAppli.NomExe), null };
+        }
+
+        // L'exe seul, posé sur le Bureau, n'est pas une installation.
+        static bool Entiere(string racine)
+        {
+            return new[] { @"app/ui/index.html", @"app/bin/WebView2Loader.dll", @"app/bin/Microsoft.Web.WebView2.Core.dll", @"app/bin/Microsoft.Web.WebView2.WinForms.dll" }
+                .All(f => File.Exists(Path.Combine(racine, f)));
+        }
+
+        // Ne remet que ce qui manque : les mondes et les réglages sont dans le même dossier.
+        static void Completer(string zip, string partiel, string racine)
+        {
+            ZipFile.ExtractToDirectory(zip, partiel);
+            string neuf = Path.Combine(partiel, Dans.TrimEnd('/'));
+            foreach (string f in Directory.GetFiles(neuf, "*", SearchOption.AllDirectories))
+            {
+                string vers = Path.Combine(racine, f.Substring(neuf.Length + 1));
+                if (File.Exists(vers)) continue;
+                Directory.CreateDirectory(Path.GetDirectoryName(vers));
+                File.Move(f, vers);
+            }
+            Directory.Delete(partiel, true);
         }
 
         static string Lire(ZipArchive zip, string nom)
@@ -578,7 +621,7 @@ namespace Cloudex
             {
                 var type = Type.GetTypeFromProgID("WScript.Shell");
                 object shell = Activator.CreateInstance(type);
-                object lien = type.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), Chemins.NomAppli + ".lnk") });
+                object lien = type.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), Path.GetFileName(Path.GetDirectoryName(exe)) + ".lnk") });
                 lien.GetType().InvokeMember("TargetPath", BindingFlags.SetProperty, null, lien, new object[] { exe });
                 lien.GetType().InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, lien, new object[] { Path.GetDirectoryName(exe) });
                 lien.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, lien, null);
@@ -3816,6 +3859,18 @@ namespace Cloudex
 
         // Lien du site reçu appli ouverte : elle montre ce serveur, sauf si ce PC est occupé avec un autre.
         // dansLaFenetre : cliqué sur le site qu'elle montre, déjà à la bonne page.
+        // Un zip d'invitation ouvert pendant que Cloudex tourne (Arrivee) : lue maintenant, dans le groupe à qui elle va.
+        bool InvitationArrivee()
+        {
+            Func<string, bool> vient = nom => { string f = Path.Combine(Groupes.Dossier(Chemins.Racine, nom), "app", "invitation.txt"); return File.Exists(f) && File.GetLastWriteTime(f) > DateTime.Now.AddMinutes(-1); };
+            if (vient(Chemins.Groupe)) { LireInvitation(); return true; }
+            var g = AutresGroupes().FirstOrDefault(x => vient(x.Nom));
+            if (g == null) return false;
+            string refus = OuvrirGroupe(g.Nom);
+            if (refus != null) MontrerRefus(refus);
+            return true;
+        }
+
         void LienDuSite(string lien, bool dansLaFenetre = false)
         {
             bool onglet = !dansLaFenetre && initialise && SuiviDansLOnglet(lien);
@@ -3833,6 +3888,7 @@ namespace Cloudex
                 rangerApresLien = rangee && LienCloudex.Relie(lien);
                 RouvrirFenetre();
             }
+            if (lien == LienCloudex.Devant && initialise && InvitationArrivee()) return;
             var l = LienCloudex.Lire(lien);
             if (!initialise && !Connexion.Prete) options.Lien = lien;   // l'accueil arrive : Initialiser s'en charge
             if (l == null || l[0] == null || !initialise || LienDAilleurs(l, lien) || !Connexion.Prete) return;

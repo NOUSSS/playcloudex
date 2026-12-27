@@ -87,6 +87,6 @@ jobs:
       - run: tr '|' '\n' <<< "$SHA256" | sha256sum --check --strict && [ "$(tr '|' '\n' <<< "$SHA256" | wc -l)" = 3 ]
         env:
           SHA256: ${{ needs.fabriquer.outputs.sha256 }}
-      - run: gh release create "$(jq -r .etiquette version.json)" Cloudex.zip maj.zip version.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Cloudex $(jq -r '.etiquette[1:]' version.json)" --notes "Télécharge Cloudex.zip, dézippe-le et lance Cloudex.exe. Une appli déjà installée se met à jour toute seule."
+      - run: gh release create "$(jq -r .etiquette version.json)" Cloudex.zip maj.zip version.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Cloudex $(jq -r '.etiquette[1:]' version.json)" --notes "Télécharge Cloudex.zip, ouvre-le et lance Cloudex.exe, dedans. Une appli déjà installée se met à jour toute seule."
         env:
           GH_TOKEN: ${{ github.token }}
