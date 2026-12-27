@@ -125,6 +125,14 @@ namespace Cloudex
                 return;
             }
 
+            // Avant d'enregistrer cloudex:// : le lien viserait un dossier bientôt effacé.
+            if (Chemins.DansUneArchive(Chemins.Racine, Path.GetTempPath()))
+            {
+                MessageBox.Show("Cloudex ne marche pas depuis son zip.\n\nDézippe tout le dossier, par exemple dans Documents, puis ouvre Cloudex.exe depuis ce dossier.",
+                    Chemins.NomAppli, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
             // Un mutex par dossier : deux copies de l'appli dans deux dossiers sont deux « PC » différents.
             // Son nom ne change pas : une mise à jour ouvrirait la nouvelle à côté de l'ancienne.
             string nomMutex = "SurvieGIFI-" + Nuage.Sha(Chemins.Racine.ToLowerInvariant()).Substring(0, 16)
@@ -423,6 +431,17 @@ namespace Cloudex
         public static readonly string CleAdmin = Path.Combine(App, "src", "cle-admin.txt");
         public static readonly string CleAdminInstallee = Path.Combine(AppGroupe, "cle-admin.json");   // installation guidée : clé d'admin de ce PC
         public static readonly string Cache = Path.Combine(App, "cache");   // réglages lus dans le cloud, téléchargements
+
+        // Exe ouvert depuis le zip sans l'extraire : Windows, WinRAR ou 7-Zip le mettent dans un dossier temporaire à eux.
+        static readonly Regex Archive = new Regex(@"^(rar\$|7z[a-z]*[0-9a-f]{4}|temp\d+_|[^/\\]*\.(zip|rar|7z)([._]|[/\\]|$))", RegexOptions.IgnoreCase);
+        public static bool DansUneArchive(string racine, string temp)
+        {
+            // GetFullPath : %TEMP% est parfois en nom court (PRENOM~1).
+            if (Path.DirectorySeparatorChar == '\\') { racine = Path.GetFullPath(racine); temp = Path.GetFullPath(temp); }
+            temp = temp.TrimEnd('/', '\\');
+            return racine.StartsWith(temp, StringComparison.OrdinalIgnoreCase) && racine.Length > temp.Length + 1
+                && (racine[temp.Length] == '\\' || racine[temp.Length] == '/') && Archive.IsMatch(racine.Substring(temp.Length + 1));
+        }
     }
 
     // Les dossiers du monde, avant Minecraft 26.1 (world_nether et world_the_end à côté de world) et depuis
@@ -1057,6 +1076,7 @@ namespace Cloudex
         SynchroServeur synchro;
         ServeurLocal Ici { get { return synchro != null ? synchro.Ici : ServeurLocal.Pour(actuel.Id); } }   // aperçu : pas de synchro
         bool codeRefuse;                        // le Worker ne reconnaît plus le code de ce serveur
+        string reprise;                         // pendant invitation, ce que l'accueil dit : « cherche » les serveurs de ce PC, « retour », null (ceux d'un pote)
         bool invitation;                        // premier lancement venu d'une invitation : son serveur s'ajoute tout seul
         bool migration;                         // installation d'avant les codes : on récupère le code de son serveur
         bool migrationEnCours, autresEnCours, autoLance;
@@ -1636,7 +1656,7 @@ namespace Cloudex
             // Lien du site pour un serveur que ce PC ne connaît pas encore : son code l'ajoute.
             if (options.CodeLien != null && options.Serveur != null && MesServeurs.Trouver(options.Serveur) == null) { lienAjoute = options.Lien; AjouterCode(options.CodeLien, true); }
             DemarrerNuage();
-            LireInvitation();
+            ReprendreCompte();
             if (options.CreationTest != null)
             {
                 // Un peu plus tard : le premier tour du cloud (sondage, mise à jour) est passé.
@@ -1869,7 +1889,7 @@ namespace Cloudex
                 { "ailleurs", ServeursAilleurs() }, { "chezMoi", CreeChezMoi },
                 { "peutChanger", PeutChanger() },
                 { "codeRefuse", codeRefuse },
-                { "migration", migration }, { "invitation", invitation },
+                { "migration", migration }, { "invitation", invitation }, { "reprise", reprise },
                 { "admin", EstAdmin },
                 { "creation", creationEnCours },
                 { "gestion", EtatGestion() }
@@ -2073,6 +2093,45 @@ namespace Cloudex
             catch { }
         }
 
+        // La phrase du compte que ce PC avait, ou null ; et l'erreur si le cloud n'a pas pu dire s'il en a un.
+        async Task<Tuple<string, ReponseNuage>> PhraseDeCePc()
+        {
+            if (Compte.Base == null || Compte.IdPc() == null) return Tuple.Create((string)null, (ReponseNuage)null);
+            var corps = new Dictionary<string, object> { { "id", Compte.IdPc() } };
+            var r = await Task.Run(() => Compte.Appeler("reprendre", corps));
+            string phrase = r.Ok ? Compte.OuvrirBoite(Json.Texte(r.Donnees, "boite")) : null;
+            if (r.Ok && phrase == null) Journal("[Appli] Ce PC a un compte, mais sa phrase est illisible.");
+            if (r.Ok || r.Code == 404 || r.Code == 400) return Tuple.Create(phrase, (ReponseNuage)null);   // 400 : cloud d'avant
+            Journal("[Appli] Impossible de savoir si ce PC a déjà un compte, nouvel essai bientôt. " + Json.Texte(r.Donnees, "erreur"));
+            return Tuple.Create((string)null, r);
+        }
+
+        // Cloudex réinstallé sur ce PC : son compte et ses serveurs reviennent sans rien taper (Compte.BoitePc). L'invitation du
+        // téléchargement ensuite : sinon elle ouvrirait un deuxième compte.
+        async void ReprendreCompte()
+        {
+            try
+            {
+                if (!apercu && moi.Phrase == null && MesServeurs.Liste.Count == 0 && Compte.Base != null && Compte.IdPc() != null)
+                {
+                    invitation = true;
+                    reprise = "cherche";
+                    EnvoyerEtat();
+                    string phrase = (await PhraseDeCePc()).Item1;
+                    if (phrase != null && moi.Phrase == null && MesServeurs.Liste.Count == 0)
+                    {
+                        var r = await EntrerDansCompte(phrase);
+                        if (r.Ok) reprise = "retour";
+                        var bilan = r.Ok ? await RamenerServeurs(r.Donnees) : Tuple.Create(0, Json.Texte(r.Donnees, "erreur"));
+                        Journal("[Appli] PC reconnu : " + bilan.Item1 + " serveur(s) de retour." + (bilan.Item2 == null ? "" : " " + bilan.Item2));
+                    }
+                }
+            }
+            catch (Exception ex) { Journal("[Appli] Compte de ce PC pas retrouvé : " + ex.Message); }
+            if (File.Exists(Chemins.Invitation)) LireInvitation();
+            else if (MesServeurs.Liste.Count > 0) PlusTard(20, FinInvitation); else FinInvitation();
+        }
+
         // Cloudex téléchargé depuis une invitation : le code du serveur est dans le zip. Rien à choisir ni à taper. Lu
         // jusqu'à ce qu'un serveur soit là (premier lancement sans Internet) ; s'il est refusé, l'accueil le dit.
         async void LireInvitation()
@@ -2080,20 +2139,32 @@ namespace Cloudex
             if (apercu || !File.Exists(Chemins.Invitation)) return;
             try
             {
-                if (MesServeurs.Liste.Count == 0)
+                var lignes = File.ReadAllLines(Chemins.Invitation);
+                string code = lignes.Length == 0 ? "" : lignes[0].Trim();
+                if (code != "heberger" && (MesServeurs.Liste.Count == 0 || code != ""))
                 {
                     invitation = true;
+                    reprise = null;
                     EnvoyerEtat();
-                    var lignes = File.ReadAllLines(Chemins.Invitation);
-                    if (lignes.Length > 0) await EntrerCode(lignes[0].Trim(), false);
+                    if (lignes.Length > 0) await EntrerCode(code, false);
+                    var invite = MesServeurs.Liste.FirstOrDefault(s => string.Equals(s.Code, Connexion.Separer(code)[0], StringComparison.OrdinalIgnoreCase));
+                    if (invite == null && MesServeurs.Liste.Count > 0)
+                    {
+                        // Le compte de ce PC est revenu, pas ce serveur-là : réessayé au prochain lancement, un jour au plus.
+                        if (DateTime.Now > File.GetCreationTime(Chemins.Invitation).AddDays(1)) OublierInvitation();
+                        PlusTard(20, FinInvitation);
+                        return;
+                    }
+                    // Mise à jour en cours : pas choisi tout de suite, mais ouvert (et hébergé) au redémarrage.
+                    if (invite != null && (actuel == null || actuel.Id != invite.Id)) { MesServeurs.Dernier = invite.Id; MesServeurs.Enregistrer(); }
                     // « Héberger » cliqué sur le site avant l'installation : la fenêtre s'en charge en arrivant sur le site.
                     // Gardé dans le fichier jusque-là : Cloudex se relance souvent à son premier lancement (mise à jour).
                     if (MesServeurs.Liste.Count > 0) File.WriteAllText(Chemins.Invitation, lignes.Skip(1).Any(l => l.Trim() == "heberger") ? "heberger" : "");
                 }
                 if (MesServeurs.Liste.Count > 0)
                 {
-                    if (File.ReadAllText(Chemins.Invitation).Trim() == "heberger") hebergerAvant = File.GetLastWriteTime(Chemins.Invitation).AddMinutes(30);
-                    if (DateTime.Now >= hebergerAvant) OublierInvitation();
+                    if (File.ReadAllText(Chemins.Invitation).Trim() == "heberger" && (actuel == null || actuel.Id == MesServeurs.Dernier)) hebergerAvant = File.GetLastWriteTime(Chemins.Invitation).AddMinutes(30);
+                    if (DateTime.Now >= hebergerAvant && (actuel == null || actuel.Id == MesServeurs.Dernier)) OublierInvitation();
                 }
             }
             catch (IOException ex) { Journal("[Appli] Invitation pas lue : " + ex.Message); }
@@ -2138,7 +2209,7 @@ namespace Cloudex
             texte = parties[0];
             string code = texte.ToUpperInvariant();
             if (code.Length == 0) return;
-            if (parties[1] == null && !Connexion.Prete) { ResultatCode(Compte.EstPhrase(texte) ? "Il manque la fin de ta phrase, à partir de @. Sur ton autre PC, copie-la en entier depuis Mon compte." : "Il faut le lien d'invitation complet. Demande-le à ton pote."); return; }
+            if (parties[1] == null && !Connexion.Prete) { ResultatCode(Compte.EstPhrase(texte) ? "Il manque la fin de ta phrase, à partir de @. Copie-la en entier sur ton autre PC, dans Mon compte, Sécurité." : "Il faut le lien d'invitation complet. Demande-le à ton pote."); return; }
             bool ailleurs = parties[1] != null && !Connexion.Ici(parties[1]);
             // À l'ouverture, Cloudex cherche sa nouvelle version pendant quelques secondes : le code l'attend.
             for (var fin = DateTime.Now.AddSeconds(15); majEnCours && ailleurs && (duLien || DateTime.Now < fin); ) await Task.Delay(100);
@@ -2236,7 +2307,7 @@ namespace Cloudex
         {
             MesServeurs.Ajouter(s);
             migration = false;
-            siteDansSecondes = MesServeurs.Liste.Count == 1 ? 3 : 0;
+            siteDansSecondes = MesServeurs.Liste.Count == 1 || invitation ? 3 : 0;
             Journal("[Appli] Serveur ajouté : " + s.Nom + ".");
             ResultatCode(null);
             if (actuel != null && actuel.Id == s.Id)
@@ -2309,6 +2380,7 @@ namespace Cloudex
         Task<ReponseNuage> compteTache;   // création ou synchro du compte en cours
         DateTime prochainCompte;     // prochaine synchro d'office (chaque jour : une appli muette 180 jours ne compte plus)
         string codesCompte;          // codes rangés dans le compte à la dernière synchro
+        bool compteEntier;           // la prochaine synchro garde les serveurs du compte que ce PC n'a pas
 
         static string SignatureCodes()
         {
@@ -2319,7 +2391,8 @@ namespace Cloudex
         {
             return new Dictionary<string, object>
             {
-                { "phrase", phrase }, { "appli", Compte.Appli(moi) }, { "pseudo", moi.PseudoPour(moi.Pseudo == null) }, { "codes", Compte.Codes() }
+                { "phrase", phrase }, { "appli", Compte.Appli(moi) }, { "pseudo", moi.PseudoPour(moi.Pseudo == null) }, { "codes", Compte.Codes() },
+                { "pc", Compte.BoitePc(phrase) }
             };
         }
 
@@ -2370,7 +2443,8 @@ namespace Cloudex
                 moi.Graine = null;
                 moi.Phrase = Json.Texte(r.Donnees, "phrase");
                 moi.Enregistrer();
-                codesCompte = SignatureCodes();
+                codesCompte = null;   // la phrase neuve est rangée aussitôt sous ce PC,
+                compteEntier = true;  // sans retirer les serveurs des autres PC, pas encore revenus ici
                 prochainCompte = DateTime.Now.AddDays(1);
                 Journal("[Appli] Phrase du compte Cloudex changée (Mon compte).");
                 RamenerApres(new Dictionary<string, object>(r.Donnees));   // serveurs que seuls les autres PC du compte avaient
@@ -2391,12 +2465,27 @@ namespace Cloudex
 
         async Task<ReponseNuage> RangerCompte(string phrase)
         {
+            // Jamais un deuxième compte pour un PC qui en a déjà un : le sien d'abord, et rien tant que le cloud ne sait pas dire.
+            if (phrase == null)
+            {
+                string ici = Connexion.Url;
+                var sien = await PhraseDeCePc();
+                prochainCompte = DateTime.Now.AddSeconds(30);   // cloud muet : redemandé bientôt
+                if (sien.Item2 != null || ici != Connexion.Url || moi.Phrase != null) return sien.Item2 ?? new ReponseNuage { Donnees = new Dictionary<string, object> { { "erreur", "Ton compte vient de changer. Réessaie." } } };
+                if (sien.Item1 != null)
+                {
+                    var repris = await EntrerDansCompte(sien.Item1);
+                    if (repris.Ok) { Journal("[Appli] PC reconnu : son compte est repris."); RamenerApres(new Dictionary<string, object>(repris.Donnees)); }
+                    if (repris.Donnees != null) repris.Donnees.Remove("codes");
+                    if (repris.Code != 404) return repris;
+                }
+            }
             string codes = SignatureCodes();
             var corps = CorpsCompte(phrase);
             // Phrase connue mais plus aucun serveur au lancement (serveurs.json perdu) : « retrouver » garde ce
             // que le compte avait, « synchro » l'effacerait avant que la phrase soit retapée.
             bool perdue = phrase != null && MesServeurs.Perdue;
-            string action = phrase == null ? "creer" : perdue || codes == "" && codesCompte == null ? "retrouver" : "synchro";
+            string action = phrase == null ? "creer" : perdue || compteEntier || codes == "" && codesCompte == null ? "retrouver" : "synchro";
             string admin = action == "creer" && codes == "" && EstAdmin ? Admin.Cle : null;
             string cloud = Connexion.Url;
             var r = await Task.Run(() => Compte.Appeler(action, corps, admin));
@@ -2410,7 +2499,8 @@ namespace Cloudex
                 moi.Enregistrer();
                 Journal("[Appli] Compte Cloudex créé (Mon compte).");
             }
-            codesCompte = codes;
+            if (r.Ok) compteEntier = false;
+            codesCompte = phrase == null && r.Ok ? null : codes;   // compte neuf : rangé aussitôt sous ce PC
             prochainCompte = DateTime.Now + (r.Ok ? TimeSpan.FromDays(1) : TimeSpan.FromMinutes(10));
             return r;
         }
@@ -2494,7 +2584,7 @@ namespace Cloudex
             moi.Enregistrer();
             codesCompte = SignatureCodes();
             prochainCompte = DateTime.Now.AddDays(1);
-            Journal("[Appli] Cette appli passe dans un autre compte Cloudex (Mon compte).");
+            Journal(ancienne == null ? "[Appli] Compte Cloudex ouvert sur ce PC." : "[Appli] Cette appli passe dans un autre compte Cloudex (Mon compte).");
             QuitterComptes();
             essaisCanal = 0;   // l'ancienne phrase refusée a pu espacer les essais
             prochainCanal = DateTime.MinValue;

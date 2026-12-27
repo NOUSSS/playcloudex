@@ -108,12 +108,16 @@ async function egal(a, b) {
   return crypto.subtle.timingSafeEqual(ha, hb);
 }
 
-// Un pote invité n'a pas à demander un deuxième code : celui de son serveur, ou être déjà connecté, suffit.
+// Un pote invité n'a pas à demander un deuxième code : celui de son serveur, même tapé à l'accueil (sans id), ou être déjà
+// connecté, suffit.
 async function invite(req, env, id, code) {
   if (!env.JEU || !env.CLE_SITE) return false;
   try {
+    if (code && !id) return (await env.JEU.fetch(new Request("https://cloudex-serveurs/serveur", { headers: { "X-Code": String(code).slice(0, 60) } }))).ok;
     if (code !== undefined) return ID.test(id || "") && !!(await (await versJeu(req, env, "/site/adresses", { method: "POST", body: JSON.stringify({ id, code: String(code) }) })).json()).adresses;
-    return !!temoin(req) && (await (await versJeu(req, env, "/site/compte")).json()).relie === true;
+    if (temoin(req) && (await (await versJeu(req, env, "/site/compte")).json()).relie === true) return true;
+    // Sans code, à une connexion où ce serveur est connu : l'appli seule, qui reconnaît le PC ou demande l'invitation.
+    return ID.test(id || "") && (await (await versJeu(req, env, "/site/reconnu?id=" + id)).json()).reconnu === true;
   } catch (e) { return false; }
 }
 
@@ -145,7 +149,7 @@ async function telecharger(req, env, url) {
   const zip = await env.SEAU.get("Cloudex.zip");
   if (!zip) return json({ erreur: "absent" }, 503);
   // Venu d'une invitation : le code part avec l'appli, qui s'ouvre sur ce serveur et l'héberge si c'était demandé (Cloudex.cs, LireInvitation).
-  const octets = !general && code ? ajouterAuZip(new Uint8Array(await new Response(zip.body).arrayBuffer()), "Cloudex/app/invitation.txt", String(code).trim().toUpperCase().replace(/[^0-9A-Z]+/g, "-") + (heberger === true ? "\nheberger" : "")) : null;
+  const octets = !general && code ? ajouterAuZip(new Uint8Array(await new Response(zip.body).arrayBuffer()), "Cloudex/app/invitation.txt", String(code).replace(/@.*/s, "").trim().toUpperCase().replace(/[^0-9A-Z]+/g, "-") + (heberger === true ? "\nheberger" : "")) : null;
   return new Response(octets || zip.body, {
     headers: {
       "Content-Type": "application/zip",
@@ -474,7 +478,7 @@ const PAGE_ENTRER = `<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Cloudex</title>
 <!-- {{COMMUN}} -->
 <style>*{box-sizing:border-box}body{margin:0;background:var(--puits);color:var(--texte);font:14px/20px var(--police)}</style>
-</head><body data-entrer><!-- {{PILOTE}} --></body></html>`;
+</head><body data-entrer><svg width="0" height="0" style="position:absolute" aria-hidden="true">${/<symbol id="logo"[^]*?<\/symbol>/.exec(pageServeur)?.[0] || ""}</svg><!-- {{PILOTE}} --></body></html>`;
 
 // Installation guidée (Installation.cs) : le site s'appelle cloudex-web.<installation>.workers.dev. Son
 // accueil est la liste de ses serveurs, pas la landing. null : installation faite avec les scripts.

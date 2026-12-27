@@ -121,7 +121,7 @@
       <ol id="installer" tabindex="-1" hidden>
         <li>Dézippe le dossier, par exemple dans Documents.</li>
         <li>Ouvre Cloudex.exe. Si Windows affiche «&nbsp;Windows a protégé votre PC&nbsp;», clique sur «&nbsp;Informations complémentaires&nbsp;», puis «&nbsp;Exécuter quand même&nbsp;».</li>
-        <li>Clique sur le lien d’invitation de ton pote.</li>
+        <li>Si aucun serveur n’apparaît, clique sur le lien d’invitation de ton pote.</li>
       </ol>
       <button class="bouton" type="button" id="coller">Coller le lien</button>
       <form novalidate hidden>
@@ -241,7 +241,7 @@
       try {
         const r = await fetch("/telecharger", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
         if (r.status === 403) return dire("Cette invitation ne marche pas. Colle le lien entier, ou demandes-en un nouveau à ton pote.", true);
-        if (r.status === 429) return dire("Trop d’essais : attends une minute.", true);
+        if (r.status === 429) return dire("Trop d’essais. Attends une minute.", true);
         if (!r.ok) throw new Error(r.status);
         const lien = el("a"); lien.href = URL.createObjectURL(await r.blob()); lien.download = "Cloudex.zip";
         document.body.append(lien); lien.click(); lien.remove();
