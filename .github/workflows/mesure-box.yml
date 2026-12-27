@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        quoi: [rien, prive-services]
+        quoi: [netman, note]
     name: ${{ matrix.quoi }}
     env:
       VERSIONS: avant=a10678e
@@ -29,4 +29,4 @@ jobs:
       - shell: powershell
         run: ./mesure/prep.ps1
       - shell: pwsh
-        run: ./mesure/explorer4.ps1
+        run: ./mesure/explorer5.ps1
