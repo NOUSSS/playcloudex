@@ -23,6 +23,12 @@
   .pl-fen .pl-erreur { color: var(--erreur); } .pl-fen .pl-erreur:empty { display: none; }
   .pl-fen p.pl-choix { margin: 22px 0 8px; color: var(--texte); } .pl-choix small { display: block; font-size: 13px; color: var(--texte-2); } .pl-large { width: 100%; }
   .pl-fen .pl-choix + form { margin-top: 0; }
+  /* Où trouver la phrase : les mêmes images que sur le chemin à suivre. */
+  .pl-chemin { display: flex; align-items: center; gap: 4px; margin: 12px 0 0; padding: 12px 8px; background: var(--puits); border-radius: 8px; }
+  .pl-chemin span { flex: 1; display: grid; justify-items: center; gap: 6px; font-size: 13px; line-height: 18px; text-align: center; } .pl-chemin span + span { position: relative; }
+  .pl-chemin span + span::before { content: ""; position: absolute; left: -6px; top: 10px; width: 7px; height: 7px; border: solid var(--texte-3); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+  .pl-chemin :is(img, svg) { width: 28px; height: 28px; object-fit: contain; image-rendering: pixelated; }
+  .pl-chemin + .pl-pcs { margin-top: 4px; }
   button.ms-ligne { width: 100%; border: 0; background: none; text-align: left; font: inherit; color: var(--texte); cursor: pointer; }
   button.carte { width: 100%; font: inherit; color: inherit; text-align: left; cursor: pointer; }
   .pl-fin { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 20px; }
@@ -186,8 +192,17 @@
   const surRefus = {};    // clé d'un refus -> (pc, refaire) : ce qu'un morceau en fait à la place du message (poste.html)
   const ERREURS = { mots: "Il faut les 4 mots de ta phrase.", trop: "Trop d’essais. Réessaie un peu plus tard.",
     inconnu: "Phrase inconnue. Vérifie les mots, et que Cloudex est ouvert et à jour sur ton PC." };
+  const surPal = () => !!S && (S.donnees() || {}).jeu === "palworld";
+  const objet = (minecraft, palworld) => (surPal() ? "/api/objet-palworld?id=" + palworld : "/api/icone?nom=" + minecraft);
+  const PHRASE = ["Name_Tag", "Consume_TreasureBoxKey03"], APPAREIL = ["Ender_Pearl", "Consume_TreasureMap01"];
+  // Le chemin jusqu'à la phrase, en images. etape : ce qui suit Mon compte ; sans elle, il s'arrête là.
+  function chemin(etape) {
+    const logo = document.createElementNS("http://www.w3.org/2000/svg", "svg"), pas = (image, nom) => el("span", {}, image, nom), image = (src) => el("img", { src, alt: "" });
+    logo.innerHTML = '<use href="#logo"/>'; logo.setAttribute("aria-hidden", "true");
+    return el("div", { class: "pl-chemin" }, pas(logo, "Cloudex"), pas(image(surPal() ? "/api/pal?id=SheepBall" : "https://mc-heads.net/avatar/MHF_Steve/32"), "Mon compte"), etape && pas(image(objet(...PHRASE)), etape));
+  }
   function seConnecter() {
-    const champ = el("input", { "aria-label": "Phrase de compte", autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "200", placeholder: "Les 4 mots de ta phrase" });
+    const champ = el("input", { "aria-label": "Phrase de compte", autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "200", placeholder: "Ta phrase en entier" });
     const erreur = el("p", { class: "pl-erreur", role: "alert" }), bouton = el("button", { class: "pl-bouton principal", texte: "Se connecter" });
     const form = el("form", {}, champ, erreur, bouton);
     form.addEventListener("submit", async (ev) => {
@@ -200,10 +215,12 @@
       champ.select();
     });
     // Sur un PC, Cloudex connecte tout seul ; la phrase ne sert qu'aux autres appareils. Pour jouer, rien de tout ça.
-    const ouvrir = !ENTRER && window.Cloudex.connecterCePc, titre = (t, d) => el("p", { class: "pl-choix" }, t, el("small", { texte: d }));
+    const ouvrir = !ENTRER && window.Cloudex.connecterCePc, titre = (t, d) => el("p", { class: "pl-choix" }, t, el("small", { texte: d })), tactile = matchMedia("(pointer: coarse)").matches;
+    const voie = (image, nom, quoi) => el("li", {}, el("img", { src: objet(...image), alt: "" }), el("span", {}, nom, el("small", { texte: quoi })));
     const f = fenetre({ titre: "Se connecter", texte: "Juste pour jouer ? Pas besoin de te connecter.", contenu: el("div", {},
       ouvrir && titre("Cloudex est sur ce PC", "Il te connecte tout seul."), ouvrir && el("button", { type: "button", class: "pl-bouton principal pl-large", texte: "Ouvrir Cloudex", clic: () => { f.close(); ouvrir(); } }),
-      titre(ouvrir ? "Cloudex est sur un autre PC" : "Tu as Cloudex sur ton PC", matchMedia("(pointer: coarse)").matches ? "Là-bas, dans Mon compte, « Relier un téléphone » montre une image à viser avec ton appareil photo. Tu peux aussi taper ta phrase de compte." : "Là-bas, dans Mon compte, ouvre « Sécurité » et tape ici les 4 mots de ta phrase."), form,
+      titre(ouvrir ? "Cloudex est sur un autre PC" : "Tu as Cloudex sur ton PC", tactile ? "Ouvre-le là-bas, puis choisis." : "Ta phrase de compte est là-bas."), chemin(!tactile && "Sécurité"),
+      tactile && el("ul", { class: "pl-pcs" }, voie(APPAREIL, "Relier un téléphone", "Un code à viser avec ton appareil photo"), voie(PHRASE, "Sécurité", "Ta phrase, à taper ici")), form,
       titre("Tu n’as pas Cloudex", "Il ne sert qu’à héberger. " + (ouvrir ? "Clique sur Héberger pour l’installer." : "Depuis un PC, ouvre la page du serveur et clique sur Héberger."))) });
     if (ouvrir) bouton.classList.remove("principal"); else champ.focus();
     return f;
@@ -686,7 +703,7 @@
     pcsLus();
     relier();
   }
-  window.Cloudex = { page, surCompte: (f) => surCompte.push(f), actions: ACTIONS, surRefus, refuser, avisRefus, ordre: ordreA, garder: () => { gardee = true; }, ctx, redessiner, fenetre, dire, LOGOS, avecLogos, el, poster, telephone };
+  window.Cloudex = { page, surCompte: (f) => surCompte.push(f), actions: ACTIONS, surRefus, refuser, avisRefus, ordre: ordreA, garder: () => { gardee = true; }, ctx, redessiner, fenetre, dire, LOGOS, avecLogos, el, poster, telephone, chemin, objet, PHRASE, APPAREIL };
   // Après les autres morceaux : leurs pages sont déjà inscrites. « interactive » passe avant le premier affichage.
   document.addEventListener("readystatechange", ouvrirDeMemoire, { once: true });
   setTimeout(partirDici, 0);

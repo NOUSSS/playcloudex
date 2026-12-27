@@ -33,6 +33,10 @@ final class Fermes implements Listener {
     final Map<World, Set<Long>> voulus = new HashMap<>();
     final Map<World, Set<Long>> tenus = new HashMap<>();
     int nbFermes;
+
+    // Un ticket de tronçon est unique par plugin : celui d'une ferme survit à une construction (Construction.poser).
+    void relacher(Chunk c) { if (!tenus.getOrDefault(c.getWorld(), Set.of()).contains(c.getChunkKey())) c.removePluginChunkTicket(plugin); }
+
     int versionListe;   // une relecture partie avant un ajout en jeu ne remet pas l'ancienne liste
     final Monstres monstres;
 
