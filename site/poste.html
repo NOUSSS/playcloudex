@@ -715,7 +715,8 @@
       const cotes = liste.reduce((n, s) => n + (s.misesDeCote || 0), 0), perdu = liste.length === 1 && !liste[0].connu, mondes = liste.filter((s) => !s.id.includes(":"));
       if (!mondes.length) return liberer(b, liste, false);
       const alertes = perdu ? [{ image: COFFRE, risque: true, texte: "Ce PC ne connaît plus ce serveur", detail: "Cloudex ne peut pas vérifier que le cloud a son monde. Il est peut-être effacé pour de bon." }]
-        : [{ image: IMAGE_JEU[mondes[0].jeu] || COFFRE, texte: mondes.length > 1 ? "Les mondes restent dans le cloud" : "Le monde reste dans le cloud", detail: "Cloudex le reprend quand tu héberges." }];
+        : [{ image: IMAGE_JEU[mondes[0].jeu] || COFFRE, ...(mondes.length > 1 ? { texte: "Les mondes ne sont pas supprimés", detail: "Ils sont seulement enlevés de ce PC. Cloudex les reprend du cloud quand tu héberges." }
+          : { texte: "Le monde n’est pas supprimé", detail: "Il est seulement enlevé de ce PC. Cloudex le reprend du cloud quand tu héberges." }) }];
       if (cotes) alertes.push({ image: COFFRE, risque: true, texte: (cotes > 1 ? cotes + " parties mises de côté sont effacées" : "Une partie mise de côté est effacée") + " pour de bon", detail: "Elles ne sont que sur ce PC." });
       C.confirmer({ titre: "Libérer " + go(liste.reduce((n, s) => n + poids(s), 0)) + " ?", alertes, oui: "Libérer", action: () => liberer(b, liste, perdu) });
     }
