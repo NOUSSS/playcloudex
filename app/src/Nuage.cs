@@ -424,6 +424,29 @@ namespace Cloudex
 
         public void Nommer(string texte, bool palworld) { if (palworld) PseudoPalworld = texte; else Pseudo = texte; }
 
+        // La phrase d'un autre groupe de ce PC, ou null : pas encore de compte, dossier copié d'un autre PC, ou phrase en train de changer.
+        public static string PhraseDe(string dossier)
+        {
+            var d = Json.Lire(Path.Combine(dossier, "app", "moi.json"));
+            return d == null || Json.Texte(d, "pc") != Empreinte() || Json.Texte(d, "graine") != null ? null : Json.Texte(d, "phrase");
+        }
+
+        // Ce PC à l'adresse MCP commune, le même dans tous ses groupes. Tiré au hasard et jamais dit à un cloud : qui le connaîtrait
+        // lirait ses autres comptes, et Machine se voit dans /etat. Une copie du dossier sur un autre PC en donne un autre.
+        public static string AppliCommune()
+        {
+            string f = Path.Combine(Chemins.Racine, "app", "commun.txt");
+            if (!File.Exists(f))
+            {
+                var hasard = new byte[32];
+                using (var r = RandomNumberGenerator.Create()) r.GetBytes(hasard);
+                File.WriteAllText(f, BitConverter.ToString(hasard).Replace("-", ""));
+            }
+            string secret = File.ReadAllText(f).Trim();
+            if (secret.Length != 64) { File.Delete(f); throw new IOException("app\\commun.txt illisible, refait au prochain essai"); }
+            return Nuage.Sha(secret + "|" + Empreinte());
+        }
+
         static string Empreinte()
         {
             string pc = null;
