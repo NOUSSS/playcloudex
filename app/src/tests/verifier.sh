@@ -65,7 +65,7 @@ if veut reste; then
   groupe "Attentes et oublis des bancs" node "$ICI/verif-bancs.mjs" "$ICI"
   groupe "Rien de privé" node "$ICI/verif-prive.mjs" "$D"
   groupe "Commentaires et textes courts" node "$ICI/verif-ecrits.mjs" "$D" $DEPUIS
-  groupe "Consignes des agents" node "$ICI/verif-consignes.mjs" "$D"
+  groupe "Consignes des agents" node "$ICI/verif-consignes.mjs" "$D" $DEPUIS
   groupe "Icônes et composants de l'interface" node "$ICI/verif-interface.mjs" "$D"
   groupe "Code mort et copies" node "$ICI/verif-code-mort.mjs" "$D"
   groupe "Banc des liens" node "$ICI/banc-liens.mjs" "$D"

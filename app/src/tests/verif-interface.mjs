@@ -90,6 +90,40 @@ for (const f of pages.filter((f) => f.startsWith("site/"))) {
   for (const m of texte.matchAll(/\b(?:ordre|ordreA|donner|agir|auPc)\((?:[\w.]+, )?((?:[\w.]+ \? )?"\w+"(?: : "\w+")?)/g)) for (const [, nom] of m[1].matchAll(/"(\w+)"/g))
     if (!DITS.has(nom) && !SANS_SUITE.has(nom)) dire(f, texte.slice(0, m.index).split("\n").length - 1, "ordre « " + nom + " » : dis ce qu'il entraîne avant de l'envoyer (Cloudex.confirmer), puis range-le dans DITS, ou dans SANS_SUITE s'il se défait d'un clic");
 }
+// Une phrase qui demande à la personne de faire ce que Cloudex peut faire seul. Celles-ci restent : ne rien ajouter sans raison,
+// retirer d'ici celles qui partent.
+const A_FAIRE = /(?:[Rr]echarge|[Aa]ctualise) (?:la|ta) page|[Rr]econnecte-toi|[Cc]onnecte-toi de nouveau|\b(?:[Oo]uvre|[Rr]ouvre|[Ll]ance|[Rr]elance) Cloudex\b(?!\.exe| toi-même)|\b[Oo]uvre-le(?: là-bas)?, puis/;
+const DEMANDEES = new Set([
+  "Ton PC ne répond pas. Ouvre Cloudex dessus, puis réessaie.",
+  "Ouvre Cloudex sur ton PC pour créer un serveur.",
+  "Aucun serveur pour l’instant. Ouvre Cloudex sur ton PC pour créer le premier.",
+  "Ouvre-le là-bas, puis choisis.",
+  ". Ouvre-le là-bas, puis réessaie.",
+  ". Allume-le et ouvre Cloudex, puis réessaie.",
+  ". Ouvre-la, lance Cloudex, puis réessaie.",
+  "Allume ton PC et ouvre Cloudex une fois. Tu peux ensuite fermer sa fenêtre et lancer ton serveur depuis ton téléphone.",
+  "Cloudex est fermé sur ce PC. Ouvre-le, puis réessaie.",
+  "Ouvre Cloudex sur ton PC, puis réessaie.",
+  "Une nouvelle version de ton cloud attend. Reconnecte-toi à Cloudflare pour l’installer.",
+  "Cloudex est fermé sur ton PC. Ouvre-le, puis réessaie.",
+  "Tu n’es plus connecté. Recharge la page.",
+  "Ouvre Cloudex sur ton PC, puis, ici, reconnecte-toi depuis Mon compte.",
+  "Ouvre Cloudex, clique sur « Rejoindre des potes », puis colle ce lien.",
+  "Ton PC est dans ce compte, mais pas encore cette page : reconnecte-toi avec la phrase dans une minute.",
+  "Ouvre Cloudex sur un de tes PC pour la voir ou la changer.",
+  "Reconnecte-toi",
+  "Ouvre Cloudex sur un de tes PC pour changer ton compte.",
+  "Les recettes n'ont pas pu être chargées. Recharge la page.",
+]);
+const demandees = new Set();
+for (const f of pages.filter((f) => f.startsWith("site/"))) readFileSync(depot + "/" + f, "utf8").replace(/<!--[\s\S]*?-->/g, vide).split("\n").forEach((l, i) => {
+  for (const [t] of l.replace(/(^|\s)\/\/.*$/, "").matchAll(/[^"`<>]+/g)) {
+    if (!A_FAIRE.test(t)) continue;
+    demandees.add(t.trim());
+    if (!DEMANDEES.has(t.trim())) dire(f, i, "« " + t.trim() + " » : la page le fait elle-même (C.reveil ouvre Cloudex, relire, se relier) ; si seule la personne le peut, range la phrase dans DEMANDEES");
+  }
+});
+for (const t of DEMANDEES) if (!demandees.has(t)) { console.log("ECHEC phrase partie, à retirer de DEMANDEES : " + t); fautes++; }
 for (const id of anciens) { console.log("ECHEC exception devenue inutile, à retirer d'ici : " + id); fautes++; }
 if (fautes) process.exit(1);
 console.log(pages.length + " fichiers d'interface vérifiés");

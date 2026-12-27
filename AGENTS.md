@@ -30,14 +30,13 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 
 - `principal` = Survie Lagon, le vrai monde ; `test` = essais (Paper sans plugins) ;
   `pvp` = serveur PVP 1.8 de l'admin ; tout le monde peut créer le sien, avec le même plugin (`app/src/pvp`).
-- L'appli est centrée sur l'hébergement ; les stats vivent sur le site, ne pas les recoder dans `app/ui`.
 - Seul l'admin crée les serveurs et leurs codes. Supprimer un serveur ne l'efface pas
   (`registre.supprimes`, `-Restaurer`) ; `principal` ne se supprime pas.
-- Icônes en SVG et composants maison dans l'interface, site et appli : ni caractère façon emoji, ni
-  `<datalist>`, ni champ numérique du navigateur (`verif-interface.mjs`).
-- Un maximum de logos officiels et de petites icônes à la place du texte : partout
-  où l'on nomme un objet, un jeu ou un service, son image du jeu ou son logo (Cloudflare, deSEC,
-  Discord…), jamais une icône générique. Texte courant en graisse normale, pas en gras.
+- Icônes en SVG et composants maison, site et appli (`verif-interface.mjs`).
+- Un maximum d'images à la place du texte : tout objet, jeu ou service nommé a son image du jeu ou son logo
+  officiel, jamais une icône générique. Graisse normale.
+- Un clic, la suite dans la même page : ni question, ni étape pour un état interne que Cloudex règle seul (dire ce
+  qu'un changement entraîne reste dû). Une protection ne s'ajoute que contre un abus vu ou une perte sans retour.
 - Changement visible de mise en page : montrer des variantes (prototypes cliquables et captures, PC
   et téléphone) avant de mettre en ligne. Peu de texte, pas de doublons.
 - Répondre et écrire en français, code compris (noms, commentaires, journaux, messages).
@@ -56,11 +55,10 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   réécrit les fins de ligne, et certains fichiers sont publiés chez les joueurs.
 - Le `.gitignore` est une liste blanche : un nouveau fichier hors des dossiers suivis n'est pas
   commité ; un nouveau fichier de secret dans un dossier suivi doit y être ajouté avant tout commit.
-- Une appli qui héberge ne se met pas à jour : publier pendant qu'un pote héberge ne le coupe pas.
 
 ## Commandes
 
-- Installation depuis le code : `docs/installation-manuelle.md` (`README.md` est la vitrine du dépôt : court,
+- Installation depuis le code : `docs/installation-manuelle.md` (`README.md`, la vitrine : court,
   noms inventés, ni forker ni « payant »). Compte Cloudflare, zone, domaine et site de l'installation :
   `reglages.json` à la racine (hors git, modèle `reglages.exemple.json`), lu par les trois
   scripts de mise en ligne (`app/src/reglages.ps1`) ; l'appli les reçoit du Worker (`/etat`, `Instance`).
@@ -71,8 +69,6 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   groupes lents que rien n'a touchés sont sautés (`touche`, dans `verifier.sh`). Pour en reprendre un seul cas
   dans le navigateur : `CAS=<mot> node app/src/tests/banc-page-site.mjs .`. « Santé de la CI » en échec sur une PR :
   c'est main qui est cassé ou redevenu lent, à réparer dans une PR à part.
-- Interface hors Windows : `node app/src/navigateur/servir.mjs 8137` (faux hôte
-  `hote-factice.js`, `?vide` = accueil).
 - Compiler : `app\src\compiler.ps1` (`-Sortie` pour une copie de test). Publier chez tous les
   joueurs : fait tout seul à chaque fusion sur main qui touche l'appli (GitHub Actions,
   `.github/workflows/publier-appli.yml`, aussi lançable à la main : Actions > Publier l'appli) ;
@@ -92,9 +88,8 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 - Mettre en ligne un Worker ou le site : `node app/src/mettre-en-ligne.mjs <worker>`, par le connecteur
   Cloudflare, sans jeton (n'en demander aucun). `.wasm`, images, très gros changement : `deployer.ps1`, PC de l'admin.
 - Serveurs et codes : `app\src\serveurs.ps1` (options dans son en-tête).
-- Paquet pour les potes : `app\src\paquet.ps1` (`Cloudex.zip`, sans secret).
-- Mesurer ce que l'appli consomme, après un changement lourd : `app\src\mesures\mesurer-appli.ps1`
-  (Windows, `-Lancer` chronomètre le démarrage) et `node app/src/mesures/mesurer-interface.mjs` (Chromium).
+- Paquet pour les potes, sans secret : `app\src\paquet.ps1`.
+- Mesurer ce que l'appli consomme, après un changement lourd : `app/src/mesures/`.
 - Interface remplie d'exemples sans rien lancer : `Cloudex.exe --apercu` ; autres options de test
   dans l'en-tête de `Cloudex.cs`. Avant `--auto` ou `--synchro-seule`, vérifier que le serveur de
   `--serveur=<id>` est connu de ce PC (sinon l'appli ne fait rien).
@@ -104,10 +99,12 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 - CI verte et relecture faite : fusionner et mettre en ligne soi-même, sans demander, puis le dire.
   Demander seulement avant d'effacer ou convertir des données, ou pour un écran jamais montré.
 - Fusionner sur main un changement de l'appli la publie chez tous les joueurs : seulement ce qui
-  est testé. Appli, site, Workers et plugin PvP se publient même quand quelqu'un héberge.
+  est testé. Appli, site, Workers et plugin PvP se publient même quand quelqu'un héberge (son appli attend la fin).
 - Worker en ligne : relire `/etat` dans la minute (401 sans code : bon). En 5xx, ou l'hôte disparu,
   remettre la version d'avant (`--retour`). Un Worker neuf doit marcher avec
   l'état écrit par l'ancien, et l'ancien avec le sien (retour en arrière en pleine partie).
+- Changer une clé, une adresse, un identifiant ou le nom d'un Worker : ce qui est déjà chez les gens (navigateur
+  connecté, PC relié, lien envoyé) suit tout seul, essayé avec l'état d'avant.
 - Ce qui change les données d'un serveur (monde, registre, format) : sauvegarder, et attendre que personne
   n'héberge.
 - Une PR qui change aussi l'appli : mettre le Worker en ligne avant la fusion.
@@ -128,9 +125,12 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 
 ## Travail
 
-- Vérifier avant de dire fini : `verifier.sh` entier tourne sur GitHub (gratuit), par la CI de la PR, jamais en local,
-  où il sature la machine (2026-12-27). En local, seulement le cas touché, un banc à la fois. Montrer la
+- Vérifier avant de dire fini : `verifier.sh` entier tourne sur GitHub, par la CI de la PR, jamais en local
+  (machine saturée) : là, seulement le cas touché, un banc à la fois. Montrer la
   preuve (sortie, capture) dans la PR.
+- D'abord lire les PR ouvertes : si l'une tient déjà le sujet, partir de sa branche.
+- Un défaut signalé : voir échouer son cas exact (journal du PC, mesures de Cloudflare, navigateur ou appli
+  d'avant), puis passer. Sinon, dire « pas confirmé », jamais « réparé ».
 - Attendre la CI, une publication ou une mise en ligne : jamais dans une commande (`sleep`, boucle sur `gh api`).
   S'abonner à la PR ou se programmer un rappel, et rendre la main. Relecture et CI se lancent ensemble. Une
   fusion de main sans conflit ne se revérifie pas : la CI de la PR le fait.

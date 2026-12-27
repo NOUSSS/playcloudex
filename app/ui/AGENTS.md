@@ -5,7 +5,7 @@ accueil, à quelques écrans et de secours. Un changement fait seulement ici ne 
 convertit aussi les parties Palworld en coop (`ConversionCoop`), même cachée.
 
 Règles visuelles : `DESIGN.md` à la racine (« le tableau à clés »). Essai hors Windows :
-`node app/src/navigateur/servir.mjs 8137`.
+`node app/src/navigateur/servir.mjs 8137` (`?vide` : accueil).
 
 - `app/ui/box/` : logos officiels des opérateurs et de Windows. Un chemin de menus de `BOX` ne
   s'ajoute que lu dans l'aide de l'opérateur, sinon le seul nom du réglage.

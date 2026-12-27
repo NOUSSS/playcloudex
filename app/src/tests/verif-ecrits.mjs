@@ -66,6 +66,14 @@ function voir(f, endroits, deplacees) {
     });
   }
 }
+// Un prix dit chez qui on paie : sans « Cloudflare », on croit que c'est Cloudex.
+const PRIX = /factur|carte bancaire|moyen de paiement|€|\$ par (?:Go|an|mois)/;
+for (const f of ["README.md", ...git("ls-files", "site/*.html", "app/ui/index.html").split("\n").filter(Boolean)]) {
+  const texte = readFileSync(depot + "/" + f, "utf8").replace(/^[ \t]*\/\/.*$/gm, "").replace(/<\/?(?:a|b|i|em|span|strong)\b[^<>\n]*>/g, (b) => " ".repeat(b.length));
+  for (const m of texte.matchAll(f.endsWith(".md") ? /(?:.+\n?)+/g : /[^"`<>]+/g))
+    if (PRIX.test(m[0]) && !m[0].includes("Cloudflare")) dire(f, texte.slice(0, m.index).split("\n").length, "prix sans « Cloudflare » : dis chez qui on paie, dans la même phrase");
+}
+
 let depart = process.argv[3];
 if (!depart) try { depart = git("merge-base", "HEAD", "origin/main").trim(); } catch { console.log("Longueur des ajouts non vérifiée : origin/main introuvable"); }
 if (depart) {
