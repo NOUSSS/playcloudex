@@ -6899,7 +6899,11 @@ namespace Cloudex
                 await Liberer(false);
                 transfert = passage = false;
                 ChangerEtat(Etat.Arrete, "Lancement arrêté. Rien n'a changé.");
-                if (consolesAnnulees && !extinction) await RetirerConsoles();   // le monde remis est celui d'avant l'annulation
+                if (consolesAnnulees)   // le monde remis est celui d'avant l'annulation
+                {
+                    string rate = extinction ? "le PC s'éteint" : await RetirerConsoles();
+                    if (rate != null) Journal("[Appli] MCXboxBroadcast est resté dans le serveur (" + rate + "). « Annuler », dans « Ouvrir aux consoles », le retire.");
+                }
                 if (extinction) FermerPourExtinction();
                 else if (fermetureDemandee || fermerApresPassage || options.FermerApres) Close();
                 return;

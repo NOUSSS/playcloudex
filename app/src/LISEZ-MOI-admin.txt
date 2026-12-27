@@ -173,7 +173,8 @@ BEDROCK ET CONSOLES
 - Sur xbox.com, régler ce compte : "Les autres peuvent voir si vous êtes en
   ligne" sur "Tout le monde", âge vérifié.
 - Ne pas effacer plugins\Geyser-Spigot\extensions\mcxboxbroadcast : c'est la
-  connexion du compte. Pour retirer les consoles, effacer le jar de l'extension
+  connexion du compte. Tant qu'aucun compte n'est relié, "Annuler" (sur le
+  site) retire tout. Ensuite, pour retirer les consoles, effacer le jar de l'extension
   pendant un hébergement.
 
 
