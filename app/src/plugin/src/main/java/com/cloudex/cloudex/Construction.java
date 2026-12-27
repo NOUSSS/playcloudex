@@ -32,6 +32,7 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Material;
+import org.bukkit.Nameable;
 import org.bukkit.SoundCategory;
 import org.bukkit.World;
 import org.bukkit.block.Bed;
@@ -39,12 +40,15 @@ import org.bukkit.block.Bell;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
+import org.bukkit.block.DecoratedPot;
 import org.bukkit.block.EnderChest;
 import org.bukkit.block.Sign;
 import org.bukkit.block.TileState;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.type.Leaves;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Hanging;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.BlockInventoryHolder;
@@ -120,16 +124,17 @@ final class Construction {
         boolean essai = Cloudex.vrai(m, "essai");
         String nom = Cloudex.texte(m, "nom"), agent = Cloudex.texte(m, "agent"), pour = Cloudex.texte(m, "pour");
         enCours = true;
-        return liberer(Ia.troncons(plugin, w, x1, z1, x2, z2).thenCompose(lus -> {
+        return liberer(Ia.troncons(plugin, w, x1 - 1, z1 - 1, x2 + 1, z2 + 1).thenCompose(lus -> {
             for (List<Integer> p : voulus.keySet()) if (!lus.containsKey(Chunk.getChunkKey(p.get(0) >> 4, p.get(2) >> 4)))
                 throw new Ia.Refus("Cet endroit n'est pas encore généré : un joueur doit y être allé (x " + p.get(0) + ", z " + p.get(2) + ").");
             Bilan bilan = new Bilan();
+            Set<Block> accroches = accroches(lus.values());
             List<Pose> poses = new ArrayList<>();
             voulus.forEach((p, d) -> {
                 Block bloc = w.getBlockAt(p.get(0), p.get(1), p.get(2));
                 BlockData avant = bloc.getBlockData();
                 if (avant.equals(d)) bilan.pareils++;
-                else if (!w.getWorldBorder().isInside(bloc.getLocation()) || protege(bloc)) bilan.protege(bloc);
+                else if (!w.getWorldBorder().isInside(bloc.getLocation()) || protege(bloc) || accroches.contains(bloc)) bilan.protege(bloc);
                 else poses.add(new Pose(p.get(0), p.get(1), p.get(2), avant, d));
             });
             if (essai || poses.isEmpty()) { bilan.poses = essai ? poses.size() : 0; return CompletableFuture.completedFuture(bilan.rendu()); }
@@ -138,8 +143,12 @@ final class Construction {
             Fiche f = new Fiche(HexFormat.of().toHexDigits(ThreadLocalRandom.current().nextInt()).substring(2), nom, agent, pour, System.currentTimeMillis(), Cloudex.dimension(w), poses);
             garder(f);
             annoncer(f, w);
-            return poser(w, lus.values(), poses, bilan, false).thenApply(ajustes -> {
-                if (!ajustes.isEmpty()) { List<Pose> toutes = new ArrayList<>(poses); toutes.addAll(ajustes); garder(new Fiche(f.id, nom, agent, pour, f.quand, f.dim, toutes)); }
+            return poser(w, lus.values(), poses, bilan, false, new ArrayList<>()).thenApply(ajustes -> {
+                // Ce qui est là pour finir (forme accordée, torche tombée faute de mur) : annuler y reconnaît ses blocs.
+                List<Pose> toutes = new ArrayList<>();
+                for (Pose p : poses) toutes.add(new Pose(p.x, p.y, p.z, p.avant, w.getBlockAt(p.x, p.y, p.z).getBlockData()));
+                toutes.addAll(ajustes);
+                try { garder(new Fiche(f.id, nom, agent, pour, f.quand, f.dim, toutes)); } catch (Ia.Refus e) { plugin.getLogger().warning("Construction n° " + f.id + " : fiche pas remise à jour, l'annulation peut être partielle."); }
                 JsonObject o = bilan.rendu();
                 o.addProperty("id", f.id);
                 return o;
@@ -158,11 +167,33 @@ final class Construction {
         return d;
     }
 
+    // Les blocs qui portent un cadre, un tableau ou un nœud de laisse, et ceux qu'il occupe : il tomberait avec ce qu'il contient.
+    static Set<Block> accroches(Iterable<Chunk> troncons) {
+        Set<Block> r = new HashSet<>();
+        for (Chunk c : troncons) for (Entity e : c.getEntities()) {
+            if (!(e instanceof Hanging)) continue;
+            BoundingBox b = e.getBoundingBox().expand(.1);
+            for (int x = (int) Math.floor(b.getMinX()); x <= Math.floor(b.getMaxX()); x++) for (int y = (int) Math.floor(b.getMinY()); y <= Math.floor(b.getMaxY()); y++) for (int z = (int) Math.floor(b.getMinZ()); z <= Math.floor(b.getMaxZ()); z++)
+                r.add(e.getWorld().getBlockAt(x, y, z));
+        }
+        return r;
+    }
+
+    // Changé par le jeu, pas par un joueur : l'herbe pousse sur la terre, le cuivre s'oxyde, le béton prend, l'eau coule où c'était creusé.
+    static boolean encore(Block b, BlockData pose) {
+        return famille(b.getType()).equals(famille(pose.getMaterial())) || (b.isReplaceable() && pose.isReplaceable());
+    }
+    static String famille(Material m) {
+        String n = m.getKey().getKey();
+        return n.matches("grass_block|mycelium|podzol|dirt") ? "dirt" : n.contains("copper") ? n.replaceFirst("^(exposed|weathered|oxidized)_", "").replaceFirst("^copper$", "copper_block") : n.replaceFirst("_concrete_powder$", "_concrete");
+    }
+
     // Ce qui contient quelque chose, ou que personne ne peut casser, reste.
     static boolean protege(Block b) {
         if (b.getType().getHardness() < 0 && !b.isLiquid()) return true;
         BlockState s = b.getState(false);
         if (!(s instanceof TileState)) return false;
+        if (s instanceof DecoratedPot || (s instanceof Nameable n && n.customName() != null)) return true;   // ses tessons, son nom : perdus
         if (s instanceof Lootable l && l.getLootTable() != null) return true;
         if (s instanceof BlockInventoryHolder c) return !(c instanceof org.bukkit.block.Chest coffre ? coffre.getBlockInventory() : c.getInventory()).isEmpty();
         if (s instanceof Sign p) return Stream.of(org.bukkit.block.sign.Side.values()).flatMap(x -> p.getSide(x).lines().stream()).anyMatch(l -> !PlainTextComponentSerializer.plainText().serialize(l).isBlank());
@@ -170,7 +201,8 @@ final class Construction {
     }
 
     // Pose tout, puis accorde les formes (barrières, vitres, escaliers) ; rend les voisins d'avant que cela a changés. « retour » : tel quel.
-    CompletableFuture<List<Pose>> poser(World w, Iterable<Chunk> troncons, List<Pose> poses, Bilan bilan, boolean retour) {
+    // « restes » : ce qui n'a pas pu se poser.
+    CompletableFuture<List<Pose>> poser(World w, Iterable<Chunk> troncons, List<Pose> poses, Bilan bilan, boolean retour, List<Pose> restes) {
         CompletableFuture<List<Pose>> fini = new CompletableFuture<>();
         for (Chunk c : troncons) c.addPluginChunkTicket(plugin);
         ArrayDeque<Pose> file = new ArrayDeque<>(poses), genes = new ArrayDeque<>();
@@ -184,7 +216,8 @@ final class Construction {
                     Pose p = file.poll();
                     Block b = w.getBlockAt(p.x, p.y, p.z);
                     // Rempli, écrit ou changé par quelqu'un depuis.
-                    if (retour ? b.getType() != p.apres.getMaterial() || protege(b) : protege(b)) { bilan.protege(b); continue; }
+                    boolean change = retour && !encore(b, p.apres);
+                    if (change || protege(b)) { bilan.protege(b); if (!change) restes.add(p); continue; }
                     BlockData d = retour ? p.avant : p.apres;
                     if (quelquun(b, d)) { genes.add(p); continue; }
                     b.setBlockData(d, false);
@@ -198,13 +231,14 @@ final class Construction {
                 if (!file.isEmpty()) return;
                 if (!genes.isEmpty() && attente[0]++ < ATTENTE_QUELQUUN) { file.addAll(genes); genes.clear(); return; }
                 tache[0].cancel();
+                restes.addAll(genes);
                 for (Pose p : genes) { bilan.nGenes++; Bilan.noter(bilan.genes, w.getBlockAt(p.x, p.y, p.z), (retour ? p.avant : p.apres).getMaterial().getKey().getKey()); }
                 List<Pose> ajustes = retour ? List.of() : accorder(w, faites, bilan);
-                for (Chunk c : troncons) c.removePluginChunkTicket(plugin);
+                for (Chunk c : troncons) plugin.fermes.relacher(c);
                 fini.complete(ajustes);
             } catch (RuntimeException e) {
                 tache[0].cancel();
-                for (Chunk c : troncons) c.removePluginChunkTicket(plugin);
+                for (Chunk c : troncons) plugin.fermes.relacher(c);
                 fini.completeExceptionally(e);
             }
         }, 1L, 1L);
@@ -289,35 +323,43 @@ final class Construction {
         String refus = null;
         try {
             if (!peutAnnuler(qui, lireFiche(id))) refus = "Seul un opérateur, ou celui pour qui c'est construit, peut l'annuler.";
-            else annuler(id, qui.getName()).whenComplete((o, e) -> qui.sendMessage(Cloudex.cloudex().append(Cloudex.gris(e != null ? "Pas annulé : " + e.getMessage()
+            else annuler(id, qui.getName(), true).whenComplete((o, e) -> qui.sendMessage(Cloudex.cloudex().append(Cloudex.gris(e != null ? "Pas annulé : " + e.getMessage()
                 : "Annulé, " + o.get("poses").getAsInt() + " blocs remis." + (o.get("nProteges").getAsInt() > 0 ? " " + o.get("nProteges").getAsInt() + " blocs ont changé depuis et restent." : "")))));
         } catch (Ia.Refus e) { refus = e.getMessage(); }
         if (refus != null) qui.sendMessage(Cloudex.cloudex().append(Cloudex.gris(refus)));
     }
 
-    // id vide : la dernière.
-    CompletableFuture<JsonObject> annuler(String id, String pour) {
+    // id vide : la dernière. « tout » : aussi celles des autres (opérateur, admin).
+    CompletableFuture<JsonObject> annuler(String id, String pour, boolean tout) {
         if (enCours) throw new Ia.Refus("Une construction est encore en cours. Attends qu'elle soit finie.");
         if (id.isEmpty()) {
-            List<Path> l = fichiers();
-            if (l.isEmpty()) throw new Ia.Refus("Aucune construction à annuler.");
-            id = l.getLast().getFileName().toString().replaceAll("^\\d+-|\\.json$", "");
+            for (JsonElement e : liste().getAsJsonArray("constructions"))
+                if (id.isEmpty() && (tout || Cloudex.texte(e.getAsJsonObject(), "pour").equalsIgnoreCase(pour))) id = Cloudex.texte(e.getAsJsonObject(), "id");
+            if (id.isEmpty()) throw new Ia.Refus("Aucune construction à annuler.");
         }
         Fiche f = lireFiche(id);
+        if (!tout && !f.pour.equalsIgnoreCase(pour)) throw new Ia.Refus("Cette construction est celle de " + (f.pour.isEmpty() ? "quelqu'un d'autre" : f.pour) + ". L'admin du serveur, ou un opérateur en jeu, peut l'annuler.");
         World w = plugin.fermes.monde(f.dim);
+        if (w == null) throw new Ia.Refus("Sa dimension n'est plus ouverte sur ce serveur.");
         List<Pose> poses = new ArrayList<>(f.poses);
         java.util.Collections.reverse(poses);
         int x1 = poses.stream().mapToInt(Pose::x).min().orElse(0), x2 = poses.stream().mapToInt(Pose::x).max().orElse(0);
         int z1 = poses.stream().mapToInt(Pose::z).min().orElse(0), z2 = poses.stream().mapToInt(Pose::z).max().orElse(0);
         plugin.getLogger().info("Construction n° " + f.id + " (« " + f.nom + " ») annulée" + (pour.isEmpty() ? "" : " par " + pour) + ".");
         enCours = true;
-        return liberer(Ia.troncons(plugin, w, x1, z1, x2, z2).thenCompose(lus -> {
+        return liberer(Ia.troncons(plugin, w, x1 - 1, z1 - 1, x2 + 1, z2 + 1).thenCompose(lus -> {
             Bilan bilan = new Bilan();
             // Déjà comme avant : pas eu le temps d'être posé, ou retiré faute d'appui.
             poses.removeIf(p -> { boolean deja = w.getBlockAt(p.x, p.y, p.z).getBlockData().equals(p.avant) || (p.avant.getMaterial().isAir() && w.getBlockAt(p.x, p.y, p.z).getType().isAir()); if (deja) bilan.pareils++; return deja; });
-            return poser(w, lus.values(), poses, bilan, true).thenApply(x -> {
-                try { Files.deleteIfExists(chemin(f)); } catch (IOException e) { plugin.getLogger().warning("Fiche de construction pas effacée : " + e); }
+            List<Pose> restes = new ArrayList<>();
+            Set<Block> accroches = accroches(lus.values());
+            poses.removeIf(p -> { Block b = w.getBlockAt(p.x, p.y, p.z); boolean tenu = accroches.contains(b); if (tenu) { bilan.protege(b); restes.add(p); } return tenu; });
+            return poser(w, lus.values(), poses, bilan, true, restes).thenApply(x -> {
+                // Pas remis (quelqu'un à cette place, coffre rempli) : encore annulable. Rien n'a bougé cette fois : abandonné, sauf si quelqu'un gêne.
+                boolean garde = !restes.isEmpty() && (bilan.poses > 0 || bilan.nGenes > 0);
+                try { if (garde) garder(new Fiche(f.id, f.nom, f.agent, f.pour, f.quand, f.dim, restes)); else Files.deleteIfExists(chemin(f)); } catch (IOException e) { plugin.getLogger().warning("Fiche de construction pas effacée : " + e); }
                 JsonObject o = bilan.rendu();
+                o.addProperty("reste", garde ? restes.size() : 0);
                 o.addProperty("id", f.id);
                 o.addProperty("nom", f.nom);
                 return o;

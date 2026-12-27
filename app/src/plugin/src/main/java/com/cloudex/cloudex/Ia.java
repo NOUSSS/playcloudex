@@ -165,7 +165,7 @@ final class Ia {
             case "joueurs" -> CompletableFuture.completedFuture(joueurs());
             case "construire" -> construction.construire(m);
             case "constructions" -> CompletableFuture.completedFuture(construction.liste());
-            case "annuler" -> construction.annuler(Cloudex.texte(m, "id"), Cloudex.texte(m, "pour"));
+            case "annuler" -> construction.annuler(Cloudex.texte(m, "id"), Cloudex.texte(m, "pour"), Cloudex.vrai(m, "admin"));
             default -> throw new Refus("Le Cloudex de l'hôte ne connaît pas encore cette demande.");
         };
     }

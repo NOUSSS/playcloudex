@@ -461,7 +461,7 @@ export class LienJeu {
   }
   static est(ws) { return (ws.deserializeAttachment() || {}).sorte === "jeu"; }
   ouvrir(jeton) {
-    for (const w of this.ctx.getWebSockets("jeu")) { this.fermee(w); try { w.close(4002, "remplacé"); } catch (e) {} }
+    for (const w of this.ctx.getWebSockets("jeu")) { this.fermee(w); w.serializeAttachment({ sorte: "jeu" }); try { w.close(4002, "remplacé"); } catch (e) {} }   // elle traîne encore un moment
     const [client, serveur] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(serveur, ["jeu"]);
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));

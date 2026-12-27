@@ -1076,7 +1076,7 @@ outil({
 
 outil({
   name: "annuler_construction", title: "Annuler une construction", ecrit: true,
-  description: "Remet les blocs qui étaient là avant une construction faite par une IA. Sans numéro : liste les constructions qui peuvent l'être (les 30 dernières), sans rien annuler. Ce qu'un joueur a rempli ou changé depuis reste.",
+  description: "Remet les blocs qui étaient là avant une construction faite par une IA. Sans numéro : liste les constructions qui peuvent l'être (les 30 dernières), sans rien annuler. Ce qu'un joueur a rempli ou changé depuis reste. Les constructions des autres : seulement pour l'admin.",
   inputSchema: { type: "object", properties: { serveur: P_SERVEUR, numero: { type: "string", description: "Numéro de la construction, ou « derniere »." } }, additionalProperties: false },
   async executer(ctx, a) {
     exigerConstruire(ctx);
@@ -1088,7 +1088,7 @@ outil({
     const numero = String(a.numero).trim().toLowerCase();
     if (!/^([0-9a-f]{6}|derni[eè]re)$/.test(numero)) throw new ErreurOutil("numero : six caractères, ou « derniere ».");
     const r = await ordreJeu(ctx, srv, { quoi: "annuler", id: numero.startsWith("d") && numero.length > 6 ? "" : numero }, BATIR);
-    return ["« " + uneLigne(r.nom) + " » annulé, " + pluriel(r.poses, "bloc") + " remis", ...texteBilan(r)].join(".\n") + ".";
+    return ["« " + uneLigne(r.nom) + " » annulé, " + pluriel(r.poses, "bloc") + " remis", ...texteBilan(r), ...(r.reste ? [pluriel(r.reste, "bloc") + " à remettre plus tard, sous le même numéro, une fois la place libre ou le coffre vidé"] : [])].join(".\n") + ".";
   },
 });
 

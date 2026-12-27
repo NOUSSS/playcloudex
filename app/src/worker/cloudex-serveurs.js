@@ -4074,7 +4074,7 @@ export class Coordinateur {
         if (!droit) return json({ ok: false, erreur: "quoi" }, 400);
         if (!droits[droit]) return json({ ok: false, erreur: "droit", droits: permis }, 409);
         if (!prise) return json({ ok: false, erreur: "direct", heberge: !!s.verrou }, 409);
-        return json(await this.jeu.demander(prise, { ...reste, quoi, pour: (g && g.pseudo) || "" }));
+        return json(await this.jeu.demander(prise, { ...reste, quoi, pour: (g && g.pseudo) || "", admin: qui.admin || this.estChef(g) }));
       }
 
       // Admin seulement (vérifié par le Worker). POST { qui, droits } : « qui » de la liste, ou « tous » ; une permission à
