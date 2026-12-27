@@ -19,6 +19,8 @@ Prendre2 "$hangar/ViaVersion/ViaBackwards/versions/5.13.2/PAPER/ViaBackwards-5.1
 Prendre2 "$hangar/pop4959/Chunky/versions/1.5.123/PAPER/Chunky-Paper-1.5.123.jar" '3666cb5fe003a977db0d4acc3519584d3a08f3ddb2d0dd9f92e99ca54e58dc3b' "$n\serveurs\essai\plugins\Chunky.jar"
 [IO.File]::WriteAllText("$n\serveurs\essai\eula.txt", "eula=true`n"); [IO.File]::WriteAllText("$n\serveurs\essai\server.properties", "server-port=25005`nserver-ip=127.0.0.1`nonline-mode=false`n")
 
+Titre 'monde neuf'; Push-Location "$n\serveurs\essai"; cmd /c "(ping -n 75 127.0.0.1 >nul & echo stop) | ""$t\zip\Cloudex\app\java\bin\java.exe"" -Xmx2G -jar server.jar nogui" | Select-String 'Done \(' | Out-Host; Pop-Location; if (-not (Test-Path "$n\serveurs\essai\world\level.dat")) { throw 'pas de monde' }; Remove-Item "$n\serveurs\essai\logs" -Recurse
+
 # Un PC : l'appli du zip, l'exe choisi, et les serveurs du modèle. robocopy garde les dates ; il décompresse les caches, Windows les recompresse.
 function Copier($de, $vers) { robocopy $de $vers /E /COPY:DAT /DCOPY:DAT /NFL /NDL /NJH /NJS /NP | Out-Null; if ($LASTEXITCODE -ge 8) { throw 'robocopy' }; $global:LASTEXITCODE = 0
   Get-ChildItem $vers -Recurse -Filter *.aot | ForEach-Object { compact /c /a /exe:lzx $_.FullName | Out-Null } }
@@ -37,7 +39,7 @@ function Banc($p, $cas, [scriptblock]$pendant) {
 function Ranger($p, $m) { foreach ($d in 'serveurs', 'app\serveurs', 'app\cache') { Copier "$p\$d" "$m\$d" } }
 
 $env:HEURES = '1'; $pc = "$t\pc"
-Titre 'serveur au build 277, hébergé, puis son cache'; PC apres $pc $n; Banc $pc base; Ranger $pc "$t\modele"
+Titre 'serveur au build 277, hébergé, puis son cache'; PC apres $pc $n; Banc $pc base; if ($script:rates) { throw 'base ratée' }; Ranger $pc "$t\modele"
 if ($env:QUOI -ne 'gene') { Titre 'nouveau build préparé, appli au repos'; Banc $pc prepare; Ranger $pc "$t\pret" }
 
 if ($env:QUOI -eq 'temps') {
