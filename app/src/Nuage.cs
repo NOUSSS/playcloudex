@@ -822,15 +822,75 @@ namespace Cloudex
             string sha = Sha(gz);
             Reessayer(() =>
             {
-                var req = Requete("PUT", "/objet/" + hash, salon, DelaiEnvoi(gz.Length));
+                int delai = DelaiEnvoi(gz.Length);
+                var depuis = System.Diagnostics.Stopwatch.StartNew();
+                var req = Requete("PUT", "/objet/" + hash, salon, delai);
                 req.ReadWriteTimeout = DelaiBloc;
                 if (admin != null) req.Headers["X-Admin"] = admin;
                 req.Headers["X-Sha256-Gz"] = sha;
                 req.ContentType = "application/gzip";
                 req.ContentLength = gz.Length;
-                EcrireCorps(req, gz);
+                req.AllowWriteStreamBuffering = false;
+                using (var flux = req.GetRequestStream())
+                using (var passage = Montant.Suivre(gz.Length))
+                    for (int fait = 0, bloc; fait < gz.Length; fait += bloc)
+                    {
+                        bloc = Math.Min(Cadence.Bloc, gz.Length - fait);
+                        // Sous Windows, ce délai compte aussi l'écriture du corps : à la moitié, l'envoi reprend toute la ligne pour finir à temps.
+                        if (depuis.ElapsedMilliseconds < delai / 2) Cadence.Attendre(bloc);
+                        flux.Write(gz, fait, bloc);
+                        passage.Octets(bloc);
+                    }
                 using (req.GetResponse()) { }
             });
+        }
+
+        // Un envoi qui prend toute la ligne montante fait attendre le jeu derrière lui dans la box. Tant que Joueurs n'est
+        // pas 0, il laisse au jeu 30 % de ce que la ligne vient de donner, et au moins Reserve par joueur ; débit pas encore connu : pas de limite.
+        public static class Cadence
+        {
+            public static volatile Func<int> Joueurs = () => 0;
+            const double Reserve = 200000, Plancher = 50000;   // octets par seconde : ce que prend un joueur qui explore, et le moins que l'envoi garde (ou 20 %)
+            const double Pause = 3;     // secondes sans rien écrire au début de la limite : ce qui attend déjà dans la box finit de partir
+            const double Fenetre = 5;   // secondes. Trois avant de limiter ; la première ne compte pas, elle remplit les tampons de Windows.
+            static readonly System.Diagnostics.Stopwatch horloge = System.Diagnostics.Stopwatch.StartNew();
+            static readonly object verrou = new object();
+            static double debut = -1, octets, debit, libre;   // debit : le meilleur vu sans limite, en octets par seconde
+            static bool limitee;
+            static int fenetres;
+
+            public static int Bloc { get { return Joueurs() > 0 ? 16 * 1024 : BlocEnvoi; } }
+
+            public static void Attendre(int bloc)
+            {
+                double attente = 0;
+                int joueurs = Joueurs();
+                bool menager = joueurs > 0;
+                lock (verrou)
+                {
+                    double t = horloge.Elapsed.TotalSeconds, duree = t - debut;
+                    if (debut < 0 || duree > 2 * Fenetre) { debut = t; octets = 0; fenetres = 0; }
+                    else if (duree >= Fenetre)
+                    {
+                        if (fenetres++ > 0 && !limitee) debit = Math.Max(debit, octets / duree);
+                        debut = t; octets = 0; limitee = false;
+                    }
+                    menager &= debit > 0 && fenetres > 2;
+                    limitee |= menager;
+                    octets += bloc;
+                    if (!menager) libre = 0;
+                    else
+                    {
+                        if (libre == 0) libre = t + Pause;
+                        attente = Math.Max(0, libre - t);
+                        libre = Math.Max(libre, t) + bloc / Math.Max(debit - Math.Max(0.3 * debit, joueurs * Reserve), Math.Max(0.2 * debit, Plancher));
+                    }
+                }
+                if (attente > 0) Thread.Sleep((int)(attente * 1000));
+            }
+
+            // Un autre envoi, peut-être sur une autre ligne : débit à remesurer.
+            public static void Oublier() { lock (verrou) { debut = -1; debit = libre = 0; } }
         }
 
         static void EcrireCorps(HttpWebRequest req, byte[] corps)
@@ -1675,6 +1735,8 @@ namespace Cloudex
         public bool IgnorerChangements;      // changements locaux déjà mis de côté (conflit)
         public string DernierJeton;          // dernier verrou pris : le reprendre après un plantage
         bool dernierEnvoiAbouti;             // cette session : rien de préparé n'est donc déjà dans le cloud
+        // Mondes que ce PC a voulu publier depuis la dernière réponse du cloud : l'un d'eux y est peut-être, sans qu'il le sache.
+        List<string> sansReponse = new List<string>();
         public Action<string, long, long> Progression = (t, f, n) => { };
         public Action<string> Journal = t => { };
 
@@ -1716,20 +1778,25 @@ namespace Cloudex
                 EnvoiEnAttente = Json.Vrai(d, "envoiEnAttente");
                 IgnorerChangements = Json.Vrai(d, "ignorerChangements");
                 DernierJeton = Json.Texte(d, "jeton");
+                sansReponse = Json.Textes(d, "sansReponse").ToList();
             }
             catch { }
         }
 
+        // La fin d'un envoi l'écrit aussi, hors du fil de la fenêtre : la dernière valeur lue doit être la dernière écrite.
+        readonly object verrouEtat = new object();
+
         public void SauverEtat()
         {
-            try
-            {
-                Json.Ecrire(Ici.EtatLocal, new Dictionary<string, object>
+            lock (verrouEtat)
+                try
                 {
-                    { "envoiEnAttente", EnvoiEnAttente }, { "ignorerChangements", IgnorerChangements }, { "jeton", DernierJeton }
-                });
-            }
-            catch { }
+                    Json.Ecrire(Ici.EtatLocal, new Dictionary<string, object>
+                    {
+                        { "envoiEnAttente", EnvoiEnAttente }, { "ignorerChangements", IgnorerChangements }, { "jeton", DernierJeton }, { "sansReponse", sansReponse.ToArray() }
+                    });
+                }
+                catch { }
         }
 
         void SauverLocal(Manifeste m)
@@ -1738,7 +1805,28 @@ namespace Cloudex
             Json.Ecrire(Ici.Manifeste, m.VersJson());
             // Ce PC et le cloud ont le même monde : plus rien de local à mettre de côté.
             IgnorerChangements = false;
+            lock (verrouEtat) sansReponse.Clear();
             SauverEtat();
+        }
+
+        static string EmpreinteMonde(Dictionary<string, Fichier> fichiers)
+        {
+            return Nuage.Sha(string.Join("\n", fichiers.Select(f => f.Key.ToLowerInvariant() + " " + f.Value.H).OrderBy(l => l, StringComparer.Ordinal)));
+        }
+
+        // La génération du cloud est peut-être un envoi de ce PC dont la réponse s'est perdue : le monde d'ici la continue.
+        // Sans ça, il passerait pour celui d'un autre, et la partie jouée ensuite serait mise de côté.
+        public void Reconnaitre(long generation)
+        {
+            long connue = Local == null ? 0 : Local.Generation;
+            if (generation <= connue || generation > connue + sansReponse.Count) return;
+            var m = Telecharger(generation);
+            if (!sansReponse.Contains(EmpreinteMonde(m.Fichiers))) return;
+            bool ignorer = IgnorerChangements;
+            SauverLocal(m);
+            IgnorerChangements = ignorer;
+            SauverEtat();
+            Journal("[Appli] La génération " + generation + " du cloud vient de ce PC (sa réponse s'était perdue).");
         }
 
         public Dictionary<string, Fichier> Analyser(bool hacher = true)
@@ -1940,6 +2028,15 @@ namespace Cloudex
             ReponseNuage r;
             for (int essai = 0; ; essai++)
             {
+                if (dossierLocal)
+                {
+                    lock (verrouEtat)
+                    {
+                        sansReponse.Add(EmpreinteMonde(envoi.Fichiers));
+                        if (sansReponse.Count > 200) sansReponse.RemoveAt(0);
+                    }
+                    SauverEtat();
+                }
                 r = Nuage.Appeler("POST", "/monde", corps, null, null, 120000);
                 if (Json.Vrai(r.Donnees, "perdu") || Json.Vrai(r.Donnees, "conflit")) throw new VerrouPerduException();
                 var absents = Json.Textes(r.Donnees, "manquants");
