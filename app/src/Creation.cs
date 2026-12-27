@@ -2340,13 +2340,14 @@ namespace Cloudex
         }
 
         // Ce que le plugin lit au démarrage (variables d'environnement de Java).
-        public static void Variables(ProcessStartInfo infos, InfosServeur s)
+        public static void Variables(ProcessStartInfo infos, InfosServeur s, string jeton = null)
         {
             if (s == null || string.IsNullOrEmpty(s.Code) || string.IsNullOrEmpty(Connexion.Url)) return;
             infos.EnvironmentVariables["CLOUDEX_WORKER"] = Connexion.Url;
             infos.EnvironmentVariables["CLOUDEX_CODE"] = s.Code;
             infos.EnvironmentVariables["CLOUDEX_CODE_FICHIER"] = FichierCode(s.Id);
             RangerCode(s);
+            if (jeton != null) infos.EnvironmentVariables["CLOUDEX_JETON"] = jeton;   // preuve que c'est l'hôte : lien des agents (Ia.java)
             infos.EnvironmentVariables["CLOUDEX_SERVEUR"] = s.Id;
             infos.EnvironmentVariables["CLOUDEX_NOM"] = s.Nom ?? s.Id;
             string adresse = Json.Texte(s.Adresses, "java");

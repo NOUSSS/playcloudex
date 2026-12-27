@@ -2443,6 +2443,7 @@ namespace Cloudex
                 compteEntier = true;  // sans retirer les serveurs des autres PC, pas encore revenus ici
                 prochainCompte = DateTime.Now.AddDays(1);
                 Journal("[Appli] Phrase du compte Cloudex changée (Mon compte).");
+                RelierComptes();
                 RamenerApres(new Dictionary<string, object>(r.Donnees));   // serveurs que seuls les autres PC du compte avaient
                 r.Donnees.Remove("codes");
                 return r;
@@ -2498,7 +2499,30 @@ namespace Cloudex
             if (r.Ok) compteEntier = false;
             codesCompte = phrase == null && r.Ok ? null : codes;   // compte neuf : rangé aussitôt sous ce PC
             prochainCompte = DateTime.Now + (r.Ok ? TimeSpan.FromDays(1) : TimeSpan.FromMinutes(10));
+            if (r.Ok) RelierComptes();
             return r;
+        }
+
+        // Ses comptes chez ses potes et le sien, pour son agent IA (Compte.Relier).
+        async void RelierComptes()
+        {
+            string url = Connexion.Url, phrase = moi.Phrase;
+            bool chezMoi = EstAdmin;
+            var autres = AutresGroupes();
+            if (phrase == null || autres.Count == 0) return;
+            string rate = await Task.Run(() =>
+            {
+                try
+                {
+                    var comptes = autres.Select(g => new CompteDeGroupe { Url = g.Url, Phrase = Moi.PhraseDe(Groupes.Dossier(Chemins.Racine, g.Nom)), ChezMoi = g.ChezMoi }).Where(c => c.Phrase != null).ToList();
+                    comptes.Insert(0, new CompteDeGroupe { Url = url, Phrase = phrase, ChezMoi = chezMoi });
+                    return Compte.Relier(Moi.AppliCommune(), comptes);
+                }
+                catch (Exception ex) { return ex.Message; }
+            });
+            if (rate == null) return;
+            Journal("[Appli] Agent IA : tes comptes ne sont pas encore reliés entre eux (" + rate + "). Nouvel essai dans une heure.");
+            if (prochainCompte > DateTime.Now.AddHours(1)) prochainCompte = DateTime.Now.AddHours(1);
         }
 
         // Tant que tout n'est pas revenu, le compte garde ce qu'il avait (« retrouver ») et la demande repart.
@@ -2581,6 +2605,7 @@ namespace Cloudex
             codesCompte = SignatureCodes();
             prochainCompte = DateTime.Now.AddDays(1);
             Journal(ancienne == null ? "[Appli] Compte Cloudex ouvert sur ce PC." : "[Appli] Cette appli passe dans un autre compte Cloudex (Mon compte).");
+            RelierComptes();
             QuitterComptes();
             essaisCanal = 0;   // l'ancienne phrase refusée a pu espacer les essais
             prochainCanal = DateTime.MinValue;
@@ -5157,7 +5182,7 @@ namespace Cloudex
                 StandardOutputEncoding = Encoding.UTF8,
                 StandardErrorEncoding = Encoding.UTF8
             };
-            PluginCloudex.Variables(infos, actuel);
+            PluginCloudex.Variables(infos, actuel, jeton);
             var p = new Process { StartInfo = infos, EnableRaisingEvents = true };
             p.OutputDataReceived += (o, a) => { if (a.Data != null) LigneServeur(a.Data); };
             p.ErrorDataReceived += (o, a) => { if (a.Data != null) LigneServeur(a.Data); };
