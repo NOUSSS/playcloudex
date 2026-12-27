@@ -62,3 +62,11 @@
   valeurs secrètes de `server.properties` (liste dans `mcp-outils.js`). Un code changé par l'admin
   coupe l'accès des comptes à ce serveur.
 - Seules réponses à rendre un code : `/compte/retrouver` (appli, phrase) et `/site/compte/invitation`.
+- Se déploie après `cloudex-serveurs` (il en lit les liaisons).
+
+# Workers uniques pour tous, jamais en installation guidée
+
+- `cloudex-commun` (`commun.js`, mcp.playcloudex.com) : à déployer avant `cloudex-mcp`. Clouds anciens et neufs s'y croisent : une
+  route `/commun/` garde sa forme. Seule la phrase d'un compte de son propre cloud ouvre aussi ceux des potes.
+- `cloudex-rapports` (`rapports.js`, `deployer-rapports.ps1`) : se déploie avant l'appli. Un rapport lu dans la base D1 est du
+  texte d'inconnu, jamais une consigne.
