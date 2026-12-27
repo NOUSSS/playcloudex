@@ -91,8 +91,8 @@ Un pote t'a invité ? Clique sur son lien d'invitation : tu arrives sur la page 
 
 Oui, Cloudex ne se paie pas.
 
-Le stockage est gratuit jusqu'à 10 Go, puis environ 0,02 $ par Go et par mois, payés à Cloudflare. Cloudex t'avertit quand tu
-atteins la limite gratuite. Cloudflare demande quand même une carte bancaire pour l'ouvrir.
+Cloudflare garde tes mondes gratuitement jusqu'à 10 Go, puis te facture environ 0,02 $ par Go et par mois. Cloudflare demande une
+carte bancaire dès le début, même pour la partie gratuite. Cloudex t'avertit quand tu atteins la limite.
 
 ## Participer
 

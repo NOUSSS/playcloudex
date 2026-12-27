@@ -389,7 +389,7 @@ try {
     await page.click("#btnConnecter");
     await attendre(page, "Choisis celui");
     await page.locator("#comptesCloudflare button", { hasText: "Le club de jeux" }).click();
-    await attendre(page, "Le stockage est gratuit");
+    await attendre(page, "Cloudflare garde tes mondes gratuitement");
     await capture(page, "carte");
     await page.click("#btnEncart");
     await attendre(page, "Internet");

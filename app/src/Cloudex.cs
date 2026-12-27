@@ -7056,7 +7056,7 @@ namespace Cloudex
                 if (avertir)
                 {
                     Journal("[Appli] Les 10 Go gratuits de Cloudflare sont atteints.");
-                    Bulle("Tes mondes ont atteint les 10 Go gratuits de Cloudflare. Tu peux libérer de la place dans Mon compte, Stockage.");
+                    Bulle("Ton stockage Cloudflare a atteint ses 10 Go gratuits. Tu peux libérer de la place dans Mon compte, Stockage.");
                 }
             }
             catch (Exception) { return; }   // la page dira pourquoi

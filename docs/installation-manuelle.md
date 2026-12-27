@@ -8,7 +8,7 @@ sur ton compte Cloudflare. Elle sert à tout monter à la main, à partir de tes
 - Windows 10 ou 11 (l'appli, ses scripts et la compilation).
 - Un compte Cloudflare avec **un domaine** (les adresses de jeu sont `<serveur>.ton-domaine`). Sans domaine, passe par l'installation
   normale.
-- Le stockage R2 est gratuit jusqu'à 10 Go. Sur un compte gratuit, mets `offreGratuite` à `true` (étape 2).
+- Cloudflare R2, qui garde les mondes, est gratuit jusqu'à 10 Go. Sur un compte gratuit, mets `offreGratuite` à `true` (étape 2).
 - Pour l'hôte : une box qui accepte l'ouverture de ports (UPnP, ou une redirection faite à la main).
 
 ## Installer

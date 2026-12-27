@@ -896,7 +896,7 @@
     <p data-sur="phrase" hidden>Ta phrase de compte est sur ton autre PC.</p>
     <div class="chemin" data-sur="phrase" hidden><span><svg viewBox="58.5 33.5 149 202" aria-hidden="true"><use href="#logo-cloudex"/></svg>Cloudex</span><span><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAz0lEQVQYlU3Mq24CQQCF4Z/NzCwtLLMVkD5ADcEQMHXF8gA8QU1fBl+CwJEmVQSBJQRDSCpqEMhmq2iyw2XvydYtHHlOzlfqPj3kAFUluM05yYiSDMucw6K4HatKUFYCYSvJ28szj4064t4hC06EcYoxPqPVhtL4tZ9r7XJnSwDCOC0kY3wsrV0GwymTdat4fmzbDIZTtHavAsDyawdAr9O8CpcgwDt4TOYLHEviWJL3zxnewePX9xHCzvk7pcRRwvfPnjhKsMuK4yWlVpH8A/g3V9KzgXOpAAAAAElFTkSuQmCC" alt="">Mon compte</span><span><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAAJFBMVEUAAADg7+/E1tbmx4ytvLzOrG2Nm59ahJl6cWJ6b2BqYVJcRBeILO9mAAAAAXRSTlMAQObYZgAAAFNJREFUeNp9yjECgDAIQ1HaAI1y//s6CFKXsr1P5HBjqP6dpYO7d7jncJHln01nvCENVQvxlQYuV4vNJM2iDRAWUiaIzQaQ6RogXYv8d2G6LmL3AxycAnlPsxQsAAAAAElFTkSuQmCC" alt="">Sécurité</span></div>
     <div class="mots" id="casesPhrase" data-sur="phrase" aria-hidden="true" hidden></div>
-    <p data-sur="connexion" id="texteConnexion" hidden>Tes mondes seront gardés sur ton compte Cloudflare. Cloudex est gratuit. Cloudflare aussi jusqu’à 10 Go, mais il peut te demander une carte bancaire.</p>
+    <p data-sur="connexion" id="texteConnexion" hidden>Cloudflare gardera tes mondes, sur ton propre compte. C’est gratuit jusqu’à 10 Go, mais Cloudflare peut te demander une carte bancaire. Cloudex ne se paie pas.</p>
     <button class="bouton clair" id="btnConnecter" data-sur="connexion" hidden><svg aria-hidden="true"><use href="#l-cloudflare"/></svg>Se connecter avec Cloudflare</button>
     <small data-sur="connexion" id="sansCloudflare" hidden>Pas de compte ? <button class="lien" id="btnInscription">En créer un</button>, puis reviens ici.</small>
     <div class="attente-navigateur" data-sur="navigateur" hidden><span class="roue"></span><b>Termine dans ton navigateur</b></div>
@@ -1713,7 +1713,7 @@
   const ETAPES_INSTALL = [["compte", "Compte Cloudflare"], ["stockage", "Stockage des mondes"], ["cloud", "Le cloud qui sait qui héberge"], ["site", "Le site de tes serveurs"]];
   const ENCARTS = {
     // Le prix est celui de PRIX_GO, arrondi. L'avertissement : Stockage.DoitAvertir.
-    carte: () => [null, "Le stockage est gratuit jusqu’à 10 Go, puis environ 0,02 $ par Go et par mois. Cloudex t’avertit quand tu atteins la limite gratuite.", "Ajouter une carte chez Cloudflare"],
+    carte: () => [null, "Cloudflare garde tes mondes gratuitement jusqu’à 10 Go, puis te facture environ 0,02 $ par Go et par mois. Cloudex ne se paie pas et t’avertit quand tu atteins la limite.", "Ajouter une carte chez Cloudflare"],
     mail: (m) => ["Confirme ton adresse mail", "Cloudflare t’a envoyé un lien" + (m.mail ? " à " + m.mail : "") + ". Cloudex continue tout seul dès que c’est fait.", "Ouvrir Cloudflare"],
     compte: () => [null, "Choisis celui où garder tes mondes.", null],
   };
@@ -2650,8 +2650,8 @@
     let point = $("btnCompte").querySelector(".point");
     if (plein && !point) $("btnCompte").append(elt("span", "point"));
     else if (!plein && point) point.remove();
-    $("btnCompte").title = plein ? "Mon compte : le stockage gratuit est presque plein" : "Mon compte";
-    const note = $("creaQuota"), texte = !plein ? "" : octets > GRATUIT ? "Tu dépasses les 10 Go gratuits de Cloudflare : " : "Il te reste " + go(GRATUIT - octets) + " gratuits chez Cloudflare : ";
+    $("btnCompte").title = plein ? "Mon compte : ton stockage Cloudflare gratuit est presque plein" : "Mon compte";
+    const note = $("creaQuota"), texte = !plein ? "" : octets > GRATUIT ? "Ton stockage Cloudflare dépasse les 10 Go gratuits : " : "Cloudflare te laisse encore " + go(GRATUIT - octets) + " gratuits : ";
     if (note.dataset.texte === texte) return;
     note.dataset.texte = texte;
     note.hidden = !texte;
@@ -2687,7 +2687,7 @@
       const gros = p && p.serveurs.slice().sort((a, b) => versionsDe(b) - versionsDe(a))[0];
       // Plus gardé, mais pas encore effacé (un hôte envoyait son monde, ménage à refaire) ou pas encore compté par Cloudflare.
       const attente = !p ? 0 : p.serveurs.reduce((n, s) => n + (s.attente || 0), 0);
-      const phrase = (t > GRATUIT ? "Cloudflare te prend environ " + dollars(t) + " par mois. " : "") + (attente >= 1e8 ? go(attente) + " se libèrent encore, d’ici demain." : gros && versionsDe(gros) > gros.monde ? "Ce sont surtout les retours en arrière de " + gros.nom + " : gardes-en moins dans ses réglages." : "");
+      const phrase = (attente >= 1e8 ? go(attente) + " se libèrent encore, d’ici demain." : gros && versionsDe(gros) > gros.monde ? "Ce sont surtout les retours en arrière de " + gros.nom + " : gardes-en moins dans ses réglages." : "");
       if (phrase) alerte.append(elt("p", "", phrase));
     } else alerte.hidden = true;
 
@@ -2701,7 +2701,7 @@
       return d;
     };
     $("stoTrait").hidden = !(t > GRATUIT || c.envois > 1e6 || c.lectures > 1e7 || c.appels > 1e5);
-    $("stoJauges").replaceChildren(jauge("Stockage", t, "sur 10 Go gratuits", GRATUIT, t > GRATUIT ? "environ " + dollars(t) + " par mois" : ""),
+    $("stoJauges").replaceChildren(jauge("Stockage", t, "sur 10 Go gratuits", GRATUIT, t > GRATUIT ? "Cloudflare te prend environ " + dollars(t) + " par mois" : ""),
       jauge("Envois", c.envois, "sur 1 million ce mois", 1e6), jauge("Lectures", c.lectures, "sur 10 millions ce mois", 1e7), jauge("Appels du cloud", c.appels, "sur 100 000 aujourd’hui", 1e5));
 
     const zone = $("stoServeurs");
