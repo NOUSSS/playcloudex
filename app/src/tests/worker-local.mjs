@@ -2,8 +2,7 @@
 // l'appli compilée (mono) : aucun réseau extérieur. Les serveurs « essai » et « palm »
 // (Palworld) sont créés au départ ; sans code ou avec « ESSAI », c'est celui du premier.
 // Routes de l'essai, en plus de celles du Worker :
-//   GET  /essai/compte        envois reçus : entiers (PUT /objet), empreintes et morceaux (différence), octets ;
-//                             refusMax : la plus longue réponse d'erreur du Worker, en octets
+//   GET  /essai/compte        envois reçus : entiers (PUT /objet), empreintes et morceaux (différence), octets, refusMax (plus longue erreur)
 //   POST /essai/mode?m=…      « » normal, « ancien » (Worker sans la différence), « corrompre » (un octet
 //                             des morceaux changé en route : le Worker doit refuser)
 //   POST /essai/effacer?h=…   efface un objet du serveur « essai » dans R2 ; ?cle=… n'importe quelle clé
