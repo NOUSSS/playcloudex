@@ -1,7 +1,8 @@
 // Essai complet de la vraie appli sur une machine Windows neuve de GitHub (essai-windows.yml), avant de
 // publier, avec un vrai compte Cloudflare réservé à cet essai et un vrai serveur Paper :
 //   PC 1 : installation guidée, création d'un serveur, hébergement, console et arrêt depuis le site ;
-//   PC 2 (un autre dossier) : code du serveur, « Héberger » dans un navigateur jamais connecté, reprise du monde, arrêt.
+//   PC 2 (un autre dossier) : code du serveur, « Héberger » dans un navigateur jamais connecté, reprise du monde, arrêt,
+//   puis « Inviter » une fois Cloudex fermé.
 // Tout passe par les pages, comme une personne. Une seule chose est jouée : la connexion à Cloudflare, par un
 // faux dash.cloudflare.com (essai-windows.ps1) qui donne le jeton du compte d'essai.
 // Pas couvert : la box, les accords de Windows, l'adresse d'un serveur, un joueur qui entre.
@@ -24,7 +25,7 @@ const PORT_VUE = 9333;
 const LOCALE = "https://appli.survie/";
 const SERVEUR = "essai-ci", NOM = "Essai CI";
 // Sur les captures : le code du serveur, le mail et le site du compte (fichiers publics avec le dépôt).
-const MASQUES = "#creaCode, #creaTexteFin, #encartInstall, #etapesInstall .info, #siteChoix, #champCode, .rejoindre";
+const MASQUES = "#creaCode, #creaTexteFin, #encartInstall, #etapesInstall .info, #siteChoix, #champCode, .rejoindre, .po-lien";
 // Les Workers d'une installation guidée, dans l'ordre où ils se suppriment (les autres se servent de « cloudex »).
 const WORKERS = ["cloudex-web", "cloudex-agents", "cloudex"], SEAU = "cloudex-mondes", TEMOIN = "cloudex-essai-ci";
 
@@ -384,6 +385,13 @@ export const connecter = (edge, adresse, code) => ongletConnecte(edge, adresse, 
   await visite.getByRole("button", { name: "Se connecter", exact: true }).click();
 });
 
+// « Inviter » dans un onglet connecté, resté sur une autre page du serveur : le lien affiché.
+export async function lienInviter(page) {
+  await page.locator(".pl-pages").getByRole("button", { name: "Serveur", exact: true }).click();
+  await page.locator("#poInviter").click();
+  return (await page.locator("dialog[open] .po-lien code").innerText()).trim();
+}
+
 // Premier hébergement du serveur d'un pote : Cloudex demande un oui sur ce PC (ExigerConfiance). WM_COMMAND, IDYES.
 const direOui = () => new Promise((fini, rate) => execFile("powershell", ["-NoProfile", "-Command", `
   Add-Type -Namespace Essai -Name Fenetres -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string classe, string titre);
@@ -455,8 +463,8 @@ async function parcours(travail) {
     await pc1.commander('data modify storage cloudex:essai marque set value "' + marque + '"', /Modified storage cloudex:essai|Nothing changed/);
     await pc1.commander("forceload add 0 0", /force load|force loaded/i);
     await pc1.commander("setblock 0 300 0 minecraft:diamond_block", /Changed the block|Could not set the block/);
-    // Un serveur neuf ne laisse aux autres qu'héberger ; PC 2 relira le monde par la console, qui ne va pas sans « joueurs ».
-    await pc1.page.evaluate("window.Cloudex.ctx().ordre('droitsChanger', { qui: 'tous', droits: { joueurs: true, console: true } }, 30000)");
+    // PC 2 relira le monde par la console, qui ne va pas sans « joueurs », puis invitera.
+    await pc1.page.evaluate("window.Cloudex.ctx().ordre('droitsChanger', { qui: 'tous', droits: { joueurs: true, console: true, inviter: true } }, 30000)");
     const avant = pc1.journal().length;
     await attendre("un envoi du monde pendant la partie", 600, () => /Monde envoyé au cloud \(\d+ fichier/.test(pc1.journal().slice(avant)));
     dire("PC 1 : monde envoyé pendant la partie");
@@ -483,6 +491,12 @@ async function parcours(travail) {
     dire("PC 2 : le monde est bien celui du PC 1");
     await pc2.arreter();
     await pc2.fermer();
+
+    // Aucun Cloudex ouvert : l'onglet donne le lien lui-même, sans en rouvrir un.
+    const lien = await lienInviter(pc2.page);
+    if ((lien.split("#invite/")[1] || "").split("@")[0] !== code.split("@")[0]) throw new Error("« Inviter », Cloudex fermé, ne donne pas le lien du serveur");
+    if (ouverte()) throw new Error("« Inviter » a rouvert Cloudex au lieu de donner le lien tout seul");
+    dire("PC 2 : « Inviter » donne le lien, Cloudex fermé");
   } catch (e) {
     erreur = e;
     if (enCours.page) await enCours.capturer("echec");
