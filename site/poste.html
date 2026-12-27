@@ -27,6 +27,9 @@
   .po-etapes li > svg { width: 14px; height: 14px; color: var(--ok); }
   .po-etapes .fait { color: var(--texte-2); } .po-etapes .encours { color: var(--texte); }
   .po-etapes small { grid-column: 2; font-size: 13px; color: var(--texte-2); }
+  .po-etapes progress { grid-column: 2; width: 100%; height: 4px; border: 0; border-radius: 2px; overflow: hidden; background: var(--filet); appearance: none; }
+  .po-etapes progress::-webkit-progress-bar { background: var(--filet); } .po-etapes progress::-webkit-progress-value { background: var(--cle); } .po-etapes progress::-moz-progress-bar { background: var(--cle); }
+  .pl-fin .po-encore { align-self: center; margin-right: auto; text-align: left; }
 
   .po-trajet { display: grid; grid-template-columns: 1fr minmax(16px, 40px) 1fr minmax(16px, 40px) 1fr; align-items: start; margin: 4px 0 20px; text-align: center; }
   .po-trajet > div { display: grid; justify-items: center; gap: 8px; color: var(--texte-2); font-size: 13px; line-height: 18px; }
@@ -352,10 +355,26 @@
   // connecter : « Se connecter », sans héberger. installer : l'invitation vient d'être collée, le téléchargement part.
   function ouvrirCloudex(connecter, installer) {
     const visiteur = html.classList.contains("pl-visiteur"), code = (localStorage.getItem("cloudex-code-" + S.id) || "").trim().toUpperCase().replace(/[^0-9A-Z]+/g, "-"), heberge = !connecter && libre();
-    const lien = "cloudex://" + (visiteur ? "relier/" : "fond/") + S.id + (CHEZ || (code && /^[a-z0-9.-]+$/.test("{{SITE}}") ? "@{{SITE}}" : "")) + (code ? "?code=" + encodeURIComponent(code) : "");
+    const lien = (relier) => "cloudex://" + (relier ? "relier/" : "fond/") + S.id + (CHEZ || (code && /^[a-z0-9.-]+$/.test("{{SITE}}") ? "@{{SITE}}" : "")) + (code ? "?code=" + encodeURIComponent(code) : "");
     oublier();
-    const f = fenetre({ titre: "Cloudex démarre" }), erreur = zoneErreur(), sansCode = !(CHEZ && code), avecCode = code && (visiteur || installer), INVITATION = "Colle le lien d’invitation de ton pote. Cloudex se télécharge ensuite.";
-    const appeler = () => { if (heberge) vouloir(); montrer("ouvre"); location.href = lien; };
+    const f = fenetre({ titre: "Cloudex s’ouvre" }), erreur = zoneErreur(), sansCode = !(CHEZ && code), avecCode = code && (visiteur || installer), INVITATION = "Colle le lien d’invitation de ton pote. Cloudex se télécharge ensuite.";
+    // « ouvre » : les étapes, d'après ce que dit le PC. Rien après PATIENCE secondes : « bloque », et le guet continue.
+    const PATIENCE = 25, enMaj = (p) => (p.ouvert ? !!(p.etat && p.etat.maj) : p.parti === "maj" && Date.now() - p.vu < 3e5);
+    let ecran = "", attend = 0, majVue = false, etapesVues = "";
+    // rouvre : Cloudex rouvre la page, connectée au compte de ce PC. Aussi pour « Réessayer » : ce navigateur est peut-être sur un autre compte.
+    let rouvre = visiteur;
+    const appeler = () => { attend = 0; erreur.textContent = ""; if (heberge) vouloir(); montrer("ouvre"); location.href = lien(rouvre); };
+    const pcEnMaj = () => C.ctx().pcs.find((x) => enMaj(x) && x.serveurs.includes(S.id));
+    function etapes() {
+      const p = pcEnMaj(), g = p && p.ouvert && p.etat.progression;
+      if (p) { majVue = true; attend = 0; }
+      const noms = ["Cloudex s’ouvre", majVue && "Cloudex se met à jour", rouvre && "La page se rouvre, connectée", heberge && "Le serveur démarre"].filter(Boolean), i = majVue ? 1 : 0, part = g && g.total > 0 ? Math.round((100 * g.fait) / g.total) : null;
+      const cle = JSON.stringify([noms, part]), ul = f.querySelector(".po-etapes");
+      if (!ul || (cle === etapesVues && ul.firstChild)) return;
+      etapesVues = cle;
+      ul.replaceChildren(...noms.map((nom, n) => el("li", { class: n < i ? "fait" : n === i ? "encours" : "" }, n < i ? icone.check() : n === i ? el("span", { class: "po-roue" }) : el("i"), el("span", { texte: nom }),
+        n === i && part !== null && el("progress", { max: "100", value: String(part), "aria-label": nom }))));
+    }
     let suivi = "";   // la suite se passe ailleurs : « installe » (la fenêtre Cloudex), « ailleurs » (un autre onglet)
     const quitter = (e, ...contenu) => {
       if (!f.isConnected) return;
@@ -372,14 +391,20 @@
       if (e === "installe") return quitter(e, sansCode ? "Ça continue dans Cloudex" : "Installe Cloudex", el("ol", { class: "po-pas" },
         el("li", {}, "Dézippe Cloudex.zip.", el("small", { texte: "Il est dans tes téléchargements. Mets le dossier où tu veux, par exemple dans Documents." })),
         el("li", {}, "Ouvre Cloudex.exe.", el("small", { texte: "Si Windows a protégé ton PC : « Informations complémentaires », puis « Exécuter quand même »." })),
-        !sansCode ? el("li", {}, "Reviens ici.", el("small", {}, bouton("Ouvrir Cloudex", "principal", () => { suivi = ""; attend = 0; f.classList.remove("po-suite"); appeler(); }))) : !visiteur && CHEZ && el("li", { texte: "Choisis « Retrouver mes serveurs »." }),
+        !sansCode ? el("li", {}, "Reviens ici.", el("small", {}, bouton("Ouvrir Cloudex", "principal", () => { suivi = ""; f.classList.remove("po-suite"); appeler(); }))) : !visiteur && CHEZ && el("li", { texte: "Choisis « Retrouver mes serveurs »." }),
         sansCode && el("li", {}, "Suis sa fenêtre.", el("small", { texte: (CHEZ ? "" : !avecCode ? "Tes serveurs reviennent si Cloudex était déjà sur ce PC. Sinon, " + (visiteur ? "il te faudra le lien d’invitation de ton pote. " : "choisis « Retrouver mes serveurs ». ") : heberge ? "Elle démarre le serveur toute seule. " : "") + FERMER }))), erreur,
         el("button", { type: "button", class: "po-encore", texte: "Télécharger à nouveau", clic: (ev) => telecharger(ev.currentTarget) }));
-      const fin = (...b) => el("div", { class: "pl-fin" }, bouton("Annuler", "", () => f.close()), ...b), suite = visiteur ? "La page se rouvre connectée" + (heberge ? ", et le serveur démarre tout seul." : ".") : "Reste ici, le serveur démarre tout seul juste après.";
-      const contenu = e === "ouvre" ? ["Cloudex démarre", el("p", { texte: "Si le navigateur demande, accepte d’ouvrir Cloudex. " + suite }), roue("En attente de Cloudex…"), erreur, fin(bouton("Installer Cloudex", "", telecharger))]
+      const fin = (...b) => el("div", { class: "pl-fin" }, bouton("Annuler", "", () => f.close()), ...b);
+      // Installation guidée : un Cloudex d'avant, encore sans serveur, ne suit pas ce lien. Coller marche toujours.
+      const coller = visiteur && !sansCode;
+      ecran = e;
+      const contenu = e === "ouvre" ? [heberge ? S.donnees().nom + " démarre" : "Cloudex s’ouvre", el("ul", { class: "po-etapes" }), erreur, fin()]
+        : e === "bloque" ? ["Cloudex ne répond pas", el("p", { texte: coller ? "Ouvre Cloudex, clique sur « Rejoindre des potes », puis colle ce lien." : "Ouvre Cloudex toi-même : son icône est en bas à droite de Windows, à côté de l’heure. Sinon, lance Cloudex.exe, dans son dossier." + (heberge ? " Le serveur démarrera tout seul." : "") }), coller && aCopier(lienInvitation(code)), erreur,
+          el("div", { class: "pl-fin" }, el("button", { type: "button", class: "po-encore", texte: "Pas installé sur ce PC ?", clic: (ev) => telecharger(ev.currentTarget) }), bouton("Annuler", "", () => f.close()), bouton("Réessayer", "principal", () => { rouvre = true; appeler(); }))]
         : ["Pour héberger, il faut Cloudex", el("p", { texte: "Ce petit programme fait tourner le serveur sur ton PC. Pour jouer, tu n’en as pas besoin." }), erreur, fin(bouton("Ouvrir Cloudex", "", appeler), bouton("Installer", "principal", telecharger))];
       f.setAttribute("aria-label", contenu[0]);
-      f.replaceChildren(el("h2", { texte: contenu[0] }), ...contenu.slice(1));
+      f.replaceChildren(el("h2", { texte: contenu[0] }), ...contenu.slice(1).filter(Boolean));
+      if (e === "ouvre") etapes();
     };
     // Ni invitation dans ce navigateur, ni connexion connue de ce serveur : elle se colle ici.
     function demanderInvitation() {
@@ -416,21 +441,20 @@
       oublier();   // la suite se passe dans Cloudex
       montrer("installe");
     }
-    let tour = 0, attend = 0;
+    let tour = 0;
     const guet = setInterval(async () => {
       const h = (S.donnees() || {}).hebergeur;
-      if (suivi !== "ailleurs" && heberge && h && (visiteur || suivi)) return quitter("ailleurs", h.pseudo + " héberge", el("p", { texte: suivi ? "Tout se suit dans la fenêtre Cloudex. " + FERMER : FERMER }));
+      if (heberge && h && !visiteur && !suivi) return f.close();   // la page montre déjà qui héberge
+      if (suivi !== "ailleurs" && heberge && h) return quitter("ailleurs", h.pseudo + " héberge", el("p", { texte: suivi ? "Tout se suit dans la fenêtre Cloudex. " + FERMER : FERMER }));
       if (suivi) return;
-      if (f.querySelector(".po-attente") && ++attend === (sansCode ? 45 : 12)) {
-        // Installation guidée : un Cloudex d'avant, encore sans serveur, ne suit pas ce lien. Coller marche toujours.
-        if (sansCode) erreur.textContent = "Ça ne vient pas ? Clique sur l’icône de Cloudex, près de l’horloge.";
-        else erreur.before(el("p", { class: "po-note", texte: "Ça ne vient pas ? Ouvre Cloudex, clique sur « Rejoindre des potes », puis colle ce lien." }), aCopier(lienInvitation(code)));
-      }
+      if (ecran === "bloque" && pcEnMaj()) montrer("ouvre");   // il est venu tard, et se met à jour
+      if (ecran === "ouvre" && f.querySelector(".po-etapes")) { etapes(); if (++attend >= PATIENCE) montrer("bloque"); }
       // Pas pendant sa mise à jour : il se relance, et refuserait d'héberger.
-      if (!visiteur) { if (C.ctx().pcs.some((p) => p.ouvert && p.etat && !p.etat.maj && p.serveurs.includes(S.id))) { f.close(); if (!html.classList.contains("pl")) location.reload(); else if (heberge) heberger(); } return; }
+      if (!visiteur) { if (C.ctx().pcs.some((p) => p.ouvert && p.etat && !p.etat.maj && p.serveurs.includes(S.id))) { f.close(); if (!html.classList.contains("pl")) location.reload(); else if (heberge) heberger(); return; } }
       // Cloudex a ouvert la page connectée dans un autre onglet : tout se suit là-bas.
       if (++tour % 3) return;
-      try { if ((await (await fetch("/api/compte")).json()).relie) quitter("ailleurs", "Ça continue dans l’autre onglet", el("p", { texte: FERMER })); } catch (e) {}
+      const connus = C.ctx().pcs.map((p) => p.pc);
+      try { const j = await (await fetch("/api/compte")).json(); if (j.relie && (visiteur || (j.pcs || []).some((p) => p.ouvert && p.serveurs.includes(S.id) && !connus.includes(p.pc)))) quitter("ailleurs", "Ça continue dans l’autre onglet", el("p", { texte: FERMER })); } catch (e) {}
     }, 1000);
     f.addEventListener("close", () => { clearInterval(guet); oublier(); });
     if (installer) { montrer("choix"); telecharger(f.querySelector(".pl-fin button:last-child")); }

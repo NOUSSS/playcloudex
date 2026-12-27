@@ -142,6 +142,7 @@ namespace Cloudex
 
         Canal canal;
         bool canalPret, siteRegarde, siteEtatChange;
+        bool regardDit;   // le site a répondu au bonjour : siteRegarde est sûr
         int essaisCanal;
         DateTime prochainCanal = DateTime.MinValue;
         string canalDe;   // installation et phrase du lien ouvert
@@ -279,6 +280,7 @@ namespace Cloudex
         void CanalOuvert()
         {
             canalPret = true;
+            regardDit = false;
             etatDit = null;
             DireBonjour();
         }
@@ -321,6 +323,15 @@ namespace Cloudex
             catch (AggregateException) { }
         }
 
+        // Une page attend ce PC et ne le voit pas : le lien est coupé, peut-être sans le savoir, ou attend son prochain
+        // essai (plusieurs minutes après des échecs). Un essai déjà en route continue.
+        void RelierMaintenant()
+        {
+            essaisCanal = 0;
+            prochainCanal = DateTime.MinValue;
+            if (canal != null && canalPret) canal.Couper();
+        }
+
         // Réveil du PC : l'ancien lien est mort sans le savoir.
         void RefaireLien()
         {
@@ -334,6 +345,7 @@ namespace Cloudex
             {
                 case "regarde":
                     siteRegarde = Json.Vrai(m, "oui");
+                    regardDit = true;
                     if (siteRegarde) SortirDuSommeil();
                     if (minuteurSite == null)
                     {

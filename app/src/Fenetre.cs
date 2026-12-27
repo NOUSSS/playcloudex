@@ -99,6 +99,7 @@ namespace Cloudex
         const int MinutesSansGeste = 10;          // interface locale : jamais remplacée sous les doigts
         const int MinutesApresHebergement = 10;   // rangée et plus rien à faire : le temps de relancer depuis le site
         const int SecondesAvantSommeil = 30, SecondesTicSommeil = 5;
+        const int SecondesAutreCompte = 8, SecondesPourLOnglet = 20;   // moins que PATIENCE (poste.html) : la fenêtre est là quand la page le dit
 
         bool surSite;                 // la vue montre le site (pageprete reste faux : Poster ne lui envoie rien)
         bool sitePret, passageAuSite;
@@ -420,7 +421,7 @@ namespace Cloudex
         // Un lien qui laisse la personne dans son navigateur, et ce PC a tout pour suivre : serveur connu, compte.
         bool SuiviDansLOnglet(string lien)
         {
-            if (!LienCloudex.SansFenetre(lien) || !Connexion.Prete || !AvecCanal) return false;
+            if (!LienCloudex.SansFenetre(lien) || !Connexion.Prete || !AvecCanal || PhraseRemplacee) return false;
             var l = LienCloudex.Lire(lien);
             return LienDIci(l) && MesServeurs.Trouver(l[0]) != null;
         }
@@ -441,11 +442,34 @@ namespace Cloudex
             });
         }
 
-        void AttendreOnglet(string lien)
+        // guetter : faux quand la page vient d'être rouverte connectée, rien d'autre à réparer.
+        void AttendreOnglet(string lien, bool guetter = true)
         {
             rangerApresLien = false;
             lienOnglet = lien;
             PlusTard(300, () => { if (ReferenceEquals(lienOnglet, lien)) lienOnglet = null; });
+            if (guetter) GuetterOnglet(lien);
+        }
+
+        // La page qui attend ce PC ne le voit pas. Relié au site sans page qui regarde : elle est sur un autre compte (vu le
+        // 2026-12-27), le navigateur se rouvre sur celui de ce PC. Pas de lien avec le site : la fenêtre s'ouvre.
+        void GuetterOnglet(string lien, bool encore = false)
+        {
+            PlusTard(encore ? SecondesPourLOnglet - SecondesAutreCompte : SecondesAutreCompte, () =>
+            {
+                if (IsDisposed || !ReferenceEquals(lienOnglet, lien) || !rangee || siteRegarde || Occupe) return;
+                if (majEnCours) { GuetterOnglet(lien, encore); return; }
+                if (canalPret && regardDit)
+                {
+                    if (LienCloudex.Relie(lien)) return;   // RelierNavigateur a déjà ouvert la page
+                    Journal("[Appli] La page du site est sur un autre compte que ce PC : elle se rouvre sur le bon.");
+                    RelierNavigateur(LienCloudex.Lire(lien)[0]);
+                    return;
+                }
+                if (!encore) { GuetterOnglet(lien, true); return; }
+                Journal("[Appli] Le lien avec le site ne se fait pas : la fenêtre s'ouvre.");
+                RouvrirFenetre();
+            });
         }
 
         bool Occupe { get { return etat != Etat.Arrete || jeton != null || relais || creationEnCours; } }
