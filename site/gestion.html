@@ -376,8 +376,9 @@
 
   // ---------- permissions (Droits.cs) : l'admin choisit ce que chacun peut faire de ce serveur ----------
   const DROITS = [["heberger", "Héberger", "Beacon", objetPal("PalBoxV2")], ["reglages", "Changer les réglages", "difficulte", objetPal("RepairBench")], ["sauvegardes", "Revenir à une sauvegarde", "distanceSimulation", objetPal("ItemChest_02")],
-    ["joueurs", "Gérer les joueurs", "Player_Head", "/api/pal?id=SheepBall", "Bannir, expulser, nommer opérateur"], ["console", "Utiliser la console", "Diamond_Pickaxe", "/api/objet-palworld?id=Material_Computer"], ["mods", "Changer les mods", "Knowledge_Book"], ["inviter", "Inviter des potes", "Book_and_Quill", objetPal("Signboard")]];
-  const droitsIci = () => { const pal = surPalworld(), combats = window.CloudexServeur.pvp(); return DROITS.filter(([k, , , duPalworld]) => (pal ? duPalworld : k !== "mods" || !combats)).map(([k, nom, mc, duPalworld, plus]) => ({ k, nom, image: pal ? duPalworld : mc, plus })); };
+    ["joueurs", "Gérer les joueurs", "Player_Head", "/api/pal?id=SheepBall", "Bannir, expulser, nommer opérateur"], ["console", "Utiliser la console", "Diamond_Pickaxe", "/api/objet-palworld?id=Material_Computer"], ["mods", "Changer les mods", "Knowledge_Book"], ["inviter", "Inviter des potes", "Book_and_Quill", objetPal("Signboard")],
+    ["iaVoir", "Son IA voit en direct", "Spyglass", null, "Le monde et les joueurs, par l’adresse MCP"], ["iaConstruire", "Son IA construit", "Bricks", null, "Des blocs gratuits, posés ou cassés. Ça s’annule"]];
+  const droitsIci = () => { const pal = surPalworld(), combats = window.CloudexServeur.pvp(); return DROITS.filter(([k, , , duPalworld]) => (pal ? duPalworld : !combats || !["mods", "iaVoir", "iaConstruire"].includes(k))).map(([k, nom, mc, duPalworld, plus]) => ({ k, nom, image: pal ? duPalworld : mc, plus })); };
   function tuilePermissions(depart) {
     let c = depart, lus = null, refus = null, lecture = false, cle = null;
     const liste = el("ul", { class: "ge-gens" }), note = el("p", { class: "ge-note" }), tuile = el("section", { class: "ge-tuile", hidden: true }, el("h4", { texte: "Permissions" }), note, liste);
@@ -419,8 +420,9 @@
       const lignes = droitsIci().map((d) => ({ ...d, ...bascule(d.image, d.nom, (oui) => changer(d.k, oui), d.plus) }));
       const remettre = qui && bouton("Comme tout le monde", () => envoyer(Object.fromEntries(DROITS.map(([k]) => [k, null]))));
       const poser = () => { const x = lu(); if (!x) return f.close(); for (const l of lignes) { l.champ.checked = x.droits[l.k]; l.champ.disabled = envoi; l.attend.hidden = true; } if (remettre) { remettre.disabled = envoi; remettre.hidden = !x.propres.length; } };
-      // La console sait aussi bannir et nommer opérateur : elle ne va pas sans « Gérer les joueurs ».
-      const changer = (k, oui) => envoyer({ [k]: oui, ...(k === "console" && oui ? { joueurs: true } : k === "joueurs" && !oui ? { console: false } : {}) });
+      // La première ne va pas sans la seconde : la console sait aussi bannir et nommer opérateur, et on ne construit pas sans voir.
+      const PAIRES = [["console", "joueurs"], ["iaConstruire", "iaVoir"]];
+      const changer = (k, oui) => envoyer({ [k]: oui, ...Object.fromEntries(PAIRES.flatMap(([a, b]) => (k === a && oui ? [[b, true]] : k === b && !oui ? [[a, false]] : []))) });
       async function envoyer(droits) {
         envoi = true; erreur.textContent = ""; poser();
         try { lus = await c.ordre("droitsChanger", { qui: qui || "tous", droits }, 30000); } catch (e) { erreur.textContent = "Pas enregistré. " + e.message; }

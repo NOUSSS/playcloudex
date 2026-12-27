@@ -2,7 +2,7 @@
 // d'un compte, et l'agent lit ses serveurs dans tous ses clouds, le sien et ceux de ses potes.
 //
 // Rien des mondes n'est gardé ici : chaque appel est transmis au cloudex-mcp du bon cloud (ses routes /commun/). La phrase
-// ne fait que passer ; reste, par compte, un jeton en lecture seule que changer la phrase annule. Les comptes d'une même
+// ne fait que passer ; reste, par compte, un jeton que changer la phrase annule. Les comptes d'une même
 // personne sont liés par son PC (POST /ranger, Compte.cs), le seul à les connaître tous : un compte ne se lie qu'avec son jeton.
 //
 // Un cloud connaît la phrase et le jeton des comptes qu'il porte : seule la phrase d'un compte de son propre cloud (« racine »)
@@ -58,8 +58,8 @@ async function tousLesServeurs(env, groupe) {
 const texteMuets = (muets) => (muets.length ? "\n\nPas de réponse de ce cloud, ses serveurs manquent : " + muets.join(", ") + "." : "");
 const enTexte = (texte, isError) => ({ content: [{ type: "text", text: texte }], isError });
 
-async function transmettre(env, compte, nom, args, exclus) {
-  const { statut, j } = await demander(env, chezDe(compte.id), "outil", { jeton: compte.jeton, nom, arguments: args, exclus, chez: chezDe(compte.id) }, 120000);
+async function transmettre(env, compte, nom, args, exclus, agent) {
+  const { statut, j } = await demander(env, chezDe(compte.id), "outil", { jeton: compte.jeton, nom, arguments: args, exclus, chez: chezDe(compte.id), agent: agent.qui && agent.qui.nom, construire: agent.construire === true }, 120000);
   if (j && Array.isArray(j.content)) return j;
   if (statut === 401 && j && j.erreur === "jeton") await gardien(env, "perdu", compte);
   return enTexte(statut === 429 ? "Trop de demandes d'un coup : attends une minute avant de continuer."
@@ -125,14 +125,14 @@ const TOUS = {
         const parCompte = new Map();
         for (const s of permis) parCompte.set(s.compte, (parCompte.get(s.compte) || new Set()).add(s.id));
         const textes = await Promise.all([...parCompte].map(async ([c, siens]) => {
-          const rendu = await transmettre(env, c, nom, {}, saufEux(c, siens));
+          const rendu = await transmettre(env, c, nom, {}, saufEux(c, siens), r.agent);
           return rendu.content.map((x) => x.text || "").join("\n");
         }));
         return enTexte((textes.join("\n\n") || "Aucun serveur dans ce compte.") + texteMuets(muets), false);
       }
       try {
         const s = choisir(permis, a.serveur);
-        return await transmettre(env, s.compte, nom, { ...a, serveur: s.id.slice(0, s.id.indexOf("@")) }, saufEux(s.compte, new Set([s.id])));
+        return await transmettre(env, s.compte, nom, { ...a, serveur: s.id.slice(0, s.id.indexOf("@")) }, saufEux(s.compte, new Set([s.id])), r.agent);
       } catch (e) {
         if (e instanceof ErreurOutil) return enTexte(e.message + texteMuets(muets), true);
         throw e;
