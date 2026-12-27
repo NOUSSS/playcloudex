@@ -38,7 +38,7 @@ const perdus = ordres.filter((o) => accord.has(o) === SANS_LANCER.has(o));
 dire("ordres du site (" + ordres.length + ")", ordres.length > 40 && ["heberger", "prendre", "packInstaller", "sauvegardeRevenir", "reparer"].every((o) => accord.has(o)) && !perdus.length,
   perdus + " : s'il lance ou pose quelque chose d'un serveur, dans OrdresAvecAccord (Canal.cs) ; sinon dans SANS_LANCER, ici");
 // Programmes lancés : ceux du dossier d'un serveur après LancementRefuse, les autres sans rien y lire.
-const LANCEURS = ("LancerServeur ExtrairePaper LancerGarde Lancer PremierLancement Creer Tour LancerInstalleur LancerSteamCmd Commande OuvrirParefeu SuivreRelier OuvrirPageBox "
+const LANCEURS = ("LancerServeur ExtrairePaper CacheSain LancerGarde Lancer PremierLancement Creer Tour LancerInstalleur LancerSteamCmd Commande OuvrirParefeu SuivreRelier OuvrirPageBox "
   + "Main MessageRecu OuvrirLien OuvrirCloudflare ActionDomaine VerifierMaj LienSuivi OuvrirGroupe").split(" ");
 let methode = "";
 const lanceurs = new Set();
