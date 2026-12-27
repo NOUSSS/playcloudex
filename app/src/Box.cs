@@ -11,7 +11,6 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
-using System.Threading.Tasks;
 using System.Xml;
 
 namespace Cloudex
@@ -66,13 +65,10 @@ namespace Cloudex
         {
             if (passerelle == null) passerelle = Passerelle(ipLocale);
             var methodes = new List<KeyValuePair<string, Func<Ouverture>>>();
-            Task<bool> ecoute = null;
             if (passerelle != null)
             {
-                // Pendant la recherche UPnP : une box muette n'est pas attendue trois fois.
-                ecoute = Task.Run(() => EcoutePmp(ipLocale, passerelle));
-                methodes.Add(new KeyValuePair<string, Func<Ouverture>>("UPnP", () => OuvrirUpnp(proto, externe, interne, ipLocale, passerelle, false)));
-                methodes.Add(new KeyValuePair<string, Func<Ouverture>>("PCP", () => OuvrirPcp(proto, externe, interne, ipLocale, passerelle, null, ecoute.Result ? EssaisPmp : 2)));
+                methodes.Add(new KeyValuePair<string, Func<Ouverture>>("UPnP", () => OuvrirUpnp(proto, externe, interne, ipLocale, passerelle, Chercher(ipLocale, passerelle, 2500), false)));
+                methodes.Add(new KeyValuePair<string, Func<Ouverture>>("PCP", () => OuvrirPcp(proto, externe, interne, ipLocale, passerelle, null)));
                 methodes.Add(new KeyValuePair<string, Func<Ouverture>>("NAT-PMP", () => OuvrirPmp(proto, externe, interne, ipLocale, passerelle)));
             }
             else if (journal != null) journal("passerelle introuvable");
@@ -80,7 +76,6 @@ namespace Cloudex
             {
                 try
                 {
-                    if (m.Key == "NAT-PMP" && !ecoute.Result) throw new Exception("pas de réponse");
                     Ouverture o = m.Value();
                     if (Privee(o.IpExterne))
                     {
@@ -110,7 +105,7 @@ namespace Cloudex
                 case "main": return o;   // redirection faite à la main par l'hôte : on n'y touche pas
                 case "pcp": return OuvrirPcp(o.Proto, o.Externe, o.Interne, o.IpLocale, o.Passerelle, o.Nonce);
                 case "nat-pmp": return OuvrirPmp(o.Proto, o.Externe, o.Interne, o.IpLocale, o.Passerelle);
-                default: return OuvrirUpnp(o.Proto, o.Externe, o.Interne, o.IpLocale, o.Passerelle, true);
+                default: return OuvrirUpnp(o.Proto, o.Externe, o.Interne, o.IpLocale, o.Passerelle, Chercher(o.IpLocale, o.Passerelle, DureeLente), true);
             }
         }
 
@@ -144,7 +139,8 @@ namespace Cloudex
 
         // Adresses de description annoncées par la box. Un autre appareil de la maison (répéteur, deuxième routeur)
         // est laissé de côté : ouvrir chez lui ne servirait à rien.
-        static List<string> Chercher(string ipLocale, string passerelle)
+        // duree (ms) : attendue seulement si rien ne répond.
+        public static List<string> Chercher(string ipLocale, string passerelle, int duree)
         {
             var trouvees = new List<string>();
             using (var s = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
@@ -159,7 +155,7 @@ namespace Cloudex
                         try { s.SendTo(Encoding.ASCII.GetBytes(q), cible); } catch { }
                     }
                 var tampon = new byte[2048];
-                DateTime fin = DateTime.UtcNow.AddMilliseconds(2500);
+                DateTime fin = DateTime.UtcNow.AddMilliseconds(duree);
                 while (DateTime.UtcNow < fin && trouvees.Count < 4)
                 {
                     int reste = (int)(fin - DateTime.UtcNow).TotalMilliseconds;
@@ -302,11 +298,13 @@ namespace Cloudex
             catch (ErreurUpnp) { return null; }   // 714 : pas d'entrée (certaines box répondent 402 ou 501)
         }
 
-        // renouvellement : la redirection est la nôtre, quelle que soit la description que la box rend
+        // Une box lente met jusque-là à répondre à la recherche.
+        public const int DureeLente = 9000;
+
+        // adresses : ce que Chercher a trouvé. renouvellement : la redirection est la nôtre, quelle que soit la description que la box rend
         // (certaines la tronquent ou la perdent).
-        static Ouverture OuvrirUpnp(string proto, int externe, int interne, string ipLocale, string passerelle, bool renouvellement)
+        public static Ouverture OuvrirUpnp(string proto, int externe, int interne, string ipLocale, string passerelle, List<string> adresses, bool renouvellement)
         {
-            var adresses = Chercher(ipLocale, passerelle);
             if (adresses.Count == 0) throw new Exception("pas de réponse à la recherche");
             Exception derniere = null;
             foreach (var adresse in adresses)
@@ -358,11 +356,8 @@ namespace Cloudex
 
         // ---------- PCP (RFC 6887) et NAT-PMP (RFC 6886), port 5351 de la passerelle ----------
 
-        const int EssaisPmp = 4;
-
-        // Envoie et attend la réponse (délais 250 ms, 500, 1 s, 2 s comme le veut la RFC, en plus court). aussi : une seconde
-        // requête, envoyée avec la première.
-        static byte[] Echange(byte[] requete, string ipLocale, string passerelle, Func<byte[], int, bool> valide, int essais = EssaisPmp, byte[] aussi = null)
+        // Envoie et attend la réponse (délais 250 ms, 500, 1 s, 2 s comme le veut la RFC, en plus court).
+        static byte[] Echange(byte[] requete, string ipLocale, string passerelle, Func<byte[], int, bool> valide)
         {
             using (var s = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
             {
@@ -370,9 +365,9 @@ namespace Cloudex
                 var cible = new IPEndPoint(IPAddress.Parse(passerelle), PortPmp);
                 var tampon = new byte[1100];
                 int attente = 250;
-                for (int essai = 0; essai < essais; essai++, attente *= 2)
+                for (int essai = 0; essai < 4; essai++, attente *= 2)
                 {
-                    try { s.SendTo(requete, cible); if (aussi != null) s.SendTo(aussi, cible); }
+                    try { s.SendTo(requete, cible); }
                     catch (SocketException) { return null; }
                     DateTime fin = DateTime.UtcNow.AddMilliseconds(attente);
                     while (DateTime.UtcNow < fin)
@@ -391,22 +386,12 @@ namespace Cloudex
             return null;
         }
 
-        // La box parle-t-elle PCP ou NAT-PMP ? Deux questions qui n'ouvrent rien : son annonce (PCP) et son adresse (NAT-PMP).
-        static bool EcoutePmp(string ipLocale, string passerelle)
-        {
-            var annonce = new byte[24];
-            annonce[0] = 2;
-            annonce[18] = annonce[19] = 0xFF;
-            Array.Copy(IPAddress.Parse(ipLocale).GetAddressBytes(), 0, annonce, 20, 4);
-            return Echange(new byte[] { 0, 0 }, ipLocale, passerelle, (b, n) => true, EssaisPmp, annonce) != null;
-        }
-
         static int Lire16(byte[] b, int i) { return (b[i] << 8) | b[i + 1]; }
         static void Ecrire16(byte[] b, int i, int v) { b[i] = (byte)(v >> 8); b[i + 1] = (byte)v; }
         static void Ecrire32(byte[] b, int i, uint v) { b[i] = (byte)(v >> 24); b[i + 1] = (byte)(v >> 16); b[i + 2] = (byte)(v >> 8); b[i + 3] = (byte)v; }
 
         // Rend le port externe obtenu et l'IP externe ; lève si la passerelle refuse.
-        static int[] EchangePcp(string proto, int externe, int interne, string ipLocale, string passerelle, byte[] nonce, uint duree, int essais = EssaisPmp)
+        static int[] EchangePcp(string proto, int externe, int interne, string ipLocale, string passerelle, byte[] nonce, uint duree)
         {
             var q = new byte[60];
             q[0] = 2; q[1] = 1;   // version 2, MAP
@@ -418,7 +403,7 @@ namespace Cloudex
             Ecrire16(q, 40, interne);
             Ecrire16(q, 42, externe);
             q[54] = q[55] = 0xFF;   // IP externe suggérée : ::ffff:0.0.0.0 (aucune)
-            byte[] r = Echange(q, ipLocale, passerelle, (b, n) => n >= 2 && (b[0] == 0 || (n >= 60 && b[0] == 2 && b[1] == 0x81 && b.Skip(24).Take(12).SequenceEqual(nonce))), essais);
+            byte[] r = Echange(q, ipLocale, passerelle, (b, n) => n >= 2 && (b[0] == 0 || (n >= 60 && b[0] == 2 && b[1] == 0x81 && b.Skip(24).Take(12).SequenceEqual(nonce))));
             if (r == null) throw new Exception("pas de réponse");
             if (r[0] == 0) throw new Exception("la box ne parle que NAT-PMP");
             if (r[3] != 0) throw new Exception("refusé (code " + r[3] + ")");
@@ -448,14 +433,14 @@ namespace Cloudex
             }
         }
 
-        static Ouverture OuvrirPcp(string proto, int externe, int interne, string ipLocale, string passerelle, byte[] nonce, int essais = EssaisPmp)
+        static Ouverture OuvrirPcp(string proto, int externe, int interne, string ipLocale, string passerelle, byte[] nonce)
         {
             // Nonce tiré du secret de ce PC et du port, toujours le même : après un plantage de l'appli, la box
             // accepte de redonner le port encore réservé (elle refuse un nonce différent, RFC 6887 §11.3).
             if (nonce == null)
                 using (var h = SHA256.Create())
                     nonce = h.ComputeHash(Encoding.UTF8.GetBytes("cloudex|" + Secret() + "|" + ipLocale + "|" + proto + "|" + interne)).Take(12).ToArray();
-            int[] r = EchangePcp(proto, externe, interne, ipLocale, passerelle, nonce, Duree, essais);
+            int[] r = EchangePcp(proto, externe, interne, ipLocale, passerelle, nonce, Duree);
             var o = new Ouverture { Methode = "pcp", Proto = proto, Externe = r[0], Interne = interne, IpLocale = ipLocale, Passerelle = passerelle,
                 Nonce = nonce, IpExterne = r[1] + "." + r[2] + "." + r[3] + "." + r[4], Duree = r[5] };
             if (r[0] != externe) { Fermer(o); throw new InvalidOperationException("port-pris"); }

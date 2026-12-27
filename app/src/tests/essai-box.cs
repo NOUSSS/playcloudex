@@ -44,7 +44,7 @@ class EssaiBox : EssaiCommun
         http = "http://127.0.0.1:" + args[3];
         switch (args[4])
         {
-            case "1": Upnp(); break;
+            case "1": Upnp(); Lente(); break;
             case "2": Pcp(); break;
             case "3": SansPort(); break;
             default: Essayer(args[4], int.Parse(args[3]) + 1); break;
@@ -127,16 +127,10 @@ class EssaiBox : EssaiCommun
         Regler("{\"upnp\":false,\"pcp\":false,\"pmp\":false}");
         object o = Ouvrir("TCP", 25602);
         Cas("Aucune méthode : raison upnp", o.ToString() == "InvalidOperationException:upnp", o.ToString());
-        string e = Etat();
-        Cas("Box muette : pas attendue une fois par méthode", e.Split(new[] { "demande" }, StringSplitOptions.None).Length <= 3, e);
-
-        Regler("{\"upnp\":false,\"pmp\":false,\"sansAnnonce\":true}");
-        o = Ouvrir("TCP", 25602);
-        Cas("Box qui ne répond qu'aux demandes PCP : ouverte quand même", Champ(o, "Methode") == "pcp", o.ToString());
 
         Regler("{\"ip\":\"100.70.1.2\"}");
         o = Ouvrir("TCP", 25602);
-        e = Etat();
+        string e = Etat();
         Cas("IP de la box partagée (100.64/10) : raison ip, port refermé", o.ToString() == "InvalidOperationException:ip" && e.Contains("\"redirections\":{}"), o + " " + e);
 
         Regler("{\"upnp\":false,\"ip\":\"192.168.0.10\"}");
@@ -144,6 +138,17 @@ class EssaiBox : EssaiCommun
         e = Etat();
         Cas("Box derrière une autre box (PCP) : raison ip, port refermé", o.ToString() == "InvalidOperationException:ip" && e.Contains("\"redirections\":{}"), o + " " + e);
 
+    }
+
+    // Plus lente que la recherche de Box : seule celle de ConnexionDirecte l'entend.
+    static void Lente()
+    {
+        Regler("{\"lente\":3500,\"pcp\":false,\"pmp\":false}");
+        object o;
+        try { o = box.Assembly.GetType("Cloudex.ConnexionDirecte").GetMethod("Ouvrir").Invoke(null, new object[] { "TCP", 25602, 25565, "127.0.0.1", null, "127.0.0.1" }); }
+        catch (TargetInvocationException ex) { o = ex.InnerException; }
+        string e = Etat();
+        Cas("Box lente à répondre à la recherche : ouverte quand même, une seule fois", Champ(o, "Methode") == "upnp" && e.Split(new[] { "AddPortMapping" }, StringSplitOptions.None).Length == 2, o + " " + e);
     }
 
     // L'appli écoute au port du serveur et le Worker (joué par essai-box.mjs) s'y connecte. « Faire » attend 10 s la

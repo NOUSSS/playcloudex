@@ -37,6 +37,9 @@ const accord = new Set(((/OrdresAvecAccord = new HashSet<string> \{([^}]*)\}/.ex
 const perdus = ordres.filter((o) => accord.has(o) === SANS_LANCER.has(o));
 dire("ordres du site (" + ordres.length + ")", ordres.length > 40 && ["heberger", "prendre", "packInstaller", "sauvegardeRevenir", "reparer"].every((o) => accord.has(o)) && !perdus.length,
   perdus + " : s'il lance ou pose quelque chose d'un serveur, dans OrdresAvecAccord (Canal.cs) ; sinon dans SANS_LANCER, ici");
+// Une box muette n'est attendue qu'une fois au lancement.
+appli("public static Box.Ouverture Ouvrir(string proto, int externe, int interne, string ipLocale, Action<string> journal", /Task\.Run\(\(\) => OuvrirWindows\((?:.|\n)*return Box\.Ouvrir\(/, "l'objet de Windows cherche pendant que Box cherche, pas après");
+appli("async void EssayerDirect()", /await annoncer\(null\)(?:.|\n)*ConnexionDirecte\.Ouvrir\(/, "un port ouvert à la main est annoncé avant de chercher la box");
 // Programmes lancés : ceux du dossier d'un serveur après LancementRefuse, les autres sans rien y lire.
 const LANCEURS = ("LancerServeur LancerGarde Lancer PremierLancement Creer Tour LancerInstalleur LancerSteamCmd Commande OuvrirParefeu SuivreRelier OuvrirPageBox "
   + "Main MessageRecu OuvrirLien OuvrirCloudflare ActionDomaine VerifierMaj LienSuivi OuvrirGroupe").split(" ");
