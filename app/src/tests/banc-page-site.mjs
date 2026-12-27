@@ -695,12 +695,13 @@ for (const largeur of [1300, 390]) {
   const voulu = () => p.evaluate(() => localStorage.getItem("cloudex-heberger")), appels = [], cdp = await c.newCDPSession(p);
   await cdp.send("Page.enable"); cdp.on("Page.frameRequestedNavigation", (e) => appels.push(e.url));
   await p.locator("#poInviter").click(); await f.locator("li", { hasText: "Cloudex s’ouvre" }).waitFor();
-  const rouvre = await f.locator("li", { hasText: "La page se rouvre" }).count(), rien = await voulu();
+  const rouvre = await f.locator("li", { hasText: "La page se rouvre" }).count(), garde = await voulu();
   reponse = { ok: true, code: "ABCD-EFGH-JKMN", motDePasse: null }; lien.send(JSON.stringify({ t: "pcs", pcs: [{ ...pc, sait: [], ouvert: true, etat: { mode: "libre", serveur: { id: "survie", nom: "Survie" } } }] }));
   await f.locator("text=#invite/").waitFor();
-  verifie("inviter, compte sans PC relié, " + largeur + " px : Cloudex ouvert, le lien s'affiche dans la même page", !rouvre && !rien && appels.filter((x) => x.startsWith("cloudex:")).map((x) => x.split("@")[0]).join() === "cloudex://fond/survie", { rouvre, rien, appels });
-  // « Réessayer », vraiment un autre compte : la page rouverte montre le lien. Une seule fois.
-  const garde = JSON.stringify(["survie", Date.now(), "inviter"]); appels.length = 0;
+  const oublie = !(await voulu());
+  verifie("inviter, compte sans PC relié, " + largeur + " px : Cloudex ouvert, le lien s'affiche dans la même page", !rouvre && oublie && appels.filter((x) => x.startsWith("cloudex:")).map((x) => x.split("@")[0]).join() === "cloudex://fond/survie", { rouvre, oublie, appels });
+  // Vraiment un autre compte : Cloudex rouvre la page, elle montre le lien. Une seule fois.
+  appels.length = 0;
   await p.evaluate((v) => addEventListener("pagehide", () => localStorage.setItem("cloudex-heberger", v)), garde);
   reponse = { ok: true, code: "ABCD-EFGH-JKMN", motDePasse: null }; await p.goto(B + "/survie"); await f.waitFor();
   const affiche = await f.innerText(), reste = await voulu();

@@ -143,6 +143,7 @@ namespace Cloudex
         Canal canal;
         bool canalPret, siteRegarde, siteEtatChange;
         bool regardDit;   // le site a répondu au bonjour : siteRegarde est sûr
+        DateTime regardDitLe;
         int essaisCanal;
         DateTime prochainCanal = DateTime.MinValue;
         string canalDe;   // installation et phrase du lien ouvert
@@ -345,6 +346,7 @@ namespace Cloudex
             {
                 case "regarde":
                     siteRegarde = Json.Vrai(m, "oui");
+                    if (!regardDit) regardDitLe = DateTime.Now;
                     regardDit = true;
                     if (siteRegarde) SortirDuSommeil();
                     if (minuteurSite == null)

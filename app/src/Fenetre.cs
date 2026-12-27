@@ -99,7 +99,7 @@ namespace Cloudex
         const int MinutesSansGeste = 10;          // interface locale : jamais remplacée sous les doigts
         const int MinutesApresHebergement = 10;   // rangée et plus rien à faire : le temps de relancer depuis le site
         const int SecondesAvantSommeil = 30, SecondesTicSommeil = 5;
-        const int SecondesAutreCompte = 8, SecondesPourLOnglet = 20;   // moins que PATIENCE (poste.html) : la fenêtre est là quand la page le dit
+        const int SecondesAutreCompte = 8, SecondesPourLOnglet = 20, SecondesPageRamenee = 5;   // moins que PATIENCE (poste.html) : la fenêtre est là quand la page le dit
 
         bool surSite;                 // la vue montre le site (pageprete reste faux : Poster ne lui envoie rien)
         bool sitePret, passageAuSite;
@@ -453,14 +453,17 @@ namespace Cloudex
 
         // La page qui attend ce PC ne le voit pas. Relié au site sans page qui regarde : elle est sur un autre compte (vu le
         // 2026-12-27), le navigateur se rouvre sur celui de ce PC. Pas de lien avec le site : la fenêtre s'ouvre.
-        void GuetterOnglet(string lien, bool encore = false)
+        void GuetterOnglet(string lien, bool encore = false, int dans = 0)
         {
-            PlusTard(encore ? SecondesPourLOnglet - SecondesAutreCompte : SecondesAutreCompte, () =>
+            PlusTard(dans > 0 ? dans : encore ? SecondesPourLOnglet - SecondesAutreCompte : SecondesAutreCompte, () =>
             {
                 if (IsDisposed || !ReferenceEquals(lienOnglet, lien) || !rangee || siteRegarde || Occupe) return;
                 if (majEnCours) { GuetterOnglet(lien, encore); return; }
                 if (canalPret && regardDit)
                 {
+                    // Le site peut avoir à ramener la page au compte de ce PC (canal.js, retrouverCompte) : lui en laisser le temps.
+                    var reste = regardDitLe.AddSeconds(SecondesPageRamenee) - DateTime.Now;
+                    if (reste > TimeSpan.Zero && !LienCloudex.Relie(lien)) { GuetterOnglet(lien, encore, (int)Math.Ceiling(reste.TotalSeconds)); return; }
                     if (LienCloudex.Relie(lien)) return;   // RelierNavigateur a déjà ouvert la page
                     Journal("[Appli] La page du site est sur un autre compte que ce PC : elle se rouvre sur le bon.");
                     RelierNavigateur(LienCloudex.Lire(lien)[0]);
