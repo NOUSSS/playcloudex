@@ -889,6 +889,38 @@ for (const largeur of [1920, 1000, 390]) {
   await c.close();
 }
 
+// ---------- « Héberger », Cloudex fermé sur un PC connu : ses étapes, sa mise à jour, et quoi faire s'il ne vient pas ----------
+for (const largeur of [1100, 800]) {
+  if (!tour()) continue;
+  const c = await contexteNeuf({ viewport: { width: largeur, height: 820 }, deviceScaleFactor: captures ? 2 : 1 });
+  const base = { pc: "a".repeat(16), nom: "PC", pseudo: "Tom", version: "1", sait: ["heberger"], serveurs: ["survie"] }, ferme = { ...base, ouvert: false, parti: "quitte", vu: Date.now() - 864e5 };
+  await c.route("**/*", (r) => { const u = new URL(r.request().url()); return u.origin !== B ? r.abort() : u.pathname === "/api/compte" ? r.fulfill({ json: { relie: true, pseudo: "Tom", serveurs: ["survie"], pcs: [ferme] } }) : r.continue(); });
+  await c.route(B + "/api/serveur?**", async (r) => { const rep = await r.fetch(); return r.fulfill({ response: rep, json: { ...await rep.json(), hebergeur: null } }); });   // éteint
+  const ordres = []; let prise, dit; const canalDit = new Promise((vu) => { dit = vu; });
+  const envoyer = (pc) => prise.send(JSON.stringify({ t: "pcs", pcs: [pc] }));
+  await c.routeWebSocket("**/api/canal", (w) => { prise = w; setTimeout(() => { envoyer(ferme); dit(); }, 100); w.onMessage((brut) => { if (brut !== "ping") ordres.push(JSON.parse(brut).nom); }); });
+  const p = suivre(await c.newPage()), erreurs = [], f = p.locator("dialog[open]"), nom = "« Héberger », Cloudex fermé, " + largeur + " px : ";
+  p.on("pageerror", (e) => erreurs.push(e.message));
+  await p.clock.install();
+  await p.goto(B + "/survie"); await canalDit; await p.locator(".ap-poste button:visible", { hasText: "Héberger" }).click();
+  await f.locator(".encours", { hasText: "Cloudex s’ouvre" }).waitFor();
+  verifie(nom + "les étapes, rien à installer", !/install/i.test(await f.innerText()) && await f.locator("li").count() === 2, await f.innerText());
+  await capture(p, "ouvrir-etapes-" + largeur);
+  await p.clock.runFor(26000);
+  await f.locator("h2", { hasText: "Cloudex ne répond pas" }).waitFor();
+  await capture(p, "ouvrir-bloque-" + largeur);
+  await f.locator("button", { hasText: "Réessayer" }).click(); await f.locator(".encours", { hasText: "Cloudex s’ouvre" }).waitFor();
+  await p.clock.runFor(26000); await f.locator("h2", { hasText: "Cloudex ne répond pas" }).waitFor();   // il vient après
+  envoyer({ ...base, ouvert: true, etat: { mode: "libre", maj: true, progression: { texte: "Mise à jour", fait: 40, total: 100 } } });
+  await p.clock.runFor(40000);
+  const maj = await f.locator(".encours", { hasText: "se met à jour" }).locator("progress").evaluate((x) => x.value);
+  await capture(p, "ouvrir-maj-" + largeur);
+  envoyer({ ...base, ouvert: true, etat: { mode: "libre", serveur: { id: "survie", nom: "Survie" } } });
+  await p.clock.runFor(3000); await jusqua(() => ordres.includes("heberger"));
+  verifie(nom + "la mise à jour se voit et n'est pas prise pour une panne, puis le serveur démarre une fois", maj === 40 && ordres.filter((x) => x === "heberger").length === 1 && !(await f.count()) && !erreurs.length, { maj, ordres, erreurs });
+  await c.close();
+}
+
 // ---------- sans être connecté : les boutons du haut restent à droite, côte à côte, rien ne dépasse ----------
 for (const [fiche, largeur] of [[true, 800], [true, 390], [false, 1101], [false, 901], [false, 700]]) {
   if (!tour()) continue;

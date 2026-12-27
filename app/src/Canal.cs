@@ -321,6 +321,15 @@ namespace Cloudex
             catch (AggregateException) { }
         }
 
+        // Une page attend ce PC et ne le voit pas : le lien est coupé, peut-être sans le savoir, ou attend son prochain
+        // essai (plusieurs minutes après des échecs). Un essai déjà en route continue.
+        void RelierMaintenant()
+        {
+            essaisCanal = 0;
+            prochainCanal = DateTime.MinValue;
+            if (canal != null && canalPret) canal.Couper();
+        }
+
         // Réveil du PC : l'ancien lien est mort sans le savoir.
         void RefaireLien()
         {
