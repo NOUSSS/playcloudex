@@ -432,8 +432,8 @@
     const phrase = C.formPhrase(); phrase.form.lastChild.classList.remove("principal");
     const montrer = (e) => {
       if (e === "installe") return quitter(e, sansCode ? "Ça continue dans Cloudex" : "Installe Cloudex", el("ol", { class: "po-pas" },
-        el("li", {}, "Dézippe Cloudex.zip.", el("small", { texte: "Il est dans tes téléchargements. Mets le dossier où tu veux, par exemple dans Documents." })),
-        el("li", {}, "Ouvre Cloudex.exe.", el("small", { texte: "Si Windows a protégé ton PC : « Informations complémentaires », puis « Exécuter quand même »." })),
+        el("li", {}, "Ouvre Cloudex.zip.", el("small", { texte: "Il est dans tes téléchargements. Rien à dézipper." })),
+        el("li", {}, "Ouvre Cloudex.exe, dedans.", el("small", { texte: "Il s’installe tout seul. Si Windows a protégé ton PC : « Informations complémentaires », puis « Exécuter quand même »." })),
         !sansCode ? el("li", {}, "Reviens ici.", el("small", {}, bouton("Ouvrir Cloudex", "principal", () => { suivi = ""; f.classList.remove("po-suite"); appeler(); }))) : !visiteur && CHEZ && el("li", { texte: "Choisis « Retrouver mes serveurs »." }),
         sansCode && el("li", {}, "Suis sa fenêtre.", el("small", { texte: (CHEZ ? (visiteur ? "Choisis « Rejoindre des potes », puis colle le lien d’invitation de ton pote. " : "") : !avecCode ? "Tes serveurs reviennent si Cloudex était déjà sur ce PC. Sinon, " + (visiteur ? "il te faudra le lien d’invitation de ton pote. " : "choisis « Retrouver mes serveurs ». ") : heberge ? "Elle démarre le serveur toute seule. " : "") + FERMER }))), erreur,
         el("button", { type: "button", class: "po-encore", texte: "Télécharger à nouveau", clic: (ev) => telecharger(ev.currentTarget) }));
