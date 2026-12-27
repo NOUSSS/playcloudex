@@ -1,17 +1,8 @@
-// Le vrai Worker cloudex-serveurs servi en local, R2 et Durable Objects en mémoire, pour les essais de
-// l'appli compilée (mono) : aucun réseau extérieur. Les serveurs « essai » et « palm »
-// (Palworld) sont créés au départ ; sans code ou avec « ESSAI », c'est celui du premier.
-// Routes de l'essai, en plus de celles du Worker :
-//   GET  /essai/compte        envois reçus : entiers (PUT /objet), empreintes et morceaux (différence), octets
-//   POST /essai/mode?m=…      « » normal, « ancien » (Worker sans la différence), « corrompre » (un octet
-//                             des morceaux changé en route : le Worker doit refuser)
-//   POST /essai/effacer?h=…   efface un objet du serveur « essai » dans R2 ; ?cle=… n'importe quelle clé
-//   POST /essai/seau?la=0     tout le bucket est effacé (?la=1 : recréé, vide)
-//   POST /essai/avancer?s=…   avance l'horloge du Worker (il garde le registre 30 s)
-//   GET  /essai/codes         les codes des deux serveurs
+// Le vrai Worker cloudex-serveurs servi en local, R2 et Durable Objects en mémoire, pour les essais de l'appli compilée (mono).
+// Serveurs « essai » et « palm » (Palworld) créés au départ ; sans code ou avec « ESSAI », c'est le premier. Routes /essai/… plus bas.
 // Usage : node --import wasm-loader.mjs worker-local.mjs <port> <cloudex-serveurs.js>
 import http from "node:http";
-import { gzipSync, gunzipSync } from "node:zlib";
+import { gzipSync, gunzipSync, deflateRawSync, inflateRawSync } from "node:zlib";
 
 const [port, chemin] = process.argv.slice(2);
 const heure = Date.now;
@@ -64,7 +55,9 @@ for (const s of [{ id: "essai", nom: "Essai" }, { id: "palm", nom: "Palm", jeu: 
 const crees = (await (await appeler("/admin/serveurs", { headers: { "x-admin": "admin-essai" } })).json()).serveurs;
 const code = crees.essai.code;
 
-const compte = { entiers: 0, empreintes: 0, morceaux: 0, octets: 0, listes: 0 };   // listes : POST /monde
+const compte = { entiers: 0, empreintes: 0, morceaux: 0, troncons: 0, tronconsRendus: 0, octets: 0, octetsRendus: 0, listes: 0 };   // entiers : PUT /objet ; morceaux : PUT …/difference ; listes : POST /monde
+// Modes : « ancien » (Worker sans aucune différence), « sans-troncons », « corrompre » et « corrompre-troncons » (un octet changé en
+// route : la région refaite n'est pas la bonne), « page-troncons » (une page d'antivirus à la place de la différence), « objets-lents » (une seconde avant chaque objet).
 let mode = "";
 http.createServer(async (req, res) => {
   const morceaux = [];
@@ -75,11 +68,17 @@ http.createServer(async (req, res) => {
   if (url.pathname === "/essai/compte") return repondre(200, compte);
   if (url.pathname === "/essai/mode") { mode = url.searchParams.get("m") || ""; return repondre(200, { mode }); }
   if (url.pathname === "/essai/effacer") { const cle = url.searchParams.get("cle"); return repondre(200, { ok: objets.delete(cle || "essai/objets/" + url.searchParams.get("h")) }); }
+  // ?la=0 : tout le bucket est effacé ; ?la=1 : recréé, vide.
   if (url.pathname === "/essai/seau") { seauLa = url.searchParams.get("la") === "1"; objets.clear(); return repondre(200, { ok: true }); }
+  // L'horloge du Worker, qui garde le registre 30 s.
   if (url.pathname === "/essai/avancer") { avance += 1000 * url.searchParams.get("s"); return repondre(200, { ok: true }); }
   if (url.pathname === "/essai/codes") return repondre(200, { essai: code, palm: crees.palm.code });
   const difference = /^\/objet\/[0-9a-f]{64}\/difference$/.test(url.pathname);
-  if (difference && mode === "ancien") return repondre(404, { erreur: "route" });
+  const troncons = /^\/objet\/[0-9a-f]{64}\/troncons$/.test(url.pathname);
+  const abimer = (d) => { const b = inflateRawSync(d); b[b.length - 1] ^= 1; return deflateRawSync(b); };
+  if ((difference || troncons) && mode === "ancien" || troncons && mode === "sans-troncons") return repondre(404, { erreur: "route" });
+  if (troncons && req.method === "PUT") { compte.troncons++; compte.octets += corps.length; if (mode === "corrompre-troncons") corps = abimer(corps); }
+  if (troncons && mode === "memoire-troncons") { res.writeHead(503); return res.end("error code: 1102"); }
   if (/^\/objet\/[0-9a-f]{64}$/.test(url.pathname) && req.method === "PUT") { compte.entiers++; compte.octets += corps.length; }
   if (url.pathname === "/monde" && req.method === "POST") compte.listes++;
   if (difference && req.method === "POST") { compte.empreintes++; compte.octets += corps.length; }
@@ -89,10 +88,15 @@ http.createServer(async (req, res) => {
     if (mode === "memoire") { res.writeHead(503); return res.end("error code: 1102"); }
     if (mode === "corrompre") { const b = gunzipSync(corps); b[b.length - 1] ^= 1; corps = gzipSync(b); }
   }
+  if (mode === "objets-lents" && req.method === "GET" && url.pathname.startsWith("/objet/")) await new Promise((f) => setTimeout(f, 1000));
   const entetes = new Headers();
   for (const [n, v] of Object.entries(req.headers)) if (typeof v === "string") entetes.set(n, v);
   if ((entetes.get("x-code") || "ESSAI") === "ESSAI") entetes.set("x-code", code);
   const rep = await appeler(url.pathname + url.search, { method: req.method, headers: entetes, body: corps.length ? corps : undefined });
+  let rendu = Buffer.from(await rep.arrayBuffer());
+  if (/^\/objet\//.test(url.pathname) && req.method === "GET") compte.octetsRendus += rendu.length;
+  if (troncons && req.method === "GET" && rep.ok) { compte.tronconsRendus++; if (mode === "corrompre-troncons") { rendu = abimer(rendu); rep.headers.set("content-length", rendu.length); }
+    if (mode === "page-troncons") { rendu = Buffer.from("<html>bloqué</html>"); rep.headers.set("content-length", rendu.length); } }
   res.writeHead(rep.status, Object.fromEntries(rep.headers));
-  res.end(Buffer.from(await rep.arrayBuffer()));
+  res.end(rendu);
 }).listen(Number(port), "127.0.0.1", () => console.log("prêt"));

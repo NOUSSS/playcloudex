@@ -1,8 +1,8 @@
 # Worker `cloudex-serveurs`
 
 - Liaisons et secrets à garder à chaque mise en ligne : `deployer.ps1` les liste et les vérifie.
-  Le retirer du Worker, c'est couper ce qui s'en sert (retirer `CLE` coupe les installations d'avant
-  les codes, encore acceptées par `X-Cle` + `X-Salon`).
+  En retirer un coupe ce qui s'en sert (`CLE` : les installations d'avant les codes, encore acceptées
+  par `X-Cle` + `X-Salon`).
 - `canal.js` : lien permanent entre le site et les PC. Un ordre s'ajoute à deux endroits, `ORDRES` ici et
   `ordres` dans le C# (`Canal.cs`) ; on ajoute des messages, on n'en renomme pas (une appli qui héberge
   reste en ancienne version). Banc : `app/src/tests/banc-canal.mjs`.
@@ -17,13 +17,12 @@
   box). Port fermé chez l'hôte : le DNS le vise quand même et `/etat` dit `injoignable`. Jamais l'IP de
   l'hôte dans `/etat` ni `/public/`.
 - Hôte muet plus de 3 min (panne du Worker comprise) : sa place se libère, mais il la retrouve avec son jeton
-  si personne ne l'a prise (`rendrePlace`) ; lui retirer la permission ne coupe pas sa partie, exprès. Sans ça, une mise en ligne ratée arrêtait les parties en cours.
+  si personne ne l'a prise (`rendrePlace`) : une mise en ligne ratée n'arrête pas sa partie. Lui retirer la permission non plus, exprès.
 - `/direct/essai` ne se connecte qu'à l'IP qui appelle : sinon le Worker servirait à sonder n'importe
   qui (`cloudflare:sockets`, simulé dans les bancs par `wasm-hooks.mjs`).
 - `s.relais` (« e1 »…) n'est plus un relais : c'est l'emplacement du serveur, d'où viennent ses ports.
-  Le nom reste pour le registre et les applis d'avant. Les clés playit et du relais restent dans le
-  registre, sans servir.
-- Fichiers effacés à la main dans R2 : aucune copie de secours en plus, on répare avec ce qui reste
+  Le nom reste pour le registre et les applis d'avant.
+- Fichiers effacés à la main dans R2 : sans copie de secours, on répare avec ce qui reste
   (`/monde/manques`, `/admin/registre/refaire`). Un registre absent se dit 503, jamais 401 ni registre vide : une appli
   ou un compte y perdrait ses serveurs. Il ne passe pour une installation neuve que si aucun monde n'est dans R2.
 - `/dns` ne touche qu'aux entrées marquées `[appli:<id>]` dans leur commentaire ; les entrées de
@@ -35,18 +34,20 @@
   morts d'une partie abandonnée par un retour à une sauvegarde restent.
 - Carte : un chunk pré-généré que personne n'a vu n'est pas dessiné (`filtrePregen`) ; ni villages
   ni portails trouvés tout seuls, seulement les repères ajoutés.
-- `carte.wasm` (dessin de la carte) vient de `carte/` : le refaire avec `carte/construire.sh` et le commiter dans la
-  même PR. Il ne relit que ses propres PNG : si leur format ou le dessin change, changer aussi `tuiles/v2` (`cleTuile`)
+- `carte.wasm` (dessin de la carte) vient de `carte/construire.sh` : le commiter dans la même PR. Il ne relit que ses propres PNG : si leur format ou le dessin change, changer aussi `tuiles/v2` (`cleTuile`)
   et le numéro au début de l'empreinte des vues, puis redemander les images une fois en ligne.
 - Le coffre de l'Ender n'est jamais lu.
-- `canal.js`, `palworld.js`, `palworld-donnees.js`, `ooz.wasm`, `carte.wasm` et `cloudex-serveurs.js` se déploient ensemble.
+- `troncons.wasm` (`regions.js`) vient de `troncons/construire.sh` : même format que `Regions.cs`, et le zlib d'origine, aux mêmes
+  octets que Java (sinon tout est refusé).
+- `cloudex-serveurs.js` et les `.js` et `.wasm` qu'il importe se déploient ensemble.
   `palworld-donnees.js` est généré depuis paldb.cc par `site/outils/gen-donnees.py`, à relancer après une mise à jour du jeu.
 - Offre gratuite de Cloudflare : 10 ms de calcul par requête dans un Worker. Une route qui décompresse,
   vérifie ou dessine passe par `calculer` (liaison `CALCUL_A_PART` : installations guidées, et `offreGratuite` dans `reglages.json`).
   Sans elle, un vrai compte gratuit tolère quelques lectures de Palworld, puis répond 502.
+  Les tronçons y passent même sans elle (jusqu'à 2 s par région).
   Pour simuler le gratuit sur un compte payant, `cpu_ms: 10` coupe aussi les Durable Objects : y mettre le Worker seul.
 - `wrangler dev` ne marche pas (R2 local en erreur) : se teste dans Node, R2 et Durable Objects en
-  mémoire (`app/src/tests/banc-worker.mjs` et les autres bancs). `miniflare@4`, dans un dossier hors
+  mémoire (`app/src/tests`). `miniflare@4`, dans un dossier hors
   dépôt, fait tourner le vrai Worker, R2 compris.
 
 # Worker `cloudex-mcp` (MCP de Cloudex)

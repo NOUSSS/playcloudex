@@ -515,6 +515,57 @@ namespace Cloudex
         public PasEncoreException() : base("ton cloud ne répond pas encore. S'il vient d'être installé, attends deux minutes et recommence") { }
     }
 
+    // Le débit de la ligne dans un sens : octets passés pendant qu'au moins un gros transfert avance. Il ne sert qu'à choisir
+    // entre moins d'octets et moins de calcul.
+    class Debit
+    {
+        const int Gros = 256 << 10, Assez = 1 << 20;   // en dessous, les tampons de Windows feraient croire à une ligne rapide
+        readonly long lente;   // octets par seconde
+        readonly System.Diagnostics.Stopwatch chrono = new System.Diagnostics.Stopwatch();
+        long octets;
+        double ms;
+        int enCours;
+        public Debit(long lente) { this.lente = lente; }
+
+        public class Passage : IDisposable
+        {
+            readonly Debit ligne;   // null : trop petit pour compter
+            public Passage(Debit ligne) { this.ligne = ligne; }
+            public void Octets(long n) { if (ligne != null) lock (ligne.chrono) ligne.octets += n; }
+            public void Dispose() { if (ligne != null) ligne.Fin(); }
+        }
+
+        public Passage Suivre(long taille)
+        {
+            if (taille < Gros) return new Passage(null);
+            lock (chrono) if (enCours++ == 0) chrono.Restart();
+            return new Passage(this);
+        }
+
+        void Fin()
+        {
+            lock (chrono)
+            {
+                if (--enCours > 0) return;
+                ms += chrono.Elapsed.TotalMilliseconds;
+                while (octets > 8 << 20) { octets /= 2; ms /= 2; }   // la ligne de tout à l'heure compte de moins en moins
+            }
+        }
+
+        // null : pas encore su.
+        public bool? Lente
+        {
+            get
+            {
+                lock (chrono)
+                {
+                    double t = ms + (enCours > 0 ? chrono.Elapsed.TotalMilliseconds : 0);
+                    return octets < Assez && t < 1000 ? (bool?)null : octets < lente * t / 1000;
+                }
+            }
+        }
+    }
+
     static class Nuage
     {
         // Chaque objet coûte au Worker un temps fixe, quelle que soit sa taille : c'est leur nombre à la fois
@@ -773,12 +824,166 @@ namespace Cloudex
                 req.Headers["X-Sha256-Gz"] = sha;
                 req.ContentType = "application/gzip";
                 req.ContentLength = gz.Length;
-                req.AllowWriteStreamBuffering = false;
-                using (var flux = req.GetRequestStream())
-                    for (int fait = 0; fait < gz.Length; fait += BlocEnvoi)
-                        flux.Write(gz, fait, Math.Min(BlocEnvoi, gz.Length - fait));
+                EcrireCorps(req, gz);
                 using (req.GetResponse()) { }
             });
+        }
+
+        static void EcrireCorps(HttpWebRequest req, byte[] corps)
+        {
+            req.AllowWriteStreamBuffering = false;
+            using (var flux = req.GetRequestStream())
+            using (var passage = Montant.Suivre(corps.Length))
+                for (int fait = 0; fait < corps.Length; fait += BlocEnvoi)
+                {
+                    int n = Math.Min(BlocEnvoi, corps.Length - fait);
+                    flux.Write(corps, fait, n);
+                    passage.Octets(n);
+                }
+        }
+
+        // Au-delà, refaire une région au Worker (et ici, à la réception) prend plus de temps que ses octets.
+        static readonly Debit Montant = new Debit(12000000 / 8), Descendant = new Debit(40000000 / 8);
+        static volatile bool tronconsAbsents;   // Worker d'avant cette route : plus d'essai jusqu'à la fermeture
+        public static int TronconsRefuses { get { return tronconsRefuses; } }
+        static int tronconsRefuses, refusDeSuite;   // région refaite fausse, Worker à bout ou muet : après trois de suite, plus d'essai non plus
+        static void NoterTroncons(bool bons) { if (bons) refusDeSuite = 0; else { Interlocked.Increment(ref tronconsRefuses); Interlocked.Increment(ref refusDeSuite); } }
+        const int RefusTroncons = 3, MoinsTroncons = 64 << 10;
+        static bool TronconsUtiles(Debit ligne) { return !tronconsAbsents && refusDeSuite < RefusTroncons && ligne.Lente == true; }
+        public static bool GarderRegions { get { return TronconsUtiles(Montant); } }
+
+        // Envoi d'une région par la différence de ses tronçons avec « ancien », la version « base_ » que le cloud a
+        // (Regions.PourTrajet) : bien moins d'octets que ses secteurs. Le Worker vérifie le sha256 de la région refaite ; faux s'il ne
+        // l'a pas prise, ou si elle n'y gagne rien.
+        public static bool EnvoyerTroncons(string hash, string base_, string ancien, string fichier, out long envoyes)
+        {
+            envoyes = 0;
+            if (!TronconsUtiles(Montant) || !File.Exists(ancien)) return false;
+            byte[] corps;
+            long taille;
+            calculs.Wait();
+            var priorite = Thread.CurrentThread.Priority;
+            try
+            {
+                byte[] vieux = File.ReadAllBytes(ancien), neuf = File.ReadAllBytes(fichier);
+                taille = neuf.Length;
+                if (OctetsChanges(vieux, neuf) < MoinsTroncons) return false;
+                Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;   // le jeu tourne
+                corps = Regions.PourTrajet(vieux, neuf);
+                if (corps == null) return false;
+            }
+            catch (Exception) { return false; }
+            finally
+            {
+                Thread.CurrentThread.Priority = priorite;
+                calculs.Release();
+            }
+            // Le Worker n'en refait qu'une à la fois, sans aucune autre à côté.
+            lock (uneSeule) { differences.Wait(); differences.Wait(); }
+            try
+            {
+                if (!TronconsUtiles(Montant)) return false;   // les régions d'avant, pendant l'attente, ont été refusées
+                envoyes = corps.Length;
+                var r = Difference("PUT", "troncons", hash, base_, taille, corps);
+                if (r.Code != 404 && r.Code != 429) NoterTroncons(r.Ok);
+                return r.Ok;
+            }
+            catch (Exception) { NoterTroncons(false); return false; }
+            finally { differences.Release(2); }
+        }
+        static readonly SemaphoreSlim calculs = new SemaphoreSlim(2);   // une région tient 40 Mo le temps du calcul
+        static readonly object uneSeule = new object();
+
+        static long OctetsChanges(byte[] vieux, byte[] neuf)
+        {
+            long n = 0;
+            for (int p = 0; p < neuf.Length; p += Secteur)
+            {
+                int k = p, fin = Math.Min(p + Secteur, neuf.Length);
+                if (fin <= vieux.Length) while (k < fin && vieux[k] == neuf[k]) k++;
+                if (k < fin) n += Secteur;
+            }
+            return n;
+        }
+
+        // Une région dont ce PC a une autre version (« fichier », de sha256 « base_ ») : par la différence de leurs tronçons si la ligne
+        // est lente, sinon entière. La première part entière pour connaître la ligne, et les autres l'attendent AttenteLigne au plus.
+        const int RegionTroncons = 1 << 20, AttenteLigne = 3000;
+        static int ligneEssayee;   // 1 : en cours, 2 : une région est arrivée, plus rien n'attend
+        public static void RecupererRegion(string hash, string base_, string relatif, string fichier, string destination, long taille, CancellationToken annulation, bool insister)
+        {
+            if (taille >= RegionTroncons && taille <= Regions.TailleTrajet && !tronconsAbsents && refusDeSuite < RefusTroncons && Descendant.Lente != false)
+            {
+                if (Descendant.Lente == null && Interlocked.CompareExchange(ref ligneEssayee, 1, 0) == 0)
+                    using (var arret = CancellationTokenSource.CreateLinkedTokenSource(annulation))
+                    using (new Timer(x => { if (Descendant.Lente == true) try { arret.Cancel(); } catch (ObjectDisposedException) { } }, null, 250, 250))
+                    {
+                        int fin = 0;   // annulée ou ratée : la suivante essaiera la ligne
+                        try { RecupererObjet(hash, destination, null, taille, arret.Token, insister); fin = 2; return; }
+                        catch (OperationCanceledException) { annulation.ThrowIfCancellationRequested(); }
+                        finally { Volatile.Write(ref ligneEssayee, fin); }
+                    }
+                for (int t = 0; t < AttenteLigne && Descendant.Lente == null && Volatile.Read(ref ligneEssayee) == 1; t += 50)
+                    if (annulation.WaitHandle.WaitOne(50)) annulation.ThrowIfCancellationRequested();
+                if (TronconsUtiles(Descendant) && RecupererTroncons(hash, base_, relatif, fichier, destination, taille, annulation)) return;
+                annulation.ThrowIfCancellationRequested();
+            }
+            RecupererObjet(hash, destination, null, taille, annulation, insister);
+        }
+
+        // Faux, et rien d'écrit, si le Worker ne donne pas la différence ou si la région refaite n'a pas le bon sha256.
+        static readonly SemaphoreSlim receptionsTroncons = new SemaphoreSlim(1);   // comme le Worker (mémoire)
+        static bool RecupererTroncons(string hash, string base_, string relatif, string fichier, string destination, long taille, CancellationToken annulation)
+        {
+            string temporaire = destination + ".telechargement";
+            byte[] difference = null;
+            receptionsTroncons.Wait(annulation);
+            try
+            {
+                if (!TronconsUtiles(Descendant)) return false;
+                for (int essai = 1; difference == null; essai++)
+                {
+                    var req = Requete("GET", "/objet/" + hash + "/troncons", null, 60000);
+                    req.Headers["X-Base"] = base_;
+                    try
+                    {
+                        using (annulation.Register(() => { try { req.Abort(); } catch { } }))
+                        using (var rep = req.GetResponse())
+                        using (var flux = rep.GetResponseStream()) difference = Flux.Lire(flux, taille + MargeTaille);
+                    }
+                    catch (WebException ex)
+                    {
+                        var rep = ex.Response as HttpWebResponse;
+                        if (rep == null || (int)rep.StatusCode >= 500) { if (!annulation.IsCancellationRequested) NoterTroncons(false); return false; }
+                        string texte;
+                        using (var l = new StreamReader(rep.GetResponseStream(), Encoding.UTF8)) texte = l.ReadToEnd();
+                        if (rep.StatusCode == HttpStatusCode.NotFound && texte.Contains("\"route\"")) tronconsAbsents = true;
+                        if ((int)rep.StatusCode != 429 || essai >= 4 || annulation.WaitHandle.WaitOne(500 * essai)) return false;
+                    }
+                }
+            }
+            catch (Exception) { if (!annulation.IsCancellationRequested) NoterTroncons(false); return false; }   // corps coupé
+            finally { receptionsTroncons.Release(); }
+            bool bonne = false;
+            calculs.Wait(annulation);
+            try
+            {
+                byte[] region = Regions.Appliquer(Completer(relatif, LireFichier(fichier)), difference, true);
+                bonne = Sha(region) == hash;
+                NoterTroncons(bonne);
+                if (!bonne) return false;
+                File.WriteAllBytes(temporaire, region);
+                Remplacer(temporaire, destination);
+                return true;
+            }
+            catch (Exception)
+            {
+                if (!bonne) NoterTroncons(false);   // la réponse n'est pas une différence
+                try { File.Delete(temporaire); }
+                catch { }
+                return false;
+            }
+            finally { calculs.Release(); }
         }
 
         // Envoi par différence d'une région (routeDifference dans le Worker) : seuls les secteurs de 4 Kio qui ont
@@ -834,7 +1039,7 @@ namespace Cloudex
                 else
                 {
                     envoyes = empreintes.Length;
-                    r = Difference("POST", hash, base_, contenu.Length, empreintes);
+                    r = Difference("POST", "difference", hash, base_, contenu.Length, empreintes);
                     if (!r.Ok) return false;
                     if (Json.Vrai(r.Donnees, "deja")) return true;
                     manquants = new List<int>();
@@ -865,7 +1070,7 @@ namespace Cloudex
                     corps = memoire.ToArray();
                 }
                 envoyes += corps.Length;
-                r = Difference("PUT", hash, base_, contenu.Length, corps);
+                r = Difference("PUT", "difference", hash, base_, contenu.Length, corps);
                 if (r.Ok) lock (empreintesConnues) empreintesConnues.Remove(base_);
                 return r.Ok;
             }
@@ -874,29 +1079,27 @@ namespace Cloudex
         }
 
         // Le Worker refuse quand il refait déjà deux fichiers (429, « occupe ») : nouvel essai un peu plus tard.
-        static ReponseNuage Difference(string methode, string hash, string base_, long taille, byte[] corps)
+        static ReponseNuage Difference(string methode, string route, string hash, string base_, long taille, byte[] corps)
         {
             for (int essai = 1; ; essai++)
             {
-                var r = Difference1(methode, hash, base_, taille, corps);
-                if (r.Code == 404 && Json.Texte(r.Donnees, "erreur") == "route") differenceAbsente = true;
+                var r = Difference1(methode, route, hash, base_, taille, corps);
+                if (r.Code == 404 && Json.Texte(r.Donnees, "erreur") == "route") { if (route == "troncons") tronconsAbsents = true; else differenceAbsente = true; }
                 if (r.Code != 429 || essai >= 4) return r;
                 Thread.Sleep(500 * essai);
             }
         }
 
-        static ReponseNuage Difference1(string methode, string hash, string base_, long taille, byte[] corps)
+        static ReponseNuage Difference1(string methode, string route, string hash, string base_, long taille, byte[] corps)
         {
-            var req = Requete(methode, "/objet/" + hash + "/difference", null, DelaiEnvoi(corps.Length));
+            // Un Worker muet ne retient les tronçons qu'une minute par essai.
+            var req = Requete(methode, "/objet/" + hash + "/" + route, null, DelaiEnvoi(corps.Length) - (route == "troncons" ? 120000 : 0));
             req.ReadWriteTimeout = DelaiBloc;
             req.Headers["X-Base"] = base_;
             req.Headers["X-Taille"] = taille.ToString();
             req.ContentType = "application/octet-stream";
             req.ContentLength = corps.Length;
-            req.AllowWriteStreamBuffering = false;
-            using (var flux = req.GetRequestStream())
-                for (int fait = 0; fait < corps.Length; fait += BlocEnvoi)
-                    flux.Write(corps, fait, Math.Min(BlocEnvoi, corps.Length - fait));
+            EcrireCorps(req, corps);
             return Lire(req);
         }
 
@@ -1001,11 +1204,13 @@ namespace Cloudex
             using (var sha = SHA256.Create())
             {
                 recoit();
+                using (var passage = Descendant.Suivre(rep.ContentLength))
                 using (var crypto = new CryptoStream(sortie, sha, CryptoStreamMode.Write))
                 {
                     var tampon = new byte[8192];   // GZipStream ne rend la main que plein : plus grand, une ligne lente a l'air muette
                     int n;
                     long recu = 0;
+                    double part = maxi == long.MaxValue ? 0 : (double)rep.ContentLength / Math.Max(1, maxi - MargeTaille);   // octets du réseau par octet décompressé
                     while ((n = gz.Read(tampon, 0, tampon.Length)) > 0)
                     {
                         annulation.ThrowIfCancellationRequested();
@@ -1013,6 +1218,7 @@ namespace Cloudex
                         Interlocked.Add(ref octets, n);
                         if ((recu += n) > maxi) throw new InvalidDataException("un fichier du cloud est plus gros que prévu");
                         crypto.Write(tampon, 0, n);
+                        passage.Octets((long)(n * part));
                     }
                 }
                 obtenu = Hex(sha.Hash);
@@ -1643,7 +1849,7 @@ namespace Cloudex
                 return File.Exists(brut) ? brut : Path.Combine(dossier, h + ".gz");
             };
             long fait = 0, total = hashes.Sum(h => new FileInfo(fichier(h)).Length);
-            int prises = 0, refusees = 0;
+            int prises = 0, refusees = 0, refus = Nuage.TronconsRefuses;
             long envoyes = 0, regions = 0;
             Progression("Envoi du monde vers le cloud…", 0, total);
             Nuage.EnParallele(hashes, Nuage.Transferts, h =>
@@ -1651,7 +1857,7 @@ namespace Cloudex
                 string chemin = fichier(h), base_;
                 long taille = new FileInfo(chemin).Length, octets;
                 if (!chemin.EndsWith(".brut")) Nuage.EnvoyerObjet(h, chemin, null, null);
-                else if (bases.TryGetValue(h, out base_) && Nuage.EnvoyerDifference(h, base_, chemin, out octets))
+                else if (bases.TryGetValue(h, out base_) && (Nuage.EnvoyerTroncons(h, base_, Path.Combine(DejaEnvoyees, base_), chemin, out octets) || Nuage.EnvoyerDifference(h, base_, chemin, out octets)))
                 {
                     Interlocked.Increment(ref prises);
                     Interlocked.Add(ref envoyes, octets);
@@ -1669,7 +1875,37 @@ namespace Cloudex
             });
             if (prises + refusees > 0)
                 Journal("[Appli] Régions envoyées par différence : " + prises + (refusees > 0 ? " (" + refusees + " envoyée(s) en entier)" : "")
-                    + ", " + (envoyes >> 10) + " Ko partis pour " + (regions >> 10) + " Ko de régions.");
+                    + ", " + (envoyes >> 10) + " Ko partis pour " + (regions >> 10) + " Ko de régions."
+                    + (Nuage.TronconsRefuses > refus ? " Différence des tronçons refusée " + (Nuage.TronconsRefuses - refus) + " fois." : ""));
+        }
+
+        // Les régions envoyées par différence, telles que le cloud les a : la prochaine part par la différence de ses tronçons
+        // (Nuage.EnvoyerTroncons). Le temps d'une partie, sur une ligne lente seulement, et un dixième de la place libre au plus.
+        const long PlaceEnvoyees = 128L << 20;
+        string DejaEnvoyees { get { return Ici.Envoi + "-regions"; } }
+
+        void GarderEnvoyees(Envoi envoi, HashSet<string> utiles)
+        {
+            try
+            {
+                if (!Nuage.GarderRegions) { OublierEnvoyees(); return; }
+                long maxi = Math.Min(PlaceEnvoyees, new DriveInfo(Path.GetPathRoot(Path.GetFullPath(Ici.Envoi))).AvailableFreeSpace / 10), place = 0;
+                Directory.CreateDirectory(DejaEnvoyees);
+                foreach (var h in envoi.Bases.Keys)
+                {
+                    string brut = Path.Combine(Ici.Envoi, h + ".brut"), garde = Path.Combine(DejaEnvoyees, h);
+                    if (File.Exists(brut) && !File.Exists(garde)) File.Move(brut, garde);
+                }
+                foreach (var f in new DirectoryInfo(DejaEnvoyees).GetFiles().OrderByDescending(f => f.LastWriteTimeUtc))
+                    if (!utiles.Contains(f.Name) || (place += f.Length) > maxi) f.Delete();
+            }
+            catch (Exception) { }   // elles repartiront par secteurs
+        }
+
+        void OublierEnvoyees()
+        {
+            try { if (Directory.Exists(DejaEnvoyees)) Directory.Delete(DejaEnvoyees, true); }
+            catch (Exception) { }
         }
 
         // Publie la nouvelle génération (aucune si rien n'a changé). Le Worker répond quels fichiers lui manquent : eux seuls
@@ -1726,6 +1962,7 @@ namespace Cloudex
                 Fichiers = envoi.Fichiers
             };
             if (dossierLocal) SauverLocal(m);
+            if (dossierLocal && envoi.EnJeu) GarderEnvoyees(envoi, m.Hashes());
             dernierEnvoiAbouti = dossierLocal;
             try { Directory.Delete(Ici.Envoi, true); }
             catch { }
@@ -1740,7 +1977,9 @@ namespace Cloudex
             var fichiers = Analyser();
             var envoi = Preparer(fichiers, manifesteBase != null ? manifesteBase.Hashes() : new HashSet<string>());
             envoi.MsPreparation = chrono.ElapsedMilliseconds;   // analyse comprise
-            return Publier(envoi, jeton, generationBase, pseudo);
+            var m = Publier(envoi, jeton, generationBase, pseudo);
+            OublierEnvoyees();
+            return m;
         }
 
         string Reception { get { return Ici.Envoi + "-reception"; } }
@@ -1758,6 +1997,26 @@ namespace Cloudex
         static List<Fichier> Objets(List<KeyValuePair<string, Fichier>> aTelecharger)
         {
             return aTelecharger.GroupBy(e => e.Value.H, StringComparer.OrdinalIgnoreCase).Select(g => g.OrderByDescending(e => e.Value.T).First().Value).ToList();
+        }
+
+        // Régions à recevoir dont ce PC a une autre version : sha256 → chemin.
+        static Dictionary<string, string> RegionsIci(List<KeyValuePair<string, Fichier>> aRecevoir, Dictionary<string, Fichier> fichiers)
+        {
+            var ici = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var e in aRecevoir)
+            {
+                Fichier f;
+                if (e.Key.EndsWith(".mca", StringComparison.OrdinalIgnoreCase) && fichiers.TryGetValue(e.Key, out f) && f.H != null) ici[e.Value.H] = e.Key;
+            }
+            return ici;
+        }
+
+        void RecevoirObjet(Fichier f, string recu, Dictionary<string, string> ici, Dictionary<string, Fichier> fichiers, CancellationToken annulation, bool insister = false)
+        {
+            string relatif;
+            long taille = Math.Max(0, f.T);
+            if (ici.TryGetValue(f.H, out relatif)) Nuage.RecupererRegion(f.H, fichiers[relatif].H, relatif, Arbre.Chemin(relatif), recu, taille, annulation, insister);
+            else Nuage.RecupererObjet(f.H, recu, null, taille, annulation, insister);
         }
 
         // Le premier temps de Recuperer seul, pendant que personne n'héberge : le monde n'est pas touché.
@@ -1812,15 +2071,23 @@ namespace Cloudex
                     catch { }
                 }
             long recus = 0;
+            int refus = Nuage.TronconsRefuses;
+            var ici = RegionsIci(aRecevoir, fichiers);
             Nuage.EnParallele(objets, Nuage.TransfertsDAvance, f =>
             {
                 annulation.ThrowIfCancellationRequested();
                 string recu = Path.Combine(Reception, f.H);
                 if (File.Exists(recu)) return;
-                Nuage.RecupererObjet(f.H, recu, null, Math.Max(0, f.T), annulation);
+                RecevoirObjet(f, recu, ici, fichiers, annulation);
                 Interlocked.Add(ref recus, f.T);
             });
+            DireRefus(refus);
             return recus;
+        }
+
+        void DireRefus(int avant)
+        {
+            if (Nuage.TronconsRefuses > avant) Journal("[Appli] Différence des tronçons refusée " + (Nuage.TronconsRefuses - avant) + " fois : régions reçues en entier.");
         }
 
         // Met ce PC à jour avec une génération du cloud, en deux temps : tout est téléchargé à part
@@ -1844,15 +2111,18 @@ namespace Cloudex
             var objets = Objets(aTelecharger);
             long total = objets.Sum(f => f.T), fait = 0;
             dire("Récupération du monde…", 0, total);
+            int refus = Nuage.TronconsRefuses;
+            var ici = RegionsIci(aTelecharger, fichiers);
             Nuage.EnParallele(objets, Nuage.Transferts, f =>
             {
                 annulation.ThrowIfCancellationRequested();
                 string recu = Path.Combine(reception, f.H);
                 // Déjà reçu lors d'un essai annulé : un fichier n'y arrive qu'entier et vérifié.
-                if (!File.Exists(recu)) Nuage.RecupererObjet(f.H, recu, null, Math.Max(0, f.T), annulation, insister);
+                if (!File.Exists(recu)) RecevoirObjet(f, recu, ici, fichiers, annulation, insister);
                 dire("Récupération du monde…", Interlocked.Add(ref fait, f.T), total);
             });
             annulation.ThrowIfCancellationRequested();
+            DireRefus(refus);
 
             // Mise en place. Un même contenu à plusieurs chemins : copié, le dernier déplacé.
             foreach (var groupe in aTelecharger.GroupBy(e => e.Value.H, StringComparer.OrdinalIgnoreCase))
@@ -1881,6 +2151,7 @@ namespace Cloudex
             }
             Arbre.SauverIndex();
             SauverLocal(m);
+            OublierEnvoyees();   // il en reste si l'appli s'est fermée en pleine partie
             try { Directory.Delete(reception, true); }
             catch { }
         }

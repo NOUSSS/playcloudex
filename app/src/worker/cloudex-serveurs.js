@@ -21,6 +21,7 @@
 
 import { lireMondePalworld, especeDe } from "./palworld.js";
 import carteWasm from "./carte.wasm";
+import { appliquer, difference, DIFFERENCE_OUVERTE } from "./regions.js";
 import { canalPc, routesCompte, lireCompte, noterAdmin, lireAdmins, CompteSite, LienJeu, json, hex as hexDe } from "./canal.js";
 import { gzipSync, gunzipSync, deflateRawSync, crc32, constants as ZLIB } from "node:zlib";
 import { createHash } from "node:crypto";
@@ -97,7 +98,7 @@ function calculer(env, sorte, salon, req) {
   const url = new URL(req.url), entetes = new Headers(req.headers);
   entetes.set("x-salon", salon);
   return env.COORD.get(env.COORD.idFromName("calcul:" + sorte + ":" + salon))
-    .fetch(new Request(url.origin + CALCUL + url.pathname + url.search, { method: req.method, headers: entetes, body: req.body, duplex: "half" }));
+    .fetch(new Request(url.origin + CALCUL + url.pathname + url.search, { method: req.method, headers: entetes, body: req.method === "GET" ? null : req.body, duplex: "half" }));
 }
 const dnsPret = (env) => !!(env.CF_DNS && DOMAINE && ZONE_DNS);
 const SOUS_DOMAINES_GARDES = ["www", "mail", "smtp", "ftp", "api", "admin", "minecraft", "bedrock", "send", "relais"];
@@ -212,22 +213,22 @@ async function contenuConforme(seau, cle, attendu) {
 }
 
 // ------------------------------------------------------------------ envoi par différence
-// Une région (.mca) change par petits bouts. L'appli donne l'empreinte de chaque secteur de 4 Kio (POST),
-// n'envoie que ceux qui diffèrent (PUT), et le Worker refait le fichier, vérifie son sha256 et le range comme
-// un envoi entier. Au moindre refus, l'appli envoie le fichier entier (Nuage.EnvoyerDifference).
+// Seul ce qui a changé d'une région (.mca) voyage : ses secteurs de 4 Kio (empreintes en POST, secteurs en PUT), ou la différence
+// de ses tronçons décompressés (regions.js), moins d'octets et plus de calcul. Le Worker refait le fichier, vérifie son sha256 et
+// le range comme un envoi entier. Au moindre refus, l'appli l'envoie entier (Nuage.EnvoyerDifference).
 const SECTEUR = 4096;
 const EMPREINTE = 8;                        // octets gardés du sha256 de chaque secteur
 const DIFFERENCE_MAX = 16 * 1024 * 1024;    // une région pleine fait 9,5 Mo ; au-delà, envoi entier
-// Une reconstruction tient 30 à 40 Mo sur 128 : deux à la fois au plus. Une de plus est refusée tout de suite
-// (429, l'appli réessaie) : workerd coupe une requête qui attend la promesse d'une autre. Une place se libère
-// au bout de 2 min si sa requête a été coupée.
+// Une reconstruction tient 30 à 40 Mo sur 128 : deux à la fois au plus, une seule par tronçons (« seul »). Une de
+// plus est refusée tout de suite (429, l'appli réessaie) : workerd coupe une requête qui attend la promesse d'une
+// autre. Une place se libère au bout de 2 min si sa requête a été coupée.
 const RECONSTRUCTIONS = 2;
 const places = new Set();
-function prendrePlace() {
+function prendrePlace(seul) {
   const maintenant = Date.now();
   for (const p of places) if (maintenant - p.depuis > 120000) places.delete(p);
-  if (places.size >= RECONSTRUCTIONS) return null;
-  const place = { depuis: maintenant };
+  if (places.size >= RECONSTRUCTIONS || (places.size && (seul || [...places][0].seul))) return null;
+  const place = { depuis: maintenant, seul };
   places.add(place);
   return place;
 }
@@ -349,7 +350,33 @@ async function gzipRelu(gz, taille, attendu) {
   }
 }
 
-async function routeDifference(req, env, salon, cible) {
+// gzip de [nombre][numéros des secteurs, croissants][leurs octets], entiers sur 4 octets (gros-boutistes). Un secteur
+// fait 4 Kio, sauf le dernier du fichier s'il est plus court.
+async function appliquerSecteurs(ancien, corps, taille) {
+  const n = Math.ceil(taille / SECTEUR), refus = () => { throw new Error("morceaux"); };
+  const brut = await lireBorne(new Response(corps).body.pipeThrough(new DecompressionStream("gzip")), 4 + 4 * n + taille);
+  const d = new DataView(brut.buffer, brut.byteOffset, brut.byteLength);
+  const nombre = brut.length >= 4 ? d.getUint32(0) : -1;
+  if (nombre < 0 || nombre > n || brut.length < 4 + 4 * nombre) refus();
+  let fichier = ancien;
+  if (ancien.length !== taille) {
+    fichier = new Uint8Array(taille);
+    fichier.set(ancien.subarray(0, Math.min(ancien.length, taille)));
+  }
+  let p = 4 + 4 * nombre, avant = -1;
+  for (let k = 0; k < nombre; k++) {
+    const i = d.getUint32(4 + 4 * k), l = Math.min(SECTEUR, taille - i * SECTEUR);
+    if (i <= avant || i >= n || p + l > brut.length) refus();
+    fichier.set(brut.subarray(p, p + l), i * SECTEUR);
+    p += l;
+    avant = i;
+  }
+  if (p !== brut.length) refus();
+  liberer(brut);
+  return [fichier, nombre];
+}
+
+async function routeDifference(req, env, salon, cible, troncons) {
   const base = (req.headers.get("x-base") || "").toLowerCase();
   const taille = Number(req.headers.get("x-taille"));
   const ignorer = async () => { if (req.body) await req.body.pipeTo(new WritableStream()).catch(() => {}); };
@@ -364,7 +391,7 @@ async function routeDifference(req, env, salon, cible) {
   }
   const n = Math.ceil(taille / SECTEUR);
   // Le corps d'abord, sans tenir de place : sur une ligne lente, il arrive sans rien d'autre en mémoire.
-  const annonce = Number(req.headers.get("content-length")), max = req.method === "POST" ? n * EMPREINTE : 2 * (4 + 4 * n + taille) + 65536;
+  const annonce = Number(req.headers.get("content-length")), max = troncons ? DIFFERENCE_OUVERTE : req.method === "POST" ? n * EMPREINTE : 2 * (4 + 4 * n + taille) + 65536;
   const reception = recevoir(annonce > 0 && annonce <= max ? annonce : max);
   if (!reception) { await ignorer(); return json({ erreur: "occupe" }, 429); }
   let corps;
@@ -385,7 +412,7 @@ async function routeDifference(req, env, salon, cible) {
   // toujours exister (le PUT le relira).
   const connues = req.method === "POST" && empreintesConnues.get(salon + "/" + base);
   if (connues && await env.SEAU.head(salon + "/objets/" + base)) return comparer(connues);
-  const place = prendrePlace();
+  const place = prendrePlace(troncons);
   if (!place) return json({ erreur: "occupe" }, 429);
   try {
     let ancien = await octetsDuMonde(env, salon, base, DIFFERENCE_MAX);
@@ -395,37 +422,15 @@ async function routeDifference(req, env, salon, cible) {
       noterEmpreintes(salon + "/" + base, a);
       return comparer(a);
     }
-    // PUT : gzip de [nombre][numéros des secteurs, croissants][leurs octets], entiers sur 4 octets
-    // (gros-boutistes). Un secteur fait 4 Kio, sauf le dernier du fichier s'il est plus court.
-    let brut;
-    try { brut = await lireBorne(new Response(corps).body.pipeThrough(new DecompressionStream("gzip")), 4 + 4 * n + taille); }
+    let fichier, secteurs;
+    try { [fichier, secteurs] = troncons ? [appliquer(ancien, corps, taille)] : await appliquerSecteurs(ancien, corps, taille); }
     catch (e) { return json({ erreur: "morceaux" }, 400); }
+    if (fichier !== ancien) liberer(ancien);
     liberer(corps);
-    corps = null;
-    const d = new DataView(brut.buffer, brut.byteOffset, brut.byteLength);
-    const nombre = brut.length >= 4 ? d.getUint32(0) : -1;
-    if (nombre < 0 || nombre > n || brut.length < 4 + 4 * nombre) return json({ erreur: "morceaux" }, 400);
-    let fichier = ancien;
-    if (ancien.length !== taille) {
-      fichier = new Uint8Array(taille);
-      fichier.set(ancien.subarray(0, Math.min(ancien.length, taille)));
-      liberer(ancien);
-    }
-    ancien = null;
-    let p = 4 + 4 * nombre, avant = -1;
-    for (let k = 0; k < nombre; k++) {
-      const i = d.getUint32(4 + 4 * k), l = Math.min(SECTEUR, taille - i * SECTEUR);
-      if (i <= avant || i >= n || p + l > brut.length) return json({ erreur: "morceaux" }, 400);
-      fichier.set(brut.subarray(p, p + l), i * SECTEUR);
-      p += l;
-      avant = i;
-    }
-    if (p !== brut.length) return json({ erreur: "morceaux" }, 400);
-    liberer(brut);
-    brut = null;
+    ancien = corps = null;
     if (hexDe(await crypto.subtle.digest("SHA-256", fichier)) !== cible) return json({ erreur: "difference" }, 422);
     const gz = gzipRegion(fichier);
-    const empreintes = empreintesSecteurs(fichier);
+    const empreintes = troncons ? null : empreintesSecteurs(fichier);
     liberer(fichier);
     fichier = null;
     // Le gzip redonne bien le fichier attendu (vérifié ici, en mémoire), et R2 vérifie à son tour
@@ -436,8 +441,26 @@ async function routeDifference(req, env, salon, cible) {
     } catch (e) {
       return json({ erreur: "integrite", detail: String(e && e.message || e) }, 422);
     }
-    noterEmpreintes(salon + "/" + cible, empreintes);
-    return json({ ok: true, secteurs: nombre });
+    if (empreintes) noterEmpreintes(salon + "/" + cible, empreintes);
+    return json({ ok: true, secteurs });
+  } finally {
+    places.delete(place);
+  }
+}
+
+// La différence des tronçons entre une région que l'appli a déjà (« base ») et celle qu'elle doit recevoir. Au moindre refus,
+// elle la demande entière.
+async function routeDifferenceRecue(req, env, salon, cible) {
+  const base = (req.headers.get("x-base") || "").toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(base) || base === cible) return json({ erreur: "entetes" }, 400);
+  const place = prendrePlace(true);
+  if (!place) return json({ erreur: "occupe" }, 429);
+  try {
+    const vieux = await octetsDuMonde(env, salon, base, DIFFERENCE_MAX), neuf = vieux && await octetsDuMonde(env, salon, cible, DIFFERENCE_MAX);
+    if (!neuf) return json({ erreur: "base" }, 404);
+    const z = difference(vieux, neuf);
+    if (!z || z.length > neuf.length / 2) return json({ erreur: "inutile" }, 409);
+    return new Response(z, { headers: { "content-length": String(z.length), "content-type": "application/octet-stream" } });
   } finally {
     places.delete(place);
   }
@@ -3223,11 +3246,13 @@ async function routesPubliques(req, env, url) {
 // Fichiers par contenu (/objet/<sha256>) ; null : ce n'est pas une de ces routes.
 async function routeObjet(req, env, url, salon, admin) {
   // Région envoyée par différence (voir routeDifference) : jamais pour l'appli elle-même.
-  const md = url.pathname.match(/^\/objet\/([0-9a-f]{64})\/difference$/);
+  const md = url.pathname.match(/^\/objet\/([0-9a-f]{64})\/(difference|troncons)$/);
   if (md) {
     if (salon === "appli") return json({ erreur: "salon" }, 400);
-    if (req.method !== "POST" && req.method !== "PUT") return json({ erreur: "methode" }, 405);
-    return routeDifference(req, env, salon, md[1]);
+    const troncons = md[2] === "troncons";
+    if (troncons && req.method === "GET") return routeDifferenceRecue(req, env, salon, md[1]);
+    if (req.method !== "PUT" && (troncons || req.method !== "POST")) return json({ erreur: "methode" }, 405);
+    return routeDifference(req, env, salon, md[1], troncons);
   }
 
   // Fichiers par contenu : directement entre l'appli et R2.
@@ -3414,9 +3439,15 @@ export default {
       return json({ ...resultat, bedrockNote, consoleNote });
     }
 
-    // Fichiers par contenu, entiers ou par différence.
+    // Fichiers par contenu, entiers ou par différence. Un fichier entier rendu ne calcule rien.
     if (url.pathname.startsWith("/objet/")) {
-      const r = env.CALCUL_A_PART && salon !== "appli" && req.method !== "GET" ? await calculer(env, "envoi", salon, req) : await routeObjet(req, env, url, salon, admin);
+      const troncons = url.pathname.endsWith("/troncons"), calcul = req.method !== "GET" ? "envoi" : troncons ? "reception" : null;
+      if (troncons && env.SANS_TRONCONS) {   // un secret les coupe chez tous, sans rien publier (LISEZ-MOI-admin.txt)
+        if (req.body) await req.body.pipeTo(new WritableStream()).catch(() => {});
+        return json({ erreur: "route" }, 404);   // comme un Worker d'avant : l'appli n'essaie plus jusqu'à sa fermeture
+      }
+      // Les tronçons sont toujours calculés à part : jusqu'à 2 s, que seul un Durable Object permet à toutes les offres.
+      const r = (env.CALCUL_A_PART || troncons) && salon !== "appli" && calcul ? await calculer(env, calcul, salon, req) : await routeObjet(req, env, url, salon, admin);
       if (r) return r;
     }
 

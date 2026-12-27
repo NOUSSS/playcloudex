@@ -57,6 +57,11 @@ dernier hôte, qui a le plus de chances d'avoir encore tout. Liste des serveurs
 ou bucket effacés : "Réparer" n'est que sur le PC de l'admin. Installation par
 scripts : recréer d'abord le bucket, vide et avec le même nom.
 
+Envois ou réceptions qui échouent depuis que les régions voyagent par
+différence de tronçons : chez Cloudflare, donner au Worker un secret
+SANS_TRONCONS (valeur au choix). Les applis ouvertes reviennent à l'ancien
+envoi au transfert suivant ; retirer le secret le remet à leur prochain lancement.
+
 Si "Réparer" dit que c'est impossible sur tous les PC :
     app\src\serveurs.ps1 -Id test -Reparer
   Quand personne n'héberge. Revient à la dernière version qui existe encore,
