@@ -1,11 +1,10 @@
 # Worker `cloudex-serveurs`
 
 - Liaisons et secrets à garder à chaque mise en ligne : `deployer.ps1` les liste et les vérifie.
-  En retirer un coupe ce qui s'en sert (`CLE` : les installations d'avant les codes, encore acceptées
-  par `X-Cle` + `X-Salon`).
+  En retirer un coupe ce qui s'en sert (`CLE` : les installations d'avant les codes).
 - `canal.js` : lien permanent entre le site et les PC. Un ordre s'ajoute à deux endroits, `ORDRES` ici et
   `ordres` dans le C# (`Canal.cs`) ; on ajoute des messages, on n'en renomme pas (une appli qui héberge
-  reste en ancienne version). Banc : `app/src/tests/banc-canal.mjs`.
+  reste en ancienne version).
 - Permissions (`DROITS`, `DROITS_NEUF` pour un serveur neuf ; ceux d'avant gardent les leurs) : attachées au compte (`X-Compte`), jamais au pseudo ni à l'identifiant du PC. Une route qui change un
   serveur appelle `refus(droit)` ; un ordre du site se range dans `DroitsDesOrdres` (`Droits.cs`). Refuser en 409 : l'appli lit
   un 401 comme un mauvais code.
@@ -30,10 +29,9 @@
 - Domaines d'une installation guidée : `registre.domaines` dit chez qui ils sont, sans secret. Les jetons
   ne sont que dans le Coordinateur `#dns` : celui de Cloudflare change à chaque usage, deux
   renouvellements en même temps le perdraient.
-- `morts.json` se met à jour avant chaque ménage, sinon les générations effacées sont perdues. Les
-  morts d'une partie abandonnée par un retour à une sauvegarde restent.
-- `<id>/releves/AAAA-MM.json` : les compteurs de chaque joueur, jour par jour, gardés pour toujours et tirés des générations avant que le
-  ménage les efface. Aucun écran ne les lit encore ; ni un ménage, ni un retour, ni une suppression de serveur n'y touche.
+- `morts.json` se met à jour avant chaque ménage. Les morts d'une partie abandonnée par un retour restent.
+- `<id>/releves/AAAA-MM.json` (`releverJours`) : compteurs des joueurs, jamais effacés, un par jour de jeu, plus avant
+  et après un retour (`r`). `j` : tous au premier relevé du mois, puis ceux qui changent (0 : disparu ; joueur `null` : absent).
 - Carte : un chunk pré-généré que personne n'a vu n'est pas dessiné (`filtrePregen`) ; ni villages
   ni portails trouvés tout seuls, seulement les repères ajoutés.
 - `carte.wasm` (dessin de la carte) vient de `carte/construire.sh` : le commiter dans la même PR. Il ne relit que ses propres PNG : si leur format ou le dessin change, changer aussi `tuiles/v2` (`cleTuile`)
@@ -48,9 +46,7 @@
   Sans elle, un vrai compte gratuit tolère quelques lectures de Palworld, puis répond 502.
   Les tronçons y passent même sans elle (jusqu'à 2 s par région).
   Pour simuler le gratuit sur un compte payant, `cpu_ms: 10` coupe aussi les Durable Objects : y mettre le Worker seul.
-- `wrangler dev` ne marche pas (R2 local en erreur) : se teste dans Node, R2 et Durable Objects en
-  mémoire (`app/src/tests`). `miniflare@4`, dans un dossier hors
-  dépôt, fait tourner le vrai Worker, R2 compris.
+- `wrangler dev` ne marche pas (R2 local en erreur). `miniflare@4`, hors dépôt, fait tourner le vrai Worker, R2 compris.
 
 # Worker `cloudex-mcp` (MCP de Cloudex)
 

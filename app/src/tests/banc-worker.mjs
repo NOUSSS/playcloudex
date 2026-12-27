@@ -20,13 +20,14 @@ const instances = new Map();
 const env = { SEAU, ADMIN: "admin-test", DOMAINE: "exemple.fr", ZONE_DNS: "zone-essai", SITE: "https://cloudex.exemple.fr" };
 // CALCUL_A_PART=1 : comme une installation guidée, les calculs passent par un Coordinateur à part.
 if (process.env.CALCUL_A_PART) env.CALCUL_A_PART = "1";
+const menages = [];   // lancés pendant une partie, que personne n'attend
 env.COORD = {
   idFromName: (n) => n,
   get: (id) => { if (!instances.has(id)) { const st = new Map();
       const ctx = { storage: { get: async k => st.get(k), put: async (k, v) => { st.set(k, structuredClone(v)); } },
         blockConcurrencyWhile: f => f() };
       instances.set(id, new Coordinateur(ctx, env)); }
-    const o = instances.get(id); return { fetch: (r) => o.fetch(r) }; },
+    const o = instances.get(id); return { fetch: (r) => { const p = o.fetch(r); if (id.startsWith("calcul:menage:")) menages.push(p.catch(() => {})); return p; } }; },
 };
 let ok = 0, ko = 0;
 async function appel(chemin, { methode = "GET", entetes = {}, corps } = {}) {
@@ -777,7 +778,10 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
     verifie("page d'un serveur, trente joueurs : tous lus, celui qui a bougé à jour", [j, c, p].every((x) => x.joueurs.length === 30) && j.joueurs.find((x) => x.uuid === uuid(7)).morts === 2, [j, c, p].map((x) => x.joueurs.length));
     verifie("page d'un serveur, génération neuve : les fichiers qui n'ont pas changé ne sont pas relus (passe par tirerDesFichiers)", !relus.length, relus.length + " relus");
     verifie("page d'un serveur, génération neuve : son manifeste n'est lu qu'une fois (passe par manifestePublic)", lus.filter((k) => k === "foule/mondes/" + g + ".json").length === 1, lus.filter((k) => k.includes("/mondes/")));
+    // Un ménage en cours de partie lit aussi les morts : fini, et ce qu'il a lu défait.
+    const mortsAvant = objets.get("foule/morts.json");
     for (let k = 0; k < 14; k++) { joueur(7, g + 1); await publier(); }
+    await Promise.all(menages); objets.set("foule/morts.json", mortsAvant);
     lus = [];
     const m = await lire("morts", true), deux = lus.filter((k, i) => lus.indexOf(k) !== i && aQui.has(k));
     verifie("morts de quatorze générations d'un coup : toutes comptées, rien lu deux fois", m.generation === g && m.morts.filter((x) => x.uuid === uuid(7)).reduce((n, x) => n + x.n, 0) === g && !deux.length, [m.generation, g, deux]);

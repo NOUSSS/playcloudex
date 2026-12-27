@@ -35,8 +35,8 @@ Commentaires, partout : ce que le code ne dit pas, sans récit (`verif-ecrits.mj
   l'arrêt (`Nuage.Completer`) ; sinon toutes les régions touchées repartent en entier.
 - Le cloud garde les régions entières ; une région voyage par ses tronçons changés sur une ligne lente, sinon
   par ses secteurs changés ; au moindre refus, entière.
-- `sauvegardes/` ne garde que ce que le cloud n'a pas, par différence (`Regions.cs`) : une appli d'avant
-  effacerait les `.dif`. Un monde ne quitte ce PC (`Place`) que si le cloud l'a entier.
+- `sauvegardes/` : seulement ce que le cloud n'a pas, par différence (une appli d'avant effacerait
+  les `.dif`). Un monde ne quitte ce PC (`Place`) que si le cloud l'a entier.
 - Passer la main : l'hébergeur envoie sans arrêter ; ne pas remettre l'arrêt avant l'envoi.
 - Ne pas retirer la lecture de l'ancien rangement à un seul serveur (`Migration.Locale`), qui peut rester.
 

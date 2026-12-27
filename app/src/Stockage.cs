@@ -26,7 +26,7 @@ namespace Cloudex
                 return new Dictionary<string, object>
                 {
                     { "id", id }, { "nom", s == null ? id : s.Nom }, { "jeu", s == null ? null : s.Palworld ? "palworld" : "minecraft" }, { "connu", s != null },
-                    { "monde", Stockage.Taille(ici.Dossier) + Stockage.Taille(Path.GetDirectoryName(ici.EtatLocal)) }, { "sauvegardes", Stockage.Taille(SauvegardesLocales.Objets(ici.Sauvegardes)) },
+                    { "monde", Stockage.Taille(ici.Dossier) - Archives(ici.Dossier).Sum(f => f.Length) + Stockage.Taille(Path.GetDirectoryName(ici.EtatLocal)) }, { "sauvegardes", Stockage.Taille(SauvegardesLocales.Objets(ici.Sauvegardes)) },
                     { "misesDeCote", SauvegardesLocales.Lister(ici.Sauvegardes).Count(p => p.Sorte != "auto") }
                 };
             }).ToList();
@@ -52,14 +52,20 @@ namespace Cloudex
             return abime ? "il manque des fichiers à ce monde dans le cloud, et celui de ce PC peut servir à le réparer" : null;
         }
 
-        // Le monde de ce PC, et les parties mises de côté si « tout ». Les archives posées à la main restent.
+        // Posées à la main dans le dossier du monde : ni comptées, ni effacées.
+        static IEnumerable<FileInfo> Archives(string dossier)
+        {
+            return Directory.Exists(dossier) ? new DirectoryInfo(dossier).GetFiles().Where(f => SynchroServeur.EstArchive(f.Name)) : new FileInfo[0];
+        }
+
+        // Le monde de ce PC, et les parties mises de côté si « tout ».
         public static void Effacer(SynchroServeur sync, bool tout)
         {
             var ici = sync.Ici;
             sync.Oublier();   // d'abord : coupé au milieu, ce qui reste du monde ne partirait pas au cloud
             foreach (var d in Directory.GetDirectories(ici.Dossier)) Directory.Delete(d, true);
             foreach (var f in Directory.GetFiles(ici.Dossier).Where(f => !SynchroServeur.EstArchive(Path.GetFileName(f)))) File.Delete(f);
-            var restes = new List<string> { ici.Envoi, ici.Envoi + "-reception" };
+            var restes = new List<string> { ici.Envoi, ici.Envoi + "-reception", Path.Combine(Path.GetDirectoryName(ici.EtatLocal), "aot") };
             if (tout) restes.AddRange(new[] { SauvegardesLocales.Points(ici.Sauvegardes), SauvegardesLocales.Objets(ici.Sauvegardes) });
             foreach (var d in restes.Where(Directory.Exists)) Directory.Delete(d, true);
         }
