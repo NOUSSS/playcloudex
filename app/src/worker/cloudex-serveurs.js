@@ -45,6 +45,7 @@ const CONNUS_MAX = 200;            // pseudos vus en jeu gardés par serveur
 // Qui peut entrer (voir en tête).
 const ACCES_APPLI = 7 * 24 * 3600 * 1000;    // une appli vue sur une connexion lui ouvre la porte 7 jours
 const ACCES_DEMANDE = 24 * 3600 * 1000;      // un essai refusé reste 24 h dans les applis
+const ACCES_VENU = 30 * 60 * 1000;           // un essai refusé s'ouvre d'un clic pendant 30 min
 const ACCES_REFUS_IP = 30 * 24 * 3600 * 1000; // la connexion d'un banni reste fermée 30 jours après son dernier essai
 const AVIS_LU = 10 * 60 * 1000;              // avertissement lu : le temps de se reconnecter quand même
 const ACCES_OUBLI = 60 * 1000;               // après un changement de code : le temps que l'ancien soit refusé partout (cache du registre)
@@ -52,7 +53,7 @@ const ACCES_IPS = 8;                         // connexions gardées par joueur
 const ACCES_JOUEURS_MAX = 300;
 const ACCES_PREVENUS_MAX = 200, ACCES_IPS_MAX = 500;   // avertissements et connexions retenus, les plus récents
 const ACCES_PASSAGE = 24 * 3600 * 1000;      // venu moins longtemps que ça, seul : il cède sa place quand la liste est pleine
-const ACCES_NOUVEAUX_PAR_IP = 3;             // nouveaux pseudos qui entrent seuls depuis une même IP, par jour
+const ACCES_NOUVEAUX_PAR_IP = 10;            // nouveaux pseudos qui entrent seuls depuis une même IP, par jour
 const ACCES_PROVISOIRES = 50;                 // entrés avant que la liste soit faite
 const ACCES_ESSAIS = 10;                     // derniers refus montrés dans la page Joueurs
 const ACCES_MEME = 30 * 24 * 3600 * 1000;    // un pseudo neuf sur la connexion d'un joueur vu depuis moins que ça : peut-être lui
@@ -84,8 +85,8 @@ function lireReglages(env) {
 // Permissions d'un serveur, et ce que chacun peut tant que l'admin n'a rien choisi. Une personne est son compte (X-Compte,
 // empreinte de sa phrase) : l'identifiant de son PC se lit dans /etat, il ne prouve rien. Sans compte, ou jamais vue :
 // les permissions de tout le monde. L'admin a toujours tout. « console » ne se vérifie que dans l'appli.
-// « ia » : les agents IA (MCP) lisent ce serveur et y construisent. Un seul choix pour tout le serveur, dans « tous », admin compris.
-const DROITS = { heberger: true, reglages: true, sauvegardes: true, joueurs: true, console: true, mods: false, inviter: false, ia: false };
+const DROITS = { heberger: true, reglages: true, sauvegardes: true, joueurs: true, console: true, mods: false, inviter: false,
+  ia: false };   // les agents IA (MCP) : un seul choix, dans « tous ». L'agent de l'admin lit sans lui (/ia).
 // Un serveur neuf ne laisse aux potes que « héberger » : l'admin ouvre le reste. Ceux d'avant gardent DROITS.
 const DROITS_NEUF = Object.fromEntries(Object.keys(DROITS).map((k) => [k, k === "heberger"]));
 const PANNE_COURTE = 60 * 60 * 1000;   // retirer la permission ne coupe pas une partie en cours
@@ -1315,9 +1316,8 @@ async function noterConsole(env, id, pseudo) {
   return true;
 }
 
-// Le site, pour un visiteur dont la connexion est reconnue sur ce serveur : il change les repères sans taper
-// le code. Le site prouve qui il est par le secret CLE_SITE, et donne l'IP du visiteur ; sans ce secret,
-// rien.
+// Le site prouve qui il est par le secret CLE_SITE, et donne l'IP et la session du visiteur ; sans ce secret, rien. Une
+// connexion reconnue laisse voir un serveur et y jouer, jamais y changer quelque chose : il faut le compte ou le code.
 async function routesSite(req, env, url) {
   if (!(await cleEgale(req.headers.get("x-site-cle"), env.CLE_SITE))) return json({ erreur: "site" }, 403);
   if (url.pathname === "/site/compte/invitation" && req.method === "POST") return invitationPour(req, env);
@@ -1326,16 +1326,30 @@ async function routesSite(req, env, url) {
   const registre = await lireRegistre(env);
   if (url.pathname === "/site/mes-serveurs" && req.method === "GET") return mesServeurs(env, registre, ip, req.headers.get("x-session"));
   if (url.pathname === "/site/adresses" && req.method === "POST") return adressesPour(req, env, registre, ip);
+  if (url.pathname === "/site/cestmoi" && req.method === "POST") return cestMoi(req, env, registre);
   if (url.pathname === "/site/serveurs" && req.method === "GET") return tousLesServeurs(env, registre);
   let id, corps = null;
   if (url.pathname === "/site/reconnu" && req.method === "GET") id = url.searchParams.get("id");
   else if (url.pathname === "/site/reperes" && req.method === "POST") { corps = await req.json().catch(() => ({})); id = corps.id; }
   else return json({ erreur: "route" }, 404);
-  if (!serveurPublic(registre, id) || !ipValide(ip)) return json({ reconnu: false, erreur: "code" }, url.pathname === "/site/reconnu" ? 200 : 403);
-  const reconnu = !!(await accesDe(env, id, "reconnu", ip)).reconnu;
+  const reconnu = !!serveurPublic(registre, id) && await duCompte(env, req, id);
   if (url.pathname === "/site/reconnu") return json({ reconnu });
   if (!reconnu) return json({ ok: false, erreur: "code" }, 403);
   return routeReperes(new Request(req.url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corps) }), env, id, registre);
+}
+
+const duCompte = async (env, req, id) => ((await lireCompte(env, req.headers.get("x-session")).catch(() => ({}))).serveurs || []).includes(id);
+
+// « Laisser entrer » : qui a le code ou ce serveur dans son compte ouvre au joueur refusé la connexion d'où il vient d'essayer.
+// Sans « pseudo » : les essais refusés.
+async function cestMoi(req, env, registre) {
+  const corps = await req.json().catch(() => ({})), { id, code } = corps;
+  if (!serveurPublic(registre, id)) return json({ ok: false, erreur: "absent" }, 404);
+  const parCode = typeof code === "string" && (serveurDuCode(registre, code) === id || serveurDuCode(await lireRegistre(env, true), code) === id);
+  if (!parCode && !(await duCompte(env, req, id))) return json({ ok: false, erreur: "code" }, 403);
+  const { compte } = await lireInvitation(env, req.headers.get("x-session"), id, req.headers.get("x-cle-avant")).catch(() => ({}));
+  return env.COORD.get(env.COORD.idFromName(id)).fetch(new Request("https://coordinateur/acces/cestmoi", { method: "POST",
+    headers: { "x-salon": id, "x-compte": compte || "", "content-type": "application/json" }, body: JSON.stringify({ pseudo: corps.pseudo, quand: corps.quand, ip: req.headers.get("x-ip-visiteur") || "" }) }));
 }
 
 // « Mes serveurs » : les serveurs publics où cette connexion est reconnue. Un Coordinateur par serveur, en
@@ -1450,6 +1464,8 @@ function groupesIpv6(ip) {
   return groupes.map((x) => x.replace(/^0+(?=.)/, ""));
 }
 const prefixeIp = (ip) => (ip.includes(":") ? groupesIpv6(ip).slice(0, 4).join(":") + "::/64" : ip);
+// null : l'une en IPv4, l'autre en IPv6 (souvent le jeu et le navigateur d'un même PC), on ne sait pas.
+const memeConnexion = (x, y) => (!ipValide(y) || x.includes(":") !== y.includes(":") ? null : prefixeIp(x) === prefixeIp(y));
 const finIpv6 = (ip) => groupesIpv6(ip).slice(4).join(":");
 // Une table rangée par connexion (IP complètes d'avant, ou préfixes) : la clé de cette connexion, ou undefined.
 const cleConnexion = (table, ip) => {
@@ -1484,14 +1500,12 @@ function messageEntree(r, pseudo, nom) {
     case "connexion": return { titre: "Ta connexion est bannie de " + n, texte: (r.autre || "Un joueur banni") + " a joué depuis cette connexion Internet.",
       faire: "Ce n'est pas toi ? Demande à l'hôte de débannir " + (r.autre || "ce joueur") + "." };
     case "pris": return { titre: "Le pseudo " + pseudo + " est déjà pris sur " + n, texte: "Son joueur vient d'une autre connexion Internet.",
-      faire: "C'est toi ? Ouvre Cloudex sur ce PC, puis reconnecte-toi.\nPas encore Cloudex ? Demande le lien d'invitation à l'hôte.\nSinon, choisis un autre pseudo." };
+      faire: "C'est toi ? Ouvre le lien d'invitation, clique « Laisser entrer », puis reconnecte-toi.\nPas de lien ? Demande-le à l'hôte.\nSinon, choisis un autre pseudo." };
     case "garde": return { titre: "Le pseudo " + pseudo + " est réservé sur " + n, texte: "Il est gardé pour l'hôte ou un joueur du serveur.",
-      faire: "C'est toi ? Ouvre Cloudex sur ce PC, puis reconnecte-toi.\nPas encore Cloudex ? Demande le lien d'invitation à l'hôte.\nSinon, choisis un autre pseudo." };
+      faire: "C'est toi ? Ouvre le lien d'invitation, clique « Laisser entrer », puis reconnecte-toi.\nPas de lien ? Demande-le à l'hôte.\nSinon, choisis un autre pseudo." };
     case "casse": return { titre: "Ici, ton pseudo s'écrit " + r.autre,
       texte: "Avec " + pseudo + ", tu commences un nouveau personnage.", faire: ecris(r.autre) + "\nPour garder " + pseudo + ", reconnecte-toi, puis demande à l'hôte de transférer ton personnage." };
     case "renomme": return { titre: "Le personnage de " + pseudo + " est passé à " + r.autre, texte: "Avec " + pseudo + ", tu commences un nouveau personnage.", faire: ecris(r.autre) + "\nPour garder " + pseudo + ", reconnecte-toi." };
-    case "nouveau": return { titre: "Tu as changé de pseudo ?", texte: "Cette connexion jouait ici avec " + r.autre + ". Avec " + pseudo + ", tu commences un nouveau personnage.",
-      faire: "Pour garder l'ancien, remets " + r.autre + " dans ton launcher.\nPour le transférer à " + pseudo + ", reconnecte-toi, puis demande à l'hôte.\nTu n'es pas " + r.autre + " ? Reconnecte-toi." };
     case "plein": return { titre: "Trop de nouveaux pseudos aujourd'hui", texte: "Ta connexion en a déjà créé " + ACCES_NOUVEAUX_PAR_IP + " sur " + n + ".",
       faire: "Reviens avec l'un d'eux, ou réessaie demain." };
     case "complet": return { titre: "La liste des joueurs de " + n + " est pleine", texte: "Aucun nouveau pseudo ne peut entrer.", faire: "Préviens l'hôte." };
@@ -4063,6 +4077,14 @@ export class Coordinateur {
     return true;
   }
 
+  // L'hôte, les admins et les opérateurs du dernier monde. Monde illisible : une erreur, plutôt que d'en oublier un.
+  async pseudosDePouvoir(s, salon) {
+    const m = s.generation ? await lireJson(this.env.SEAU, salon + "/mondes/" + s.generation + ".json") : null, f = m && m.fichiers && m.fichiers["ops.json"];
+    const ops = f ? await jsonDuMonde(this.env, salon, f.h) : [];
+    if (!Array.isArray(ops)) throw new Error("ops.json illisible");
+    return new Set([s.verrou && s.verrou.pseudo, ...ops.map((x) => x && x.name), ...Object.values((s.droits || {}).gens || {}).filter((g) => this.estChef(g)).map((g) => g.pseudo)].filter(Boolean).map((x) => String(x).toLowerCase()));
+  }
+
   // Opérateurs et bannis du jeu (commandes op, ban et pardon) : la garde les suit à chaque monde envoyé.
   async suivreListes(a, salon, fichiers) {
     const lues = a.listes || (a.listes = {}), t = Date.now();
@@ -4104,6 +4126,10 @@ export class Coordinateur {
     if (!a.actif) return { entre: true };
     const non = (raison, plus) => {
       const cas = (plus && plus.cas) || raison;
+      // D'où il vient, pour « Laisser entrer » (/acces/cestmoi). À part de « essais », que les applis lisent.
+      const recents = (x) => Object.fromEntries(Object.entries(x || {}).filter(([, q]) => t - q < ACCES_VENU).sort((x, y) => y[1] - x[1]).slice(0, ACCES_IPS));
+      const autres = Object.entries(a.venus || {}).filter(([k]) => k !== cle).map(([k, x]) => [k, recents(x)]).filter(([, x]) => Object.keys(x).length).slice(-ACCES_ESSAIS + 1);
+      a.venus = Object.fromEntries(raison === "pris" ? [...autres, [cle, recents({ ...propre(a.venus, cle), [ip]: t })]] : autres);
       // Les robots (IP nue) ne sont pas montrés à l'hôte.
       if (cas !== "adresse") a.essais = [{ pseudo, raison: cas, quand: t, ...(plus && plus.autre ? { autre: plus.autre } : {}) },
         ...(a.essais || []).filter((e) => e.pseudo !== pseudo)].slice(0, ACCES_ESSAIS);
@@ -4128,6 +4154,7 @@ export class Coordinateur {
       lui.ips[vue === undefined ? ip : vue] = t;
       for (const vieille of Object.keys(lui.ips).sort((x, y) => lui.ips[y] - lui.ips[x]).slice(ACCES_IPS)) delete lui.ips[vieille];
       if (a.essais) a.essais = a.essais.filter((e) => e.pseudo.toLowerCase() !== cle);
+      if (a.venus) delete a.venus[cle];
       // Entré sous le bon pseudo : une erreur suivante est de nouveau signalée.
       for (const k of Object.keys(a.prevenus || {})) if (k.toLowerCase() === "=" + cle || ((propre(a.joueurs, k) || {}).renomme || "").toLowerCase() === cle) delete a.prevenus[k];
       return { entre: true };
@@ -4169,7 +4196,7 @@ export class Coordinateur {
       return entrer("appli");
     }
     if (sansDemande && !appli) return { entre: false, raison: "adresse" };
-    // Un robot qui tape la bonne adresse ne remplit pas la liste : 3 nouveaux pseudos par IP et par jour.
+    // Un robot qui tape la bonne adresse ne remplit pas la liste : ACCES_NOUVEAUX_PAR_IP par jour.
     a.nouveaux = a.nouveaux || {};
     for (const [x, q] of Object.entries(a.nouveaux)) if (t - q.depuis > ACCES_DEMANDE) delete a.nouveaux[x];
     const n = propre(a.nouveaux, ip) || { depuis: t, nb: 0 };
@@ -4180,7 +4207,6 @@ export class Coordinateur {
       const enJeu = new Set(((s.verrou && s.verrou.joueurs) || []).map((x) => x.toLowerCase()));
       const avant = Object.entries(a.joueurs).filter(([k, x]) => !x.renomme && !k.startsWith(".") && !enJeu.has(k))
         .map(([, x]) => ({ x, quand: x.ips[cleConnexion(x.ips, ip)] || 0 })).filter((x) => t - x.quand < ACCES_MEME).sort((x, y) => y.quand - x.quand)[0];
-      if (avant && prevenir(cle)) return non("nouveau", { autre: avant.x.pseudo });
       if (avant) { entrer(appli ? "appli" : null); Object.assign(a.joueurs[cle], { peutEtre: avant.x.pseudo, peutEtreLe: t }); }
     }
     if (!appli) { n.nb++; a.nouveaux[ip] = n; }
@@ -4446,15 +4472,15 @@ export class Coordinateur {
         if ((req.headers.get("upgrade") || "").toLowerCase() !== "websocket") return json({ erreur: "websocket" }, 426);
         return s.verrou && s.verrou.jeton === req.headers.get("x-jeton") ? this.jeu.ouvrir(s.verrou.jeton) : perdu();
 
-      // L'agent d'un joueur, par cloudex-mcp (X-Compte : le compte relié) : { quoi, … } va au plugin. « etat » : l'IA est-elle autorisée ici.
+      // L'agent d'un joueur, par cloudex-mcp (X-Compte : le compte relié) : { quoi, … } va au plugin. « etat » : peut-il lire, peut-il construire.
       case "/ia": {
         const prise = s.verrou && this.jeu.prise(s.verrou.jeton), { quoi, ...reste } = corps;
-        const g = s.droits && propre(s.droits.gens, qui.cle);
-        if (quoi === "etat") return json({ ok: true, ia: droits.ia, direct: !!prise, heberge: !!s.verrou });
+        const g = s.droits && propre(s.droits.gens, qui.cle), chef = qui.admin || this.estChef(g);
+        if (quoi === "etat") return json({ ok: true, ia: droits.ia || chef, construit: droits.ia, direct: !!prise, heberge: !!s.verrou });
         if (!["blocs", "entites", "joueurs", "construire", "constructions", "annuler"].includes(quoi)) return json({ ok: false, erreur: "quoi" }, 400);
-        if (!droits.ia) return json({ ok: false, erreur: "ia" }, 409);
+        if (!droits.ia && (!chef || ["construire", "annuler"].includes(quoi))) return json({ ok: false, erreur: "ia" }, 409);
         if (!prise) return json({ ok: false, erreur: "direct", heberge: !!s.verrou }, 409);
-        return json(await this.jeu.demander(prise, { ...reste, quoi, pour: (g && g.pseudo) || "", admin: qui.admin || this.estChef(g) }));
+        return json(await this.jeu.demander(prise, { ...reste, quoi, pour: (g && g.pseudo) || "", admin: chef }));
       }
 
       // Admin seulement (vérifié par le Worker). POST { qui, droits } : « qui » de la liste, ou « tous » ; une permission à
@@ -4548,6 +4574,30 @@ export class Coordinateur {
       // Le site demande si une IP est reconnue (routesSite) : appli vue là, ou joueur accepté depuis là.
       case "/acces/reconnu":
         return json({ reconnu: connexionReconnue(s.acces, texte(corps.ip, 45)) });
+
+      case "/acces/cestmoi": {
+        const a = s.acces, g = s.droits && propre(s.droits.gens, qui.cle);
+        // Un inconnu peut taper ce pseudo aussi : la connexion de la page, sinon la seule qui a essayé. Plusieurs : aucune.
+        const venuDe = (k) => {
+          const l = Object.entries((a && propre(a.venus, k)) || {}).filter(([, q]) => t - q < ACCES_VENU).map(([ip, quand]) => ({ ip, quand, ici: memeConnexion(ip, corps.ip) })).sort((x, y) => y.quand - x.quand);
+          return l.find((x) => x.ici) || (l.length > 1 ? { quand: l[0].quand, ici: false, plusieurs: true } : l[0]);
+        };
+        if (corps.pseudo === undefined) return json({ ok: true, essais: Object.keys((a && a.venus) || {}).filter((k) => propre(a.joueurs, k)).map((k) => ({ k, v: venuDe(k) })).filter((x) => x.v)
+          .map(({ k, v }) => ({ pseudo: a.joueurs[k].pseudo, quand: v.quand, ici: v.ici, ...(v.plusieurs ? { plusieurs: true } : {}) })).sort((x, y) => y.quand - x.quand) });
+        const cle = texte(corps.pseudo, 17).toLowerCase(), j = a && propre(a.joueurs, cle), v = venuDe(cle);
+        if (v && v.plusieurs) return json({ ok: false, erreur: "plusieurs" }, 409);
+        // « quand » : celui que la page a montré. Un autre a pu essayer depuis.
+        if (!j || !v || v.quand !== corps.quand) return json({ ok: false, erreur: "essai" }, 409);
+        if (cleConnexion(a.ipsRefusees, v.ip) !== undefined) return json({ ok: false, erreur: "banni" }, 409);
+        // L'hôte et les opérateurs ont les commandes du jeu : le lien ne suffit pas pour prendre leur pseudo.
+        if (!this.estChef(g) && (await this.pseudosDePouvoir(s, salon)).has(cle)) return json({ ok: false, erreur: "garde" }, 409);
+        j.ips[v.ip] = t;
+        for (const vieille of Object.keys(j.ips).sort((x, y) => j.ips[y] - j.ips[x]).slice(ACCES_IPS)) delete j.ips[vieille];
+        delete a.venus[cle];
+        a.essais = (a.essais || []).filter((e) => e.pseudo.toLowerCase() !== cle);
+        await this.sauver();
+        return json({ ok: true });
+      }
 
       // « Mes serveurs » du site (mesServeurs) : reconnu comme ci-dessus, et l'état du serveur s'il l'est.
       case "/acces/mien": {

@@ -328,6 +328,7 @@ namespace Cloudex
                 string refus = OuvrirAilleurs(Json.Texte(m, "groupe"), Json.Texte(m, "serveur"));
                 if (refus != null) MontrerRefus(refus);
             }
+            else if (quoi == "clic") NoterClic(Json.Texte(m, "ordre"), Json.Texte(m, "numero"));
             // Une fois par minute au plus : un site qui refuse chaque ticket finirait par recharger sans arrêt.
             else if (quoi == "ticket" && (DateTime.Now - dernierTicket).TotalSeconds > 60) { var t = AfficherSite(); }
         }

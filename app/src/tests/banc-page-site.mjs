@@ -16,8 +16,17 @@ const { serveur, etat, uuid } = fauxSite(depot);
 await new Promise((ok) => serveur.listen(0, "127.0.0.1", ok));
 const B = "http://127.0.0.1:" + serveur.address().port;
 const nav = await chromium.launch();
+// Un bouton arrivé depuis moins de GARDE_CLIC (serveur.html) ignore le clic.
+const clicHeberger = async (p) => {
+  await p.waitForFunction(() => [...document.querySelectorAll(".ap-poste button")].some((b) => b.offsetWidth && /Héberger/.test(b.textContent) && performance.now() - b.depuis >= 600));
+  await p.locator(".ap-poste button:visible", { hasText: "Héberger" }).click();
+};
 // Le runner porte d'autres jobs : une page peut mettre longtemps à s'ouvrir.
-const contexteNeuf = async (o) => { const c = await nav.newContext(o); c.setDefaultTimeout(60000); return c; };
+const contexteNeuf = async (o) => {
+  const c = await nav.newContext(o), fermer = c.close.bind(c); c.setDefaultTimeout(60000);
+  c.close = async () => { await c.unrouteAll({ behavior: "ignoreErrors" }); await fermer(); };   // une réponse encore en route arrêtait le banc
+  return c;
+};
 
 let ok = 0, ko = 0;
 const verifie = (nom, cond, detail) => { console.log((cond ? "OK   " : "ECHEC") + " " + nom + (cond ? "" : " : " + JSON.stringify(detail))); cond ? ok++ : ko++; };
@@ -813,7 +822,7 @@ if (tour()) {
   await c.route(B + "/api/serveur?**", async (r) => { const rep = await r.fetch(); return r.fulfill({ response: rep, json: { ...await rep.json(), hebergeur: null } }); });
   const p = suivre(await c.newPage());
   await p.clock.install(); await p.goto(B + "/survie"); await jusqua(() => prise); dire({}); await attendre(p);   // sa réponse redessine les boutons : un clic au même instant se perdrait
-  await p.locator(".ap-poste button:visible", { hasText: "Héberger" }).click(); await p.clock.runFor(1000); await p.locator(".pl-mot", { hasText: "se met à jour" }).waitFor();
+  await clicHeberger(p); await p.clock.runFor(1000); await p.locator(".pl-mot", { hasText: "se met à jour" }).waitFor();
   dire({ etat: { ...libre, maj: true } }); await p.clock.runFor(6000); dire({ ouvert: false, etat: null, parti: "maj", vu: Date.now() + 6000 }); await p.clock.runFor(6000);
   const pendant = recus.length;
   dire({ etat: libre }); await p.clock.runFor(3000); await jusqua(() => recus.length > 1);
@@ -1006,7 +1015,7 @@ for (const largeur of [1100, 800]) {
   const p = suivre(await c.newPage()), erreurs = [], f = p.locator("dialog[open]"), nom = "« Héberger », Cloudex fermé, " + largeur + " px : ";
   p.on("pageerror", (e) => erreurs.push(e.message));
   await p.clock.install();
-  await p.goto(B + "/survie"); await canalDit; await p.locator(".ap-poste button:visible", { hasText: "Héberger" }).click();
+  await p.goto(B + "/survie"); await canalDit; await clicHeberger(p);
   await f.locator(".encours", { hasText: "Cloudex s’ouvre" }).waitFor();
   verifie(nom + "les étapes, rien à installer", !/install/i.test(await f.innerText()) && await f.locator("li").count() === 2, await f.innerText());
   await capture(p, "ouvrir-etapes-" + largeur);
@@ -1035,7 +1044,7 @@ for (const suite of ["autre compte", "pote"]) {
   await c.routeWebSocket("**/api/canal", (w) => { setTimeout(() => { w.send(JSON.stringify({ t: "pcs", pcs: [id("a", false)] })); dit(); }, 100); });
   const p = suivre(await c.newPage()), f = p.locator("dialog[open]");
   await p.clock.install();
-  await p.goto(B + "/survie"); await canalDit; await p.locator(".ap-poste button:visible", { hasText: "Héberger" }).click();
+  await p.goto(B + "/survie"); await canalDit; await clicHeberger(p);
   await f.locator(".encours").waitFor(); await p.clock.runFor(26000);
   await f.locator("button", { hasText: "Réessayer" }).click(); await f.locator("li", { hasText: "La page se rouvre" }).waitFor();
   if (suite === "pote") { hote = true; await sonder(p); } else pcs = [id("b", true)];
@@ -1056,20 +1065,39 @@ for (const [fiche, largeur] of [[true, 800], [true, 390], [false, 1101], [false,
   await p.context().close();
 }
 
-// ---------- reconnu à sa connexion, sans invitation dans ce navigateur : « Installer » la demande, puis télécharge ----------
+// ---------- pseudo refusé parce qu'il vient d'une autre connexion : « Laisser entrer » ----------
+for (const largeur of [1280, 390]) {
+  if (!tour()) continue;
+  etat.essai = { pseudo: "Mae", quand: Date.now() - 3 * 60e3, ici: false };
+  const q = await ouvrir("/survie", largeur), autre = q.locator("#cestMoi");
+  await autre.locator("b").waitFor();
+  const sans = await autre.locator("button").count();
+  await capture(q, "cest-moi-ailleurs-" + largeur);
+  await q.context().close();
+  etat.essai.ici = true;
+  const p = await ouvrir("/survie", largeur), n = p.locator("#cestMoi");
+  await n.locator("button", { hasText: "Laisser entrer" }).waitFor();
+  const demande = await n.innerText();
+  await capture(p, "cest-moi-" + largeur);
+  await n.locator("button", { hasText: "Laisser entrer" }).click();
+  await n.locator("b", { hasText: "Mae peut entrer." }).waitFor();
+  await capture(p, "cest-moi-fait-" + largeur);
+  const boutons = await n.locator("button").count();
+  verifie("« Laisser entrer », " + largeur + " px : l'essai refusé se voit, un clic ouvre la connexion ; d'une autre connexion, pas de bouton", demande.includes("Mae n’a pas pu entrer") && !sans && !boutons && etat.essai === null, [demande, sans, boutons]);
+  etat.essai = null;
+  await p.context().close();
+}
+
+// ---------- « Installer » sans invitation dans ce navigateur : Cloudex se télécharge, le lien se colle dans sa fenêtre ----------
 for (const largeur of [1280, 800]) {
   if (!tour()) continue;
   const p = await ouvrir("/survie", largeur), demandes = [];
   await p.context().route("https://github.com/**/Cloudex.zip", (r) => { demandes.push(1); return r.fulfill({ status: 204 }); });   // 204 : la page reste
   await p.locator("#hebergerHaut").click();
   await p.locator("dialog[open] button", { hasText: /^Installer$/ }).click();
-  const champ = p.locator("dialog[open] input"), envoyer = p.locator("dialog[open] form button");
-  await champ.fill("ZZZZ-ZZZZ-ZZZZ"); await envoyer.click();
-  await p.locator("dialog[open] .po-erreur", { hasText: "ne marche pas" }).waitFor();
-  await capture(p, "installer-invitation-" + largeur);
-  await champ.fill(B + "/survie#invite/ABCD-EFGH-JKMN"); await envoyer.click();
-  await p.locator("dialog[open] h2", { hasText: "Installe Cloudex" }).waitFor();
-  verifie("« Installer » sans invitation, " + largeur + " px : le lien collé télécharge Cloudex", demandes.length === 1 && await p.evaluate(() => localStorage.getItem("cloudex-code-survie")) === "ABCD-EFGH-JKMN" && !p.erreurs.length, { demandes, erreurs: p.erreurs });
+  await p.locator("dialog[open] h2", { hasText: "Ça continue dans Cloudex" }).waitFor();
+  await capture(p, "installer-sans-invitation-" + largeur);
+  verifie("« Installer » sans invitation, " + largeur + " px : télécharge, et dit où coller le lien", demandes.length === 1 && /Rejoindre des potes/.test(await p.locator("dialog[open]").textContent()) && !p.erreurs.length, { demandes, erreurs: p.erreurs });
   await p.context().close();
 }
 
