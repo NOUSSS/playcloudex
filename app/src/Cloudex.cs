@@ -971,7 +971,7 @@ namespace Cloudex
         static readonly Regex AdresseWarden = new Regex(@"^(?:Registered with the external signaling service\. )?Players can join at (?:https://)?([A-Za-z0-9.-]+)(?::(\d+))?/? \(instance");
         // Lignes du plugin Cloudex : Geyser démarre après « Done », sur un autre fil (GeyserApres.java).
         static readonly Regex GeyserAttendu = new Regex(@"^Geyser démarrera une fois le serveur prêt\.$");
-        static readonly Regex GeyserFini = new Regex(@"^Geyser (?:a fini de démarrer \([\d.]+ s\)|n'a pas démarré : les joueurs Bedrock ne peuvent pas entrer)\.$");
+        static readonly Regex GeyserFini = new Regex(@"^Geyser (?:a fini de démarrer \([\d.]+ s\)|a démarré avec une erreur, écrite plus haut : les joueurs Bedrock ne peuvent peut-être pas entrer|n'a pas démarré : les joueurs Bedrock ne peuvent pas entrer)\.$");
         static readonly Regex LienWarden = new Regex(@"https://panel\.warden\.cloud/claim/\S+");
         const int MaxHistorique = 800;
         const int MinutesEntreEnvois = 2;     // monde envoyé au cloud toutes les… (par différence : quelques Ko)
@@ -5240,8 +5240,8 @@ namespace Cloudex
         void AppliquerAnnonce()
         {
             if (annonceBedrock == null || etat != Etat.EnLigne || serveur == null || serveur.HasExited) return;
-            // Rechargé pendant qu'il s'inscrit, Geyser n'arrive plus à s'inscrire (« State directory
             if (geyserDemarre != null && !geyserDemarre.Task.IsCompleted) return;   // en plein démarrage, il refuse d'être rechargé
+            // Rechargé pendant qu'il s'inscrit, Geyser n'arrive plus à s'inscrire (« State directory
             // is already active ») : on attend la fin de son inscription, une minute au plus.
             int attente = 61 - (int)(DateTime.Now - nxsDepuis).TotalSeconds;
             if (nxsOccupe && attente > 0)

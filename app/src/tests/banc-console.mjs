@@ -94,7 +94,7 @@ if (reelles && existsSync(reelles))
 // Les lignes que l'appli attend du plugin Cloudex, lues dans son source, et le Cloudex.jar du dépôt refait avec lui.
 const plugin = depot + "/app/src/plugin/", source = plugin + "src/main/java/com/cloudex/cloudex/GeyserApres.java";
 const dites = [...(existsSync(source) ? readFileSync(source, "utf8") : "").matchAll(/"(Geyser [^"]*)"(?: \+ [^"]* \+ "([^"]*)")?/g)].map((m) => m[1] + (m[2] ? "7.9" + m[2] : ""));
-for (const [nom, combien] of [["GeyserAttendu", 1], ["GeyserFini", 2]]) {
+for (const [nom, combien] of [["GeyserAttendu", 1], ["GeyserFini", 3]]) {
   const lignes = dites.filter((d) => detecte(nom, H + "[Cloudex] " + d));
   cas.push(...lignes.flatMap((d) => [[nom, true, H + "[Cloudex] " + d], [nom, false, H + "<Bob> " + d]]));
   if (lignes.length !== combien) cas.push([nom, true, "(GeyserApres.java : " + lignes.length + " ligne au lieu de " + combien + ")"]);
