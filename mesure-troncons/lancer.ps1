@@ -4,7 +4,7 @@ $r = (Resolve-Path "$PSScriptRoot/..").Path; $t = [IO.Path]::GetFullPath("$env:R
 . "$r/app/src/prendre.ps1"
 Prendre 'https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4258.31/microsoft.web.webview2.1.0.4258.31.nupkg' '56f7f4b8bf9aee4b8efefbbdd4f67d5f74ebd1b100ed0806da71bf76af481aa9' "$t/wv.zip"
 Expand-Archive "$t/wv.zip" "$t/wv"
-$source = $r; if ($Appli -eq 'avant') { $source = "$t\avant"; git -C $r worktree add -q --detach $source 893a480 }   # la PR 82
+$source = $r; if ($Appli -eq 'avant') { $source = "$t\avant"; git -C $r worktree add -q --detach $source 95bd8b0 }   # la PR 82
 New-Item "$source\app\bin", "$t\exe" -ItemType Directory -Force | Out-Null
 Copy-Item "$t/wv/lib/net462/*.dll", "$t/wv/runtimes/win-x64/native/WebView2Loader.dll" "$source\app\bin"
 & "$source\app\src\compiler.ps1" -Sortie "$t\exe\Cloudex.exe" | Out-Null
