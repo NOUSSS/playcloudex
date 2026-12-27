@@ -424,6 +424,20 @@ namespace Cloudex
 
         public void Nommer(string texte, bool palworld) { if (palworld) PseudoPalworld = texte; else Pseudo = texte; }
 
+        // La phrase d'un autre groupe de ce PC, ou null : pas encore de compte, dossier copié d'un autre PC, ou phrase en train de changer.
+        public static string PhraseDe(string dossier)
+        {
+            var d = Json.Lire(Path.Combine(dossier, "app", "moi.json"));
+            return d == null || Json.Texte(d, "pc") != Empreinte() || Json.Texte(d, "graine") != null ? null : Json.Texte(d, "phrase");
+        }
+
+        // Le même identifiant quel que soit le groupe suivi, tiré de celui de la racine.
+        public string AppliCommune()
+        {
+            string racine = Chemins.Groupe == null ? Machine : Json.Texte(Json.Lire(Path.Combine(Chemins.Racine, "app", "moi.json")), "machine");
+            return Nuage.Sha("commun:" + (racine ?? Machine)).Substring(0, 32);
+        }
+
         static string Empreinte()
         {
             string pc = null;

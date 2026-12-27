@@ -650,7 +650,7 @@
     if (!l || !l.d) return el("b", { "aria-hidden": "true", texte: (a.nom || "?").slice(0, 1).toUpperCase() });
     const s = svg("<path/>", 24); s.firstChild.setAttribute("fill", l.couleur || "currentColor"); s.firstChild.setAttribute("d", l.d); return s;
   };
-  const agents = () => fenetreCompte("Agents IA", "Ajoute cette adresse à ton agent. Il lira tes serveurs, sans rien pouvoir y changer.", function dessiner(zone, c) {
+  const agents = () => fenetreCompte("Agents IA", "Ajoute cette adresse à ton agent. Il lira tous tes serveurs, sans rien pouvoir y changer.", function dessiner(zone, c) {
     const erreur = zoneErreur();
     zone.replaceChildren(el("div", { class: "po-logos" }, (c.exemples || []).map(logoAgent)), c.mcp ? aCopier(c.mcp) : "", el("ul", { class: "po-agents" }, (c.agents || []).map((a) => el("li", {}, logoAgent(a),
       el("span", {}, a.nom || "Agent", el("small", { texte: a.relie ? "Relié le " + new Date(a.relie).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) : "" })),

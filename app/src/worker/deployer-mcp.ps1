@@ -55,6 +55,8 @@ $meta = [ordered]@{
     limits             = @{ cpu_ms = 120000 }
 }
 if ($reglages.offreGratuite) { $meta.bindings += @{ type = 'plain_text'; name = 'CALCUL_A_PART'; text = '1' } }
+# Nom de ce cloud à l'adresse commune (commun.js) : seulement sur le compte Cloudflare qui la tient.
+if ($reglages.nomCommun) { $meta.bindings += @{ type = 'plain_text'; name = 'COMMUN'; text = $reglages.nomCommun } }
 if ($existants -notcontains $nom) { $meta.migrations = @{ new_tag = 'v1'; new_sqlite_classes = @('Gardien') } }
 
 function Envoyer($meta) {
