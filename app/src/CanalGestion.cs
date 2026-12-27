@@ -30,6 +30,7 @@ namespace Cloudex
             ordres["memeJoueur"] = OrdreMemeJoueur;
             ordresSi["memeJoueur"] = () => EstAdmin;
             ordres["bedrock"] = OrdreBedrock;
+            ordres["retours"] = OrdreRetours;
             ordres["consolesLire"] = OrdreConsolesLire;
             ordres["consolesOuvrir"] = OrdreConsolesOuvrir;
             ordresSi["consolesLire"] = ordresSi["consolesOuvrir"] = () => EstAdmin;
@@ -52,7 +53,7 @@ namespace Cloudex
                 var r = await Reponse("sauvegardes", ListerSauvegardes, 60);
                 if (Json.Texte(r, "serveur") != id) throw new OrdreRefuse("Un autre serveur a été ouvert sur ce PC entre-temps. Recommence.");
                 // « erreur » est le nom du champ des refus : le cloud muet n'en est pas un, les sauvegardes de ce PC sont là.
-                return new Dictionary<string, object> { { "liste", r["liste"] }, { "taillePc", r["taillePc"] }, { "cloudMuet", r["erreur"] != null } };
+                return new Dictionary<string, object> { { "liste", r["liste"] }, { "taillePc", r["taillePc"] }, { "cloudMuet", r["erreur"] != null }, { "retours", actuel.Retours } };
             };
             ordres["sauvegardeRevenir"] = async a =>
             {
@@ -152,7 +153,7 @@ namespace Cloudex
             var r = await Reponse("reglages", LireReglages, 60);
             if (Json.Texte(r, "serveur") != s.Id) throw new OrdreRefuse("Un autre serveur a été ouvert sur ce PC entre-temps. Recommence.");
             Refuser(Json.Texte(r, "erreur"));
-            var rendu = new Dictionary<string, object> { { "arretVide", !resteAllume } };
+            var rendu = new Dictionary<string, object> { { "arretVide", !resteAllume }, { "retours", s.Retours } };
             object v;
             foreach (string k in new[] { "vide", "valeurs", "defauts", "logo", "redemarrage", "enDirect", "plugins" }) if (r.TryGetValue(k, out v)) rendu[k] = v;
             if (EstPalworld || ServeurModde || EstPvp) return rendu;
@@ -221,6 +222,21 @@ namespace Cloudex
             }
             EnvoyerEtat();
             return new Dictionary<string, object> { { "enMarche", Mode() != "libre" }, { "pret", pret }, { "panne", panne } };
+        }
+
+        // Combien de versions du monde le cloud garde, pour tous les PC. En choisir moins efface les autres tout de suite.
+        async Task<Dictionary<string, object>> OrdreRetours(Dictionary<string, object> a)
+        {
+            var s = actuel;
+            if (!a.ContainsKey("retours")) throw new OrdreRefuse("Ce choix n'existe pas.");
+            var r = await Task.Run(() => Nuage.Appeler("POST", "/retours", new Dictionary<string, object> { { "retours", Json.Nombre(a, "retours") } }, null, null, 15000, s.Code));
+            if (Json.Texte(r.Donnees, "refusDroit") != null) throw new OrdreRefuse(Interdit("reglages"), "droit");
+            if (!r.Ok) throw new OrdreRefuse("Le cloud n'a pas pris en compte ce choix (" + r.Code + ").");
+            s.MajDepuis(r.Donnees);
+            MesServeurs.Enregistrer();
+            Journal("[Appli] " + s.Nom + (s.Retours == 0 ? " : retours en arrière désactivés." : " : retours en arrière sur " + (s.Retours == 1 ? "les 6 dernières heures de jeu." : s.Retours + " jours.")));
+            EnvoyerEtat();
+            return null;
         }
 
         // Ouvrir aux consoles (Consoles.cs) : où en est ce serveur, et ce qui l'empêche.

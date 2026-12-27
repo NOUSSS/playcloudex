@@ -12,7 +12,7 @@ namespace Cloudex
     // La place des serveurs sur ce PC, et de quoi la rendre : le monde revient du cloud au prochain « Héberger ».
     static class Place
     {
-        public const string JeuPalworld = "jeu:palworld";   // jamais l'identifiant d'un serveur (Creation.IdValide)
+        public const string JeuPalworld = "jeu:palworld", Cache = "cache:";   // jamais l'identifiant d'un serveur (Creation.IdValide)
         public const int JoursSansHeberger = 14;
 
         public static List<Dictionary<string, object>> SurCePc()
@@ -32,6 +32,7 @@ namespace Cloudex
             }).ToList();
             if (Directory.Exists(Palworld.Dossier))
                 liste.Add(new Dictionary<string, object> { { "id", JeuPalworld }, { "nom", "Serveur dédié de Palworld" }, { "jeu", "palworld" }, { "connu", true }, { "monde", Stockage.Taille(Palworld.Dossier) + Stockage.Taille(Palworld.DossierSteamCmd) } });
+            liste.Add(new Dictionary<string, object> { { "id", Cache }, { "nom", "Cache" }, { "connu", true }, { "monde", Stockage.Taille(Chemins.Cache) } });
             return liste.Where(l => Json.Nombre(l, "monde") + Json.Nombre(l, "sauvegardes") >= 1 << 20).ToList();
         }
 
@@ -152,13 +153,12 @@ namespace Cloudex
             return r;
         }
 
-        // Place de chaque serveur dans le cloud. jours : garder autant de jours de versions (le Worker efface
-        // le reste avant de répondre). Null si le Worker de l'installation est d'avant cette page.
-        public static Dictionary<string, object> Serveurs(int? jours)
+        // Place de chaque serveur dans le cloud. Null si le Worker de l'installation est d'avant cette page.
+        public static Dictionary<string, object> Serveurs()
         {
-            var r = Demander(jours == null ? "GET" : "POST", jours == null ? null : new Dictionary<string, object> { { "jours", jours } });
+            var r = Demander("GET", null);
             // Jamais compté : le ménage de la nuit n'est pas encore passé.
-            if (r != null && jours == null && Json.Nombre(r, "date") == 0) r = Demander("POST", new Dictionary<string, object>());
+            if (r != null && Json.Nombre(r, "date") == 0) r = Demander("POST", new Dictionary<string, object>());
             return r;
         }
 

@@ -1463,10 +1463,7 @@ namespace Cloudex
                     OuvrirCompte();
                     break;
                 case "stockage":
-                    OuvrirStockage(null);
-                    break;
-                case "stockageJours":
-                    OuvrirStockage((int)Json.Nombre(message, "jours"));
+                    OuvrirStockage();
                     break;
                 case "stockageReconnecter":
                     ReconnecterStockage();
@@ -4585,6 +4582,7 @@ namespace Cloudex
             string id = actuel.Id, dossier = Ici.Sauvegardes;
             if (apercu) { PosterSauvegardesApercu(id); return; }
             long actuelle = Json.Nombre(distant, "generation");
+            bool desactives = actuel.Retours == 0;
             string erreur = null;
             long taille = 0;
             var liste = new List<Dictionary<string, object>>();
@@ -4611,7 +4609,7 @@ namespace Cloudex
                     }
                 }
                 catch (Exception ex) { erreur = ex.Message; }
-                foreach (var p in points.Where(p => p.Generation <= 0 || !dansLeCloud.Contains(p.Generation)))
+                foreach (var p in points.Where(p => !desactives && (p.Generation <= 0 || !dansLeCloud.Contains(p.Generation))))
                     liste.Add(new Dictionary<string, object>
                     {
                         { "id", "p:" + p.Nom }, { "date", p.Date }, { "par", p.Par }, { "cloud", false }, { "pc", true },
@@ -4659,6 +4657,7 @@ namespace Cloudex
         async void RevenirA(string id)
         {
             if (!Peut("sauvegardes")) PosterRetour(SansDroit("sauvegardes"));
+            else if (actuel != null && actuel.Retours == 0) PosterRetour("les retours en arrière sont désactivés sur ce serveur");
             else if (ConfianceAFaire()) AvecConfiance(() => RevenirA(id), PosterRetour);
             else if (actuel != null && !apercu && !string.IsNullOrEmpty(id) && Mode() == "moi") RevenirEnHebergeant(id);
             else PosterRetour(await FaireRetour(id));
@@ -6901,7 +6900,7 @@ namespace Cloudex
         // ---------------------------------------------------------------- stockage et quotas (Stockage.cs)
 
         DateTime prochainStockage = DateTime.MinValue;
-        bool joursEnCours, reconnexionEnCours;
+        bool reconnexionEnCours;
 
         bool StockageVisible { get { return !apercu && Connexion.Installation != null && EstAdmin; } }
 
@@ -6938,16 +6937,13 @@ namespace Cloudex
             catch (Exception ex) { Journal("[Appli] Adresse du site pas vérifiée : " + ex.Message); }
         }
 
-        // Trois lectures à part : la plus lente (compter les mondes) ne retient pas les autres. jours : change
-        // d'abord le nombre de jours de versions gardés, les compteurs de Cloudflare se lisent ensuite.
-        async void OuvrirStockage(int? jours)
+        // Trois lectures à part : la plus lente (compter les mondes) ne retient pas les autres.
+        async void OuvrirStockage()
         {
-            if (!StockageVisible || (jours != null && joursEnCours)) return;
+            if (!StockageVisible) return;
             string cloud = Connexion.Url;
-            if (jours == null) LireDisque();
-            else joursEnCours = true;
-            var serveurs = LireServeurs(jours);
-            if (jours != null) await serveurs;
+            LireDisque();
+            LireServeurs();
             try
             {
                 var compteurs = await Task.Run(() => Stockage.Compteurs());
@@ -6961,23 +6957,10 @@ namespace Cloudex
             }
         }
 
-        async Task LireServeurs(int? jours)
+        async void LireServeurs()
         {
-            string rate = null;
-            try
-            {
-                var place = await Task.Run(() => Stockage.Serveurs(jours));
-                if (jours != null) Journal("[Appli] Versions des mondes gardées " + jours + " jours.");
-                PosterStockage("serveurs", place);
-            }
-            catch (Exception ex) { rate = RaisonAdmin(ex); }
-            if (jours != null)
-            {
-                // Le cloud a pu enregistrer le réglage avant que la réponse se perde : montrer celui qui vaut.
-                if (rate != null) try { PosterStockage("serveurs", await Task.Run(() => Stockage.Serveurs(null))); } catch (Exception) { }
-                joursEnCours = false;
-            }
-            if (rate != null) PosterStockage("erreurServeurs", rate);
+            try { PosterStockage("serveurs", await Task.Run(() => Stockage.Serveurs())); }
+            catch (Exception ex) { PosterStockage("erreurServeurs", RaisonAdmin(ex)); }
         }
 
         async void LireDisque()
@@ -6990,7 +6973,7 @@ namespace Cloudex
         {
             if (!StockageVisible || reconnexionEnCours) return;
             string erreur = await ReconnecterCloudflare();
-            if (erreur == null) OuvrirStockage(null);
+            if (erreur == null) OuvrirStockage();
             else PosterStockage("cloudflare", new Dictionary<string, object> { { "erreur", erreur }, { "reconnecter", !CompteCloudflare.Relie } });
         }
 

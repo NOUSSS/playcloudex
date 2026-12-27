@@ -49,7 +49,7 @@
   .po-lignes img { width: 24px; height: 24px; object-fit: contain; image-rendering: pixelated; } .po-lignes small { overflow: hidden; text-overflow: ellipsis; color: var(--texte-2); font-size: 14px; }
   .po-lignes svg { width: 12px; height: 12px; color: var(--texte-3); }
   .se .pl-pcs { margin-top: 4px; } .se div + .pl-choix, .se ul + div .pl-choix, .se div + div .pl-choix { margin-top: 24px; } .se > .pl-choix:first-child { margin-top: 12px; }
-  .se .po-mots { margin-top: 12px; } .se .po-attente { margin: 0; } .po-regler .po-jours { margin-top: 0; } .po-regler[hidden] { display: none; }
+  .se .po-mots { margin-top: 12px; } .se .po-attente { margin: 0; } .po-regler[hidden] { display: none; }
   .po-qr { display: block; width: min(260px, 100%); margin: 16px auto 0; border-radius: 6px; background: #fff; aspect-ratio: 1; }
   .po-mots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
   .po-mots span { display: grid; place-items: center; height: 44px; overflow: hidden; background: var(--puits); border: 2px solid var(--filet); border-radius: 4px; font-size: 16px; user-select: text; }
@@ -79,9 +79,12 @@
   .po-place th, .po-place td { padding: 0 0 0 12px; text-align: right; white-space: nowrap; }
   .po-place th:first-child, .po-place td:first-child { width: 100%; max-width: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; }
   .po-place small { margin-left: 8px; color: var(--texte-3); font-size: 13px; }
-  .po-jours { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+  .po-ici { display: grid; gap: 4px; margin: 16px 0 0; padding: 0; }
+  .po-ici li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto 92px; gap: 12px; align-items: center; min-height: 44px; list-style: none; font-variant-numeric: tabular-nums; }
+  .po-ici img { width: 24px; height: 24px; object-fit: contain; image-rendering: pixelated; } .po-ici b { font-weight: 400; }
+  .po-ici span { overflow-wrap: anywhere; } .po-ici small { display: block; color: var(--texte-2); font-size: 13px; }
+  .po-tout { display: flex; justify-content: flex-end; margin-top: 12px; }
   .po-legende { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 8px; } .po-legende span { display: inline-flex; align-items: center; gap: 8px; } .po-legende i { width: 10px; height: 10px; border-radius: 2px; }
-  .po-legende button { padding: 0; border: 0; background: none; color: var(--texte); font: inherit; text-decoration: underline; cursor: pointer; } .po-legende button:disabled { opacity: .6; cursor: progress; }
   /* Au téléphone, la bannière cache l'adresse : un membre ou un invité en a besoin. Fenêtre étroite : sous le nom, qui garde sa largeur. */
   @media (max-width: 980px) {
     .po-membre .banniere-dedans { flex-wrap: wrap; }
@@ -678,57 +681,79 @@
       bouton("Couper", "", async (b) => { const r = await faire(b, erreur, () => auPc("compteCouper", { agent: a.id })); if (r) dessiner(zone, { ...c, ...r }); })))), erreur);
   });
 
-  // ---------- stockage : l'admin d'une installation guidée ----------
+  // ---------- stockage : ce PC pour chacun, Cloudflare pour l'admin d'une installation guidée ----------
   // R2 : 10 Go gratuits, puis 0,0185 $ par Go commencé et par mois (mêmes calculs que l'appli, app/ui/index.html).
   const GRATUIT = 10e9, PRIX_GO = 0.0185;
   const go = (n) => (n > 0 && n < 1e8 ? Math.max(1, Math.round(n / 1e6)) + " Mo" : (n / 1e9).toFixed(1).replace(".", ",") + " Go");
   const dollars = (n) => (Math.max(0, Math.ceil((n - GRATUIT) / 1e9)) * PRIX_GO).toFixed(2).replace(".", ",") + " $";
   const compter = (n) => (n >= 999500 ? (n / 1e6).toFixed(1).replace(".", ",").replace(",0", "") + (n >= 1.95e6 ? " millions" : " million") : n.toLocaleString("fr-FR"));
-  const versionsDe = (s, j) => { const crans = Object.keys(s.versions || {}).map(Number).filter((c) => c <= j); return crans.length ? s.versions[Math.max(...crans)] : 0; };
+  // Les crans se cumulent : le plus grand compte tout.
+  const versionsDe = (s) => Math.max(0, ...Object.values(s.versions || {}));
+  const IMAGE_JEU = { minecraft: "/api/icone?nom=Grass_Block", palworld: "/api/objet-palworld?id=PalSphere" }, COFFRE = "/api/icone?nom=Chest", TELECHARGE = "/api/icone?nom=Hopper";
   function stockage() {
-    const zone = el("div", {}, roue("Calcul de la place de chaque serveur…")), erreur = zoneErreur();
+    const zone = el("div", {}, roue("Calcul de la place…")), erreur = zoneErreur(), pc = pcPour("placeLire") || pcPour("stockageLire");
     const f = fenetre({ titre: "Stockage", contenu: el("div", {}, zone, erreur), boutons: [{ texte: "Fermer" }] });
     f.classList.add("po-large");
     let vu = {};
-    const lire = (jours) => auPc(jours ? "stockageJours" : "stockageLire", jours ? { jours } : {}, 240000).then((r) => { vu = { ...vu, ...r, erreurServeurs: r.erreurServeurs }; dessiner(); });
-    const libere = (j) => vu.serveurs.serveurs.reduce((n, s) => n + versionsDe(s, vu.serveurs.jours) - versionsDe(s, j), 0);
-    function changer(b, j) {
-      const envoyer = () => faire(b, erreur, () => lire(j));
-      if (j >= vu.serveurs.jours) return envoyer();
-      fenetre({ titre: "Garder " + j + " jours de versions ?", texte: "Celles de plus de " + j + " jours sont effacées pour de bon, sur tous tes serveurs. Les mondes actuels ne changent pas.",
-        boutons: [{ texte: "Annuler" }, { texte: "Effacer " + go(Math.max(0, libere(j))), style: "danger", action: () => { envoyer(); } }] });
+    const lire = (nom, delai) => { if (pcPour(nom)) auPc(nom, {}, delai).then((r) => { vu = { ...vu, ...r }; dessiner(); }).catch((e) => { vu[nom] = true; dessiner(); erreur.textContent = e.message; }); };
+    const titre = (texte) => el("h3", { class: "po-titre", texte });
+    const image = (s) => el("img", { alt: "", src: s.id === "cache:" ? TELECHARGE : IMAGE_JEU[s.jeu] || COFFRE });
+    const poids = (s) => s.monde + (s.sauvegardes || 0);
+
+    // ---- ce PC
+    async function liberer(b, liste, malgre) {
+      const refus = [];
+      erreur.textContent = ""; charge(b, true);
+      for (const s of liste) try { vu = { ...vu, ...await auPc("placeLiberer", { place: s.id, malgre }, 180000) }; } catch (e) { refus.push(liste.length > 1 ? s.nom + " : " + e.message : e.message); }
+      dessiner();
+      erreur.textContent = refus.join("\n");
     }
+    function demander(b, liste) {
+      const cotes = liste.reduce((n, s) => n + (s.misesDeCote || 0), 0), perdu = liste.length === 1 && !liste[0].connu, mondes = liste.filter((s) => !s.id.includes(":"));
+      if (!mondes.length) return liberer(b, liste, false);
+      const alertes = perdu ? [{ image: COFFRE, risque: true, texte: "Ce PC ne connaît plus ce serveur", detail: "Cloudex ne peut pas vérifier que le cloud a son monde. Il est peut-être effacé pour de bon." }]
+        : [{ image: IMAGE_JEU[mondes[0].jeu] || COFFRE, texte: mondes.length > 1 ? "Les mondes restent dans le cloud" : "Le monde reste dans le cloud", detail: "Cloudex le reprend quand tu héberges." }];
+      if (cotes) alertes.push({ image: COFFRE, risque: true, texte: (cotes > 1 ? cotes + " parties mises de côté sont effacées" : "Une partie mise de côté est effacée") + " pour de bon", detail: "Elles ne sont que sur ce PC." });
+      C.confirmer({ titre: "Libérer " + go(liste.reduce((n, s) => n + poids(s), 0)) + " ?", alertes, oui: "Libérer", action: () => liberer(b, liste, perdu) });
+    }
+    function surLePc() {
+      const d = vu.disque, autres = Math.max(0, d.total - d.libre - d.mondes - d.sauvegardes - d.cache), barre = el("div", { class: "po-barre" }), legende = el("div", { class: "po-legende" });
+      for (const [cle, nom, n, couleur] of [["mondes", "Mondes", d.mondes, "#f0682a"], ["sauvegardes", "Sauvegardes", d.sauvegardes, "#4a8af0"], ["cache", "Cache", d.cache, "#f2c12e"], ["autres", "Autres", autres, "var(--bord)"], ["libre", "Libre", d.libre, "var(--puits)"]]) {
+        if (cle !== "libre") { const i = el("i"); i.style.cssText = "background:" + couleur + ";width:" + (n / d.total) * 100 + "%"; barre.append(i); }
+        const puce = el("i"); puce.style.background = couleur;
+        legende.append(el("span", {}, puce, nom + " " + go(n)));
+      }
+      const l = (vu.ici || []).sort((a, b) => poids(b) - poids(a)), surs = l.filter((s) => s.connu);
+      return [titre("Disque " + d.disque + " de " + pc.nom), barre, legende, l.length > 0 && el("ul", { class: "po-ici" }, l.map((s) => el("li", {}, image(s),
+        el("span", {}, s.nom, (!s.connu || s.misesDeCote > 0) && el("small", { texte: !s.connu ? "Inconnu de ce PC" : s.misesDeCote > 1 ? s.misesDeCote + " parties mises de côté" : "1 partie mise de côté" })),
+        el("b", { texte: go(poids(s)) }), bouton(s.id === "cache:" ? "Vider" : "Libérer", "", (b) => demander(b, [s]))))),
+        surs.length > 1 && el("div", { class: "po-tout" }, bouton("Tout libérer (" + go(surs.reduce((n, s) => n + poids(s), 0)) + ")", "", (b) => demander(b, surs)))].filter(Boolean);
+    }
+
+    // ---- le compte Cloudflare : l'admin d'une installation guidée
     const jauge = (nom, n, sur, max, note) => { const i = el("i"); i.style.width = (n ? Math.max(1, Math.min(100, (n / max) * 100)) : 0) + "%";
       return el("div", {}, nom, el("b", { texte: n == null ? "Inconnu" : max === GRATUIT ? go(n) : compter(n) }), el("small", { texte: sur }), el("div", { class: "po-barre" + (n > max * 0.8 ? " pleine" : "") }, i), note && el("small", { texte: note })); };
-    function dessiner() {
-      const c = vu.cloudflare || {}, p = vu.serveurs, pc = vu.disque, blocs = [];
+    function surCloudflare() {
+      const c = vu.cloudflare || {}, p = vu.serveurs, blocs = [titre("Cloudflare")];
       if (c.mondes == null) blocs.push(el("div", { class: "po-regler" }, el("span", { texte: c.erreur || "La connexion à Cloudflare a expiré." }), !c.erreur && bouton("Se reconnecter", "principal", (b) => {
-        blocs[0].after(el("p", { class: "po-note", texte: "Cloudflare s’ouvre sur ton PC : dis oui là-bas." }));
-        faire(b, erreur, async () => { await auPc("stockageReconnecter", {}, 660000); await lire(); });
+        b.parentNode.after(el("p", { class: "po-note", texte: "Cloudflare s’ouvre sur ton PC : dis oui là-bas." }));
+        faire(b, erreur, async () => { await auPc("stockageReconnecter", {}, 660000); lire("stockageLire", 240000); });
       })));
       blocs.push(el("div", { class: "po-jauges" }, jauge("Mondes gardés", c.mondes, "sur 10 Go gratuits", GRATUIT, c.mondes > GRATUIT ? "environ " + dollars(c.mondes) + " par mois" : ""), jauge("Envois", c.envois, "sur 1 million ce mois", 1e6),
         jauge("Lectures", c.lectures, "sur 10 millions ce mois", 1e7), jauge("Appels du cloud", c.appels, "sur 100 000 aujourd’hui", 1e5)));
       if (p) {
         const ligne = (t, cs) => el("tr", {}, cs.map((x, i) => el(t, { class: i === 1 || i === 2 ? "po-detail" : null }, x)));
-        blocs.push(el("table", { class: "po-place" }, ligne("th", ["Serveur", "Monde", "Versions", "Total"]), p.serveurs.map((s) => ({ s, v: versionsDe(s, p.jours) })).sort((a, b) => b.s.monde + b.v - a.s.monde - a.v)
-          .map(({ s, v }) => ligne("td", [el("span", {}, s.nom, s.supprime && el("small", { texte: "supprimé" })), go(s.monde), go(v), go(s.monde + v)]))),
-        el("h3", { class: "po-titre", texte: "Versions gardées pour revenir en arrière" }),
-        el("div", { class: "po-jours" }, p.choix.map((j) => { const b = bouton(j + " jours", "", () => { if (j !== vu.serveurs.jours) changer(b, j); }); b.setAttribute("aria-pressed", j === p.jours); return b; })));
+        blocs.push(el("table", { class: "po-place" }, ligne("th", ["Serveur", "Monde", "Retours en arrière", "Total"]), p.serveurs.map((s) => ({ s, v: versionsDe(s) })).sort((a, b) => b.s.monde + b.v - a.s.monde - a.v)
+          .map(({ s, v }) => ligne("td", [el("span", {}, s.nom, s.supprime && el("small", { texte: "supprimé" })), go(s.monde), go(v), go(s.monde + v)]))));
       }
       if (vu.erreurServeurs) blocs.push(el("p", { class: "po-erreur", texte: "Place des serveurs : " + vu.erreurServeurs + "." }));
-      if (pc) {
-        const autres = Math.max(0, pc.total - pc.libre - pc.mondes - pc.sauvegardes - pc.cache), barre = el("div", { class: "po-barre" }), legende = el("div", { class: "po-legende" });
-        for (const [cle, nom, n, couleur] of [["mondes", "Mondes", pc.mondes, "#f0682a"], ["sauvegardes", "Sauvegardes", pc.sauvegardes, "#4a8af0"], ["cache", "Cache", pc.cache, "#f2c12e"], ["autres", "Autres", autres, "var(--bord)"], ["libre", "Libre", pc.libre, "var(--puits)"]]) {
-          if (cle !== "libre") { const i = el("i"); i.style.cssText = "background:" + couleur + ";width:" + (n / pc.total) * 100 + "%"; barre.append(i); }
-          const puce = el("i"), l = el("span", {}, puce, nom + " " + go(n)); puce.style.background = couleur;
-          if (cle === "cache" && n > 1e6) { const b = el("button", { type: "button", texte: "Vider" }); b.addEventListener("click", async () => { b.disabled = true; erreur.textContent = ""; try { vu.disque = (await auPc("stockageVider", {}, 60000)).disque; dessiner(); } catch (e) { b.disabled = false; erreur.textContent = e.message; } }); l.append(b); }
-          legende.append(l);
-        }
-        blocs.push(el("h3", { class: "po-titre", texte: "Disque " + pc.disque + " de ton PC" }), barre, legende);
-      }
-      zone.replaceChildren(...blocs);
+      return blocs;
     }
-    lire().catch((e) => { zone.replaceChildren(); erreur.textContent = e.message; });
+    function dessiner() {
+      const cloud = !!pcPour("stockageLire"), la = vu.cloudflare || vu.stockageLire;
+      zone.replaceChildren(...(vu.disque ? surLePc() : []), ...(vu.cloudflare ? surCloudflare() : []), ...((vu.disque || vu.placeLire) && (!cloud || la) ? [] : [roue(vu.disque ? "Calcul de la place chez Cloudflare…" : "Calcul de la place…")]));
+    }
+    lire("placeLire", 120000); lire("stockageLire", 240000);
   }
 
   Object.assign(C.actions, { ajouterServeur: () => ajouterServeur(), collerLien: () => ajouterServeur(true), phraseVoir: securite, phraseMasquer: phraseVue });
@@ -749,7 +774,7 @@
     if (!telephone) ligne("ticketAppareil", objet(...C.APPAREIL), "Relier un téléphone", "", relierTelephone);
     ligneSecurite();
     ligne("compteCouper", objet("Book_and_Quill", "Consume_TechnologyBook_G1"), "Agents IA", "", agents);
-    ligne("stockageLire", LOGOS.cloudflare, "Stockage", "", stockage);
+    ligne(pcPour("placeLire") ? "placeLire" : "stockageLire", ((C.ctx().serveur || {}).jeu === "palworld" ? "/api/ui-palworld?sorte=atelier&n=ItemChest_02" : COFFRE), "Stockage", "", stockage);
     ligne("ouvrirIci", LOGOS.cloudflare, "Adresse du site", "", () => ouvrirIci("site"));
     return lignes;
   });

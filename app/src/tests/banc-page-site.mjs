@@ -681,6 +681,60 @@ if (tour()) {
   await c.close();
 }
 
+// ---------- place prise sur le PC et retours en arrière : rien ne s'efface pour de bon sans le dire d'abord ----------
+for (const [largeur, jeu] of [[1100, "minecraft"], [390, "minecraft"], [1100, "palworld"]]) {
+  if (!tour()) continue;
+  const id = jeu === "palworld" ? "palpagos" : "survie", c = await contexteNeuf({ viewport: { width: largeur, height: 860 }, deviceScaleFactor: captures ? 2 : 1, isMobile: largeur < 500, hasTouch: largeur < 500 });
+  const pc = { pc: "a".repeat(16), nom: "PC de Tom", pseudo: "Tom", pseudoPalworld: "Tom", version: "1", ouvert: true, sait: ["pseudo", "placeLire", "placeLiberer", "stockageLire", "reglagesLire", "reglagesChanger", "retours", "arretVide", "sauvegardesLire"], serveurs: [id],
+    etat: { mode: "libre", serveur: { id, nom: "Survie Lagon", jeu }, gestion: { admin: true, majMonde: 1 } } };
+  let ici = [{ id: "survie", nom: "Survie Lagon", jeu: "minecraft", connu: true, monde: 4.4e9, sauvegardes: 1.7e9, misesDeCote: 2 }, { id: "palpagos", nom: "Palpagos", jeu: "palworld", connu: true, monde: 9e8, sauvegardes: 0, misesDeCote: 0 },
+    { id: "vieux", nom: "vieux", jeu: null, connu: false, monde: 3e8, sauvegardes: 0, misesDeCote: 0 }, { id: "cache:", nom: "Cache", connu: true, monde: 1.2e9 }], retours = 1;
+  const place = () => ({ disque: { disque: "C:", total: 953e9, libre: 442e9, mondes: 5.6e9, sauvegardes: 1.7e9, cache: 1.2e9 }, ici });
+  const REPONSES = {
+    placeLire: place, placeLiberer: (m) => { ici = ici.filter((s) => s.id !== m.place); return place(); },
+    stockageLire: () => ({ cloudflare: { mondes: 3.4e9, envois: 312000, lectures: 1400000, appels: 18400 }, serveurs: { jours: 1, serveurs: [{ id: "survie", nom: "Survie Lagon", monde: 2.8e9, retours, versions: { 0: 1e8, 1: 4e8 } }, { id: "palpagos", nom: "Palpagos", monde: 2e8, retours: 0, versions: { 0: 1e7 } }] } }),
+    reglagesLire: () => ({ arretVide: true, retours, bedrock: true, enDirect: true, redemarrage: [], valeurs: jeu === "minecraft" ? { difficulte: "normal", mode: "survival", sommeil: 100, joueursMax: 20, distanceVue: 10, distanceSimulation: 8, pvp: true, verifComptes: true } : {} }),
+    retours: (m) => { retours = m.retours; return {}; }, sauvegardesLire: () => ({ liste: [], cloudMuet: false, retours }),
+  };
+  const envois = [];
+  await c.route("**/*", (r) => { const u = new URL(r.request().url()); return u.origin !== B ? r.abort() : u.pathname === "/api/compte" ? r.fulfill({ json: { relie: true, pseudo: "Tom", serveurs: [id], pcs: [pc] } }) : r.continue(); });
+  await c.routeWebSocket("**/api/canal", (w) => {
+    setTimeout(() => w.send(JSON.stringify({ t: "pcs", pcs: [pc] })), 100);
+    w.onMessage((brut) => { if (brut === "ping") return; const m = JSON.parse(brut); if (!REPONSES[m.nom]) return; if (/^(placeLiberer|retours)$/.test(m.nom)) envois.push([m.nom, m.place ?? m.retours, m.malgre]); w.send(JSON.stringify({ t: "reponse", n: m.n, pc: m.pc, ok: true, ...REPONSES[m.nom](m) })); });
+  });
+  const p = suivre(await c.newPage()), erreurs = [], f = p.locator("dialog[open]"), ou = jeu + ", " + largeur + " px";
+  p.on("pageerror", (e) => erreurs.push(e.message));
+  await p.goto(B + "/" + id); await p.locator(".pl-pages > button").first().waitFor(); await attendre(p);
+  // Réglages : désactiver les retours.
+  const page = (nom) => p.locator(".pl-pages button", { hasText: nom }).first().evaluate((b) => b.click());
+  await page("Réglages");
+  const champ = p.locator(".ge-choix", { hasText: "Retours en arrière" }).locator("select");
+  await champ.waitFor(); await jusqua(() => champ.isEnabled()); await attendre(p);
+  await capture(p, "retours-reglages-" + jeu + "-" + largeur);
+  const depart = await champ.inputValue();
+  await champ.selectOption("0"); await p.locator(".ge-barre button", { hasText: "Enregistrer" }).click(); await f.waitFor(); await attendre(p);
+  await capture(p, "retours-confirmer-" + jeu + "-" + largeur);
+  const avant = envois.length, dit = await f.innerText();
+  await f.locator("button", { hasText: "Enregistrer quand même" }).click(); await jusqua(() => envois.length);
+  verifie("retours en arrière, " + ou + " : désactivés après l'avoir dit", !erreurs.length && depart === "1" && !avant && /effacées pour de bon/.test(dit) && envois.join() === "retours,0,", { depart, avant, dit, envois, erreurs });
+  await page("Sauvegardes"); await p.locator(".ge-note", { hasText: "désactivés" }).waitFor(); await attendre(p);
+  await capture(p, "retours-sauvegardes-" + jeu + "-" + largeur);
+  // Stockage.
+  envois.length = 0;
+  if (largeur < 500) { await p.goto(B + "/"); await p.locator(".pl-moi").waitFor(); await attendre(p); }   // au téléphone, le compte s'ouvre de l'accueil
+  await p.locator(largeur < 500 ? ".pl-moi" : ".pl-compte").click(); await p.locator(".po-lignes button", { hasText: "Stockage" }).click();
+  await p.locator(".po-ici li").first().waitFor(); await p.locator(".po-place").waitFor(); await attendre(p);
+  await capture(p, "stockage-" + jeu + "-" + largeur);
+  const vu = await p.evaluate(() => ({ lignes: document.querySelectorAll(".po-ici li").length, texte: document.querySelector(".po-large").innerText, deborde: document.querySelector(".po-large").scrollWidth - document.querySelector(".po-large").clientWidth }));
+  const liberer = async (nom) => { await p.locator(".po-ici li", { hasText: nom }).locator("button").click(); const q = p.locator('dialog[aria-label^="Libérer"]'); await q.waitFor(); const t = await q.innerText(); await capture(p, "stockage-liberer-" + nom.slice(0, 4) + "-" + jeu + "-" + largeur); await q.locator("button", { hasText: "Libérer" }).click(); return t; };
+  const inconnu = await liberer("vieux"); await p.locator(".po-ici li", { hasText: "vieux" }).waitFor({ state: "detached" });
+  const seul = envois.join("|");
+  await p.locator(".po-tout button").click(); const q = p.locator('dialog[aria-label^="Libérer"]'); await q.waitFor(); const tout = await q.innerText();
+  const rien = envois.length === 1; await q.locator("button", { hasText: "Libérer" }).click(); await p.locator(".po-ici").waitFor({ state: "detached" });
+  verifie("stockage, " + ou + " : tout se voit, et ce qui serait perdu est dit avant de partir", !erreurs.length && vu.lignes === 4 && vu.deborde <= 0 && !/undefined|null|NaN/.test(vu.texte) && /ne connaît plus/.test(inconnu) && seul === "placeLiberer,vieux,true" && /2 parties mises de côté/.test(tout) && rien && envois.slice(1).every((x) => x[2] === false) && envois.length === 4, { vu, inconnu, seul, tout, envois, erreurs });
+  await c.close();
+}
+
 // ---------- passer d'un serveur à l'autre : rien ne bouge à l'écran, et le souvenir ne survit pas au compte ----------
 // Le PC sait tout ce que l'appli annonce (lu dans son code) : un bouton ajouté pour un nouvel ordre est essayé aussi.
 const SAIT = [...new Set(fs.readdirSync(depot + "/app/src").filter((n) => n.endsWith(".cs")).flatMap((n) => [...fs.readFileSync(depot + "/app/src/" + n, "utf8").matchAll(/ordres\["(\w+)"\] =/g)].map((m) => m[1])))];

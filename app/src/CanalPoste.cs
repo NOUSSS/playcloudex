@@ -111,13 +111,7 @@ namespace Cloudex
             };
             ordresSansServeur.Add("inviter");
             ordresSi["inviter"] = () => MesServeurs.Liste.Any(s => PeutSur(s.Id, "inviter"));
-            ordres["stockageLire"] = a => LireStockage(null);
-            ordres["stockageJours"] = a =>
-            {
-                long jours = Json.Nombre(a, "jours");
-                if (jours < 1 || jours > 365) throw new OrdreRefuse("Nombre de jours pas valable.");
-                return LireStockage((int)jours);
-            };
+            ordres["stockageLire"] = a => LireStockage();
             ordres["stockageReconnecter"] = async a =>
             {
                 ExigerStockage();
@@ -126,18 +120,12 @@ namespace Cloudex
                 if (rate != null) throw new OrdreRefuse(rate);
                 return null;
             };
-            ordres["stockageVider"] = async a =>
-            {
-                ExigerStockage();
-                if (!CacheLibre) throw new OrdreRefuse("Cloudex se sert du cache. Réessaie dans un moment.");
-                await Task.Run(() => Stockage.ViderCache());
-                return new Dictionary<string, object> { { "disque", await Task.Run(() => Stockage.Disque()) } };
-            };
             // Pour tout le monde : la place prise sur ce PC.
             ordres["placeLire"] = a => VuePlace();
+            // « id » est déjà pris : le serveur de la page.
             ordres["placeLiberer"] = async a =>
             {
-                Refuser(await Liberer(Json.Texte(a, "id") ?? "", true, Json.Vrai(a, "malgre")));
+                Refuser(await Liberer(Json.Texte(a, "place") ?? "", true, Json.Vrai(a, "malgre")));
                 return await VuePlace();
             };
             foreach (var nom in new[] { "placeLire", "placeLiberer" }) ordresSansServeur.Add(nom);
@@ -151,7 +139,7 @@ namespace Cloudex
                 PlusTard(1, () => MontrerLocale(ecran));
                 return Fait();
             };
-            foreach (var nom in new[] { "stockageLire", "stockageJours", "stockageReconnecter", "stockageVider", "ouvrirIci" })
+            foreach (var nom in new[] { "stockageLire", "stockageReconnecter", "ouvrirIci" })
             {
                 ordresSansServeur.Add(nom);
                 ordresSi[nom] = () => StockageVisible;
@@ -326,8 +314,7 @@ namespace Cloudex
 
         async Task<Dictionary<string, object>> VuePlace()
         {
-            bool cache = EstAdmin && StockageVisible;
-            return await Task.Run(() => new Dictionary<string, object> { { "disque", Stockage.Disque() }, { "serveurs", Place.SurCePc().ToArray() }, { "cacheSeVide", cache } });
+            return await Task.Run(() => new Dictionary<string, object> { { "disque", Stockage.Disque() }, { "ici", Place.SurCePc().ToArray() } });
         }
 
         bool liberationEnCours;
@@ -337,6 +324,12 @@ namespace Cloudex
         // que ce PC ne connaît plus, dont le cloud ne dit rien.
         async Task<string> Liberer(string id, bool tout, bool malgre)
         {
+            if (id == Place.Cache)
+            {
+                if (!CacheLibre) return "Cloudex se sert du cache. Réessaie dans un moment";
+                await Task.Run(() => Stockage.ViderCache());
+                return null;
+            }
             bool jeu = id == Place.JeuPalworld;
             if (!jeu && !Creation.IdValide.IsMatch(id)) return "ce serveur n'est pas sur ce PC";
             if (!PeutChanger() || serveur != null || majPluginsEnCours || retourEnCours || reglagesEnCours) return "Cloudex est occupé. Réessaie quand ce PC n'héberge pas";
@@ -408,30 +401,17 @@ namespace Cloudex
             if (!StockageVisible) throw new OrdreRefuse("Le stockage se suit seulement sur une installation à toi.");
         }
 
-        // Les trois lectures de Mon compte > Stockage, en une réponse ; chacune dit elle-même si elle a raté.
-        async Task<Dictionary<string, object>> LireStockage(int? jours)
+        // Les deux lectures du cloud de Mon compte > Stockage, en une réponse ; chacune dit elle-même si elle a raté.
+        async Task<Dictionary<string, object>> LireStockage()
         {
             ExigerStockage();
-            if (jours != null && joursEnCours) throw new OrdreRefuse("Un changement est déjà en cours.");
             var d = new Dictionary<string, object>();
-            if (jours != null) joursEnCours = true;
-            try
-            {
-                var disque = Task.Run(() => Stockage.Disque());
-                var place = Task.Run(() => Stockage.Serveurs(jours));
-                bool rate = false;
-                try { d["serveurs"] = await place; if (jours != null) Journal("[Appli] Versions des mondes gardées " + jours + " jours."); }
-                catch (AccesRefuseException) { d["erreurServeurs"] = "la clé d'admin de ce PC est refusée par le cloud"; }
-                catch (Exception ex) { d["erreurServeurs"] = ex.Message; rate = jours != null; }
-                // Changement peut-être fait quand même (réponse perdue) : relu, comme LireServeurs.
-                if (rate) try { d["serveurs"] = await Task.Run(() => Stockage.Serveurs(null)); } catch (Exception) { }
-                // Après le changement : Cloudflare compte ce qui reste.
-                try { d["cloudflare"] = await Task.Run(() => Stockage.Compteurs()); }
-                catch (Exception ex) { d["cloudflare"] = new Dictionary<string, object> { { "erreur", CompteCloudflare.Relie ? ex.Message : null } }; }
-                try { d["disque"] = await disque; }   // « pc » est pris : le Worker y met le PC qui répond
-                catch (Exception ex) { Journal("[Appli] Place sur ce PC illisible : " + ex.Message); }
-            }
-            finally { if (jours != null) joursEnCours = false; }
+            var place = Task.Run(() => Stockage.Serveurs());
+            try { d["cloudflare"] = await Task.Run(() => Stockage.Compteurs()); }
+            catch (Exception ex) { d["cloudflare"] = new Dictionary<string, object> { { "erreur", CompteCloudflare.Relie ? ex.Message : null } }; }
+            try { d["serveurs"] = await place; }
+            catch (AccesRefuseException) { d["erreurServeurs"] = "la clé d'admin de ce PC est refusée par le cloud"; }
+            catch (Exception ex) { d["erreurServeurs"] = ex.Message; }
             return d;
         }
     }

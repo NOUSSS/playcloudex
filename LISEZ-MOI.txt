@@ -128,9 +128,13 @@ jeu perdues). Quand le PC coupé rouvre l'appli :
 
 SAUVEGARDES
 -----------
-Le cloud garde les 30 derniers envois, un par quart d'heure sur 2 jours et
-un par jour sur 30 jours (l'admin peut changer cette durée). Ton PC garde
-aussi le monde de tes 10 derniers arrêts.
+Le monde est dans le cloud. De quoi revenir en arrière sur les 6 dernières
+heures de jeu y reste aussi. "Réglages", "Retours en arrière" : 7 ou 30 jours,
+ou désactivés, serveur par serveur.
+
+Place prise sur ton PC : "Mon compte", "Stockage". "Libérer" enlève un monde de
+ce PC, jamais du cloud : l'appli le reprend quand tu héberges. Un monde que tu
+n'héberges plus depuis 2 semaines s'en va tout seul.
 
 Revenir en arrière (Minecraft) : "Sauvegardes", puis "Revenir ici", et tape
 le nom du serveur. Le monde recule pour tout le monde : préviens les

@@ -313,14 +313,6 @@
   .place th:first-child, .place td:first-child { width: 100%; max-width: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; }
   .place .cle { width: 12px; height: 19px; margin-right: 12px; vertical-align: middle; }
   .place small { margin-left: 8px; font-size: var(--t1); color: var(--texte-3); }
-  .garder { display: flex; align-items: center; gap: 16px; }
-  .garder .compte-note { flex: 1; }
-  .garder .bouton svg { width: 12px; height: 12px; transform: rotate(90deg); }
-  #menuJours { position: fixed; inset: auto; margin: 0; padding: 8px; width: 220px; background: var(--tableau); color: var(--texte); border: 1px solid var(--bord); border-radius: var(--r); box-shadow: var(--ombre); }
-  #menuJours button { display: flex; align-items: center; gap: 12px; width: 100%; height: 36px; padding: 0 8px; border: 0; border-radius: var(--r); background: none; text-align: left; }
-  #menuJours button:hover, #menuJours button:focus-visible { background: var(--survol); }
-  #menuJours small { margin-left: auto; font-size: var(--t1); color: var(--texte-2); }
-  #menuJours svg { width: 14px; height: 14px; flex: none; }
   .disque { display: flex; height: 12px; overflow: hidden; background: var(--puits); border-radius: 2px; }
   .legende { display: flex; flex-wrap: wrap; gap: 8px 20px; min-height: 20px; }
   .legende span { display: inline-flex; align-items: center; gap: 8px; }
@@ -1265,7 +1257,6 @@
 
 <div id="menuDomaine" class="menu-domaine liste-domaines" popover aria-label="Domaine de l’adresse"></div>
 <div id="menuSite" class="menu-domaine liste-domaines" popover aria-label="Domaine du site"></div>
-<div id="menuJours" popover aria-label="Jours de versions gardés"></div>
 <div class="modal" id="creation" hidden>
   <div class="dialog large" role="dialog" aria-modal="true" aria-labelledby="creaTitre">
     <h3 id="creaTitre">Créer un serveur</h3>
@@ -2632,7 +2623,7 @@
 
   // Mon compte > Stockage. L'appli (Stockage.cs) répond en trois fois :
   // { type: "stockage", cloudflare: { mondes, envois, lectures, appels } | { erreur } },
-  // { serveurs: { jours, choix, serveurs: [{ id, nom, supprime, monde, versions: { jours: octets } }] } } et { pc }.
+  // { serveurs: { jours, serveurs: [{ id, nom, supprime, monde, retours, versions: { jours: octets } }] } } et { pc }.
   // R2 : 10 Go gratuits, puis 0,0185 $ par Go commencé et par mois (tarif du 1er janvier 2027).
   const GRATUIT = 10e9, PRIX_GO = 0.0185;
   let sto = {};
@@ -2666,21 +2657,14 @@
     note.hidden = !texte;
     note.replaceChildren(texte, ...(texte ? [nouveauBouton("lien", "libérer de la place", ouvrirStockage), "."] : []));
   }
-  // Un cran pas encore compté (on vient d'en garder plus) vaut le cran d'avant.
-  const versionsDe = (s, j) => { const crans = Object.keys(s.versions || {}).map(Number).filter((c) => c <= j); return crans.length ? s.versions[Math.max(...crans)] : 0; };
-  const libere = (j) => sto.serveurs.serveurs.reduce((n, s) => n + versionsDe(s, sto.serveurs.jours) - versionsDe(s, j), 0);
+  // Les crans se cumulent : le plus grand compte tout.
+  const versionsDe = (s) => Math.max(0, ...Object.values(s.versions || {}));
   function recevoirStockage(m) {
     if ("cloudflare" in m) { sto.cloudflare = m.cloudflare; sto.reconnexion = false; }
-    if ("serveurs" in m) { sto.serveurs = m.serveurs; sto.erreur = null; sto.change = null; sto.lus = true; }
-    if (m.erreurServeurs) { if (!sto.serveurs || (sto.avant && sto.avant.jours !== sto.serveurs.jours)) sto.avant = null; sto.erreur = m.erreurServeurs; sto.change = null; sto.lus = true; }
+    if ("serveurs" in m) { sto.serveurs = m.serveurs; sto.erreur = null; sto.lus = true; }
+    if (m.erreurServeurs) { sto.erreur = m.erreurServeurs; sto.lus = true; }
     if (m.pc) { sto.pc = m.pc; sto.vide = false; }
     afficherStockage();
-  }
-  function changerJours(j) {
-    const envoi = () => { sto.avant = { jours: j, total: (sto.cloudflare || {}).mondes || 0, libere: Math.max(0, libere(j)) }; sto.change = j; sto.erreur = null; afficherStockage(); envoyer({ action: "stockageJours", jours: j }); };
-    if (j >= sto.serveurs.jours) { envoi(); return; }
-    ouvrirModal({ titre: "Garder " + j + " jours de versions ?", texte: "Celles de plus de " + j + " jours sont effacées pour de bon, sur tous tes serveurs. Les mondes actuels ne changent pas.",
-      boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Effacer " + go(libere(j)), style: "danger", action: envoi }] });
   }
   function afficherStockage() {
     // Avant la réponse de Cloudflare, le total que l’appli suit déjà : l’alerte n’arrive pas après coup.
@@ -2700,21 +2684,11 @@
       }
     } else if (t > GRATUIT * .8) {
       alerte.append(elt("h2", "", t > GRATUIT ? "Ton stockage Cloudflare dépasse les 10 Go gratuits" : "Ton stockage Cloudflare approche des 10 Go gratuits"));
-      const gros = p && p.serveurs.slice().sort((a, b) => versionsDe(b, p.jours) - versionsDe(a, p.jours))[0];
+      const gros = p && p.serveurs.slice().sort((a, b) => versionsDe(b) - versionsDe(a))[0];
       // Plus gardé, mais pas encore effacé (un hôte envoyait son monde, ménage à refaire) ou pas encore compté par Cloudflare.
-      const attente = !p || sto.change != null ? 0 : Math.max(p.serveurs.reduce((n, s) => n + (s.attente || 0) + versionsDe(s, Infinity) - versionsDe(s, p.jours), 0), sto.avant ? sto.avant.libere - Math.max(0, sto.avant.total - t) : 0), reste = t - attente;
-      const phrase = (t > GRATUIT ? "Cloudflare te prend environ " + dollars(t) + " par mois. " : "") + (attente >= 1e8 ? go(attente) + " se libèrent encore, d’ici demain." : gros && versionsDe(gros, p.jours) > gros.monde ? "Ce sont surtout les anciennes versions de " + gros.nom + "." : "");
+      const attente = !p ? 0 : p.serveurs.reduce((n, s) => n + (s.attente || 0), 0);
+      const phrase = (t > GRATUIT ? "Cloudflare te prend environ " + dollars(t) + " par mois. " : "") + (attente >= 1e8 ? go(attente) + " se libèrent encore, d’ici demain." : gros && versionsDe(gros) > gros.monde ? "Ce sont surtout les retours en arrière de " + gros.nom + " : gardes-en moins dans ses réglages." : "");
       if (phrase) alerte.append(elt("p", "", phrase));
-      // D'abord le plus de jours qui rentre dans le gratuit (sinon le moins de jours), puis le cran au-dessus.
-      const choix = p && (reste > GRATUIT * .8 || attente < 1e8) ? p.choix.filter((j) => j < p.jours && libere(j) >= 1e8) : [], tient = choix.filter((j) => reste - libere(j) <= GRATUIT), premier = tient.length ? Math.max(...tient) : choix[0];
-      const r = elt("div", "boutons");
-      choix.filter((j) => j >= premier).slice(0, 2).forEach((j, i) => {
-        const b = nouveauBouton("bouton" + (i ? "" : " principal"), "Garder " + j + " jours (" + go(libere(j)) + " libérés)", () => changerJours(j));
-        b.disabled = sto.change != null;
-        r.append(b);
-      });
-      if (!sto.lus) r.style.minHeight = "32px";
-      if (r.children.length || !sto.lus) alerte.append(r);
     } else alerte.hidden = true;
 
     const jauge = (nom, n, sur, max, note) => {
@@ -2735,20 +2709,13 @@
     if (!sto.lus) { const a = elt("p", "place-attente"); a.append(elt("span", "roue"), "Calcul de la place de chaque serveur…"); a.style.minHeight = etat.serveurs.length * 40 + 76 + "px"; zone.append(a); }
     else if (p) {
       const table = elt("table", "place"), ligne = (cellules, tag) => { const tr = elt("tr"); for (const x of cellules) { const d = elt(tag || "td"); d.append(x); tr.append(d); } table.append(tr); return tr; };
-      ligne(["Serveur", "Monde", "Versions", "Total"], "th");
-      for (const s of p.serveurs.slice().sort((a, b) => b.monde + versionsDe(b, p.jours) - a.monde - versionsDe(a, p.jours))) {
-        const v = versionsDe(s, p.jours), tr = ligne([s.nom, go(s.monde), go(v), go(s.monde + v)]);
+      ligne(["Serveur", "Monde", "Retours en arrière", "Total"], "th");
+      for (const s of p.serveurs.slice().sort((a, b) => b.monde + versionsDe(b) - a.monde - versionsDe(a))) {
+        const v = versionsDe(s), tr = ligne([s.nom, go(s.monde), go(v), go(s.monde + v)]);
         tr.firstChild.insertAdjacentHTML("afterbegin", '<svg class="cle' + (s.supprime ? " inconnue" : "") + '" aria-hidden="true" style="--c:' + (s.supprime ? "var(--texte-3)" : couleurCle(s.id, etat.serveurs)) + '"><use href="#porte-cle"/></svg>');
         if (s.supprime) tr.firstChild.append(elt("small", "", "supprimé"));
       }
-      const g = elt("div", "garder"), b = nouveauBouton("bouton petit" + (sto.change != null ? " charge" : ""), "Garder " + p.jours + " jours", () => {});
-      b.id = "btnJours";
-      b.disabled = sto.change != null;
-      b.setAttribute("popovertarget", "menuJours");
-      b.insertAdjacentHTML("beforeend", icone("i-chevron"));
-      g.append(elt("p", "compte-note", "Les versions servent à revenir en arrière. En garder moins de jours libère de la place."), b);
-      g.style.marginTop = "12px";
-      zone.append(table, g);
+      zone.append(table);
     } else if (!sto.erreur) zone.append(elt("p", "compte-note", "Le détail par serveur arrive avec la prochaine mise à jour de ton cloud."));
     if (sto.erreur) zone.append(elt("p", "aide err", "Place des serveurs : " + sto.erreur + "."));
 
@@ -2769,24 +2736,6 @@
       legende.append(s);
     }
   }
-  // Sous le bouton, ou au-dessus s'il manque de place ; il le suit quand la page bouge.
-  function placerMenuJours() {
-    const r = $("btnJours").getBoundingClientRect(), haut = innerHeight - r.bottom < 220;
-    Object.assign($("menuJours").style, { left: r.right - 220 + "px", top: haut ? "auto" : r.bottom + 4 + "px", bottom: haut ? innerHeight - r.top + 4 + "px" : "auto" });
-  }
-  $("menuJours").addEventListener("beforetoggle", (ev) => {
-    if (ev.newState !== "open") return;
-    const menu = $("menuJours"), p = sto.serveurs;
-    menu.replaceChildren(...p.choix.map((j) => {
-      const b = nouveauBouton("", j + " jours", () => { menu.hidePopover(); if (j !== p.jours) changerJours(j); });
-      if (j < p.jours) b.append(elt("small", "", "libère " + go(libere(j))));
-      if (j === p.jours) { b.setAttribute("aria-current", "true"); b.insertAdjacentHTML("beforeend", '<small></small>' + icone("i-check")); }
-      return b;
-    }));
-    placerMenuJours();
-  });
-  for (const [cible, geste] of [[$("vueCompte"), "scroll"], [window, "resize"]])
-    cible.addEventListener(geste, () => { if ($("btnJours") && $("menuJours").matches(":popover-open")) placerMenuJours(); });
   function logoAgent(a, petit) {
     const c = "logo-agent" + (petit ? " petit" : "");
     if (a.logo && a.logo.d) return '<svg class="' + c + '" viewBox="0 0 24 24" role="img" aria-label="' + esc(a.nom) + '"><path fill="' + esc(a.logo.couleur) + '" d="' + esc(a.logo.d) + '"/></svg>';
@@ -4144,7 +4093,7 @@
     $("codeAcces").textContent = lienInvitation(e.site && "https://" + e.site + "/" + e.serveur.id, e.serveur.code) || "—";
     document.querySelector('[data-copie="codeAcces"]').disabled = !e.serveur.code;
     if ($("feuille").hidden) return;
-    $("dossierTexte").textContent = e.mode === "moi" ? "Tu héberges en ce moment" : e.sauvegarde ? "Copie du " + e.sauvegarde : "Ce PC n’a jamais hébergé";
+    $("dossierTexte").textContent = e.mode === "moi" ? "Tu héberges en ce moment" : e.sauvegarde ? "Copie du " + e.sauvegarde : "Aucune copie sur ce PC";
     $("btnDossier").hidden = !e.sauvegarde && e.mode !== "moi";
     if (reglagesEnvoi && reglagesPour !== e.serveur.id) { reglagesEnvoi = 0; voulus = {}; }   // un autre serveur s'affiche entre-temps
     if (estPal(e)) { $("reglagesNote").hidden = true; return; }

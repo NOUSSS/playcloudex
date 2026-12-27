@@ -243,10 +243,8 @@ class EssaiInstallation : EssaiCommun
         string muet = creer();
         Cas("cloud qui ne répond toujours pas : dit clairement (" + muet + ")", muet.StartsWith("ERREUR ton cloud ne répond pas encore"));
         Regler("{\"pasEncore\":0}");
-        rendu = appeler(stockage, "Serveurs", new object[] { null });
-        bool jamais = De(rendu, "date") != null && Convert.ToInt32(De(rendu, "jours")) == 30;
-        rendu = appeler(stockage, "Serveurs", new object[] { 7 });
-        Cas("stockage : jamais compté, compté tout de suite ; puis 7 jours gardés", jamais && Convert.ToInt32(De(rendu, "jours")) == 7 && ((string)Etat()["registre"]).Contains("\"garderJours\":7"));
+        rendu = appeler(stockage, "Serveurs", new object[0]);
+        Cas("stockage : jamais compté, compté tout de suite", De(rendu, "date") != null);
 
         // ---- le site sur un domaine de la personne (AdresseSite)
         var adresseSite = exe.GetType("Cloudex.AdresseSite");
