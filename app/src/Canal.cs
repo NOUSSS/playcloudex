@@ -643,11 +643,9 @@ namespace Cloudex
             {
                 Ordre ordre;
                 if (!LesOrdres().TryGetValue(nom, out ordre)) throw new OrdreRefuse("Mets Cloudex à jour sur ce PC.", "version");
-                if (!ordresSansServeur.Contains(nom))
-                {
-                    await RelirePourOrdre(id);
-                    await AfficherPourOrdre(id);
-                }
+                bool affiche = !ordresSansServeur.Contains(nom);
+                if (affiche ? PeutChanger() : nom == "inviter") await RelirePourOrdre(id);   // « inviter » marche aussi pendant une partie
+                if (affiche) await AfficherPourOrdre(id);
                 string droit;
                 if (DroitsDesOrdres.TryGetValue(nom, out droit)) ExigerDroit(droit);
                 if (OrdresAvecAccord.Contains(nom)) await ExigerConfiance();
@@ -675,7 +673,7 @@ namespace Cloudex
         {
             var s = MesServeurs.Trouver(id);
             Tuple<DateTime, Dictionary<string, object>> connu;
-            if (s == null || (actuel != null && actuel.Id == id) || !PeutChanger()) return;
+            if (s == null || (actuel != null && actuel.Id == id)) return;
             if (derniersEtats.TryGetValue(id, out connu) && DateTime.Now - connu.Item1 < TimeSpan.FromSeconds(30)) return;
             Task lecture;
             if (!relectures.TryGetValue(id, out lecture) || lecture.IsCompleted) relectures[id] = lecture = LirePourOrdre(s);
