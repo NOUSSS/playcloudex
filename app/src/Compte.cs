@@ -1,11 +1,12 @@
 // Mon compte : la phrase qui laisse un agent IA lire les serveurs du compte (Worker « cloudex-mcp »,
 // worker/mcp.js). Créée à la première ouverture, gardée dans app\moi.json, jamais affichée ailleurs. L'appli
-// y range les codes de ses serveurs ; tapée à la place d'un code sur un PC réinstallé, elle les ramène tous.
+// y range les codes de ses serveurs ; tapée à la place d'un code sur un PC réinstallé, elle les ramène tous. Sur le même PC, pas besoin de la taper (BoitePc).
 
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -43,6 +44,60 @@ namespace Cloudex
         public static object[] Codes()
         {
             return MesServeurs.Liste.Where(s => !string.IsNullOrEmpty(s.Code)).Select(s => (object)s.Code).Distinct().ToArray();
+        }
+
+        // Cette session Windows, pour ce cloud seulement : le même après une réinstallation de Cloudex, un autre après celle de Windows. Le cloud
+        // reçoit l'identifiant et la phrase chiffrée, jamais de quoi la lire. null : Windows ne dit pas le sien.
+        static byte[] SecretPc(string usage)
+        {
+            string guid = null, qui = null;
+            try { using (var w = System.Security.Principal.WindowsIdentity.GetCurrent()) qui = w.User == null ? null : w.User.Value; }
+            catch (Exception) { }   // sans elle, ce PC n'est pas reconnu, et rien d'autre ne change
+            try { guid = Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Cryptography", "MachineGuid", null) as string; }
+            catch (System.Security.SecurityException) { }
+            catch (System.IO.IOException) { }
+            if (string.IsNullOrEmpty(guid) || string.IsNullOrEmpty(qui) || Base == null) return null;
+            using (var h = new HMACSHA256(Encoding.UTF8.GetBytes("cloudex-pc|" + guid.ToLowerInvariant() + "|" + qui))) return h.ComputeHash(Encoding.UTF8.GetBytes(usage + "|" + Base));
+        }
+
+        public static string IdPc() { var s = SecretPc("id"); return s == null ? null : BitConverter.ToString(s).Replace("-", "").ToLowerInvariant(); }
+
+        // Le champ « pc » d'une synchro.
+        public static Dictionary<string, object> BoitePc(string phrase)
+        {
+            byte[] cle = SecretPc("cle");
+            if (cle == null || !EstPhrase(phrase)) return null;
+            using (var aes = Aes.Create())
+            {
+                aes.Key = cle;
+                byte[] clair = Encoding.UTF8.GetBytes(phrase);
+                using (var c = aes.CreateEncryptor())
+                    return new Dictionary<string, object> { { "id", IdPc() }, { "boite", Convert.ToBase64String(aes.IV.Concat(c.TransformFinalBlock(clair, 0, clair.Length)).ToArray()) } };
+            }
+        }
+
+        // La phrase d'une boîte de ce PC, ou null.
+        public static string OuvrirBoite(string boite)
+        {
+            byte[] cle = SecretPc("cle");
+            if (cle == null || boite == null) return null;
+            try
+            {
+                byte[] b = Convert.FromBase64String(boite);
+                if (b.Length < 32) return null;
+                using (var aes = Aes.Create())
+                {
+                    aes.Key = cle;
+                    aes.IV = b.Take(16).ToArray();
+                    using (var c = aes.CreateDecryptor())
+                    {
+                        string phrase = Encoding.UTF8.GetString(c.TransformFinalBlock(b, 16, b.Length - 16));
+                        return EstPhrase(phrase) ? phrase : null;
+                    }
+                }
+            }
+            catch (FormatException) { return null; }
+            catch (CryptographicException) { return null; }
         }
 
         // Une phrase de compte (4 mots, jamais de chiffre) plutôt qu'un code d'accès (3 groupes de 4).
