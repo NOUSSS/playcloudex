@@ -439,7 +439,7 @@
     let tour = 0;
     const guet = setInterval(async () => {
       const h = (S.donnees() || {}).hebergeur;
-      if (suivi !== "ailleurs" && heberge && h && (visiteur || suivi)) return quitter("ailleurs", h.pseudo + " héberge", el("p", { texte: suivi ? "Tout se suit dans la fenêtre Cloudex. " + FERMER : FERMER }));
+      if (suivi !== "ailleurs" && heberge && h) return quitter("ailleurs", h.pseudo + " héberge", el("p", { texte: suivi ? "Tout se suit dans la fenêtre Cloudex. " + FERMER : FERMER }));
       if (suivi) return;
       if (ecran === "bloque" && pcEnMaj()) montrer("ouvre");   // il est venu tard, et se met à jour
       if (ecran === "ouvre" && f.querySelector(".po-etapes")) { etapes(); if (++attend >= PATIENCE) montrer("bloque"); }
