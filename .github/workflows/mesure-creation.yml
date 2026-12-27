@@ -13,24 +13,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        quoi: [cas, mesure]
+        quoi: [cas, mesure1, mesure2, mesure3]
     name: ${{ matrix.quoi }}
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 8
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - name: Préparer
+        env:
+          ANCIEN: e730874021e5410f4afab0f26ad2dd8acd45a2e7
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
           $t = "$env:RUNNER_TEMP\t"; $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'; $src = "$env:GITHUB_WORKSPACE\app\src"
           function PC($exe, $r, $port, $neuf, $qui, [bool]$vrai) {
-            New-Item -ItemType Directory -Force "$r\app\serveurs\essai", "$r\serveurs\essai" | Out-Null; Copy-Item $exe "$r\Cloudex.exe"; Copy-Item "$t\banc.exe" $r; Copy-Item "$t\zip\Cloudex\app\*" "$r\app" -Recurse
+            New-Item -ItemType Directory -Force "$r\app\serveurs\essai", "$r\serveurs\essai" | Out-Null; Copy-Item $exe "$r\Cloudex.exe"; Copy-Item "$t\banc.exe" $r; Copy-Item "$t\zip\Cloudex\app\bin\*.dll" $r; Copy-Item "$t\zip\Cloudex\app\*" "$r\app" -Recurse
             if (-not $vrai) { Remove-Item "$r\app\java" -Recurse; New-Item -ItemType Directory "$r\app\java\bin" | Out-Null; Copy-Item "$t\java.exe" "$r\app\java\bin" }
             $e = @{ "app\version-appli.txt" = '100'; "app\serveurs\essai\reste-allume.txt" = ''; "app\connexion.txt" = "url=http://127.0.0.1:$port"; "app\moi.json" = "{`"pseudo`":`"$qui`"}"; "app\serveurs.json" = '{"dernier":"essai","serveurs":[{"id":"essai","nom":"Essai","code":"ESSAI"}]}' }
             foreach ($k in $e.Keys) { [IO.File]::WriteAllText("$r\$k", $e[$k]) }
@@ -43,7 +45,7 @@ jobs:
           $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
           $t = "$env:RUNNER_TEMP\t"; $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'; $src = "$env:GITHUB_WORKSPACE\app\src"
           function PC($exe, $r, $port, $neuf, $qui, [bool]$vrai) {
-            New-Item -ItemType Directory -Force "$r\app\serveurs\essai", "$r\serveurs\essai" | Out-Null; Copy-Item $exe "$r\Cloudex.exe"; Copy-Item "$t\banc.exe" $r; Copy-Item "$t\zip\Cloudex\app\*" "$r\app" -Recurse
+            New-Item -ItemType Directory -Force "$r\app\serveurs\essai", "$r\serveurs\essai" | Out-Null; Copy-Item $exe "$r\Cloudex.exe"; Copy-Item "$t\banc.exe" $r; Copy-Item "$t\zip\Cloudex\app\bin\*.dll" $r; Copy-Item "$t\zip\Cloudex\app\*" "$r\app" -Recurse
             if (-not $vrai) { Remove-Item "$r\app\java" -Recurse; New-Item -ItemType Directory "$r\app\java\bin" | Out-Null; Copy-Item "$t\java.exe" "$r\app\java\bin" }
             $e = @{ "app\version-appli.txt" = '100'; "app\serveurs\essai\reste-allume.txt" = ''; "app\connexion.txt" = "url=http://127.0.0.1:$port"; "app\moi.json" = "{`"pseudo`":`"$qui`"}"; "app\serveurs.json" = '{"dernier":"essai","serveurs":[{"id":"essai","nom":"Essai","code":"ESSAI"}]}' }
             foreach ($k in $e.Keys) { [IO.File]::WriteAllText("$r\$k", $e[$k]) }
@@ -55,8 +57,8 @@ jobs:
           '@)
           New-Item -ItemType Directory -Force $t | Out-Null
           & "$src\publier-github.ps1" -Sortie "$t\v"; Expand-Archive "$t\v\Cloudex.zip" "$t\zip"; & "$src\compiler.ps1" -Sortie "$t\apres.exe"
-          git worktree add "$t\main" HEAD~2; if ($LASTEXITCODE) { throw 'ancien code absent' }; New-Item -ItemType Directory -Force "$t\main\app\bin" | Out-Null; Copy-Item app\bin\* "$t\main\app\bin" -Recurse -Force; & "$t\main\app\src\compiler.ps1" -Sortie "$t\avant.exe"
-          $u = [Text.UTF8Encoding]::new($false); foreach ($f in 'banc.cs', 'java.cs', 'worker.mjs') { $x = [IO.File]::ReadAllText($env:GITHUB_WORKSPACE + '\.github\workflows\mesure-creation.yml'); $x = ($x -split "# <$f>`n")[1]; $x = ($x -split " *# </$f>")[0]; [IO.File]::WriteAllText("$t\$f", ($x -replace '(?m)^    # ?', ''), $u) }
+          git worktree add "$t\main" $env:ANCIEN; if ($LASTEXITCODE) { throw 'ancien code absent' }; New-Item -ItemType Directory -Force "$t\main\app\bin" | Out-Null; Copy-Item app\bin\* "$t\main\app\bin" -Recurse -Force; & "$t\main\app\src\compiler.ps1" -Sortie "$t\avant.exe"
+          $u = [Text.UTF8Encoding]::new($false); foreach ($f in 'banc.cs', 'java.cs', 'worker.mjs', 'joueur.mjs', 'bilan.mjs') { $x = [IO.File]::ReadAllText($env:GITHUB_WORKSPACE + '\.github\workflows\mesure-creation.yml'); $x = ($x -split "# <$f>`n")[1]; $x = ($x -split " *# </$f>")[0]; [IO.File]::WriteAllText("$t\$f", ($x -replace '(?m)^    # ?', ''), $u) }
           & $csc /nologo /codepage:65001 /langversion:5 /platform:x64 /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.IO.Compression.dll "/out:$t\banc.exe" "$t\banc.cs"; if ($LASTEXITCODE) { throw 'banc' }
           & $csc /nologo /codepage:65001 "/out:$t\java.exe" "$t\java.cs"; if ($LASTEXITCODE) { throw 'java' }
           Get-Item "$t\avant.exe", "$t\apres.exe" | ForEach-Object { "$($_.Name) $($_.Length)" }
@@ -78,17 +80,21 @@ jobs:
             $p | Stop-Process -Force; Get-Process java -ErrorAction SilentlyContinue | Stop-Process -Force }
           if ($rates) { throw "en échec : $($rates -join ', ')" }; 'Tout est bon'
       - name: Mesure
-        if: matrix.quoi == 'mesure'
+        if: matrix.quoi != 'cas'
+        env:
+          QUOI: ${{ matrix.quoi }}
         shell: pwsh
         run: |
           . "$env:RUNNER_TEMP\commun.ps1"
-          $b = Invoke-RestMethod 'https://fill.papermc.io/v3/projects/paper/versions/26.3/builds/latest' -UserAgent 'mesure/1.0'; $j = $b.downloads.'server:default'
-          $n = "$t\neuf"; New-Item -ItemType Directory "$n\plugins" | Out-Null; Invoke-WebRequest $j.url -OutFile "$n\server.jar" -UserAgent 'mesure/1.0'; if ((Get-FileHash "$n\server.jar").Hash -ne $j.checksums.sha256) { throw 'empreinte de Paper' }
-          [IO.File]::WriteAllText("$n\eula.txt", "eula=true`n"); [IO.File]::WriteAllText("$n\plugins\NE-PAS-METTRE-A-JOUR.txt", ''); [IO.File]::WriteAllText("$n\ops.json", '[]'); [IO.File]::WriteAllText("$n\server.properties", "server-port=25005`n")
-          Push-Location $n; 'stop' | & "$t\zip\Cloudex\app\java\bin\java.exe" -Xmx2G -jar server.jar nogui | Select-Object -Last 3; Pop-Location; Remove-Item "$n\logs" -Recurse -ErrorAction SilentlyContinue
-          "serveur neuf : {0:0.0} Mo" -f ((Get-ChildItem $n -Recurse -File | Measure-Object Length -Sum).Sum / 1e6)
-          $env:RESEAU = 'rtt=50&r2=50&debit=2500000'; $port = 22000
-          foreach ($i in 1..3) { foreach ($v in 'avant', 'apres') { Write-Host "=== $v"; $port++; $p = Nuage $port; $w = "$t\m$port"; PC "$t\$v.exe" $w $port $n 'Tom' $true; Banc $w $port 'mesure'; $p | Stop-Process -Force } }
+          $n = "$t\neuf"; New-Item -ItemType Directory "$n\plugins" | Out-Null; $h = '1d70b1dab9cf4a6de615209a536f3a45a2186240253c428213ce2188ab95e5f7'
+          Invoke-WebRequest "https://fill-data.papermc.io/v1/objects/$h/paper-26.1.2-74.jar" -OutFile "$n\server.jar" -UserAgent 'mesure/1.0'; if ((Get-FileHash "$n\server.jar").Hash -ne $h) { throw 'empreinte de Paper' }
+          $e = @{ 'eula.txt' = "eula=true`n"; 'plugins\NE-PAS-METTRE-A-JOUR.txt' = ''; 'ops.json' = '[]'; 'server.properties' = "server-port=25565`nonline-mode=false`ngamemode=creative`n" }; foreach ($k in $e.Keys) { [IO.File]::WriteAllText("$n\$k", $e[$k]) }
+          Push-Location $n; cmd /c "(ping -n 100 127.0.0.1 >nul & echo stop) | ""$t\zip\Cloudex\app\java\bin\java.exe"" -Xmx2G -jar server.jar nogui" | Select-Object -Last 2; Pop-Location; Remove-Item "$n\logs" -Recurse -ErrorAction SilentlyContinue
+          "serveur neuf : {0:0.0} Mo, {1} cœurs" -f ((Get-ChildItem $n -Recurse -File | Measure-Object Length -Sum).Sum / 1e6), $env:NUMBER_OF_PROCESSORS
+          New-Item -ItemType Directory "$t\npm" | Out-Null; Push-Location "$t\npm"; npm install --no-save --ignore-scripts --no-audit --no-fund minecraft-protocol@1.68.0 | Out-Host; Pop-Location; $env:MODULES = "$t\npm\"
+          $env:RESEAU = 'rtt=50&r2=50&debit=1250000'; $env:APRES = '45'; $port = 22000; $ordre = @('avant', 'apres'); if ($env:QUOI -eq 'mesure2') { $ordre = @('apres', 'avant') }
+          foreach ($v in $ordre) { Write-Host "=== $v"; $port++; $p = Nuage $port; $w = "$t\m$port"; PC "$t\$v.exe" $w $port $n 'Tom' $true; $q = Start-Process node "$t\joueur.mjs 127.0.0.1 25565 $w\joueur.txt" -PassThru -NoNewWindow
+            Banc $w $port 'jouer'; Copy-Item "$w\serveurs\essai\logs\latest.log" "$w\serveur.log"; node "$t\bilan.mjs" $w; $p, $q | Stop-Process -Force -ErrorAction SilentlyContinue; Get-Process java -ErrorAction SilentlyContinue | Stop-Process -Force }
           if ($rates) { throw 'en échec' }
 # <banc.cs>
     # // La vraie fenêtre de Cloudex sous mono, contre le vrai Worker local : premier hébergement d'un serveur neuf et ses pannes.
@@ -121,6 +127,10 @@ jobs:
     #       if(cas=="mesure"){ B("/essai/reglages?"+Environment.GetEnvironmentVariable("RESEAU")); B("/essai/compte?zero=1"); S0.Start(); A("Demarrer"); await Att("ligne",Ligne,300); double t=S0.Elapsed.TotalSeconds; long g=Gen();
     #         Console.WriteLine("LIGNE {0:0.0} s, génération {1}",t,g); await Att("envoi",()=>!(bool)G("synchroEnCours"),300); double e=S0.Elapsed.TotalSeconds; Console.WriteLine("CLOUD {0:0.0} s, monté {1:0.0} Mo",Math.Max(t,e),Convert.ToDouble(B("/essai/compte")["recus"])/1e6);
     #         B("/essai/reglages?rtt=0"); foreach(var l in ((IEnumerable<string>)G("historique")).Where(x=>x.Contains("Durées"))) Console.WriteLine("  "+l); await (Task)A("Arreter",null,false); await Att("arret",Arretee,60); Entier("mesure"); if(Environment.GetEnvironmentVariable("V")!=null) Journal(); Environment.Exit(ko); }
+    #       if(cas=="jouer"){ // un joueur est là pendant l'envoi : « tick query » toutes les 3 s jusqu'à $APRES s après la fin
+    #         B("/essai/reglages?"+Environment.GetEnvironmentVariable("RESEAU")); S0.Start(); A("Demarrer"); if(!await Att("ligne",Ligne,300)){ Journal(); Environment.Exit(1); } Action<string> dire=x=>{ Console.WriteLine("{0} {1:0.0} s",x,S0.Elapsed.TotalSeconds); File.AppendAllText("reperes.txt",(DateTime.UtcNow-new DateTime(1970,1,1)).TotalMilliseconds.ToString("0")+" "+x+"\n"); }; dire("LIGNE"); double ligne=S0.Elapsed.TotalSeconds; int court=int.Parse(Environment.GetEnvironmentVariable("COURT")??"0");
+    #         bool fini=false; var fin=DateTime.MaxValue; while(DateTime.Now<fin&&Ligne()){ if(!fini&&Gen()>0&&!(bool)G("synchroEnCours")){ fini=true; dire("ENVOYE"); fin=DateTime.Now.AddSeconds(int.Parse(Environment.GetEnvironmentVariable("APRES")??"40")); } ((StreamWriter)G("entreeServeur")).WriteLine("tick query"); ((StreamWriter)G("entreeServeur")).WriteLine("execute as Joueur at @s run tp @s ~20 ~ ~"); await Task.Delay(3000); if(court>0&&(S0.Elapsed.TotalSeconds-ligne)>court){ dire("COURT"); Console.WriteLine("  monté {0:0.0} Mo",Convert.ToDouble(B("/essai/compte")["recus"])/1e6); Environment.Exit(0); } }
+    #         Cas("toujours en ligne",Ligne()); dire("FIN"); foreach(var l in ((IEnumerable<string>)G("historique")).Where(x=>x.Contains("Durées de l'envoi")||x.Contains("cadence"))) Console.WriteLine("  "+l); if(Environment.GetEnvironmentVariable("V")!=null) Journal(); await (Task)A("Arreter",null,false); await Att("arret",Arretee,90); Entier("jouer"); Environment.Exit(ko); }
     #       if(cas=="ami"){ A("Demarrer"); await Task.Delay(500); await Att("fin",Arretee,40); Console.WriteLine("  l'ami lit : "+G("detail")); Cas("l'ami ne lance rien",G("serveur")==null); S("finAnnulation",DateTime.MinValue); S("malgreCoupure",true); Console.WriteLine("  il confirme quand même");
     #          // ancienne ou nouvelle appli d'un pote, sans monde, sur un serveur jamais arrivé au cloud
     #         A("Demarrer"); await Task.Delay(500); await Att("fin",Arretee,40); Console.WriteLine("  l'ami lit : "+G("detail")); Cas("l'ami ne lance rien",G("serveur")==null); Cas("rien publié",Gen()==0); if(ko>0) Journal(); Environment.Exit(ko); }
@@ -158,7 +168,7 @@ jobs:
     #     Environment.Exit(ko);
     #   }
     #   [STAThread] static void Main(string[] a){
-    #     Console.OutputEncoding=new System.Text.UTF8Encoding(false); var asm=Assembly.LoadFrom(a[0]); Func<string,Type> Y=n=>asm.GetType("Cloudex."+n,true); tf=Y("FenetrePrincipale"); dossier=a[1]; url="http://127.0.0.1:"+a[2]; cas=a[3];
+    #     Console.OutputEncoding=new System.Text.UTF8Encoding(false); var asm=Assembly.LoadFrom(a[0]); Func<string,Type> Y=n=>asm.GetType("Cloudex."+n,true); tf=Y("FenetrePrincipale"); dossier=a[1]; url="http://"+(Environment.GetEnvironmentVariable("HOTE")??"127.0.0.1")+":"+a[2]; cas=a[3];
     #     ServicePointManager.DefaultConnectionLimit=16; ServicePointManager.Expect100Continue=false; ServicePointManager.UseNagleAlgorithm=false; System.Threading.ThreadPool.SetMinThreads(24,24);
     #     Y("Connexion").GetMethod("Charger",T).Invoke(null,null); Y("Connexion").GetField("Url").SetValue(null,url);
     #     var o=Activator.CreateInstance(Y("Options"),new object[]{new[]{"x","--sans-adresse","--site-essai=1"}}); Y("Options").GetField("Lien").SetValue(o,"cloudex://fond/essai");
@@ -217,7 +227,8 @@ jobs:
     # const code = (await (await appeler("/admin/serveurs", { headers: { "x-admin": "admin-essai" } })).json()).serveurs.essai.code;
     # const neuves = new WeakSet(), prises = new Set(); let coupe = false, perdre = 0, apres = 0, refuser = 0, avance = 0; const heure = Date.now; Date.now = () => heure() + avance;
     # const s = http.createServer(async (req, res) => {
-    #   const m = []; for await (const x of req) m.push(x);
+    #   const m = []; let lus = 0; for await (const x of req) { m.push(x); lus += x.length;   // lu au débit de la ligne, tous envois confondus : l'appli attend pour écrire
+    #     if (debit && lus > 65536) { const t = Date.now(); libreA = Math.max(libreA, t) + x.length / debit * 1000; await dormir(libreA - t); } }
     #   const corps = Buffer.concat(m), url = new URL(req.url, "http://local");
     #   const dire = (j) => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(j)); };
     #   if (url.pathname === "/essai/compte") { const u = process.cpuUsage(c.cpu0), r = { ...c, cpuMs: (u.user + u.system) / 1000 }; delete r.cpu0; dire(r); if (url.searchParams.get("zero")) zero(); return; }
@@ -238,8 +249,6 @@ jobs:
     #     const la = new Set(Object.values(JSON.parse(objets.get(gens[0])).fichiers).map((f) => "essai/objets/" + f.h));
     #     for (const k of [...objets.keys()]) if (k.startsWith("essai/objets/") && !la.has(k)) objets.delete(k); for (const k of gens.slice(1)) objets.delete(k); return dire({ objets: objets.size }); }
     #   if (!neuves.has(req.socket)) { neuves.add(req.socket); c.connexions++; await dormir(3 * rtt); }   // TCP + TLS 1.2
-    #   if (debit && corps.length > 65536) {   // une petite requête passe entre les gros envois, comme sur une vraie ligne
-    #     const t = Date.now(); libreA = Math.max(libreA, t) + corps.length / debit * 1000; await dormir(libreA - t); }
     #   await dormir(rtt);
     #   const cle = req.method + " " + url.pathname.replace(/[0-9a-f]{64}/, "H"); c.http[cle] = (c.http[cle] || 0) + 1; c.recus += corps.length;
     #   const h = new Headers(); for (const [n, v] of Object.entries(req.headers)) if (typeof v === "string") h.set(n, v);
@@ -251,5 +260,32 @@ jobs:
     #   const b = Buffer.from(await rep.arrayBuffer()); c.rendus += b.length; c.statuts[rep.status] = (c.statuts[rep.status] || 0) + 1;
     #   if (aval) { const t = Date.now(); libreB = Math.max(libreB, t) + b.length / aval * 1000; await dormir(libreB - t); }
     #   res.writeHead(rep.status, Object.fromEntries(rep.headers)); res.end(b);
-    # }); s.on("connection", (p) => { prises.add(p); p.on("close", () => prises.delete(p)); p.on("error", () => {}); }); s.keepAliveTimeout = 90000; s.listen(Number(port), "127.0.0.1", () => console.log("prêt"));
+    # }); s.on("connection", (p) => { prises.add(p); p.on("close", () => prises.delete(p)); p.on("error", () => {}); }); s.keepAliveTimeout = 90000; s.listen(Number(port), process.env.HOTE || "127.0.0.1", () => console.log("prêt"));
 # </worker.mjs>
+# <joueur.mjs>
+    # // joueur.mjs <hôte> <port> <journal> : un joueur (protocole 26.1, par ViaVersion) marche tout droit ; ping du jeu toutes les 100 ms, dans sa propre connexion.
+    # import { createRequire } from "node:module"; import fs from "node:fs"; const mc = createRequire(process.env.MODULES || "/tmp/chasse/envoi-bot/node_modules/mineflayer/")("minecraft-protocol");
+    # const [hote, port, journal] = process.argv.slice(2); const f = fs.openSync(journal, "w"); let essais = 0;
+    # const noter = (...x) => fs.writeSync(f, Date.now() + " " + x.join(" ") + "\n");
+    # function entrer() {
+    #   const c = mc.createClient({ host: hote, port: +port, username: "Joueur", version: process.env.VERSION || "26.1", auth: "offline", keepAlive: true, checkTimeoutInterval: 60000 }); let pos, n = 0, ouvert = true; const d = Date.now(), partis = new Map();
+    #   const fin = (r) => { if (!ouvert) return; ouvert = false; clearInterval(t); if (pos) { noter("sorti", r); console.log("sorti", r); process.exit(1); } if (++essais > 400) process.exit(1); setTimeout(entrer, 1000); };
+    #   c.on("error", (e) => fin(e.message)); c.on("end", fin); c.on("kick_disconnect", (p) => console.log(JSON.stringify(p).slice(0, 300)));
+    #   c.on("position", (p) => { if (!pos) { c.write("abilities", { flags: 2 }); noter("entre", Date.now() - d); console.log("entré en", Date.now() - d, "ms"); } pos = { x: p.x, y: p.y, z: p.z }; c.write("teleport_confirm", { teleportId: p.teleportId }); try { c.write("player_loaded", {}); } catch {} });
+    #   c.on("chunk_batch_finished", () => c.write("chunk_batch_received", { chunksPerTick: 20 }));
+    #   c.on("map_chunk", () => noter("tronçon")); c.on("update_time", () => noter("heure"));
+    #   c.on("ping_response", (p) => { const id = Number(p.id ?? p.payload), a = partis.get(id); if (a) { partis.delete(id); noter("ping", Date.now() - a); } });
+    #   const t = setInterval(() => { if (!pos) return; c.write("position", { x: pos.x, y: pos.y, z: pos.z, flags: { onGround: false, hasHorizontalCollision: false } }); try { c.write("tick_end", {}); } catch {} if (++n % 2 === 0) { partis.set(n, Date.now()); c.write("ping_request", { id: BigInt(n) }); } }, 50);
+    # }
+    # entrer();
+# </joueur.mjs>
+# <bilan.mjs>
+    # // bilan.mjs <dossier> : ping du jeu, trous et tics, pendant l'envoi et après
+    # import fs from "node:fs"; const W = process.argv[2], l = (f) => fs.readFileSync(W + "/" + f, "utf8").split("\n").filter(Boolean);
+    # const r = {}; for (const x of l("reperes.txt")) { const [t, n] = x.split(" "); r[n] = +t; } const q = (a, p) => a.length ? a.sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(p * a.length))] : NaN;
+    # const j = l("joueur.txt").map((x) => { const [t, ...m] = x.split(" "); return [+t, m[0], +m[1]]; }), e = (j.find((x) => x[1] === "entre") || [NaN])[0];
+    # console.log("entré", ((e - r.LIGNE) / 1e3).toFixed(1), "s après « en ligne », en", (j.find((x) => x[1] === "entre") || [])[2], "ms ; envoi fini", ((r.ENVOYE - r.LIGNE) / 1e3).toFixed(1), "s après « en ligne »");
+    # const jour = fs.statSync(W + "/serveur.log").mtime, tics = []; let h; for (const x of l("serveur.log")) { const m = x.match(/\[(\d\d):(\d\d):(\d\d)/); if (m) { h = new Date(jour); h.setHours(+m[1], +m[2], +m[3], 0); } const p = x.match(/P50: ([\d.]+) ?ms.*P95: ([\d.]+) ?ms.*P99: ([\d.]+)/); if (p) tics.push([+h, +p[1], +p[2], +p[3]]); }
+    # if (r.ENVOYE < e) r.ENVOYE = e; for (const [n, a, b] of [["pendant", Math.max(e, r.LIGNE) + 3000, r.ENVOYE || r.COURT], ["après", r.ENVOYE + 3000, r.FIN]]) { if (!(b > a)) continue; const s = j.filter((x) => x[0] > a && x[0] < b), p = s.filter((x) => x[1] === "ping").map((x) => x[2]), hs = s.filter((x) => x[1] === "heure").map((x) => x[0]), tr = hs.slice(1).map((x, i) => x - hs[i]), t = tics.filter((x) => x[0] > a && x[0] < b);
+    #   console.log(n.padEnd(8), "ping n=" + p.length, "p50", q(p, .5), "p95", q(p, .95), "max", q(p, 1), "| heure (1000) pire", q(tr, 1), "| tronçons/s", (s.filter((x) => x[1] === "tronçon").length / (b - a) * 1e3).toFixed(1), "| tic p50", q(t.map((x) => x[1]), .5), "p95", q(t.map((x) => x[2]), .5), "p99 pire", q(t.map((x) => x[3]), 1)); }
+# </bilan.mjs>
