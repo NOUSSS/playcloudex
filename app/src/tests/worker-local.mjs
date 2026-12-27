@@ -2,7 +2,8 @@
 // l'appli compilée (mono) : aucun réseau extérieur. Les serveurs « essai » et « palm »
 // (Palworld) sont créés au départ ; sans code ou avec « ESSAI », c'est celui du premier.
 // Routes de l'essai, en plus de celles du Worker :
-//   GET  /essai/compte        envois reçus : entiers (PUT /objet), empreintes et morceaux (différence), octets
+//   GET  /essai/compte        envois reçus : entiers (PUT /objet), empreintes et morceaux (différence), octets ;
+//                             refusMax : la plus longue réponse d'erreur du Worker, en octets
 //   POST /essai/mode?m=…      « » normal, « ancien » (Worker sans la différence), « corrompre » (un octet
 //                             des morceaux changé en route : le Worker doit refuser)
 //   POST /essai/effacer?h=…   efface un objet du serveur « essai » dans R2 ; ?cle=… n'importe quelle clé
@@ -64,7 +65,7 @@ for (const s of [{ id: "essai", nom: "Essai" }, { id: "palm", nom: "Palm", jeu: 
 const crees = (await (await appeler("/admin/serveurs", { headers: { "x-admin": "admin-essai" } })).json()).serveurs;
 const code = crees.essai.code;
 
-const compte = { entiers: 0, empreintes: 0, morceaux: 0, octets: 0 };
+const compte = { entiers: 0, empreintes: 0, morceaux: 0, octets: 0, refusMax: 0 };
 let mode = "";
 http.createServer(async (req, res) => {
   const morceaux = [];
@@ -90,6 +91,8 @@ http.createServer(async (req, res) => {
   for (const [n, v] of Object.entries(req.headers)) if (typeof v === "string") entetes.set(n, v);
   if ((entetes.get("x-code") || "ESSAI") === "ESSAI") entetes.set("x-code", code);
   const rep = await appeler(url.pathname + url.search, { method: req.method, headers: entetes, body: corps.length ? corps : undefined });
+  const rendu = Buffer.from(await rep.arrayBuffer());
+  if (!rep.ok) compte.refusMax = Math.max(compte.refusMax, rendu.length);
   res.writeHead(rep.status, Object.fromEntries(rep.headers));
-  res.end(Buffer.from(await rep.arrayBuffer()));
+  res.end(rendu);
 }).listen(Number(port), "127.0.0.1", () => console.log("prêt"));

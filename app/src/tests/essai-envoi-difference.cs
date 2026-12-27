@@ -1,7 +1,7 @@
 // Essai de l'envoi des régions par différence, sur l'exe compilé par mcs et le vrai Worker servi en local
 // (worker-local.mjs) : seuls les secteurs changés partent, et le fichier entier dans les cas où ça ne vaut
 // pas ou que le Worker refuse. Aussi : revenir à une sauvegarde gardée par différence, et un tour d'hôte
-// entier entre deux PC.
+// entier entre deux PC, et un premier envoi de 1 500 fichiers.
 // Usage (verifier.sh) : mono essai-envoi-difference.exe <Cloudex.exe> <port du Worker local> <dossier de travail>
 using System;
 using System.Collections;
@@ -120,6 +120,18 @@ class EssaiEnvoiDifference : EssaiCommun
         envoyer("premier envoi");
         var apres = compte();
         Cas("premier envoi : quatre fichiers entiers, aucune différence", ecart(avant, apres, "entiers") == 4 && ecart(avant, apres, "empreintes") == 0);
+
+        // Monde importé : le Worker répond par une erreur qui cite chaque fichier qui manque. Windows la coupe à la limite
+        // de .NET (l'envoi échoue) ; mono jamais, d'où la comparaison.
+        var importes = Enumerable.Range(0, 1500).Select(i => "world/data/importe-" + i + ".dat").ToList();
+        for (int i = 0; i < importes.Count; i++) monde[importes[i]] = Hasard(40, 100 + i);
+        avant = compte();
+        envoyer("1 500 fichiers neufs");
+        apres = compte();
+        long limite = HttpWebRequest.DefaultMaximumErrorResponseLength * 1024L, refus = Convert.ToInt64(apres["refusMax"]);
+        Cas("1 500 fichiers neufs : tous partis, et la plus longue erreur du Worker (" + refus + " octets) tient dans la limite de .NET (" + limite + ")",
+            ecart(avant, apres, "entiers") == 1500 && refus <= limite);
+        foreach (var rel in importes) { monde.Remove(rel); File.Delete(chemin(rel)); }
 
         // 2. Quelques secteurs changés et un bout ajouté : seule la différence part.
         var g = (byte[])monde[grande].Clone();

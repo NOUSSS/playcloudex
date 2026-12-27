@@ -503,6 +503,10 @@ namespace Cloudex
         // jeu tournent.
         public static readonly int Preparations = Math.Max(1, Math.Min(8, Environment.ProcessorCount / 2));
 
+        // En Ko, pour toute l'appli : .NET n'a pas de réglage par requête. Windows coupe une réponse d'erreur à 64 Ko, mono
+        // jamais, et le 409 de /monde cite chaque fichier qui manque : 67 octets pièce, 100 000 au plus (MANIFESTE_FICHIERS).
+        static Nuage() { HttpWebRequest.DefaultMaximumErrorResponseLength = 8192; }
+
         // Empreinte de la phrase du compte (X-Compte) : à qui sont les permissions. null : pas encore de compte.
         public static volatile string Compte, CompteAvant;
 
