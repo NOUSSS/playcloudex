@@ -603,6 +603,9 @@ namespace Cloudex
         // autour, car le cloud passerait ensuite devant elle. Sinon elle reste là : le rattrapage la mettra de côté.
         public bool PartieAEnvoyer(long generation)
         {
+            if (sync.EnvoiEnAttente)
+                try { sync.Reconnaitre(generation); }
+                catch (Exception ex) { sync.Journal("[Appli] Réparation : génération " + generation + " pas relue (" + ex.Message + ")."); }
             return sync.EnvoiEnAttente && !sync.IgnorerChangements && sync.Local != null && sync.Local.Generation >= generation
                 && SynchroServeur.AUnMonde(sync.Arbre.Lister().ToDictionary(k => k, k => (Fichier)null, StringComparer.OrdinalIgnoreCase))
                 && (!palworld || Palworld.SavesEntiers(sync.Ici.Dossier));

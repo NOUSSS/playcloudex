@@ -15,6 +15,20 @@ const appli = gardee(cs, "        "), worker = gardee(jeu, "");
 for (const m of ["async void MajPluginsSeule()", "async void ChangerReglages(Dictionary<string, object> message)", "async Task<string> FaireRetour(string id)", "public bool PartieAEnvoyer(long generation)"])
   appli(m, /\bsync(hro)?\.EnvoiEnAttente/, "ne teste pas synchro.EnvoiEnAttente");
 
+// « save-all flush » fige le jeu jusqu'à la dernière écriture ; sans lui, la copie prend des tronçons à moitié écrits.
+appli("async Task<bool> EnvoyerEnJeu()", /await Enregistrer\("save-all"\);(?:.|\n)*\bSecondesAvantFlush\b(?:.|\n)*await Enregistrer\("save-all flush"\)(?:.|\n)*synchro\.Preparer\(/,
+  "dans l'ordre : Enregistrer(\"save-all\"), l'attente SecondesAvantFlush, Enregistrer(\"save-all flush\"), puis synchro.Preparer");
+dire("« save-all flush »", (cs.match(/"save-all flush"/g) || []).length === 1, "il fige le jeu : une écriture du monde passe par EnvoyerEnJeu, qui le prépare");
+// Serveur neuf : le jeu se lance pendant le premier envoi, et la place n'est rendue qu'une fois tout arrivé.
+appli("async void Demarrer()", /generation == 0 && (?:.|\n)*await CommencerPremierEnvoi\(\)(?:(?!premierEnvoi)(?:.|\n))*LancerServeur\(\);/, "fait attendre le premier envoi (des jars, surtout) avant de lancer le jeu");
+appli("async Task<bool> CommencerPremierEnvoi()", /Cadence\.Joueurs = \(\) => [^;]*Etat\.EnLigne/, "ne limite plus l'envoi une fois le serveur en ligne : le ping des joueurs monte à plusieurs secondes");
+appli("async Task<bool> CommencerPremierEnvoi()", /\bpremierEnvoi = FinirPremierEnvoi\([^\n]*\);\n\s*return true;/, "attend la fin du premier envoi : le jeu attendrait avec lui");
+appli("async Task<bool> CommencerPremierEnvoi()", /\.Modde\) return null;/, "ne met plus Fabric et NeoForge à part : les joueurs n'auraient pas de mods à installer pendant l'envoi");
+appli("void SynchroniserAvantDemarrage(", /synchro\.Reconnaitre\(generation\);(?:.|\n)*synchro\.Local;/, "ne reconnaît plus un envoi de ce PC dont la réponse s'est perdue : la partie serait mise de côté");
+appli("public Manifeste Publier(", /sansReponse\.Add\(/, "ne note plus ce qu'il publie : une réponse perdue ne serait jamais reconnue");
+appli("public static void EnvoyerObjet(", /Cadence\.Attendre\(bloc\)/, "envoie sans limite pendant une partie : le ping des joueurs monte à plusieurs secondes");
+appli("async Task Liberer(bool passer, bool ajour = false)", /await premierEnvoi;\n(?:.|\n)*jeton = null;/, "rend la place avant la fin du premier envoi : le serveur ne serait que sur ce PC");
+
 // Le serveur d'un autre cloud ne lance ni ne pose rien ici sans un oui donné sur ce PC.
 for (const m of ["async void Demarrer()", "async void PrendreRelais()", "async void RevenirA(string id)", "async void Reparer(string accord)", "async void Rattraper()", "void RecevoirDAvance(DateTime t)",
   "async void SuivrePack()", "async Task<Dictionary<string, object>> PackInstaller(", "async void CacheJavaEnAttente()", "bool LancementRefuse()"])
@@ -39,8 +53,11 @@ dire("ordres du site (" + ordres.length + ")", ordres.length > 40 && ["heberger"
   perdus + " : s'il lance ou pose quelque chose d'un serveur, dans OrdresAvecAccord (Canal.cs) ; sinon dans SANS_LANCER, ici");
 const relayes = new Set([.../^const ORDRES = \{([\s\S]*?)\n\};/m.exec(readFileSync(depot + "/app/src/worker/canal.js", "utf8"))[1].matchAll(/(\w+): \{/g)].map((m) => m[1])), sourds = ordres.filter((o) => !relayes.has(o));
 dire("ordres relayés par le cloud (" + relayes.size + ")", !sourds.length, sourds + " : à ajouter à ORDRES (worker/canal.js), sinon le site répond « Ça n'existe pas encore »");
+// Une box muette n'est attendue qu'une fois au lancement.
+appli("public static Box.Ouverture Ouvrir(string proto, int externe, int interne, string ipLocale, Action<string> journal", /Task\.Run\(\(\) => OuvrirWindows\((?:.|\n)*return Box\.Ouvrir\(/, "l'objet de Windows cherche pendant que Box cherche, pas après");
+appli("async void EssayerDirect()", /await annoncer\(null\)(?:.|\n)*ConnexionDirecte\.Ouvrir\(/, "un port ouvert à la main est annoncé avant de chercher la box");
 // Programmes lancés : ceux du dossier d'un serveur après LancementRefuse, les autres sans rien y lire.
-const LANCEURS = ("LancerServeur LancerGarde Lancer PremierLancement Creer Tour LancerInstalleur LancerSteamCmd Commande OuvrirParefeu SuivreRelier OuvrirPageBox "
+const LANCEURS = ("LancerServeur ExtrairePaper CacheSain LancerGarde Lancer PremierLancement Creer Tour LancerInstalleur LancerSteamCmd Commande OuvrirParefeu SuivreRelier OuvrirPageBox "
   + "Main MessageRecu OuvrirLien OuvrirCloudflare ActionDomaine VerifierMaj LienSuivi OuvrirGroupe").split(" ");
 let methode = "";
 const lanceurs = new Set();
@@ -68,12 +85,28 @@ dire("lireBorne (mcp-monde.js)", /if \(n > max\) \{/.test(corps(lire("app/src/wo
 worker("async function lireBorne(flux, max)", /> max/, "ne s'arrête plus à max");
 worker("function lireNbt(octets, octetsGardes)", /if \(n < 0 \|\| [^\n]*throw(?:.|\n)*\+\+valeurs > NBT_VALEURS/, "une longueur négative ou un fichier sans fin doit être refusé");
 worker("function bornerAcces(a)", /garder\(a\.prevenus,(?:.|\n)*garder\(a\.nouveaux,(?:.|\n)*garder\(a\.ipsRefusees,/, "une table que des inconnus remplissent reste bornée");
+// Ce que la page tire d'un fichier est gardé sous le code qui l'a lu : LECTEURS cite toutes les fonctions par où passe une lecture.
+{
+  const lecteurs = ((/const LECTEURS = \[([^\]]*)\]/.exec(jeu) || [])[1] || "").match(/\w+/g) || [], lectures = [...jeu.matchAll(/\n( *)[^\n]* tirerDesFichiers\("[^]*?\n\1\}/g)].map((m) => m[0].slice(m[0].indexOf("tirerDesFichiers") + 16));
+  const fonctions = new Map([...jeu.matchAll(/^(?:async )?function (\w+)\([^]*?^\}|^const (\w+) = (?:async )?(?:\w+|\([^)]*\)) => (?:\{\n[^]*?^\}|.*)/gm)].map((m) => [m[1] || m[2], m[0]]));
+  for (const [ligne] of jeu.matchAll(/^const [A-Z_]+ = [\d.].*/gm)) for (const [, nom] of ligne.matchAll(/\b([A-Z_]+) = [\d.]/g)) fonctions.set(nom, "");   // les limites aussi
+  for (const [, nom] of jeu.matchAll(/^const ([A-Z_]+) = (?:Object|\{|\[)/gm)) fonctions.set(nom, "");   // et les tables
+  const oublies = [...new Set([...lectures, ...lecteurs.map((n) => fonctions.get(n) || "")].join("\n").match(/\w+/g))].filter((n) => fonctions.has(n) && !lecteurs.includes(n));
+  dire("lectures gardées par fichier (" + lectures.length + ")", lectures.length === (jeu.match(/ tirerDesFichiers\("/g) || []).length && lectures.length > 0 && lecteurs.length && !oublies.length, "ajoute à LECTEURS (cloudex-serveurs.js) : " + oublies + ", sinon la page garde des jours ce que l'ancien code avait lu");
+}
 dire("pages du site", (site.match(/\bENTETES_PAGE\b/g) || []).length === 2 && !/script-src[^"]*'unsafe-(?:inline|eval)'/.test(site), "une page part par servirPage, sans 'unsafe-inline' : ses scripts y sont permis un par un");
 
 for (const f of fichiers("site", /\.html$/)) {
   const poses = lire(f).match(/<(?!link )[a-z][^<>]*\son[a-z]+=[^<>]*/g) || [];
   dire(f + " : scripts", !poses.length, "un onclick= ne part pas (servirPage) : addEventListener, dans un <script> de la page (" + poses + ")");
 }
+
+// Serveur PvP : ce qui se bâtit avant « Done », tout le monde l'attend à chaque démarrage. Seul le lobby prend ses tronçons au monde.
+const pinceaux = [...lire("app/src/pvp/src/com/cloudex/pvp/Pvp.java").matchAll(/new Monde\.Pinceau\(\w+(?:\.\w+)*\)/g)].length;
+dire("PvP : bâti avant « Done »", pinceaux === 1, pinceaux + " pinceaux dans Pvp.java, un seul permis (le lobby) : une salle ou une arène se bâtit dans un Travaux.Lot");
+// Paper laisse 30 s pour couper avant de convertir un monde : sautées sur la copie d'un import, gardées partout ailleurs.
+dire("import d'un monde", (cs.match(/disableMigrationDelay/g) || []).length === 1 && /bool importe = SourceMinecraft != null;(?:.|\n)*\(importe \? "-Dpaper\.disableMigrationDelay=true " : ""\)/.test(corps(cs, "void PremierLancement(string temp, ListeMods mods)", "        "))
+  && /MondesSolo\.Copier\(SourceMinecraft, temp,(?:.|\n)*PremierLancement\(temp, mods\)/.test(corps(cs, "Dictionary<string, object> LancerMinecraft(", "        ")), "-Dpaper.disableMigrationDelay=true au premier lancement d'un monde importé, après sa copie, et nulle part ailleurs");
 
 // Publication : dépôt public, une PR d'inconnu lance ces workflows.
 for (const f of fichiers(".github/workflows", /\.ya?ml$/)) {

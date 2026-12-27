@@ -1,6 +1,7 @@
 // Essai des optimisations d'office : régions complétées à 4 Ko, démarrage rapide de Paper, réglages de
 // Performances, place sur le disque (Allegement, sous Windows seulement), sauvegardes par différence, mesure
-// de Palworld, pré-génération ; et un site de plugins en panne pendant une création ou un lancement.
+// de Palworld, pré-génération, appels au cloud d'une appli qui ne fait rien ; et un site de plugins en panne pendant
+// une création ou un lancement.
 // Usage : mcs -codepage:utf8 -r:System.IO.Compression.dll -r:System.IO.Compression.FileSystem.dll -r:System.Web.Extensions.dll -out:/tmp/build/essai-optimisation.exe essai-optimisation.cs
 //         mono /tmp/build/essai-optimisation.exe <Cloudex.exe>
 using System;
@@ -29,16 +30,19 @@ static class EssaiOptimisation
     static Type T(string nom) { return appli.GetType("Cloudex." + nom, true); }
     static object Appel(Type t, string nom, params object[] args)
     {
-        return Methode(t, nom, args.Length).Invoke(null, args);
+        var m = Methode(t, nom, args.Length);
+        return m.Invoke(null, args.Concat(m.GetParameters().Skip(args.Length).Select(p => p.DefaultValue)).ToArray());
     }
     static MethodInfo Methode(Type t, string nom, int parametres)
     {
-        return t.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static).First(m => m.Name == nom && m.GetParameters().Length == parametres);
+        return t.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static).First(m => m.Name == nom && m.GetParameters().Length >= parametres && m.GetParameters().Skip(parametres).All(p => p.IsOptional));
     }
     static string Sha(byte[] o) { using (var s = SHA256.Create()) return BitConverter.ToString(s.ComputeHash(o)).Replace("-", "").ToLowerInvariant(); }
 
     static int Main(string[] args)
     {
+        // Lancé à la place de Java (NouveauPaper).
+        if (args.Contains("-XX:+VerifySharedSpaces")) return File.ReadAllText(args.First(a => a.StartsWith("-XX:AOTCache=")).Substring(13)) == "cache" ? 0 : 1;
         Console.OutputEncoding = new UTF8Encoding(false);
         appli = Assembly.LoadFrom(args[0]);
         ThreadPool.SetMinThreads(24, 24);   // comme l'appli (Program.Main)
@@ -53,6 +57,7 @@ static class EssaiOptimisation
             Mesure();
             PreGen(tmp);
             Pannes(tmp);
+            Appels();
             Place(tmp);
         }
         finally { try { Directory.Delete(tmp, true); } catch { } }
@@ -340,9 +345,136 @@ static class EssaiOptimisation
             && debut.Last() == "chunky start", string.Join(" | ", debut));
     }
 
+    // Le fil de la fenêtre, tenu par l'essai : la suite de chaque « await » attend Tourner.
+    class Fil : SynchronizationContext
+    {
+        readonly System.Collections.Concurrent.BlockingCollection<Action> suites = new System.Collections.Concurrent.BlockingCollection<Action>();
+        public override void Post(SendOrPostCallback d, object etat) { suites.Add(() => d(etat)); }
+        public void Tourner(Func<bool> encore)
+        {
+            Action suite;
+            while (encore()) { if (!suites.TryTake(out suite, 30000)) throw new Exception("l'appli attend sans fin"); suite(); }
+        }
+    }
+
+    // Chaque appel compte dans le quota gratuit de Cloudflare, partagé par tout le groupe. La vraie minuterie (TicNuage) d'une
+    // fenêtre jamais montrée, dont l'essai recule les heures notées au lieu d'attendre.
+    static void Appels()
+    {
+        if (Environment.OSVersion.Platform == PlatformID.Win32NT) return;   // la fenêtre demande WebView2 à côté de l'essai
+        const BindingFlags tout = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        var type = T("FenetrePrincipale");
+        var tic = type.GetMethod("TicNuage", tout);
+        object f = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(type);
+        var champs = type.GetFields(tout).Where(c => !c.IsStatic).ToList();
+        foreach (var c in champs.Where(c => c.GetValue(f) == null && c.FieldType.Namespace == "System.Collections.Generic" && c.FieldType.GetConstructor(Type.EmptyTypes) != null)) c.SetValue(f, Activator.CreateInstance(c.FieldType));
+        Action<string, object> mettre = (nom, v) => type.GetField(nom, tout).SetValue(f, v);
+        mettre("moi", Activator.CreateInstance(T("Moi")));
+        mettre("options", Activator.CreateInstance(T("Options"), new object[] { new[] { "x" } }));
+        mettre("ordres", null);   // LesOrdres les range
+        mettre("prochainSignalAcces", DateTime.MaxValue);   // il cherche le pseudo sur ce PC
+
+        var libre = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        libre.Start();
+        string url = "http://127.0.0.1:" + ((IPEndPoint)libre.LocalEndpoint).Port;
+        libre.Stop();
+        int appels = 0;
+        var cloud = new HttpListener();
+        cloud.Prefixes.Add(url + "/");
+        cloud.Start();
+        new Thread(() =>
+        {
+            while (true)
+            {
+                HttpListenerContext c;
+                try { c = cloud.GetContext(); } catch (Exception) { return; }
+                Interlocked.Increment(ref appels);
+                var corps = Encoding.UTF8.GetBytes("{\"generation\":1}");
+                c.Response.OutputStream.Write(corps, 0, corps.Length);
+                c.Response.Close();
+            }
+        }) { IsBackground = true }.Start();
+        var urlDe = T("Connexion").GetField("Url", tout);
+        object avant = urlDe.GetValue(null);
+        var liste = (IList)T("MesServeurs").GetField("Liste", tout).GetValue(null);
+        var fil = new Fil();
+        var filAvant = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(fil);
+        try
+        {
+            urlDe.SetValue(null, url);
+            Action<int> remplir = n =>
+            {
+                liste.Clear();
+                for (int i = 0; i < n; i++)
+                {
+                    object s = Activator.CreateInstance(T("InfosServeur"));
+                    foreach (string c in new[] { "Id", "Nom", "Code" }) s.GetType().GetField(c).SetValue(s, "s" + i);
+                    liste.Add(s);
+                }
+            };
+            Action<int> passer = secondes =>
+            {
+                Func<DateTime, DateTime> recule = d => d.Year < 2000 || d.Year > 9000 ? d : d.AddSeconds(-secondes);
+                foreach (var c in champs)
+                {
+                    if (c.FieldType == typeof(DateTime)) c.SetValue(f, recule((DateTime)c.GetValue(f)));
+                    var lus = c.GetValue(f) as Dictionary<string, Tuple<DateTime, Dictionary<string, object>>>;
+                    if (lus != null) foreach (string k in lus.Keys.ToList()) lus[k] = Tuple.Create(recule(lus[k].Item1), lus[k].Item2);
+                }
+            };
+            Func<int, int> minutes = n =>
+            {
+                int debut = appels;
+                for (int i = 0; i < n * 12; i++)
+                {
+                    tic.Invoke(f, null);
+                    fil.Tourner(() => (bool)type.GetField("autresEnCours", tout).GetValue(f));
+                    passer(5);
+                }
+                return appels - debut;
+            };
+            var compte = new Dictionary<string, int>();
+            foreach (int n in new[] { 2, 12 })
+                foreach (bool vue in new[] { false, true })
+                {
+                    remplir(n);
+                    mettre("pageprete", vue);
+                    compte[n + (vue ? " à l'écran" : " cachés")] = minutes(20);
+                }
+            Cas("appels au cloud : liste cachée, autant qu'à l'écran pour 2 serveurs, au plus le quart pour 12",
+                compte["2 cachés"] >= 2 && compte["2 cachés"] == compte["2 à l'écran"] && compte["12 cachés"] >= 12 && compte["12 cachés"] * 4 <= compte["12 à l'écran"],
+                string.Join(", ", compte.Select(c => c.Key + " : " + c.Value)) + " appels en 20 min, voir AutresARelire (Cloudex.cs)");
+
+            // Liste lue moins souvent : un ordre du site ne se contente pas de ce qu'elle savait.
+            Func<int> deuxOrdres = () =>
+            {
+                int debut = appels;
+                var ordres = new[] { 0, 1 }.Select(i => (System.Threading.Tasks.Task)type.GetMethod("RelirePourOrdre", tout).Invoke(f, new object[] { "s3" })).ToArray();
+                var tous = System.Threading.Tasks.Task.WhenAll(ordres);
+                tous.ContinueWith(x => { }, System.Threading.Tasks.TaskScheduler.FromCurrentSynchronizationContext());   // réveille Tourner
+                fil.Tourner(() => !tous.IsCompleted);
+                return appels - debut;
+            };
+            deuxOrdres();
+            int frais = deuxOrdres();
+            passer(60);
+            int vieux = deuxOrdres();
+            Cas("ordre du site : l'état de son serveur, vieux d'une minute, est relu une fois avant", frais == 0 && vieux == 1, frais + " puis " + vieux + " lectures, voir RelirePourOrdre (Canal.cs)");
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(filAvant);
+            urlDe.SetValue(null, avant);
+            liste.Clear();
+            cloud.Close();
+        }
+    }
+
     // Les sites des plugins, joués ici : chaque adresse https:// de l'appli mène à ce PC.
     class Sites : IWebRequestCreate
     {
+        public string Builds;   // la liste des builds de Paper
         public readonly HashSet<string> EnPanne = new HashSet<string>(), Muets = new HashSet<string>(), Vus = new HashSet<string>();
         readonly HttpListener ecoute = new HttpListener();
         readonly string racine;
@@ -374,6 +506,7 @@ static class EssaiOptimisation
             else if (chemin.EndsWith("/latest") && hote == "download.geysermc.org") corps = Encoding.UTF8.GetBytes("{\"project_name\":\"X\",\"version\":\"2\",\"build\":3,\"downloads\":{\"spigot\":{" + jar + "}}}");
             else if (chemin.EndsWith("/versions/5.0.0")) corps = Encoding.UTF8.GetBytes("{\"downloads\":{\"PAPER\":{\"downloadUrl\":\"" + https + "/jar\",\"fileInfo\":{\"sha256Hash\":\"" + Sha(Jar) + "\"}}},\"platformDependencies\":{\"PAPER\":[\"26.3\"]}}");
             else if (chemin.EndsWith("/builds/latest")) corps = Encoding.UTF8.GetBytes("{\"id\":7,\"channel\":\"STABLE\",\"downloads\":{\"server:default\":{\"url\":\"" + https + "/jar\",\"checksums\":{" + jar + "}}}}");
+            else if (chemin.EndsWith("/builds")) corps = Encoding.UTF8.GetBytes(Builds);
             else if (hote == "fill.papermc.io" && !chemin.EndsWith("/jar")) corps = Encoding.UTF8.GetBytes("{\"version\":{\"java\":{\"version\":{\"minimum\":25}}}}");
             else if (hote == "api.github.com") c.Response.StatusCode = 403;
             try { c.Response.OutputStream.Write(corps, 0, corps.Length); c.Response.Close(); } catch (Exception) { }
@@ -425,6 +558,8 @@ static class EssaiOptimisation
         Cas("Hangar en panne : ViaVersion et ViaBackwards arrivent à un lancement suivant", sans && la(srv, "ViaVersion") && la(srv, "ViaBackwards")
             && !File.Exists(Path.Combine(srv, "plugins", "cloudex-a-ajouter.txt")), remarques + " / " + string.Join(", ", faits));
 
+        NouveauPaper(tmp, sites);
+
         sites.Muets.Add("download.geysermc.org");
         var duree = System.Diagnostics.Stopwatch.StartNew();
         releve = Appel(plugins, "Derniers", 3);
@@ -439,6 +574,99 @@ static class EssaiOptimisation
         string erreur = null;
         try { Appel(T("Paper"), "Versions"); } catch (TargetInvocationException ex) { erreur = ex.InnerException.Message; }
         Cas("PaperMC en panne : l'erreur nomme le service", erreur == "panne temporaire chez PaperMC, réessaie plus tard", erreur);
+    }
+
+    // Un nouveau build de Paper : jamais un lancement sans cache tant que l'appli peut encore le préparer, ni un correctif retenu plus d'un jour.
+    static void NouveauPaper(string tmp, Sites sites)
+    {
+        Type dr = T("DemarrageRapide"), plugins = T("Plugins");
+        // Cet essai joue Java : il refuse un cache abîmé (voir Main).
+        string java = Path.Combine(tmp, "java", "bin", "faux-java.exe"), version = Path.Combine("versions", "26.5", "paper-26.5.jar"), biblio = Path.Combine("libraries", "b-1.jar"), modele = Path.Combine(tmp, "modeles");
+        Directory.CreateDirectory(Path.GetDirectoryName(java));
+        File.Copy(Assembly.GetExecutingAssembly().Location, java, true);
+        T("Chemins").GetField("Java").SetValue(null, java);
+        // Le jar d'un build ; « extrait » : ce que paperclip en tire.
+        Action<string, string, bool> build = (d, nom, extrait) =>
+        {
+            byte[] paper = Encoding.UTF8.GetBytes("paper " + nom), lib = Encoding.UTF8.GetBytes("lib");
+            Directory.CreateDirectory(d);
+            if (File.Exists(Path.Combine(modele, nom))) File.Copy(Path.Combine(modele, nom), Path.Combine(d, "server.jar"));
+            else Zip(Path.Combine(d, "server.jar"), new Dictionary<string, string> { { "META-INF/versions.list", Sha(paper) + "\t26.5\t26.5/paper-26.5.jar\n" },
+                { "META-INF/libraries.list", Sha(lib) + "\ta:b:1\tb-1.jar\n" }, { "META-INF/main-class", "Main" } });
+            if (!extrait) return;
+            foreach (var x in new[] { version, biblio }) Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(d, x)));
+            File.WriteAllBytes(Path.Combine(d, version), paper);
+            File.WriteAllBytes(Path.Combine(d, biblio), lib);
+        };
+        Directory.CreateDirectory(modele);
+        var shas = new List<string>();
+        foreach (var nom in new[] { "1", "2" })
+        {
+            build(Path.Combine(tmp, "build" + nom), nom, false);
+            File.Move(Path.Combine(tmp, "build" + nom, "server.jar"), Path.Combine(modele, nom));
+            shas.Add(Sha(File.ReadAllBytes(Path.Combine(modele, nom))));
+        }
+        // PaperMC : le build 1, et le 2 sorti il y a tant d'heures (négatif : retiré).
+        Action<double> sorti = heures =>
+        {
+            sites.Builds = "[" + string.Join(",", shas.Take(heures < 0 ? 1 : 2).Select((h, i) => "{\"id\":" + (i + 1) + ",\"channel\":\"STABLE\",\"time\":\"" + DateTime.UtcNow.AddHours(i == 0 ? -500 : -heures).ToString("s")
+                + "Z\",\"downloads\":{\"server:default\":{\"url\":\"https://fill.papermc.io/jar\",\"checksums\":{\"sha256\":\"" + h + "\"}}}}")) + "]";
+            Appel(T("Paper"), "Lire", "26.5");
+        };
+        string reserve = (string)T("Paper").GetProperty("Reserve").GetValue(null, null);
+        Directory.CreateDirectory(reserve);
+        File.Copy(Path.Combine(modele, "2"), Path.Combine(reserve, shas[1] + ".jar"), true);
+        Func<object, string, string> champ = (l, n) => l == null ? null : (string)l.GetType().GetField(n).GetValue(l);
+        Func<string, string, object> preparer = (d, a) => Appel(dr, "Preparer", d, a, java, "-Xmx4G");
+        var date = new DateTime(2026, 1, 2, 3, 4, 6, DateTimeKind.Utc);
+        // Un serveur au build 1 avec son cache ; « prepare » : le build 2 l'attend, avec ce cache-là. Rend le build qu'il a une fois lancé.
+        Func<string, string, Action<string, string>, string> lancer = (nom, prepare, avant) =>
+        {
+            string d = Path.Combine(tmp, nom), a = Path.Combine(tmp, nom + "-aot"), s = Path.Combine(a, "prochain", "serveur"), sa = Path.Combine(a, "prochain", "aot");
+            build(d, "1", true);
+            Directory.CreateDirectory(Path.Combine(d, "plugins"));
+            File.WriteAllText(Path.Combine(d, "plugins", "Chunky.jar"), "");
+            File.WriteAllText(Path.Combine(d, "plugins", "ViaVersion.jar"), "");
+            File.WriteAllText(champ(preparer(d, a), "Cache"), "cache");
+            if (prepare != null)
+            {
+                build(s, "2", true);
+                foreach (var f in new[] { version, biblio }) File.SetLastWriteTimeUtc(Path.Combine(s, f), date);
+                File.WriteAllText(champ(preparer(s, sa), "Cache"), prepare);
+                File.WriteAllLines(Path.Combine(sa, "essaye.txt"), new[] { champ(preparer(s, sa), "Cle"), shas[0] });
+                foreach (var f in Directory.GetFiles(a, "*.aot")) File.Delete(f);   // un seul cache sur le disque
+            }
+            if (avant != null) avant(d, a);
+            Appel(plugins, "MettreAJour", d, Activator.CreateInstance(typeof(List<>).MakeGenericType(plugins.GetNestedType("AFaire"))), a, "-Xmx4G");
+            return (shas.IndexOf(Sha(File.ReadAllBytes(Path.Combine(d, "server.jar")))) + 1) + ((champ(preparer(d, a), "Arguments") ?? "").Contains("-XX:AOTCache=") ? ", cache" : ", sans cache")
+                + (Directory.Exists(Path.Combine(a, "prochain")) ? ", prochain" : "");
+        };
+        sorti(23);
+        string r = lancer("paper-garde", null, null);
+        Cas("nouveau build de Paper, pas encore préparé : celui d'ici sert encore, avec son cache", r == "1, cache", r);
+        r = lancer("paper-sans", null, (d, a) => { foreach (var f in Directory.GetFiles(a, "*.aot")) File.Delete(f); });
+        Cas("nouveau build et pas de cache à perdre : mis tout de suite", r == "2, sans cache", r);
+        r = lancer("paper-pret", "cache", null);
+        // Java refuse un cache dont les jars n'ont plus la même date.
+        Cas("nouveau build préparé : mis avec son cache, à la date de ses jars", r == "2, cache"
+            && File.GetLastWriteTimeUtc(Path.Combine(tmp, "paper-pret", version)) == date && File.GetLastWriteTimeUtc(Path.Combine(tmp, "paper-pret", biblio)) == date, r);
+        r = lancer("paper-abime", "abîmé", null);
+        Cas("nouveau build préparé, cache abîmé depuis : effacé, le build est mis sans lui", r == "2, sans cache", r);
+        r = lancer("paper-recu", "cache", (d, a) => File.Copy(Path.Combine(modele, "2"), Path.Combine(d, "server.jar"), true));
+        Cas("nouveau build préparé ici, mais mis par un pote : son cache sert aussi", r == "2, cache", r);
+        sorti(25);
+        r = lancer("paper-tard", null, null);
+        Cas("nouveau build pas préparé un jour après sa sortie : mis quand même", r == "2, sans cache", r);
+        sorti(-1);
+        r = lancer("paper-retire", "cache", null);
+        Cas("build préparé puis retiré par PaperMC : pas mis", r == "1, sans cache, prochain", r);
+        sites.EnPanne.Add("fill.papermc.io");
+        Appel(T("Paper"), "Lire", "26.5");
+        r = lancer("paper-muet", "cache", null);
+        Cas("nouveau build préparé, PaperMC muet au lancement : mis avec son cache", r == "2, cache", r);
+        r = lancer("paper-muet-autre", "cache", (d, a) => File.AppendAllText(Path.Combine(d, "server.jar"), " "));
+        Cas("PaperMC muet, et le serveur n'a plus le même Paper : pas mis", r == "0, sans cache, prochain", r);
+        sites.EnPanne.Remove("fill.papermc.io");
     }
 
     static void Entonnoirs(string tmp)
@@ -570,6 +798,17 @@ static class EssaiOptimisation
         reduire();
         string dif = Directory.GetFiles(objets, "*.dif").Single(); byte[] abimee = File.ReadAllBytes(dif); abimee[abimee.Length / 2] ^= 1; File.WriteAllBytes(dif, abimee);
         Cas("sauvegardes : une différence abîmée est refusée, jamais rendue fausse", versions.Count(v => Path.GetFileName(dif).StartsWith(Sha(v)) && !fidele(v)) > 0);
+
+        // Piège : les plus anciennes portent une date bien plus tardive, que la réponse prendrait si leur liste était lue.
+        string points = Path.Combine(tmp, "date", "points"); var debut = new DateTime(2026, 11, 10, 12, 59, 0, DateTimeKind.Local);
+        Action<string, DateTime> poser = (nom, date) => File.WriteAllText(Path.Combine(points, nom + ".json"), "{\"date\":" + (long)(date.ToUniversalTime() - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds + ",\"fichiers\":{}}");
+        Directory.CreateDirectory(points);
+        File.WriteAllText(Path.Combine(points, "auto-2026-11-11_20-00-00.json"), "{");
+        poser("auto-2026-11-10_13-00-00", debut);
+        foreach (var nom in new[] { "conflit-2026-11-10_12-58-00", "auto-2026-11-09_22-00-00", "avant-synchro-2026-10-01_08-00-00" }) poser(nom, debut.AddYears(9));
+        object derniere = Appel(s, "Derniere", Path.GetDirectoryName(points));
+        Cas("sauvegardes : la date de la dernière se lit dans la plus récente lisible, sans ouvrir les plus anciennes", debut.Equals(derniere),
+            (derniere ?? "aucune") + " : Derniere tourne sur le fil de la fenêtre, trie les listes par leur nom et s'arrête à la première qui suffit");
     }
     static int Longueur(Array places, int i) { var p = places.GetValue(i); return (int)p.GetType().GetField("Longueur").GetValue(p); }
     static int Debut(Array places, int i) { var p = places.GetValue(i); return (int)p.GetType().GetField("Debut").GetValue(p); }
