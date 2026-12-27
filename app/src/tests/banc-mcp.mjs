@@ -624,5 +624,16 @@ verifie("10 min plus tard : rouvert", r.statut === 200, r.j);
   verifie("changer la phrase : 4 mots neufs, les serveurs de tous les PC, la même si on redemande", sans.statut === 400 && un.statut === 200 && un.j.phrase.split(" ").length === 4 && un.j.phrase !== vieille && un.j.codes.length === 2 && deux.j.phrase === un.j.phrase, [sans, un, deux]);
   verifie("phrase changée : l'ancienne n'ouvre plus aucun compte, même pour en changer", morte.statut === 404 && autre.statut === 404 && (await appel("/compte/synchro", { methode: "POST", corps: { phrase: un.j.phrase, appli: "appli-essai-0101", codes: [CODES.pal] } })).statut === 200, [morte, autre]);
 }
+// PC reconnu après une réinstallation : il reprend sa boîte ; ni un autre PC, ni une phrase changée depuis.
+{
+  const poste = (c, corps) => appel("/compte/" + c, { methode: "POST", corps }), PC = "ab".repeat(32), boite = "Ym9pdGUtZXNzYWk=".repeat(3);
+  const phrase = (await poste("creer", { appli: "appli-essai-0201", pseudo: "Tom", codes: [CODES.pal] })).j.phrase;
+  const range = (id, b) => poste("synchro", { phrase, appli: "appli-essai-0201", codes: [CODES.pal], pc: { id, boite: b } });
+  await range("court", boite); await range(PC, boite);
+  const la = await poste("reprendre", { id: PC }), autre = await poste("reprendre", { id: "cd".repeat(32) }), court = await poste("reprendre", { id: "court" });
+  verifie("PC connu : sa boîte ; autre PC : rien", la.j.boite === boite && !la.j.phrase && autre.statut === 404 && court.statut === 404, [la, autre, court]);
+  await poste("changer", { phrase, graine: "0123456789abcdef".repeat(2), appli: "appli-essai-0202", codes: [] });
+  verifie("phrase changée ailleurs : ce PC n'est plus reconnu", (await poste("reprendre", { id: PC })).statut === 404);
+}
 console.log("\n" + ok + " réussis, " + ko + " en échec");
 process.exit(ko ? 1 : 0);
