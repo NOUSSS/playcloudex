@@ -1,6 +1,7 @@
 ﻿# Réglages de cette installation de Cloudex : lus dans reglages.json, à la racine du dépôt (hors git,
 # modèle : reglages.exemple.json). Chargé par les scripts de mise en ligne : . (Join-Path ... 'reglages.ps1').
 # offreGratuite (facultatif) : true pour un compte sans l'offre payante des Workers.
+# nomCommun (facultatif) : « playcloudex.com » sur le compte Cloudflare qui tient mcp.playcloudex.com, jamais ailleurs.
 # worker (facultatif) : nom du Worker des serveurs, « cloudex-serveurs » par défaut ; seau : celui du seau R2 des
 # mondes, le même par défaut. Un seau ne se renomme pas : une ancienne installation met « survie-gifi » en worker.
 # Rend un objet : compte (identifiant du compte Cloudflare), zone (identifiant de la zone du domaine),

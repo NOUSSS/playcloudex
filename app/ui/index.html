@@ -254,7 +254,15 @@
   .compte-attente.err { color: var(--erreur); }
   .mots { display: flex; align-items: center; gap: 8px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
   .mots .ico { flex: none; width: 18px; height: 18px; margin-left: 4px; color: var(--texte-2); } .mots.copie .ico { color: var(--ok); }
-  .mots:hover:not(:disabled) .mot { background: var(--survol); }
+  .mots:has(.nuage) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); } button.mots:has(.nuage) { grid-template-columns: repeat(4, minmax(0, 1fr)) 24px; }
+  .mot.nuage { grid-area: 2 / 1 / 3 / 5; } .mot.vide { color: var(--texte-3); border-style: dashed; }
+  /* Où trouver la phrase, comme sur le site (pilote.html, chemin). */
+  .chemin { display: flex; align-items: center; gap: 4px; width: 100%; padding: 12px 8px; background: var(--puits); border-radius: 8px; }
+  .accueil .chemin { background: var(--tableau); } #cheminAjout { margin-top: 12px; } #cheminAjout .chemin { margin-top: 8px; }
+  .chemin span { flex: 1; position: relative; display: grid; justify-items: center; gap: 6px; font-size: var(--t1); line-height: 18px; text-align: center; }
+  .chemin span + span::before { content: ""; position: absolute; left: -6px; top: 10px; width: 7px; height: 7px; border: solid var(--texte-3); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+  .chemin :is(img, svg) { width: 28px; height: 28px; object-fit: contain; image-rendering: pixelated; }
+  button.mots:hover:not(:disabled) .mot { background: var(--survol); }
   .mot { flex: 1; min-width: 0; height: 48px; display: flex; align-items: center; justify-content: center; padding: 0 6px; overflow: hidden;
     background: var(--puits); border: 2px solid var(--filet); border-radius: var(--r); font-size: var(--t3); white-space: nowrap; user-select: text; transition: background-color .2s; }
   .compte-rang { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
@@ -861,7 +869,7 @@
 
 <section class="accueil" id="accueil" data-ecran="choix" hidden>
   <div class="accueil-corps">
-    <button class="retour" id="btnRetourAccueil" data-sur="rejoindre retrouver connexion navigateur installation adresse" hidden><svg aria-hidden="true"><use href="#i-retour"/></svg>Retour</button>
+    <button class="retour" id="btnRetourAccueil" data-sur="rejoindre retrouver phrase connexion navigateur installation adresse" hidden><svg aria-hidden="true"><use href="#i-retour"/></svg>Retour</button>
     <!-- Le logo de Cloudex : même dessin que l'icône de l'exe (src/icone.ps1). -->
     <svg class="logo" viewBox="58.5 33.5 149 202" aria-hidden="true">
       <g id="logo-cloudex" transform="translate(128 128) rotate(-12) translate(-65.8 -103.4) scale(9.4)">
@@ -889,10 +897,16 @@
     <div class="attente-navigateur" data-sur="invitation" hidden><span class="roue"></span><b id="attenteServeurs"></b></div>
     <p data-sur="rejoindre" hidden>Clique sur le lien d’invitation de ton pote. Sur sa page, choisis « Se connecter », puis « Ouvrir Cloudex ».</p>
     <button class="lien" id="btnColler" data-sur="rejoindre" hidden>Le lien n’ouvre pas Cloudex ?</button>
-    <p data-sur="retrouver" hidden>Tape les 4 mots de ta phrase de compte. Elle est dans Cloudex sur ton autre PC, en bas à gauche, dans Mon compte.</p>
-    <p data-sur="connexion" hidden>Tes mondes seront gardés sur ton compte Cloudflare. Cloudex est gratuit. Cloudflare aussi jusqu’à 10 Go, mais il peut te demander une carte bancaire.</p>
+    <div class="tuiles" data-sur="retrouver" hidden>
+      <button class="tuile" id="btnLesMiens"><svg aria-hidden="true"><use href="#l-cloudflare"/></svg><span><b>Je les ai créés</b><small>Avec le même compte Cloudflare</small></span></button>
+      <button class="tuile" id="btnRejoints"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAAJFBMVEUAAADg7+/E1tbmx4ytvLzOrG2Nm59ahJl6cWJ6b2BqYVJcRBeILO9mAAAAAXRSTlMAQObYZgAAAFNJREFUeNp9yjECgDAIQ1HaAI1y//s6CFKXsr1P5HBjqP6dpYO7d7jncJHln01nvCENVQvxlQYuV4vNJM2iDRAWUiaIzQaQ6RogXYv8d2G6LmL3AxycAnlPsxQsAAAAAElFTkSuQmCC" alt=""><span><b>Je les ai rejoints</b><small>Avec ta phrase de compte</small></span></button>
+    </div>
+    <p data-sur="phrase" hidden>Ta phrase de compte est sur ton autre PC.</p>
+    <div class="chemin" data-sur="phrase" hidden><span><svg viewBox="58.5 33.5 149 202" aria-hidden="true"><use href="#logo-cloudex"/></svg>Cloudex</span><span><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAz0lEQVQYlU3Mq24CQQCF4Z/NzCwtLLMVkD5ADcEQMHXF8gA8QU1fBl+CwJEmVQSBJQRDSCpqEMhmq2iyw2XvydYtHHlOzlfqPj3kAFUluM05yYiSDMucw6K4HatKUFYCYSvJ28szj4064t4hC06EcYoxPqPVhtL4tZ9r7XJnSwDCOC0kY3wsrV0GwymTdat4fmzbDIZTtHavAsDyawdAr9O8CpcgwDt4TOYLHEviWJL3zxnewePX9xHCzvk7pcRRwvfPnjhKsMuK4yWlVpH8A/g3V9KzgXOpAAAAAElFTkSuQmCC" alt="">Mon compte</span><span><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAAJFBMVEUAAADg7+/E1tbmx4ytvLzOrG2Nm59ahJl6cWJ6b2BqYVJcRBeILO9mAAAAAXRSTlMAQObYZgAAAFNJREFUeNp9yjECgDAIQ1HaAI1y//s6CFKXsr1P5HBjqP6dpYO7d7jncJHln01nvCENVQvxlQYuV4vNJM2iDRAWUiaIzQaQ6RogXYv8d2G6LmL3AxycAnlPsxQsAAAAAElFTkSuQmCC" alt="">Sécurité</span></div>
+    <div class="mots" id="casesPhrase" data-sur="phrase" aria-hidden="true" hidden></div>
+    <p data-sur="connexion" id="texteConnexion" hidden>Tes mondes seront gardés sur ton compte Cloudflare. Cloudex est gratuit. Cloudflare aussi jusqu’à 10 Go, mais il peut te demander une carte bancaire.</p>
     <button class="bouton clair" id="btnConnecter" data-sur="connexion" hidden><svg aria-hidden="true"><use href="#l-cloudflare"/></svg>Se connecter avec Cloudflare</button>
-    <small data-sur="connexion" hidden>Pas de compte ? <button class="lien" id="btnInscription">En créer un</button>, puis reviens ici.</small>
+    <small data-sur="connexion" id="sansCloudflare" hidden>Pas de compte ? <button class="lien" id="btnInscription">En créer un</button>, puis reviens ici.</small>
     <div class="attente-navigateur" data-sur="navigateur" hidden><span class="roue"></span><b>Termine dans ton navigateur</b></div>
     <p data-sur="navigateur" hidden>Accepte l’accès de Cloudex sur la page de Cloudflare qui vient de s’ouvrir. Rien à copier.</p>
     <button class="bouton" id="btnRouvrir" data-sur="navigateur" hidden>Rouvrir la page</button>
@@ -907,12 +921,12 @@
     <div class="liste-domaines" id="choixDomaines" role="group" aria-label="Domaine" data-sur="adresse" hidden></div>
     <div id="adressePrete" data-sur="" hidden><svg aria-hidden="true"><use/></svg><code></code><button class="lien" id="btnChangerAdresse">Changer</button></div>
     <button class="bouton principal" id="btnPret" data-sur="prete" hidden>Créer mon premier serveur</button>
-    <form id="formCode" data-sur="retrouver" autocomplete="off" hidden>
+    <form id="formCode" data-sur="phrase" autocomplete="off" hidden>
       <input class="champ" id="champCode" maxlength="300" spellcheck="false" placeholder="Lien d’invitation" aria-label="Lien d’invitation">
       <button class="bouton principal" id="btnRejoindre">Continuer</button>
     </form>
-    <p class="aide" id="aideCode" data-sur="choix rejoindre retrouver"></p>
-    <small data-sur="retrouver" hidden>Pas de phrase ? Demande un lien d’invitation à ton pote<span id="sansPhrase">, ou <button class="lien" id="btnSansPhrase">connecte ton compte Cloudflare</button> si tu avais créé les serveurs</span>.</small>
+    <p class="aide" id="aideCode" data-sur="choix rejoindre phrase"></p>
+    <small data-sur="phrase" hidden>Pas de phrase ? Demande un lien d’invitation à ton pote.</small>
   </div>
 </section>
 
@@ -1092,9 +1106,11 @@
         <h2>Ta phrase de compte</h2>
         <button class="mots" id="compteMots" data-copie="comptePhrase" title="Copier la phrase"></button>
         <div class="compte-rang" id="phraseActions"><button class="lien" id="btnAutrePhrase">J’ai déjà une phrase</button><code id="comptePhrase" hidden>—</code></div>
-        <p class="compte-note" id="phraseNote">Garde-la pour toi : elle ouvre tes serveurs depuis n’importe où.</p>
+        <p class="compte-note" id="phraseNote">Elle ramène tes serveurs sur un autre PC. Garde-la pour toi.</p>
         <form id="formPhrase" hidden autocomplete="off">
-          <input class="champ" id="champPhrase" maxlength="200" spellcheck="false" placeholder="Les 4 mots de ta phrase" aria-label="Ta phrase de compte">
+          <p class="compte-note">Elle est sur ton autre PC.</p>
+          <div class="chemin"><span><svg viewBox="58.5 33.5 149 202" aria-hidden="true"><use href="#logo-cloudex"/></svg>Cloudex</span><span><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAz0lEQVQYlU3Mq24CQQCF4Z/NzCwtLLMVkD5ADcEQMHXF8gA8QU1fBl+CwJEmVQSBJQRDSCpqEMhmq2iyw2XvydYtHHlOzlfqPj3kAFUluM05yYiSDMucw6K4HatKUFYCYSvJ28szj4064t4hC06EcYoxPqPVhtL4tZ9r7XJnSwDCOC0kY3wsrV0GwymTdat4fmzbDIZTtHavAsDyawdAr9O8CpcgwDt4TOYLHEviWJL3zxnewePX9xHCzvk7pcRRwvfPnjhKsMuK4yWlVpH8A/g3V9KzgXOpAAAAAElFTkSuQmCC" alt="">Mon compte</span><span><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAAJFBMVEUAAADg7+/E1tbmx4ytvLzOrG2Nm59ahJl6cWJ6b2BqYVJcRBeILO9mAAAAAXRSTlMAQObYZgAAAFNJREFUeNp9yjECgDAIQ1HaAI1y//s6CFKXsr1P5HBjqP6dpYO7d7jncJHln01nvCENVQvxlQYuV4vNJM2iDRAWUiaIzQaQ6RogXYv8d2G6LmL3AxycAnlPsxQsAAAAAElFTkSuQmCC" alt="">Sécurité</span></div>
+          <input class="champ" id="champPhrase" maxlength="200" spellcheck="false" placeholder="Ta phrase en entier" aria-label="Ta phrase de compte">
           <div class="compte-rang"><button class="bouton principal petit" id="btnUtiliserPhrase">Utiliser cette phrase</button><button type="button" class="bouton petit" id="btnAnnulerPhrase">Annuler</button></div>
           <p class="aide" id="aidePhrase"></p>
         </form>
@@ -1230,6 +1246,7 @@
         <input class="champ" id="champAjout" maxlength="300" spellcheck="false" placeholder="Lien d’invitation ou phrase de compte" aria-label="Lien d’invitation ou phrase de compte">
         <button class="bouton" id="btnAjout">Rejoindre</button>
       </form>
+      <div id="cheminAjout" hidden><p class="aide">Ta phrase est sur ton autre PC.</p><div class="chemin"><span><svg viewBox="58.5 33.5 149 202" aria-hidden="true"><use href="#logo-cloudex"/></svg>Cloudex</span><span><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAz0lEQVQYlU3Mq24CQQCF4Z/NzCwtLLMVkD5ADcEQMHXF8gA8QU1fBl+CwJEmVQSBJQRDSCpqEMhmq2iyw2XvydYtHHlOzlfqPj3kAFUluM05yYiSDMucw6K4HatKUFYCYSvJ28szj4064t4hC06EcYoxPqPVhtL4tZ9r7XJnSwDCOC0kY3wsrV0GwymTdat4fmzbDIZTtHavAsDyawdAr9O8CpcgwDt4TOYLHEviWJL3zxnewePX9xHCzvk7pcRRwvfPnjhKsMuK4yWlVpH8A/g3V9KzgXOpAAAAAElFTkSuQmCC" alt="">Mon compte</span><span><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAAJFBMVEUAAADg7+/E1tbmx4ytvLzOrG2Nm59ahJl6cWJ6b2BqYVJcRBeILO9mAAAAAXRSTlMAQObYZgAAAFNJREFUeNp9yjECgDAIQ1HaAI1y//s6CFKXsr1P5HBjqP6dpYO7d7jncJHln01nvCENVQvxlQYuV4vNJM2iDRAWUiaIzQaQ6RogXYv8d2G6LmL3AxycAnlPsxQsAAAAAElFTkSuQmCC" alt="">Sécurité</span></div></div>
       <p class="aide" id="aideAjout"></p>
     </div>
     <div id="ajoutLeTien">
@@ -1661,7 +1678,6 @@
     if (ecran === "invitation" || (n.pret && ["connexion", "navigateur", "installation"].includes(ecran) && !(installation && installation.fini))) montrerEcran("choix");
     if ($("accueil").dataset.ecran === "choix") $("btnRetourAccueil").hidden = !revientAilleurs();
     $("btnCreerMes").hidden = !(aMoi || (!n.pret && n.installable));
-    $("sansPhrase").hidden = !!n.pret || !n.installable;
     $("btnCreerMes").querySelector("small").textContent = aMoi ? "Ton Cloudex est prêt" : "Avec ton compte Cloudflare";
     if (!n.pret && (n.installable || n.guidee)) aideAccueil(erreurCode || "", !!erreurCode);
     else if (!n.pret) aideAccueil("Il manque un fichier à Cloudex (connexion.txt). Redemande Cloudex à l’admin.", true);
@@ -1670,7 +1686,7 @@
   }
 
   // ---------- installation guidée (Installation.cs) ----------
-  const TITRES_ACCUEIL = { invitation: "Cloudex", choix: "Cloudex", rejoindre: "Rejoindre des potes", retrouver: "Retrouver mes serveurs", prete: "C’est prêt", adresse: "Choisis ton adresse" };
+  const TITRES_ACCUEIL = { invitation: "Cloudex", choix: "Cloudex", rejoindre: "Rejoindre des potes", retrouver: "Retrouver mes serveurs", phrase: "Retrouver mes serveurs", prete: "C’est prêt", adresse: "Choisis ton adresse" };
   let installation = null;       // dernier message « installation »
   let installationVoulue = false;   // faux après « Retour » : les messages encore en route ne comptent plus
   // Venu créer le sien depuis les serveurs d'un pote (Groupes.cs) : « Retour » y ramène.
@@ -1683,16 +1699,24 @@
   }
   function montrerEcran(nom) {
     $("accueil").dataset.ecran = nom;
-    titrer(TITRES_ACCUEIL[nom] || "Créer mes serveurs");
+    titrer(TITRES_ACCUEIL[nom] || (retour ? TITRES_ACCUEIL.retrouver : "Créer mes serveurs"));
     for (const x of $("accueil").querySelectorAll("[data-sur]")) x.hidden = !x.dataset.sur.split(" ").includes(nom);
     if (nom === "choix") $("btnRetourAccueil").hidden = !revientAilleurs();
-    if (nom !== "rejoindre" && nom !== "retrouver") return;
-    const champ = $("champCode"), phrase = nom === "retrouver";
-    champ.placeholder = phrase ? "loup lune sable vent" : "Lien d’invitation";
+    if (nom !== "rejoindre" && nom !== "phrase") return;
+    const champ = $("champCode"), phrase = nom === "phrase";
+    champ.placeholder = phrase ? "Ta phrase en entier" : "Lien d’invitation";
     champ.setAttribute("aria-label", phrase ? "Phrase de compte" : "Lien d’invitation");
     champ.value = "";
+    remplirCases();
     champ.focus();
   }
+  // Une case par mot, et une pour la fin quand ce PC ne sait pas encore dans quel cloud est le compte : ce qui manque reste vide.
+  function casesMots(phrase, avecFin) {
+    const [mots, fin] = String(phrase || "").split("@"), m = mots.match(/\p{L}+/gu) || [], c = (t, x) => '<span class="mot' + (x || "") + '">' + esc(t) + "</span>";
+    return Array.from({ length: 4 }, (_, i) => c(m[i] || "")).join("") + (fin || avecFin ? c("@" + (fin || "…"), " nuage" + (fin ? "" : " vide")) : "");
+  }
+  function remplirCases() { $("casesPhrase").innerHTML = casesMots(codeInvite($("champCode").value), !(etat.nuage || {}).pret); }
+  $("champCode").addEventListener("input", remplirCases);
 
   const encartInstall = $("encartInstall");   // voyage d'une étape à l'autre
   const ETAPES_INSTALL = [["compte", "Compte Cloudflare"], ["stockage", "Stockage des mondes"], ["cloud", "Le cloud qui sait qui héberge"], ["site", "Le site de tes serveurs"]];
@@ -1753,9 +1777,20 @@
     charger(bouton, true);
     envoyer({ action: "installer" });
   }
-  $("btnCreerMes").addEventListener("click", () => { const n = etat.nuage || {}; if (n.pret) montrerAdresse(); else montrerEcran("connexion"); });
-  $("btnSansPhrase").addEventListener("click", () => $("btnCreerMes").click());
-  $("btnRetrouver").addEventListener("click", () => montrerEcran("retrouver"));
+  $("btnCreerMes").addEventListener("click", () => { const n = etat.nuage || {}; if (n.pret) montrerAdresse(); else montrerConnexion(false); });
+  // Qui a créé ses serveurs redevient leur admin par Cloudflare, jamais par la phrase.
+  const parCloudflare = () => { const n = etat.nuage || {}; return !n.pret && !!n.installable; };
+  $("btnRetrouver").addEventListener("click", () => montrerEcran(parCloudflare() ? "retrouver" : "phrase"));
+  $("btnRejoints").addEventListener("click", () => montrerEcran("phrase"));
+  $("btnLesMiens").addEventListener("click", () => montrerConnexion(true));
+  const TEXTE_CONNEXION = $("texteConnexion").textContent;
+  let retour = false;   // connexion à Cloudflare pour retrouver ses serveurs, pas pour les premiers
+  function montrerConnexion(oui) {
+    retour = oui;
+    montrerEcran("connexion");
+    $("sansCloudflare").hidden = oui;
+    $("texteConnexion").textContent = oui ? "Prends le même compte Cloudflare qu’avant. Tes serveurs reviennent, et tu restes leur admin." : TEXTE_CONNEXION;
+  }
   $("btnRejoindreDes").addEventListener("click", () => montrerEcran("rejoindre"));
   // En secours : le lien d'un pote s'ouvre d'habitude tout seul dans Cloudex.
   function montrerColler(b, form, champ) { b.hidden = true; form.hidden = false; champ.focus(); }
@@ -1771,7 +1806,8 @@
     erreurCode = null;
     aideAccueil("", false);
     if (revientAilleurs() && (ecran === "choix" || ecran === "connexion")) { charger($("btnRetourAccueil"), true); envoyer({ action: "revenirAuGroupe" }); return; }
-    montrerEcran(enCours ? "connexion" : "choix");
+    if (enCours) montrerConnexion(retour);
+    else montrerEcran(ecran === "connexion" && retour || ecran === "phrase" && parCloudflare() ? "retrouver" : "choix");
   });
   // Le domaine de l'adresse, demandé une seule fois : le site crée ensuite le serveur (Fenetre.cs, CreerPremier).
   function montrerAdresse() {
@@ -2475,7 +2511,7 @@
     if (nom === "domaine") { ouvrirCreation(); return; }
     if (nom === "creationIci") { charger($("btnPret"), false); ouvrirCreation(); return; }   // premier serveur, site muet
     if (nom === "connexion" || nom === "creation") {   // créer le sien, venu des serveurs d'un pote (Groupes.cs)
-      if (nom === "creation" && (etat.nuage || {}).pret) montrerAdresse(); else montrerEcran("connexion");
+      if (nom === "creation" && (etat.nuage || {}).pret) montrerAdresse(); else montrerConnexion(false);
       return;
     }
     if (!$("creation").hidden) fermerCreation();
@@ -2775,7 +2811,7 @@
     $("compteAttente").hidden = $("btnPhraseAttente").hidden = $("compteErreur").hidden = true;
     $("compteContenu").hidden = $("blocAgents").hidden = $("blocServeurs").hidden = false;
     if (m.phraseChangee) montrerFormPhrase(false);
-    $("compteMots").innerHTML = String(m.phrase || "").split(" ").map((w) => '<span class="mot">' + esc(w) + "</span>").join("") + '<svg class="ico" aria-hidden="true"><use href="#i-copier"/></svg>';
+    $("compteMots").innerHTML = casesMots(m.phrase) + '<svg class="ico" aria-hidden="true"><use href="#i-copier"/></svg>';
     $("comptePhrase").textContent = m.phrase || "—";
     $("compteMcp").textContent = m.mcp || "—";
     document.querySelectorAll("#vueCompte [data-copie]").forEach((b) => { b.disabled = $(b.dataset.copie).textContent === "—"; });
@@ -3291,7 +3327,7 @@
     if (crea && !crea.fin && !crea.erreur) { couche("creation", true); return; }
     $("champAjout").value = "";
     $("btnCollerAjout").hidden = false;
-    $("formAjout").hidden = true;
+    $("formAjout").hidden = $("cheminAjout").hidden = true;
     aideAjout("", false);
     aideMondes("");
     $("ajoutMondes").hidden = $("btnNeuf").hidden = !etat.admin;
@@ -4675,7 +4711,7 @@
   const codeOuPhrase = (t) => codeOuPhraseSeul(sansInstallation(t));
   const codeOuPhraseSeul = (v) => estPhrase(v) || (!phraseIncomplete(v) && normaliserCode(v).length >= 8 && normaliserCode(v).length <= 20);
   $("btnAjouter").addEventListener("click", ouvrirAjout);
-  $("btnCollerAjout").addEventListener("click", () => montrerColler($("btnCollerAjout"), $("formAjout"), $("champAjout")));
+  $("btnCollerAjout").addEventListener("click", () => { montrerColler($("btnCollerAjout"), $("formAjout"), $("champAjout")); $("cheminAjout").hidden = false; });
   function fermerAjout() { if (attenteCode === "ajout") attenteCode = null; charger($("btnAjout"), false); couche("ajout", false); }
   $("btnFermerAjout").addEventListener("click", fermerAjout);
   $("btnNeuf").addEventListener("click", () => { ouvrirCreation(); couche("ajout", false); });
