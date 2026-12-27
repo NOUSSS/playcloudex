@@ -843,6 +843,7 @@ namespace Cloudex
             lock (uneSeule) { differences.Wait(); differences.Wait(); }
             try
             {
+                if (!TronconsUtiles(Montant)) return false;   // les régions d'avant, pendant l'attente, ont été refusées
                 envoyes = corps.Length;
                 var r = Difference("PUT", "troncons", hash, base_, taille, corps);
                 if (r.Code != 404 && r.Code != 429) NoterTroncons(r.Ok);
@@ -899,6 +900,7 @@ namespace Cloudex
             receptionsTroncons.Wait(annulation);
             try
             {
+                if (!TronconsUtiles(Descendant)) return false;
                 for (int essai = 1; difference == null; essai++)
                 {
                     var req = Requete("GET", "/objet/" + hash + "/troncons", null, 60000);
@@ -1048,7 +1050,8 @@ namespace Cloudex
 
         static ReponseNuage Difference1(string methode, string route, string hash, string base_, long taille, byte[] corps)
         {
-            var req = Requete(methode, "/objet/" + hash + "/" + route, null, DelaiEnvoi(corps.Length));
+            // Un Worker muet ne retient les tronçons qu'une minute par essai.
+            var req = Requete(methode, "/objet/" + hash + "/" + route, null, DelaiEnvoi(corps.Length) - (route == "troncons" ? 120000 : 0));
             req.ReadWriteTimeout = DelaiBloc;
             req.Headers["X-Base"] = base_;
             req.Headers["X-Taille"] = taille.ToString();
