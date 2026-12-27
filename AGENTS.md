@@ -35,8 +35,9 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 - Icônes en SVG et composants maison, site et appli (`verif-interface.mjs`).
 - Un maximum d'images à la place du texte : tout objet, jeu ou service nommé a son image du jeu ou son logo
   officiel, jamais une icône générique. Graisse normale.
-- Un clic, la suite dans la même page : ni question, ni étape pour un état interne que Cloudex règle seul (dire ce
-  qu'un changement entraîne reste dû). Une protection ne s'ajoute que contre un abus vu ou une perte sans retour.
+- Un clic, même page : ni question, ni étape pour un état que Cloudex règle seul (dire ce qu'un
+  changement entraîne reste dû). Ne gêner un joueur normal que contre un abus vu ou une perte sans retour ;
+  faille prouvée : corrigée.
 - Changement visible de mise en page : montrer des variantes (prototypes cliquables et captures, PC
   et téléphone) avant de mettre en ligne. Peu de texte, pas de doublons.
 - Répondre et écrire en français, code compris (noms, commentaires, journaux, messages).
