@@ -523,7 +523,7 @@ namespace Cloudex
             {
                 if (--enCours > 0) return;
                 ms += chrono.Elapsed.TotalMilliseconds;
-                if (octets > 32 << 20) { octets /= 2; ms /= 2; }   // la ligne d'il y a une heure compte de moins en moins
+                while (octets > 8 << 20) { octets /= 2; ms /= 2; }   // la ligne de tout à l'heure compte de moins en moins
             }
         }
 
