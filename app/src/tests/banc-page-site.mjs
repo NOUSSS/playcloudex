@@ -41,7 +41,7 @@ const sonder = async (p) => { await p.evaluate(() => document.dispatchEvent(new 
 const capture = async (p, nom, zone) => {
   if (!captures) return;
   fs.mkdirSync(captures, { recursive: true });
-  await (zone ? p.locator(zone).first() : p).screenshot({ path: captures + "/" + nom + ".png" });
+  await (zone ? p.locator(zone).first() : p).screenshot({ path: captures + "/" + nom + ".png", animations: "disabled" });
 };
 const fermer = (p) => p.context().close();
 
@@ -1006,14 +1006,15 @@ for (const largeur of [1100, 800]) {
   const p = suivre(await c.newPage()), erreurs = [], f = p.locator("dialog[open]"), nom = "« Héberger », Cloudex fermé, " + largeur + " px : ";
   p.on("pageerror", (e) => erreurs.push(e.message));
   await p.clock.install();
-  await p.goto(B + "/survie"); await canalDit; await attendre(p); await p.clock.runFor(1000);   // passé GARDE_CLIC : un bouton qui vient de bouger ignore les clics
-  await p.locator(".ap-poste button:visible", { hasText: "Héberger" }).click();
+  await p.goto(B + "/survie"); await canalDit; await p.clock.runFor(700); await p.locator(".ap-poste button:visible", { hasText: "Héberger" }).click();
   await f.locator(".encours", { hasText: "Cloudex s’ouvre" }).waitFor();
   verifie(nom + "les étapes, rien à installer", !/install/i.test(await f.innerText()) && await f.locator("li").count() === 2, await f.innerText());
   await capture(p, "ouvrir-etapes-" + largeur);
   await p.clock.runFor(26000);
   await f.locator("h2", { hasText: "Cloudex ne répond pas" }).waitFor();
   await capture(p, "ouvrir-bloque-" + largeur);
+  await f.locator("button", { hasText: "Cloudex.exe a disparu" }).click(); await f.last().locator("h2", { hasText: "disparu" }).waitFor(); await capture(p, "ouvrir-disparu-" + largeur);
+  await f.last().locator("button", { hasText: "Fermer" }).click();
   await f.locator("button", { hasText: "Réessayer" }).click(); await f.locator(".encours", { hasText: "Cloudex s’ouvre" }).waitFor();
   await p.clock.runFor(26000); await f.locator("h2", { hasText: "Cloudex ne répond pas" }).waitFor();   // il vient après
   envoyer({ ...base, ouvert: true, etat: { mode: "libre", maj: true, progression: { texte: "Mise à jour", fait: 40, total: 100 } } });
@@ -1023,6 +1024,33 @@ for (const largeur of [1100, 800]) {
   envoyer({ ...base, ouvert: true, etat: { mode: "libre", serveur: { id: "survie", nom: "Survie" } } });
   await p.clock.runFor(3000); await jusqua(() => ordres.includes("heberger"));
   verifie(nom + "la mise à jour se voit et n'est pas prise pour une panne, puis le serveur démarre une fois", maj === 40 && ordres.filter((x) => x === "heberger").length === 1 && !(await f.count()) && !erreurs.length, { maj, ordres, erreurs });
+  await c.close();
+}
+
+// ---------- antivirus d'un autre éditeur, pare-feu qui bloque, adresse bloquée : le site dit quoi faire ----------
+for (const largeur of [1100, 390]) {
+  if (!tour()) continue;
+  const c = await contexteNeuf({ viewport: { width: largeur, height: 820 }, deviceScaleFactor: captures ? 2 : 1 });
+  const base = { pc: "a".repeat(16), nom: "PC de Tom", pseudo: "Tom", version: "1", sait: ["heberger", "diagnostic"], serveurs: ["survie"], ouvert: true }, serveur = { id: "survie", nom: "Survie" };
+  await c.route("**/*", (r) => { const u = new URL(r.request().url()); return u.origin !== B ? r.abort() : u.pathname === "/api/compte" ? r.fulfill({ json: { relie: true, pseudo: "Tom", serveurs: ["survie"], pcs: [base] } }) : r.continue(); });
+  await c.route(B + "/api/serveur?**", async (r) => { const rep = await r.fetch(); return r.fulfill({ response: rep, json: { ...await rep.json(), hebergeur: null } }); });
+  let prise;
+  const etat = (e) => prise.send(JSON.stringify({ t: "pcs", pcs: [{ ...base, etat: { serveur, ...e } }] })), libre = { mode: "libre", antivirus: { nom: "Avast Antivirus", dossiers: ["C:\\Users\\Tom\\Documents\\Cloudex"] } };
+  await c.routeWebSocket("**/api/canal", (w) => { prise = w; setTimeout(() => etat(libre), 100); });
+  const p = suivre(await c.newPage()), erreurs = [], f = p.locator("dialog[open]");
+  p.on("pageerror", (e) => erreurs.push(e.message));
+  await p.goto(B + "/survie");
+  await p.locator("button:visible", { hasText: "Voir quoi faire" }).waitFor(); await laisserPasser(p, 700, "GARDE_CLIC (serveur.html), qui ignore un clic sur un bouton tout juste apparu"); await capture(p, "antivirus-bandeau-" + largeur);
+  await p.locator("button:visible", { hasText: "Voir quoi faire" }).click(); await f.waitFor(); await capture(p, "antivirus-exceptions-" + largeur);
+  const dit = await f.innerText(), dedans = await f.evaluate((x) => x.scrollWidth <= x.clientWidth);
+  await f.locator("button", { hasText: "C’est fait" }).click(); await p.locator("button:visible", { hasText: "Voir quoi faire" }).waitFor({ state: "detached" });
+  etat({ mode: "libre", box: { etat: "bloque", cas: "ferme", fai: "free", externe: 25601, interne: 25565, proto: "TCP", parefeu: "Norton 360", adresse: "http://mafreebox.freebox.fr/" } });
+  await f.waitFor(); await capture(p, "antivirus-parefeu-" + largeur);
+  const parefeu = await f.innerText();
+  etat({ mode: "moi", etat: "enligne", souciAdresse: { code: "box", probleme: "Tes potes ne peuvent pas entrer.", raison: "r", solution: "Relance le serveur." } });
+  await p.locator("text=Tes potes ne peuvent pas entrer. Relance le serveur.").first().waitFor();
+  verifie("antivirus, " + largeur + " px : quoi faire, une seule fois, et l'adresse bloquée se voit", /Gérer|Exceptions/.test(dit) && dit.includes("Documents\\Cloudex") && /Norton 360/.test(parefeu) && !erreurs.length && dedans
+    && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), { dit, parefeu, erreurs });
   await c.close();
 }
 
@@ -1036,8 +1064,7 @@ for (const suite of ["autre compte", "pote"]) {
   await c.routeWebSocket("**/api/canal", (w) => { setTimeout(() => { w.send(JSON.stringify({ t: "pcs", pcs: [id("a", false)] })); dit(); }, 100); });
   const p = suivre(await c.newPage()), f = p.locator("dialog[open]");
   await p.clock.install();
-  await p.goto(B + "/survie"); await canalDit; await attendre(p); await p.clock.runFor(1000);   // passé GARDE_CLIC : un bouton qui vient de bouger ignore les clics
-  await p.locator(".ap-poste button:visible", { hasText: "Héberger" }).click();
+  await p.goto(B + "/survie"); await canalDit; await p.clock.runFor(700); await p.locator(".ap-poste button:visible", { hasText: "Héberger" }).click();
   await f.locator(".encours").waitFor(); await p.clock.runFor(26000);
   await f.locator("button", { hasText: "Réessayer" }).click(); await f.locator("li", { hasText: "La page se rouvre" }).waitFor();
   if (suite === "pote") { hote = true; await sonder(p); } else pcs = [id("b", true)];

@@ -520,10 +520,13 @@
       if (e.codeRefuse) dis("Ton invitation pour ce serveur ne marche plus. Demande un nouveau lien à l’admin.", "", "bloque", p.sait.includes("codeAjouter") ? [b2("collerLien", "Coller le nouveau lien", { principal: true })] : []);
       if (e.alerte) dis(e.alerte, "", "");
       if (e.reparation && e.reparation.manques > 0 && p.sait.includes("reparer")) dis("Il manque des fichiers à ce monde.", "", "", [{ cible: "reparer", texte: "Réparer", principal: true, charge: !!e.reparation.enCours || window.Cloudex.repare === p.pc }]);
-      if (ici && e.souciAdresse && e.souciAdresse.texte) dis(e.souciAdresse.texte, "", "bloque", p.sait.includes("diagnostic") ? [b2("revoirAdresse", "Revérifier")] : []);
+      if (ici && e.souciAdresse) dis(e.souciAdresse.probleme + " " + e.souciAdresse.solution, "", "bloque", p.sait.includes("diagnostic") ? [b2("revoirAdresse", "Revérifier")] : []);
     } else if (h && pseudoIci() && h.pseudo === pseudoIci() && !h.muet && !miens().some((x) => x.ouvert)) bandeaux.push({ texte: "Le lien avec ton PC est coupé. Le serveur continue, les boutons reviennent tout seuls.", gras: "", sorte: "info", boutons: [] });
     // Quel que soit le serveur affiché par ce PC : le cloud est à tous.
     if (p && p.etat && p.etat.gestion && p.etat.gestion.cloudExpire) bandeaux.push({ texte: "Une nouvelle version de ton cloud attend. Reconnecte-toi à Cloudflare pour l’installer.", gras: "", sorte: "info", boutons: [{ cible: "cloudReconnecter", texte: "Se reconnecter", principal: true }] });
+    // Un antivirus que Cloudex ne peut pas régler seul : dit avant qu'il n'efface quelque chose, jusqu'à « Masquer » ou « C'est fait ».
+    if (!bandeaux.length && !h && p && p.ouvert && p.etat && p.etat.antivirus && localStorage.getItem("cloudex-antivirus-" + p.pc) !== p.etat.antivirus.nom)
+      bandeaux.push({ texte: p.etat.antivirus.nom + " peut bloquer Cloudex sur " + p.nom + ".", gras: "", sorte: "info", boutons: [{ cible: "antivirusVoir", texte: "Voir quoi faire", principal: true }, { cible: "antivirusMasquer", texte: "Masquer" }] });
     // Une fois, au calme après un premier hébergement : sans elle, un PC perdu perd ses serveurs.
     if (hote && !bandeaux.length && !h && d.majMonde && p && p.ouvert && p.sait.includes("phraseMontrer") && !localStorage.getItem("cloudex-phrase-vue"))
       bandeaux.push({ texte: "Garde ta phrase de compte. Elle ramène tes serveurs si tu changes de PC.", gras: "", sorte: "info", boutons: [{ cible: "phraseVoir", texte: "Voir ma phrase", principal: true }, { cible: "phraseMasquer", texte: "Masquer" }] });
