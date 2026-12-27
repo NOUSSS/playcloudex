@@ -68,7 +68,7 @@
     age: "Le compte du serveur doit faire vérifier son âge sur xbox.com. Sans ça, le serveur peut rester invisible." };
 
   // ---------- mise en place, chez l'admin ----------
-  let ouverte = null, lu = null, erreur = "", lance = 0, ajoutVu = false, voulu = false, dessine = "";
+  let ouverte = null, lu = null, erreur = "", lance = 0, ajoutVu = false, voulu = false, annule = false, dessine = "";
   // Le registre garde le pseudo même si l'extension a quitté le monde (retour à une ancienne sauvegarde).
   const partie = () => !!lu && !lu.impossible && !lu.installees && !consoles().installees;
   async function lire() {
@@ -81,27 +81,40 @@
     try { await C.ctx().ordre("consolesOuvrir", {}, 70000); lance = Date.now(); } catch (e) { lance = 0; erreur = e.message; }
     montrer();
   }
+  // Rien n'est encore relié : ce que la première étape a ajouté repart. Un Cloudex d'avant ne sait pas le faire.
+  const annulable = () => { const p = C.ctx().pc; return !!p && !compte() && p.sait.includes("consolesAnnuler"); };
+  async function annuler(b) {
+    b.disabled = true; b.textContent = "Annulation…"; erreur = ""; lance = 0; voulu = false; annule = true;
+    let r = null;
+    try { r = await C.ctx().ordre("consolesAnnuler", {}, 90000); } catch (e) { erreur = e.message; }
+    annule = false;
+    if (!r) { dessine = ""; montrer(); return; }
+    lu = null;
+    if (ouverte) ouverte.close();
+    C.dire(r.arret ? "C’est annulé. Ce qui a été ajouté partira à l’arrêt du serveur." : "C’est annulé, le serveur est comme avant.");
+  }
   function miseEnPlace() {
     const e = C.ctx().etat || {}, co = consoles(), moi = e.mode === "moi", la = !!(co.installees || (lu && lu.installees));
     const rang = moi && co.connexion ? 3 : la ? 2 : 1, ajout = !la && (lance || co.ajout), roue = (texte) => el("p", { class: "po-attente", role: "status" }, el("span", { class: "po-roue" }), el("span", { texte }));
     const etape = (n, titre, ...plus) => el("li", { class: n < rang ? "fait" : n === rang ? "la" : "" }, titre, ...(n === rang ? plus.flat() : []));
-    const autre = e.mode === "autre", non = lu && lu.impossible;
+    const autre = e.mode === "autre", non = lu && lu.impossible, retour = () => annulable() && bouton("Annuler", "", annuler);
     return el("div", {}, logos("grands"), el("p", { texte: "Tes potes sur console verront le serveur dans l’onglet Amis de Minecraft, sans rien installer." }),
       el("ol", { class: "co-etapes" },
         etape(1, "Crée un compte Microsoft pour le serveur", el("small", { texte: "Prends un compte à part, jamais le tien. L’outil qui le relie à Xbox n’est pas officiel, et Microsoft pourrait bloquer ce compte. Connecte-le une fois sur xbox.com pour choisir son pseudo, celui que tes potes ajouteront." }),
-          ajout ? roue((e.progression && e.progression.texte) || "Préparation du serveur…")
+          ajout ? [roue((e.progression && e.progression.texte) || "Préparation du serveur…"), annulable() && el("div", { class: "co-boutons" }, retour())]
             : el("div", { class: "co-boutons" }, lien("Créer le compte", "https://signup.live.com"), lien("Ouvrir xbox.com", "https://www.xbox.com/fr-FR/"), lu && !non && bouton("C’est fait, ouvrir aux consoles", "principal", installer)),
           !lu && !erreur && !ajout && roue("On demande à ton PC…")),
         etape(2, "Héberge le serveur", el("small", { texte: moi ? "Il démarre. Le code à entrer arrive ici, garde cette fenêtre ouverte." : "Au démarrage, un code apparaît ici pour relier le compte." }),
-          non ? null : moi ? roue("On attend le code…") : autre ? el("p", { class: "po-erreur", texte: "Quelqu’un d’autre héberge. Le code n’apparaît que sur ton PC." }) : el("div", { class: "co-boutons" }, bouton("Héberger", "principal", () => C.actions.heberger()))),
+          non ? null : moi ? roue("On attend le code…") : autre && el("p", { class: "po-erreur", texte: "Quelqu’un d’autre héberge. Le code n’apparaît que sur ton PC." }),
+          el("div", { class: "co-boutons" }, !non && !moi && !autre && bouton("Héberger", "principal", () => C.actions.heberger()), retour())),
         etape(3, "Relie le compte du serveur", co.connexion && [el("small", { texte: "Ouvre la page de Microsoft, entre ce code, puis connecte-toi avec le compte du serveur, pas le tien." }), el("div", { class: "co-code" }, C.aCopier(co.connexion.code)),
-          el("div", { class: "co-boutons" }, lien("Ouvrir la page", LIEN, "principal"))])),
+          el("div", { class: "co-boutons" }, lien("Ouvrir la page", LIEN, "principal"), retour())])),
       non && el("p", { class: "po-erreur", texte: non }), erreur && el("p", { class: "po-erreur", role: "alert", texte: erreur }));
   }
 
   // ---------- la fenêtre ----------
   function montrer() {
-    if (!ouverte) return;
+    if (!ouverte || annule) return;
     const nom = compte(), e = C.ctx().etat || {}, co = consoles();
     // Installé en jeu sans compte relié : l'ancien pseudo du registre ne vaut plus.
     const relier = !nom || partie() || (e.mode === "moi" && co.connexion);

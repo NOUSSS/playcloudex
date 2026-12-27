@@ -33,7 +33,8 @@ namespace Cloudex
             ordres["retours"] = OrdreRetours;
             ordres["consolesLire"] = OrdreConsolesLire;
             ordres["consolesOuvrir"] = OrdreConsolesOuvrir;
-            ordresSi["consolesLire"] = ordresSi["consolesOuvrir"] = () => EstAdmin;
+            ordres["consolesAnnuler"] = OrdreConsolesAnnuler;
+            ordresSi["consolesLire"] = ordresSi["consolesOuvrir"] = ordresSi["consolesAnnuler"] = () => EstAdmin;
             ordres["arretVide"] = a =>
             {
                 string f = Ici.ResteAllume;
@@ -246,7 +247,7 @@ namespace Cloudex
         {
             ExigerAdmin();
             string non = await ConsolesImpossibles();
-            bool installees = non == null && await DansLeMonde(Consoles.Fichier.Replace('\\', '/'));
+            bool installees = non == null && await DansLeMonde(Consoles.Fichier.Replace('\\', '/')) && !await DansLeMonde(Consoles.Annule.Replace('\\', '/'));
             return new Dictionary<string, object> { { "impossible", non }, { "installees", installees } };
         }
 
@@ -282,6 +283,86 @@ namespace Cloudex
             if (!majPluginsEnCours) throw new OrdreRefuse(detail ?? "Ce PC est occupé. Réessaie dans un instant.");
             EnvoyerEtat();
             return new Dictionary<string, object>();
+        }
+
+        // Tant qu'aucun compte n'est relié. « arret » : le serveur tourne, l'extension part quand il s'arrête.
+        async Task<Dictionary<string, object>> OrdreConsolesAnnuler(Dictionary<string, object> a)
+        {
+            ExigerAdmin();
+            ExigerPseudo();
+            var s = actuel;
+            if (consoleCompte != null || (s.Adresses != null && s.Adresses.ContainsKey("console"))) throw new OrdreRefuse("Le compte console de ce serveur est déjà relié.");
+            if (arretConsoles != null)   // l'ajout est en cours : il s'arrête, et ce qui serait déjà parti est retiré ensuite
+            {
+                arretConsoles.Cancel();
+                while (majPluginsEnCours) await Task.Delay(200);
+                if (s != actuel) throw new OrdreRefuse("Un autre serveur a été ouvert sur ce PC entre-temps. Recommence.");
+            }
+            string mode = Mode();
+            if (mode == "autre") throw new OrdreRefuse("Quelqu'un d'autre héberge le serveur. Réessaie quand il aura fini.");
+            if (mode == "moi")
+            {
+                if (serveur == null) throw RefusOccupe();
+                Consoles.Annuler(Ici.Dossier);
+                consolesInstallees = false;
+                consoleConnexion = null;
+                consoleAlerte = null;
+                Journal("[Appli] Ouverture aux consoles annulée : MCXboxBroadcast sera retiré à l'arrêt du serveur.");
+                EnvoyerEtat();
+                return new Dictionary<string, object> { { "arret", true } };
+            }
+            if (!PeutChanger() || majPluginsEnCours || retourEnCours) throw RefusOccupe();
+            if (synchro.EnvoiEnAttente) throw new OrdreRefuse("Ce PC a encore une partie à envoyer au cloud. Héberge le serveur une fois d'abord.");
+            string erreur = await RetirerConsoles();
+            if (erreur != null) throw new OrdreRefuse("L'ouverture aux consoles n'a pas pu être annulée (" + erreur + "). Réessaie dans un moment.");
+            return new Dictionary<string, object>();
+        }
+
+        // Quand personne n'héberge : l'extension quitte le monde du cloud. Rend l'erreur, ou null.
+        async Task<string> RetirerConsoles()
+        {
+            majPluginsEnCours = true;
+            try
+            {
+                long generation = await Reserver("plugins");
+                if (generation < 0) return detail ?? "le serveur est occupé";
+                prochainSignal = DateTime.Now;
+                var sync = synchro;
+                string j = jeton, pseudo = PseudoIci, erreur = null;
+                Manifeste publie = null;
+                ChangerEtat(Etat.Envoi, "Retrait de MCXboxBroadcast…");
+                await verrouEnvoi.WaitAsync();
+                try
+                {
+                    publie = await Task.Run(() =>
+                    {
+                        if (generation == 0) return null;
+                        var base_ = sync.Telecharger(generation);
+                        var traces = Consoles.Traces(base_.Fichiers.Keys);
+                        return traces.Count == 0 ? base_ : sync.PublierRemplacements(base_, traces.ToDictionary(t => t, t => (string)null), j, pseudo);
+                    });
+                }
+                catch (VerrouPerduException) { VerrouPerdu(); }
+                catch (Exception ex) { erreur = ex.Message; }
+                finally { verrouEnvoi.Release(); }
+                if (VerrouLache()) return "quelqu'un a repris le serveur entre-temps";
+                await Liberer(false);
+                if (erreur == null)
+                {
+                    consolesInstallees = false;
+                    if (publie != null) pluginsManifeste = publie;
+                    pluginsVerification++;   // une vérification partie avant le croirait encore là
+                }
+                Journal(erreur == null ? "[Appli] Ouverture aux consoles annulée : MCXboxBroadcast retiré du serveur." : "[Appli] Ouverture aux consoles pas annulée : " + erreur);
+                ChangerEtat(Etat.Arrete, DetailRepos);
+                return erreur;
+            }
+            finally
+            {
+                majPluginsEnCours = false;
+                EnvoyerEtat();
+                FinMajPlugins();
+            }
         }
 
         // ---------------------------------------------------------------- création

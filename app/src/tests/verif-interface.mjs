@@ -83,7 +83,7 @@ for (const n of [...montres].filter((x) => !page.has(x)).concat([...page].filter
 // Un ordre qui change quelque chose dit d'abord ce que ça entraîne, d'une fenêtre ou à l'écran : chaque ordre du site est rangé ici.
 const DITS = new Set(("logicielChanger modsChanger modpackChanger reglagesChanger bedrock serveurSupprimer sauvegardeRevenir reparer memeJoueur bannir heberger arreter passer lienChanger adminRetirer "
   + "placeLiberer retours compteRejoindre consolesOuvrir distance droitsChanger").split(" "));
-const SANS_SUITE = new Set(("annulerPassage prendre renoncer laisserTourner diagnostic commande arretVide debannir expulser operateur retirer joueurGerer pseudo inviter codeAjouter compteCouper ouvrirIci ticketAppareil packInstaller creer creerAnnuler creerChezMoi "
+const SANS_SUITE = new Set(("annulerPassage consolesAnnuler prendre renoncer laisserTourner diagnostic commande arretVide debannir expulser operateur retirer joueurGerer pseudo inviter codeAjouter compteCouper ouvrirIci ticketAppareil packInstaller creer creerAnnuler creerChezMoi "
   + "parefeu boxOuvrir boxRevoir boxAnnuler boxPasser stockageReconnecter stockageLire placeLire droitsLire joueursLire modsLire reglagesLire sauvegardesLire consolesLire compteLire adminsLire creationInfos").split(" "));
 for (const f of pages.filter((f) => f.startsWith("site/"))) {
   const texte = readFileSync(depot + "/" + f, "utf8");
