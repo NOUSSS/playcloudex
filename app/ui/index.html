@@ -3139,7 +3139,7 @@
     if (m.refus) { serveursAffiches = null; if (etat.serveur) afficherServeurs(etat); charger($("btnRetourAccueil"), false);
       ouvrirModal({ titre: m.titre || "Impossible d’ouvrir ce serveur", texte: m.refus, boutons: [{ texte: "D’accord", action: () => {} }] }); return; }
     ouvrirModal({ titre: "Ajouter « " + m.nom + " » ?",
-      texte: "Un lien te propose ce serveur. Ajoute-le seulement s’il vient de quelqu’un que tu connais.",
+      texte: "Un lien te propose ce serveur. Ajoute-le seulement s’il vient de quelqu’un que tu connais" + (m.lancera ? " : son monde, ses plugins et ses mods pourront se lancer sur ce PC." : "."),
       boutons: [
         { texte: "Non merci", action: () => envoyer({ action: "lienServeur", ok: false }) },
         { texte: "Ajouter", style: "vert", action: () => envoyer({ action: "lienServeur", ok: true }) }

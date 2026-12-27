@@ -173,13 +173,7 @@
   "use strict";
   const C = window.Cloudex;
   if (!C) return;
-  const { el, fenetre } = C;
-  // Une fenêtre ouverte passe devant la page : le mot s'affiche dedans, sinon elle le cache.
-  function dire(texte, non) {
-    C.dire(texte, non);
-    const mot = document.querySelector(".pl-mot"), devant = [...document.querySelectorAll("dialog[open]")].pop();
-    if (mot && devant) devant.append(mot);
-  }
+  const { el, fenetre, dire } = C;
   // Images du jeu, les mêmes que dans l'appli (app/ui/minecraft).
   const IMAGES = {
     boussole: "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAAJ1BMVEUAAAA1NTVeXl6CgoIvLy9PTU1kZGT/FBTLGhr////Y2NioqKgYFxfwUvdiAAAAAXRSTlMAQObYZgAAAFlJREFUeNqNj0kOgDAMA0mcAln+/14itwiOnduM5IOPTYT8NBMKfVMpxBpRrelUJpZafl23yRfOVlshpX1wAga4GwHGDBHuGQEdHbiJtkzVdlKVDEUnRTZ/PoIEA0gIZi6uAAAAAElFTkSuQmCC",
