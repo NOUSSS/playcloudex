@@ -325,6 +325,7 @@ label{font-size:15px}
 .second{display:inline-flex;align-items:center;height:40px;padding:0 16px;border-radius:4px;border:2px solid #5e5850;color:#f4f1ea;text-decoration:none;font-size:15px}
 .second:hover{background:#322f2b;color:#f4f1ea}
 .erreur{margin:0;font-size:15px;color:#ff7b6b}
+.chemin{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0;font-size:15px;color:#b0a99e}.chemin i{width:7px;height:7px;border:solid #8f887e;border-width:2px 2px 0 0;transform:rotate(45deg)}
 .gris{margin:0;font-size:16px;line-height:1.5;color:#b0a99e}
 .liste{border:2px solid #3d3934;border-bottom:0;border-radius:4px;background:#242220;overflow:hidden}
 .ligne{position:relative;display:flex;align-items:center;gap:12px;min-height:52px;padding:0 14px;border-bottom:2px solid #3d3934;cursor:pointer}
@@ -396,12 +397,16 @@ const enTete = (qui) => `<div class="logos">${logoAgent(qui, 48)}${LIEN}${LOGO_C
 const CHAMPS_DEMANDE = ["client_id", "redirect_uri", "state", "code_challenge", "code_challenge_method", "scope", "resource", "response_type"];
 const caches = (demande) => CHAMPS_DEMANDE.filter((k) => demande[k]).map((k) => `<input type="hidden" name="${k}" value="${h(demande[k])}">`).join("");
 
+// Où la phrase se trouve (Mon compte du site, poste.html).
+const CHEMIN = `<p class="chemin">${LOGO_CLOUDEX(18, 24)}Cloudex<i></i>Mon compte<i></i>Sécurité</p>`;
+
 function pagePhrase(qui, demande, { erreur, phrase } = {}) {
   return page("Relier " + qui.nom + " à Cloudex", `${enTete(qui)}
 <form method="post" action="/autoriser">${caches(demande)}<input type="hidden" name="etape" value="phrase">
 <div class="champ-bloc">
 <label for="phrase">Ta phrase de compte</label>
-<div class="rang"><input id="phrase" name="phrase" class="champ${erreur ? " faux" : ""}" placeholder="Les 4 mots de ta phrase" autocomplete="off" autocapitalize="none" spellcheck="false" autofocus required maxlength="200" value="${h(phrase || "")}"><button type="submit" class="principal">Continuer</button></div>
+<div class="rang"><input id="phrase" name="phrase" class="champ${erreur ? " faux" : ""}" placeholder="Ta phrase en entier" autocomplete="off" autocapitalize="none" spellcheck="false" autofocus required maxlength="200" value="${h(phrase || "")}"><button type="submit" class="principal">Continuer</button></div>
+${CHEMIN}
 ${erreur ? `<p class="erreur" role="alert">${h(erreur)}</p>` : ""}
 </div>
 </form>`, { statut: erreur ? 400 : 200 });
@@ -443,7 +448,8 @@ function pageAccueil(o) {
 <h1>Cloudex pour les agents</h1>
 <p class="gris">Adresse du connecteur MCP, pour Claude, ChatGPT, Cursor ou tout agent compatible :</p>
 <code>${h(o)}/mcp</code>
-<p class="gris">L'agent demande ensuite ta phrase de compte : elle est dans l'appli Cloudex, Mon compte.</p>`);
+<p class="gris">L'agent demande ensuite ta phrase de compte :</p>
+${CHEMIN}`);
 }
 
 // ------------------------------------------------------------------ autorisation (OAuth)
@@ -509,7 +515,7 @@ async function autoriser(requete, env, o) {
   const ticket = aleatoire(24);
   const r = await gardien(env, "lire", { phrase: await empreintePhrase(env, p), ticket: await sha256(ticket), reseau: reseauDe(requete) });
   if (r.erreur) return pagePhrase(qui, demande, {
-    erreur: r.erreur === "trop" ? "Trop d'essais en ce moment : réessaie dans quelques minutes." : "Cette phrase n'ouvre aucun compte. Elle est dans l'appli Cloudex, Mon compte.",
+    erreur: r.erreur === "trop" ? "Trop d'essais en ce moment : réessaie dans quelques minutes." : "Cette phrase n'ouvre aucun compte. Vérifie-la dans Cloudex.",
     phrase: lire("phrase"),
   });
   const { registre, empreintes } = await empreintesCodes(env);
