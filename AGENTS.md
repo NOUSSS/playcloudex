@@ -129,12 +129,12 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 
 ## Travail
 
-- Vérifier avant de dire fini : `sh app/src/tests/verifier.sh`, avec `DLL_WEBVIEW2` quand le C#
-  change et `BANC_INTERFACE=1` quand `app/ui` ou `site` change. Montrer la preuve (sortie de
-  commande, capture, essai) dans la PR ou la réponse.
+- Vérifier avant de dire fini : `verifier.sh` entier tourne sur GitHub (gratuit), par la CI de la PR, jamais en local,
+  où il sature la machine (2026-12-27). En local, seulement le cas touché, un banc à la fois. Montrer la
+  preuve (sortie, capture) dans la PR.
 - Attendre la CI, une publication ou une mise en ligne : jamais dans une commande (`sleep`, boucle sur `gh api`).
-  S'abonner à la PR ou se programmer un rappel, et rendre la main. Relecture et `verifier.sh` se lancent ensemble. Une
-  fusion de main sans conflit ne se revérifie pas ici : la CI de la PR le fait.
+  S'abonner à la PR ou se programmer un rappel, et rendre la main. Relecture et CI se lancent ensemble. Une
+  fusion de main sans conflit ne se revérifie pas : la CI de la PR le fait.
 - Un test ne reste que s'il attrape une régression plausible que les bancs existants ne verraient pas ; « Tests
   gardés : aucun » est une réponse normale. Un contrôle neuf a échoué une fois, le défaut remis exprès. Étendre un
   banc existant plutôt que créer un fichier. Pas de test qui recopie une constante ou guette un retrait.
