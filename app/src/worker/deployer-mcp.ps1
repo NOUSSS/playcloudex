@@ -36,7 +36,8 @@ $meta = [ordered]@{
     main_module        = 'mcp.js'
     compatibility_date = '2026-06-01'
     # node:zlib (inflateSync) pour les chunks des régions.
-    compatibility_flags = @('nodejs_compat')
+    # global_fetch_strictly_public : appelé par cloudex-commun, il doit pouvoir le rappeler sur son domaine.
+    compatibility_flags = @('nodejs_compat', 'global_fetch_strictly_public')
     bindings           = @(
         @{ type = 'r2_bucket'; name = 'SEAU'; bucket_name = $reglages.seau },
         # Le Coordinateur de chaque serveur (qui héberge, qui joue), tenu par cloudex-serveurs.

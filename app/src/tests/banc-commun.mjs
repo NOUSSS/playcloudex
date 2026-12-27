@@ -127,6 +127,8 @@ verifie("… sans défaire le lien", (await relier(A.phrase)).proposes.includes(
 const neuve = (await chezPote("/compte/changer", { phrase: B.phrase, graine: "0123456789abcdef".repeat(2), appli: "appli-du-pote-1", codes: ["CREA-0000-1111"] })).j.phrase;
 const vieux = Date.now; Date.now = () => vieux() + 31000;
 const apres = await relier(A.phrase);
+r = await chezPote("/commun/serveurs", { jeton: jetonB.jeton });
+verifie("phrase changée : son cloud refuse l'ancien jeton", r.statut === 401, r);
 verifie("phrase changée : l'ancien jeton ne lit plus rien", apres.proposes === "principal@playcloudex.com", apres.proposes);
 await ouvrir(neuve + "@cloudex-7f3k2p");
 verifie("… et l'ancien lien ne revient pas avec la nouvelle", (await relier(A.phrase)).proposes === "principal@playcloudex.com", "");
