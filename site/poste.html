@@ -269,11 +269,11 @@
     f.tabIndex = -1; f.focus();   // pas sur le lien : il aurait l'air survolé
     return f;
   }
-  // PC allumé : lui, qui tient compte d'un lien tout juste changé. Sinon le site, qui vérifie aussi la permission.
+  // PC allumé : lui, qui tient compte d'un lien tout juste changé. Fermé, ou coupé net et encore dit ouvert : le site, qui vérifie aussi la permission.
   const REFUS_INVITER = { session: "Tu n’es plus connecté. Recharge la page.", serveur: "L’invitation de ce compte pour ce serveur ne marche plus. Demande un nouveau lien à l’admin.",
     inconnu: "Ouvre Cloudex une fois sur ton PC, puis réessaie. Ensuite, ce ne sera plus nécessaire." };
   async function demanderLien() {
-    if (pcPour("inviter")) return auPc("inviter");
+    if (pcPour("inviter")) try { return await auPc("inviter", {}, 8000); } catch (e) { if (e.cle === "droit") throw e; }
     const r = await poster("/api/compte/invitation", { id: S.id }).catch(() => ({}));
     if (r.ok) return r;
     throw Object.assign(new Error(REFUS_INVITER[r.erreur] || "Le site ne répond pas. Réessaie dans un instant."), { cle: r.erreur });

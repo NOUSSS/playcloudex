@@ -666,7 +666,8 @@ for (const largeur of [1300, 390]) {
   const c = await contexteNeuf({ viewport: { width: largeur, height: 860 } });
   const pc = { pc: "a".repeat(16), nom: "PC", pseudo: "Tom", version: "1", ouvert: false, sait: ["inviter", "lienChanger"], serveurs: ["survie"], etat: null }, demandes = [];
   let reponse = { ok: false, erreur: "droit" };
-  await c.routeWebSocket("**/api/canal", () => {});
+  let lien = null;
+  await c.routeWebSocket("**/api/canal", (w) => { lien = w; w.onMessage((m) => { if (m === "ping") return; const o = JSON.parse(m); if (o.t === "ordre") { demandes.push("pc"); w.send(JSON.stringify({ t: "reponse", n: o.n, ok: false, erreur: "ferme" })); } }); });
   await c.route("**/*", (r) => {
     const u = new URL(r.request().url());
     if (u.origin !== B) return r.abort();
@@ -683,6 +684,11 @@ for (const largeur of [1300, 390]) {
   const donne = await f.innerText();
   await capture(p, "inviter-ferme-" + largeur);
   verifie("inviter, Cloudex fermé, " + largeur + " px : le lien s'affiche, ou la permission manquante", /pas la permission d’inviter/.test(refus) && donne.includes("/survie#invite/ABCD-EFGH-JKMN") && !donne.includes("Changer le lien") && demandes.join() === "survie,survie", { refus, donne, demandes });
+  // Coupé net : encore dit ouvert, il ne répond plus.
+  await f.locator("button", { hasText: "Fermer" }).click();
+  lien.send(JSON.stringify({ t: "pcs", pcs: [{ ...pc, ouvert: true }] })); demandes.length = 0; await attendre(p);
+  await p.locator("#poInviter").click(); await f.waitFor();
+  verifie("inviter, PC coupé net, " + largeur + " px : le site prend le relais", (await f.innerText()).includes("#invite/ABCD-EFGH-JKMN") && demandes.join() === "pc,survie", demandes);
   await c.close();
 }
 

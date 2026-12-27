@@ -1379,7 +1379,7 @@ async function invitationPour(req, env) {
   const { id } = (await req.json().catch(() => null)) || {}, r = await lireInvitation(env, req.headers.get("x-session"), id);
   if (r.erreur) return json({ ok: false, erreur: r.erreur }, r.erreur === "session" ? 401 : 409);
   if (!(await droitsDuServeur(env, id, r.compte)).inviter) return json({ ok: false, erreur: "droit" }, 409);
-  const s = propre((await lireRegistre(env)).serveurs, id);
+  const s = propre((await lireRegistre(env, true)).serveurs, id);   // le mot de passe change avec le code
   return json({ ok: true, code: r.code, motDePasse: s && s.palworld ? await motDePassePalworld(env, id, s) : null });
 }
 
