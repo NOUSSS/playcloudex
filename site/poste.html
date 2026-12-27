@@ -272,11 +272,21 @@
     f.tabIndex = -1; f.focus();   // pas sur le lien : il aurait l'air survolé
     return f;
   }
+  // PC allumé : lui, qui tient compte d'un lien tout juste changé. Fermé, ou coupé net et encore dit ouvert : le site, qui vérifie aussi la permission.
+  const REFUS_INVITER = { session: "Tu n’es plus connecté. Recharge la page.", serveur: "L’invitation de ce compte pour ce serveur ne marche plus. Demande un nouveau lien à l’admin.",
+    inconnu: "Ouvre Cloudex une fois sur ton PC, puis réessaie. Ensuite, ce ne sera plus nécessaire." };
+  async function demanderLien() {
+    if (pcPour("inviter")) try { return await auPc("inviter", {}, 8000); } catch (e) { if (e.cle === "droit") throw e; }
+    const r = await poster("/api/compte/invitation", { id: S.id }).catch(() => ({}));
+    if (r.ok) return r;
+    throw Object.assign(new Error(REFUS_INVITER[r.erreur] || "Le site ne répond pas. Réessaie dans un instant."), { cle: r.erreur });
+  }
   async function inviter(b) {
     if (!C.ctx().peut("inviter")) return C.refuser("inviter");
     const erreur = zoneErreur();
-    const r = await faire(b, erreur, () => auPc("inviter"));
-    if (!r) return dire(erreur.textContent, true);
+    let refuse = false;
+    const r = await faire(b, erreur, () => demanderLien().catch((e) => { refuse = e.cle === "droit"; throw e; }));
+    if (!r) return refuse ? C.refuser("inviter") : dire(erreur.textContent, true);
     const f = montrerInvitation(r, "Inviter", "Avec ce lien, ton pote voit l’adresse du serveur et peut l’héberger à son tour.");
     if (pcPour("lienChanger")) { const c = bouton("Changer le lien", "", () => changerLien(f)); c.style.marginRight = "auto"; f.querySelector(".pl-fin").prepend(c); }
   }
@@ -310,10 +320,8 @@
     } catch (e) {}   // le bouton « Inviter » reste là
   }
   const lienInvitation = (code) => location.origin + "/" + S.id + "#invite/" + code + (/\.workers\.dev$/.test(location.hostname) ? "" : CHEZ);
-  // Sans la permission, le bouton reste et dit pourquoi.
-  const peutInviter = () => !!pcPour("inviter") || !C.ctx().peut("inviter");
   const boutonInviter = () => { const b = bouton("Inviter", "po-inviter", inviter); b.prepend(icone.inviter()); return b; };
-  C.inviter = { peut: peutInviter, bouton: boutonInviter, apresCreation };   // pages Joueurs et gestion.html
+  C.inviter = { bouton: boutonInviter, apresCreation };   // pages Joueurs et gestion.html
   // Le lien reçu : le code est gardé dans ce navigateur, comme s'il l'avait tapé sous « Voir l'adresse », et quitte la barre d'adresse.
   async function lireInvitation() {
     const code = (/^#invite\/([0-9A-Za-z-]{4,40})(?:@[a-z0-9-]{1,63})?$/.exec(location.hash) || [])[1];
@@ -797,9 +805,7 @@
       suivreBox(x.pc, e);
       annoncerCreation();
     }
-    let b = document.getElementById("poInviter");
-    const oui = peutInviter();
-    if (oui && !b) { b = boutonInviter(); b.id = "poInviter"; b.classList.add("voile"); document.getElementById("rejoindre").append(b); } else if (!oui && b && !b.disabled) b.remove();
+    if (!document.getElementById("poInviter")) { const b = boutonInviter(); b.id = "poInviter"; b.classList.add("voile"); document.getElementById("rejoindre").append(b); }
   }
   if (S) {
     if (localStorage.getItem("cloudex-code-" + S.id)) html.classList.add("po-membre");   // invité, ou code déjà tapé ici
