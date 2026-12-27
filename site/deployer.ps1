@@ -84,7 +84,7 @@ $meta = [ordered]@{
         @{ type = 'ratelimit'; name = 'LIMITE_IMAGES'; namespace_id = '1095'; simple = @{ limit = 1200; period = 60 } }
     )
     # CLE_SITE n'est écrite nulle part sur ce PC : sans cette ligne, l'envoi l'effacerait chez Cloudflare.
-    # Secrets gardés : CLE_SITE
+    # Secrets gardés : CLE_SITE, CLE_SITE_AVANT (facultative : canal.js, retrouverCompte)
     keep_bindings      = @('secret_text')
 }
 $fichierMeta = Join-Path $env:TEMP 'cloudex-site-meta.json'
