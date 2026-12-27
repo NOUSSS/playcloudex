@@ -61,12 +61,12 @@ export async function empreintePhrase(texte) {
 }
 
 // Nom de l'instance d'un compte : l'empreinte seule ne suffit pas à le retrouver sans CLE_SITE.
-async function nomCompte(env, empreinte) {
-  if (!env.CLE_SITE || !/^[0-9a-f]{64}$/.test(empreinte || "")) return null;
-  return hex(await signer(env, "compte:" + empreinte));
+async function nomCompte(env, empreinte, cle = env.CLE_SITE) {
+  if (!cle || !/^[0-9a-f]{64}$/.test(empreinte || "")) return null;
+  return hex(await signer(env, "compte:" + empreinte, cle));
 }
-async function signer(env, texte) {
-  const cle = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.CLE_SITE), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+async function signer(env, texte, secret = env.CLE_SITE) {
+  const cle = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return crypto.subtle.sign("HMAC", cle, new TextEncoder().encode(texte));
 }
 // L'empreinte d'un compte, gardée chiffrée dans son instance : les permissions (X-Compte) se lisent alors PC éteints, sans que
@@ -80,7 +80,14 @@ async function desceller(env, sceau) {
   const o = Uint8Array.from(sceau.match(/../g), (x) => parseInt(x, 16));
   return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: o.subarray(0, 12) }, await cleSceau(env), o.subarray(12)));
 }
-const appeler = (env, h, chemin, init) => env.COORD.get(env.COORD.idFromName(COMPTE + h)).fetch(new Request("https://coordinateur/compte" + chemin, init));
+// null : pas de sceau, ou fait avec une CLE_SITE d'avant.
+const ouvreSceau = async (env, sceau) => (sceau ? desceller(env, sceau).catch(() => null) : null);
+const appelerCeNom = (env, h, chemin, init) => env.COORD.get(env.COORD.idFromName(COMPTE + h)).fetch(new Request("https://coordinateur/compte" + chemin, init));
+// 421 : ce compte a changé de nom (retrouverCompte), la demande va au nouveau.
+async function appeler(env, h, chemin, init) {
+  const r = await appelerCeNom(env, h, chemin, init);
+  return r.status === 421 ? appelerCeNom(env, (await r.json()).suite, chemin, init) : r;
+}
 const poster = (env, h, chemin, corps) => appeler(env, h, chemin, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corps) });
 
 // /canal : un PC se relie. Son code est déjà vérifié (en-tête X-Code, voir fetch).
@@ -97,20 +104,48 @@ export async function canalPc(req, env) {
 // Le témoin de connexion du site : « <h>.<secret> ».
 const lireSession = (v) => { const m = /^([0-9a-f]{64})\.([0-9a-f]{64})$/.exec(v || ""); return m ? { h: m[1], secret: m[2] } : null; };
 
+// CLE_SITE renouvelée : tous les comptes changent de nom, et un navigateur connecté avant reste sur l'ancien, où plus aucun PC ne
+// vient. L'identifiant du PC (« pcs ») n'est qu'une piste ; la preuve est que l'empreinte du nouveau compte redonne l'ancien nom avec
+// la clé d'avant. Les connexions passent alors au nouveau, sans rien demander.
+async function retrouverCompte(env, h, pcs, cleAvant) {
+  if (!cleAvant) return false;
+  for (const pc of pcs) for (const neuf of await (await poster(env, "pcs", "/pcs", { pc })).json()) {
+    if (neuf === h) continue;
+    const { sceau } = await (await poster(env, neuf, "/sceau", {})).json();
+    if (await nomCompte(env, await ouvreSceau(env, sceau), cleAvant) !== h) continue;
+    // Jamais par « poster » : deux demandes à la fois, et la deuxième enverrait le nouveau compte vers lui-même.
+    const ancien = (chemin, corps) => appelerCeNom(env, h, chemin, { method: "POST", body: JSON.stringify(corps) });
+    const r = await ancien("/sessions", {});
+    if (r.status === 421) return true;   // une autre demande vient de le faire
+    await poster(env, neuf, "/accueillir", { sessions: (await r.json()).sessions });   // d'abord : une coupure ici ne perd aucune connexion
+    await ancien("/suite", { suite: neuf });
+    return true;
+  }
+  return false;
+}
+
 // Les serveurs du compte derrière ce témoin, { relie: false } si la connexion n'est pas (ou plus) bonne.
-export async function lireCompte(env, temoin, appareil) {
+export async function lireCompte(env, temoin, appareil, cleAvant) {
   const s = lireSession(temoin);
   if (!s) return { relie: false };
-  return (await poster(env, s.h, "/lire", { secret: s.secret, appareil })).json();
+  const lire = async () => (await poster(env, s.h, "/lire", { secret: s.secret, appareil })).json();
+  let { sceau, ...r } = await lire();
+  if (cleAvant && r.relie && !(await ouvreSceau(env, sceau)) && await retrouverCompte(env, s.h, r.pcs.map((p) => p.pc), cleAvant).catch(() => false)) ({ sceau, ...r } = await lire());
+  return r;
 }
 
 // Le code d'un serveur de ce compte, et l'empreinte du compte pour vérifier sa permission : { code, compte }, ou { erreur }.
-export async function lireInvitation(env, temoin, id) {
+export async function lireInvitation(env, temoin, id, cleAvant) {
   const s = lireSession(temoin);
   if (!s) return { erreur: "session" };
-  const { sceau, ...r } = await (await poster(env, s.h, "/invitation", { secret: s.secret, id })).json();
-  return sceau ? { ...r, compte: await desceller(env, sceau) } : r;
+  const lire = async () => (await poster(env, s.h, "/invitation", { secret: s.secret, id })).json();
+  let l = await lire(), compte = await ouvreSceau(env, l.sceau);
+  if (l.pcs && !compte && await retrouverCompte(env, s.h, l.pcs, cleAvant).catch(() => false)) compte = await ouvreSceau(env, (l = await lire()).sceau);
+  if (l.erreur) return { erreur: l.erreur };
+  return compte ? { code: l.code, compte } : { erreur: "inconnu" };   // aucun PC relié depuis que le sceau ou la clé existe
 }
+
+const nomActuel = async (env, h) => (await (await appelerCeNom(env, h, "/nom", { method: "POST", body: "{}" })).json()).suite || h;
 
 // Le navigateur d'une connexion au site, d'après son User-Agent : « Chrome sur Windows ». appli : la fenêtre Cloudex.
 function lireAppareil(ua, appli) {
@@ -123,6 +158,7 @@ function lireAppareil(ua, appli) {
 
 // Les clés d'admin des PC (ADMIN_<…>) : { nom du PC, dernière fois }, dans le même objet que « fausses ».
 export const noterAdmin = (env, id, nom) => poster(env, "admins", "/admins", { id, nom });
+export const noterPc = (env, pc, h) => poster(env, "pcs", "/pcs", { pc, h });
 export const lireAdmins = async (env) => (await poster(env, "admins", "/admins", {})).json();
 
 // Routes /site/compte… et /site/canal (CLE_SITE déjà vérifiée par routesSite). reseau : la connexion du visiteur (prefixeIp).
@@ -133,7 +169,10 @@ export async function routesCompte(req, env, url, reseau) {
     if (!s) return json({ erreur: "session" }, 401);
     return appeler(env, s.h, "/site", { headers: { upgrade: "websocket", "x-secret": s.secret } });
   }
-  if (url.pathname === "/site/compte" && req.method === "GET") return json(await lireCompte(env, temoin, lireAppareil(ua)));
+  if (url.pathname === "/site/compte" && req.method === "GET") {
+    const c = await lireCompte(env, temoin, lireAppareil(ua), req.headers.get("x-cle-avant")), ticket = req.headers.get("x-ticket");
+    return json(ticket && c.relie ? { ...c, meme: await nomActuel(env, lireSession(temoin).h) === ticket } : c);   // le compte de ce ticket ?
+  }
   if (url.pathname === "/site/compte/securite" && req.method === "GET") {
     const s = lireSession(temoin);
     return s ? poster(env, s.h, "/connexions", { secret: s.secret }) : json({ erreur: "session" }, 401);
@@ -150,6 +189,7 @@ export async function routesCompte(req, env, url, reseau) {
   }
   if (url.pathname !== "/site/compte/entrer") return json({ erreur: "route" }, 404);
   const appareil = lireAppareil(ua, corps.appli === true), avant = lireSession(temoin);
+  if (avant) avant.h = await nomActuel(env, avant.h);
   const ici = (h) => ({ h, appareil, ...(avant && avant.h === h ? { avant: avant.secret } : {}) });   // déjà connecté à ce compte
   if (corps.ticket !== undefined) {
     const t = lireSession(corps.ticket);
@@ -171,9 +211,11 @@ export async function routesCompte(req, env, url, reseau) {
 
 const siRegistreAbsent = (valeur) => (e) => { if (e && e.registreAbsent) return valeur; throw e; };
 
+// noterPc : (pc, h), le compte où ce PC vient de se relier.
 // L'instance d'un compte. « serveursDe » : (codes, frais) -> [{ id, code }] valables (frais : registre relu), donné par cloudex-serveurs.js, seul à lire le registre.
 export class CompteSite {
-  constructor(ctx, serveursDe) {
+  constructor(ctx, serveursDe, noterPc) {
+    this.noterPc = noterPc;
     this.ctx = ctx;
     this.serveursDe = serveursDe;
     this.etats = new Map();     // pc -> dernier état reçu ; en mémoire : redemandé au PC après un sommeil
@@ -266,6 +308,15 @@ export class CompteSite {
     return json(tout);
   }
 
+  // Les comptes où un PC s'est relié, le dernier d'abord. Sans « h » : les lire.
+  async comptesDuPc({ pc, h }) {
+    const l = (await this.ctx.storage.get("pc:" + pc)) || [];
+    if (!h || l[0] === h) return json(l);
+    const neuf = [h, ...l.filter((x) => x !== h)].slice(0, 5);
+    await this.ctx.storage.put("pc:" + pc, neuf);
+    return json(neuf);
+  }
+
   // Une connexion au site sert : quand, et depuis quoi (celles d'avant n'ont que leur fin).
   async visite(cle, appareil) {
     const s = this.c.sessions[cle], t = Date.now();
@@ -293,7 +344,11 @@ export class CompteSite {
   async fetch(req, url) {
     if (url.pathname === "/compte/admins") return this.admins(await req.json());
     if (url.pathname === "/compte/fausses") return this.fausses(await req.json());
+    if (url.pathname === "/compte/pcs") return this.comptesDuPc(await req.json());
     const c = await this.charger(), t = Date.now(), chemin = url.pathname.slice("/compte".length);
+    if (chemin === "/nom") return json({ suite: c.suite });
+    // Ses connexions restent aussi ici : un Worker d'avant, remis en ligne, les retrouve.
+    if (c.suite) return json({ suite: c.suite }, 421);
     if (chemin === "/pc" && c.ferme) return json({ erreur: "phrase" }, 410);
     if (chemin === "/pc") return this.ouvrir("pc", { h: req.headers.get("x-nom"), sceau: req.headers.get("x-sceau") }).reponse;
     if (chemin === "/site") {
@@ -312,16 +367,32 @@ export class CompteSite {
       if (!Object.hasOwn(c.sessions, cle)) return json({ erreur: "session" }, 401);
       if (chemin === "/couper") {
         for (const k of Object.keys(c.sessions)) if (k !== cle && (corps.id === "autres" || k.slice(0, 16) === corps.id)) delete c.sessions[k];
+        if (corps.id === "autres") c.coupees = t;
         c.tickets = {};   // l'un d'eux rouvrirait une connexion coupée
         await this.sauver();
       }
       return json({ ok: true, connexions: this.connexions(cle) });
     }
+    if (chemin === "/sceau") return json({ sceau: c.ferme ? null : c.sceau });
+    if (chemin === "/sessions") return json({ sessions: c.sessions });
+    if (chemin === "/accueillir") {
+      // Pas celles d'avant un « couper toutes les autres » : elles n'étaient pas dans la liste.
+      const bonnes = Object.entries(corps.sessions).filter(([, s]) => s.fin - SESSION > (c.coupees || 0));
+      if (!c.ferme) c.sessions = { ...Object.fromEntries(bonnes), ...c.sessions };
+      await this.sauver();
+      return json({ ok: true });
+    }
+    if (chemin === "/suite") {
+      c.suite = corps.suite;
+      await this.sauver();
+      for (const w of this.ctx.getWebSockets("site")) try { w.close(4006, "suite"); } catch (e) {}   // la page se relie d'elle-même
+      return json({ ok: true });
+    }
     if (chemin === "/invitation") {
       if (!Object.hasOwn(c.sessions, await sha(String(corps.secret)))) return json({ erreur: "session" });
       const s = (await this.serveurs(true)).find((x) => x.id === corps.id);
       if (!s) return json({ erreur: "serveur" });
-      return json(c.sceau ? { code: s.code, sceau: c.sceau } : { erreur: "inconnu" });   // aucun PC relié depuis que le sceau existe
+      return json({ code: s.code, sceau: c.sceau, pcs: Object.keys(c.pcs) });
     }
     if (chemin === "/lire" || chemin === "/sortir") {
       const cle = await sha(String(corps.secret));
@@ -331,7 +402,7 @@ export class CompteSite {
         await this.visite(cle, corps.appareil);
         // Registre effacé : la connexion au site reste bonne, sans serveur le temps qu'il soit refait.
         const serveurs = await this.serveurs().catch(siRegistreAbsent(null));
-        return json({ relie: true, pseudo: this.pcs().map((p) => p.pseudo || p.pseudoPalworld).find(Boolean) || null, serveurs: (serveurs || []).map((s) => s.id), pcs: this.pcs(), ...(serveurs ? {} : { erreur: "registre" }) });
+        return json({ relie: true, sceau: c.sceau, pseudo: this.pcs().map((p) => p.pseudo || p.pseudoPalworld).find(Boolean) || null, serveurs: (serveurs || []).map((s) => s.id), pcs: this.pcs(), ...(serveurs ? {} : { erreur: "registre" }) });
       }
       if (bon) {
         delete c.sessions[cle];
@@ -402,6 +473,7 @@ export class CompteSite {
       const anciens = Object.entries(this.c.pcs).sort((x, y) => y[1].vu - x[1].vu).slice(PCS_MAX);
       for (const [k] of anciens) delete this.c.pcs[k];
       await this.sauver();
+      await this.noterPc(pc, a.h).catch(() => {});
       this.auxSites({ t: "pcs", pcs: this.pcs() });
       this.envoyer(ws, { t: "regarde", oui: this.pagesOuvertes().length > 0 });
       return;

@@ -464,7 +464,8 @@ const COOKIE = "__Host-cloudex";
 const temoin = (req) => (new RegExp("(?:^|;\\s*)" + COOKIE + "=([0-9a-f.]{129})(?:;|$)").exec(req.headers.get("Cookie") || "") || [])[1] || "";
 const poserCookie = (v, duree) => COOKIE + "=" + v + "; Path=/; Max-Age=" + duree + "; Secure; HttpOnly; SameSite=Lax";
 const versJeu = (req, env, chemin, init = {}) => env.JEU.fetch(new Request("https://cloudex-serveurs" + chemin, { ...init,
-  headers: { "x-site-cle": env.CLE_SITE, "x-ip-visiteur": ipVisiteur(req), "x-session": temoin(req), "x-appareil": (req.headers.get("User-Agent") || "").slice(0, 400), "content-type": "application/json", ...init.headers } }));
+  headers: { "x-site-cle": env.CLE_SITE, "x-ip-visiteur": ipVisiteur(req), "x-session": temoin(req), "x-appareil": (req.headers.get("User-Agent") || "").slice(0, 400), "content-type": "application/json",
+    ...(env.CLE_SITE_AVANT ? { "x-cle-avant": env.CLE_SITE_AVANT } : {}), ...init.headers } }));   // CLE_SITE renouvelée : canal.js, retrouverCompte
 
 // Le pack des potes d'un serveur moddé, au nom du serveur : /api/pack/<id>.mrpack. Sans extension : ce que la page en montre.
 async function pack(req, env, url) {
@@ -533,8 +534,8 @@ async function compte(req, env, url) {
     // Un ticket ne remplace la connexion à un autre compte qu'après un oui sur la page (pilote.html, partirDici).
     const actuel = temoin(req), deCompte = (t) => String(t).split(".")[0];
     if (corps.ticket !== undefined && corps.remplacer !== true && actuel && deCompte(actuel) !== deCompte(corps.ticket)) {
-      const c = await (await versJeu(req, env, "/site/compte")).json();
-      if (c.relie) return json({ ok: false, erreur: "autre", pseudo: c.pseudo || null }, 409);
+      const c = await (await versJeu(req, env, "/site/compte", { headers: { "x-ticket": deCompte(corps.ticket) } })).json();
+      if (c.relie && !c.meme) return json({ ok: false, erreur: "autre", pseudo: c.pseudo || null }, 409);
     }
     const r = await versJeu(req, env, "/site/compte/entrer", { method: "POST", body: JSON.stringify({ phrase: corps.phrase, ticket: corps.ticket, appli: corps.appli === true }) });
     const j = await r.json();

@@ -41,9 +41,9 @@ for (const w of workers) for (const m of lire(w.script).matchAll(/name\s*=\s*'([
 }
 // L'installation guidée (Installation.cs) monte les mêmes Workers d'après installation.json. Ce qui y
 // manque exprès : l'ancienne clé partagée, le jeton DNS, l'arrêt des tronçons, le nom à l'adresse MCP commune (tiré de celui du Worker),
-// et sur le site le téléchargement de l'appli et l'adresse du cloud, tirée de son nom.
+// et sur le site le téléchargement de l'appli, l'adresse du cloud, tirée de son nom, et la clé d'avant un renouvellement.
 const plan = JSON.parse(lire("app/src/worker/installation.json"));
-const absentes = ["CLE", "CF_DNS", "SANS_TRONCONS", "SEAU", "CODE_INVITATION", "EXEMPLE", "CLOUD", "COMMUN"];
+const absentes = ["CLE", "CF_DNS", "SANS_TRONCONS", "SEAU", "CODE_INVITATION", "EXEMPLE", "CLOUD", "COMMUN", "CLE_SITE_AVANT"];
 for (const [i, nom] of [[0, "cloudex-serveurs"], [1, "cloudex-mcp"], [2, "cloudex-site"]]) {
   const p = plan.workers[i], w = workers.find((x) => x.nom === nom), declarees = new Set([...p.liaisons.map((l) => l.name), ...p.secrets]);
   verifie("installation guidée, " + p.nom + " : un nom qui n'est à aucune installation faite avec les scripts", !workers.some((x) => x.nom === p.nom));
