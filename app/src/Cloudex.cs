@@ -6553,8 +6553,9 @@ namespace Cloudex
             var annul = annulCacheJava = new CancellationTokenSource();
             try
             {
-                string note = await Task.Run(() =>
+                string note = await Task.Factory.StartNew(() =>
                 {
+                    Thread.CurrentThread.Priority = ThreadPriority.Lowest;   // hacher, copier et compresser aussi
                     bool occupe;
                     string prochain = ProchainPaper.Preparer(dossier, aot, Chemins.Java, jvm, annul.Token, out occupe);
                     if (occupe) return prochain;
@@ -6571,7 +6572,7 @@ namespace Cloudex
                     Program.JournalFichier("[Appli] Démarrage rapide de Paper : cache en préparation (environ une minute, une fois par version de Paper).");
                     return DemarrageRapide.Entrainer(dossier, Chemins.Java, jvm, l, annul.Token)
                         ?? DemarrageRapide.Fabriquer(dossier, Chemins.Java, jvm, l, annul.Token);
-                });
+                }, TaskCreationOptions.LongRunning);
                 if (note != null) Journal("[Appli] " + char.ToUpper(note[0]) + note.Substring(1) + ".");
                 else cacheJavaVu = cle;
             }

@@ -506,6 +506,7 @@ static class EssaiOptimisation
                 foreach (var f in new[] { version, biblio }) File.SetLastWriteTimeUtc(Path.Combine(s, f), date);
                 File.WriteAllText(champ(preparer(s, sa), "Cache"), prepare);
                 File.WriteAllText(Path.Combine(sa, "essaye.txt"), champ(preparer(s, sa), "Cle"));
+                foreach (var f in Directory.GetFiles(a, "*.aot")) File.Delete(f);   // un seul cache sur le disque
             }
             if (avant != null) avant(d, a);
             Appel(plugins, "MettreAJour", d, Activator.CreateInstance(typeof(List<>).MakeGenericType(plugins.GetNestedType("AFaire"))), a, "-Xmx4G");
@@ -522,7 +523,7 @@ static class EssaiOptimisation
         Cas("nouveau build préparé : mis avec son cache, à la date de ses jars", r == "2, cache"
             && File.GetLastWriteTimeUtc(Path.Combine(tmp, "paper-pret", version)) == date && File.GetLastWriteTimeUtc(Path.Combine(tmp, "paper-pret", biblio)) == date, r);
         r = lancer("paper-abime", "abîmé", null);
-        Cas("nouveau build préparé, cache abîmé depuis : effacé, celui d'ici sert encore", r == "1, cache", r);
+        Cas("nouveau build préparé, cache abîmé depuis : effacé, le build est mis sans lui", r == "2, sans cache", r);
         r = lancer("paper-recu", "cache", (d, a) => File.Copy(Path.Combine(modele, "2"), Path.Combine(d, "server.jar"), true));
         Cas("nouveau build préparé ici, mais mis par un pote : son cache sert aussi", r == "2, cache", r);
         sorti(25);
@@ -530,7 +531,7 @@ static class EssaiOptimisation
         Cas("nouveau build pas préparé un jour après sa sortie : mis quand même", r == "2, sans cache", r);
         sorti(-1);
         r = lancer("paper-retire", "cache", null);
-        Cas("build préparé puis retiré par PaperMC : pas mis", r == "1, cache, prochain", r);
+        Cas("build préparé puis retiré par PaperMC : pas mis", r == "1, sans cache, prochain", r);
     }
 
     static void Entonnoirs(string tmp)
