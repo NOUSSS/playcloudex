@@ -22,7 +22,7 @@
 import { lireMondePalworld, especeDe } from "./palworld.js";
 import carteWasm from "./carte.wasm";
 import { appliquer, difference, DIFFERENCE_OUVERTE } from "./regions.js";
-import { canalPc, routesCompte, lireCompte, lireInvitation, noterAdmin, lireAdmins, CompteSite, LienJeu, json, hex as hexDe } from "./canal.js";
+import { canalPc, routesCompte, lireCompte, lireInvitation, noterAdmin, noterPc, lireAdmins, CompteSite, LienJeu, json, hex as hexDe } from "./canal.js";
 import { gzipSync, gunzipSync, deflateRawSync, crc32, constants as ZLIB } from "node:zlib";
 import { createHash } from "node:crypto";
 // Connexion directe : le Worker vérifie lui-même que le Minecraft de l'hôte répond avant d'y envoyer les joueurs.
@@ -1397,7 +1397,7 @@ async function adressesPour(req, env, registre, ip) {
 // « Inviter » sans PC allumé : le code d'un serveur du compte connecté, s'il a la permission. Même réponse que l'ordre « inviter »
 // de l'appli (CanalPoste.cs).
 async function invitationPour(req, env) {
-  const { id } = (await req.json().catch(() => null)) || {}, r = await lireInvitation(env, req.headers.get("x-session"), id);
+  const { id } = (await req.json().catch(() => null)) || {}, r = await lireInvitation(env, req.headers.get("x-session"), id, req.headers.get("x-cle-avant"));
   if (r.erreur) return json({ ok: false, erreur: r.erreur }, r.erreur === "session" ? 401 : 409);
   if (!(await droitsDuServeur(env, id, r.compte)).inviter) return json({ ok: false, erreur: "droit" }, 409);
   const s = propre((await lireRegistre(env, true)).serveurs, id);   // le mot de passe change avec le code
@@ -4355,7 +4355,7 @@ export class Coordinateur {
       const vus = new Map();
       for (const code of codes) { const id = serveurDuCode(registre, code); if (id && !vus.has(id)) vus.set(id, { id, code }); }
       return [...vus.values()];
-    }));
+    }, (pc, h) => noterPc(this.env, pc, h)));
   }
   get jeu() { return this.lienJeu || (this.lienJeu = new LienJeu(this.ctx)); }
   lienDe(ws) { return LienJeu.est(ws) ? this.jeu : this.compte; }

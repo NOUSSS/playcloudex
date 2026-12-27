@@ -5,6 +5,8 @@
 - `canal.js` : lien permanent entre le site et les PC. Un ordre s'ajoute à deux endroits, `ORDRES` ici et
   `ordres` dans le C# (`Canal.cs`) ; on ajoute des messages, on n'en renomme pas (une appli qui héberge
   reste en ancienne version).
+- `CLE_SITE` nomme aussi les comptes (`nomCompte`) : la renouveler sans poser l'ancienne valeur sur `cloudex-site` (`CLE_SITE_AVANT`)
+  laisse chaque navigateur connecté sur un compte vide (`retrouverCompte`).
 - Permissions (`DROITS`, `DROITS_NEUF` pour un serveur neuf ; ceux d'avant gardent les leurs) : attachées au compte (`X-Compte`), jamais au pseudo ni à l'identifiant du PC. Une route qui change un
   serveur appelle `refus(droit)` ; un ordre du site se range dans `DroitsDesOrdres` (`Droits.cs`). Refuser en 409 : l'appli lit
   un 401 comme un mauvais code.
