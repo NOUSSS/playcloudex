@@ -4959,6 +4959,9 @@ namespace Cloudex
                 Progression(null, 0, 0);
                 return false;
             }
+            // Le serveur n'est pas encore au cloud et des joueurs sont là : l'envoi leur laisse de la place sur la ligne.
+            Nuage.Cadence.Oublier();
+            Nuage.Cadence.Menager = () => sync.Local == null && etat == Etat.EnLigne && joueurs.Count > 0;
             premierEnvoi = FinirPremierEnvoi(sync, envoi, j);
             return true;
         }

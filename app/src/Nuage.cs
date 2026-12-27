@@ -736,10 +736,58 @@ namespace Cloudex
                 req.ContentLength = gz.Length;
                 req.AllowWriteStreamBuffering = false;
                 using (var flux = req.GetRequestStream())
-                    for (int fait = 0; fait < gz.Length; fait += BlocEnvoi)
-                        flux.Write(gz, fait, Math.Min(BlocEnvoi, gz.Length - fait));
+                    for (int fait = 0, bloc; fait < gz.Length; fait += bloc)
+                    {
+                        bloc = Math.Min(Cadence.Bloc, gz.Length - fait);
+                        Cadence.Attendre(bloc);
+                        flux.Write(gz, fait, bloc);
+                    }
                 using (req.GetResponse()) { }
             });
+        }
+
+        // Un envoi qui prend toute la ligne montante fait attendre le jeu derrière lui dans la box. Tant que Menager le dit,
+        // il se limite à une part de ce que la ligne vient de donner ; débit pas encore connu : pas de limite.
+        public static class Cadence
+        {
+            public static volatile Func<bool> Menager = () => false;
+            const double Part = 0.7, Plancher = 50000;   // octets par seconde
+            const double Fenetre = 5;   // secondes. Trois avant de limiter ; la première ne compte pas, elle remplit les tampons de Windows.
+            static readonly System.Diagnostics.Stopwatch horloge = System.Diagnostics.Stopwatch.StartNew();
+            static readonly object verrou = new object();
+            static double debut = -1, octets, debit, libre;   // debit : le meilleur vu sans limite, en octets par seconde
+            static bool limitee;
+            static int fenetres;
+
+            public static int Bloc { get { return Menager() ? 16 * 1024 : BlocEnvoi; } }
+
+            public static void Attendre(int bloc)
+            {
+                double attente = 0;
+                bool menager = Menager();
+                lock (verrou)
+                {
+                    double t = horloge.Elapsed.TotalSeconds, duree = t - debut;
+                    if (debut < 0 || duree > 2 * Fenetre) { debut = t; octets = 0; fenetres = 0; }
+                    else if (duree >= Fenetre)
+                    {
+                        if (fenetres++ > 0 && !limitee) debit = Math.Max(debit, octets / duree);
+                        debut = t; octets = 0; limitee = false;
+                    }
+                    menager &= debit > 0 && fenetres > 2;
+                    limitee |= menager;
+                    octets += bloc;
+                    if (menager)
+                    {
+                        attente = Math.Max(0, libre - t);
+                        libre = Math.Max(libre, t) + bloc / Math.Max(debit * Part, Plancher);
+                    }
+                }
+                if (attente > 0) Thread.Sleep((int)(attente * 1000));
+            }
+
+            // Un autre envoi, peut-être sur une autre ligne : débit à remesurer.
+            public static void Oublier() { lock (verrou) { debut = -1; debit = libre = 0; } }
         }
 
         // Envoi par différence d'une région (routeDifference dans le Worker) : on donne l'empreinte de chaque

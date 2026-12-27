@@ -17,6 +17,7 @@ for (const m of ["async void MajPluginsSeule()", "async void ChangerReglages(Dic
 
 // Serveur neuf : le jeu se lance pendant le premier envoi, et la place n'est rendue qu'une fois tout arrivé.
 appli("async void Demarrer()", /generation == 0 && (?:.|\n)*await CommencerPremierEnvoi\(\)(?:.|\n)*LancerServeur\(\);/, "fait attendre le premier envoi (des jars, surtout) avant de lancer le jeu");
+appli("async Task<bool> CommencerPremierEnvoi()", /Cadence\.Menager = \(\) => (?:.|\n)*joueurs\.Count > 0;/, "ne limite plus l'envoi quand des joueurs sont là : leur ping monte à plusieurs secondes");
 appli("async Task Liberer(bool passer, bool ajour = false)", /await premierEnvoi;\n(?:.|\n)*jeton = null;/, "rend la place avant la fin du premier envoi : le serveur ne serait que sur ce PC");
 
 // Le serveur d'un autre cloud ne lance ni ne pose rien ici sans un oui donné sur ce PC.
