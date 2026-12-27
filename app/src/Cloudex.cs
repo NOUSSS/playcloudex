@@ -4963,6 +4963,8 @@ namespace Cloudex
             {
                 envoi = await Task.Run(() =>
                 {
+                    // Fabric et NeoForge : les joueurs, l'hôte aussi, n'ont les mods à installer qu'une fois le serveur publié.
+                    if (ListeMods.Du(sync.Ici.Dossier).Modde) return null;
                     var fichiers = sync.Analyser();
                     if (!SynchroServeur.AUnMonde(fichiers)) return null;
                     // Le Worker réserve les pseudos des opérateurs à la publication : d'ici là, un autre joueur pourrait les prendre.
@@ -5014,6 +5016,7 @@ namespace Cloudex
         // Avant de lancer le serveur : mettre ce PC et le cloud d'accord sur le monde.
         void SynchroniserAvantDemarrage(long generation, CancellationToken annulation = default(CancellationToken))
         {
+            synchro.Reconnaitre(generation);
             var fichiers = synchro.Analyser();
             var local = synchro.Local;
             bool changements = synchro.ChangementsLocaux(fichiers);

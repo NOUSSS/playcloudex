@@ -1407,6 +1407,8 @@ namespace Cloudex
         public bool EnvoiEnAttente;          // ce PC a hébergé sans finir d'envoyer le monde
         public bool IgnorerChangements;      // changements locaux déjà mis de côté (conflit)
         public string DernierJeton;          // dernier verrou pris : le reprendre après un plantage
+        // Mondes que ce PC a voulu publier depuis la dernière réponse du cloud : l'un d'eux y est peut-être, sans qu'il le sache.
+        List<string> sansReponse = new List<string>();
         public Action<string, long, long> Progression = (t, f, n) => { };
         public Action<string> Journal = t => { };
 
@@ -1448,6 +1450,7 @@ namespace Cloudex
                 EnvoiEnAttente = Json.Vrai(d, "envoiEnAttente");
                 IgnorerChangements = Json.Vrai(d, "ignorerChangements");
                 DernierJeton = Json.Texte(d, "jeton");
+                sansReponse = Json.Textes(d, "sansReponse").ToList();
             }
             catch { }
         }
@@ -1462,7 +1465,7 @@ namespace Cloudex
                 {
                     Json.Ecrire(Ici.EtatLocal, new Dictionary<string, object>
                     {
-                        { "envoiEnAttente", EnvoiEnAttente }, { "ignorerChangements", IgnorerChangements }, { "jeton", DernierJeton }
+                        { "envoiEnAttente", EnvoiEnAttente }, { "ignorerChangements", IgnorerChangements }, { "jeton", DernierJeton }, { "sansReponse", sansReponse.ToArray() }
                     });
                 }
                 catch { }
@@ -1474,7 +1477,28 @@ namespace Cloudex
             Json.Ecrire(Ici.Manifeste, m.VersJson());
             // Ce PC et le cloud ont le même monde : plus rien de local à mettre de côté.
             IgnorerChangements = false;
+            lock (verrouEtat) sansReponse.Clear();
             SauverEtat();
+        }
+
+        static string EmpreinteMonde(Dictionary<string, Fichier> fichiers)
+        {
+            return Nuage.Sha(string.Join("\n", fichiers.Select(f => f.Key.ToLowerInvariant() + " " + f.Value.H).OrderBy(l => l, StringComparer.Ordinal)));
+        }
+
+        // La génération du cloud est peut-être un envoi de ce PC dont la réponse s'est perdue : le monde d'ici la continue.
+        // Sans ça, il passerait pour celui d'un autre, et la partie jouée ensuite serait mise de côté.
+        public void Reconnaitre(long generation)
+        {
+            long connue = Local == null ? 0 : Local.Generation;
+            if (generation <= connue || generation > connue + sansReponse.Count) return;
+            var m = Telecharger(generation);
+            if (!sansReponse.Contains(EmpreinteMonde(m.Fichiers))) return;
+            bool ignorer = IgnorerChangements;
+            SauverLocal(m);
+            IgnorerChangements = ignorer;
+            SauverEtat();
+            Journal("[Appli] La génération " + generation + " du cloud vient de ce PC (sa réponse s'était perdue).");
         }
 
         public Dictionary<string, Fichier> Analyser(bool hacher = true)
@@ -1643,6 +1667,15 @@ namespace Cloudex
             ReponseNuage r;
             for (int essai = 0; ; essai++)
             {
+                if (dossierLocal)
+                {
+                    lock (verrouEtat)
+                    {
+                        sansReponse.Add(EmpreinteMonde(envoi.Fichiers));
+                        if (sansReponse.Count > 200) sansReponse.RemoveAt(0);
+                    }
+                    SauverEtat();
+                }
                 r = Nuage.Appeler("POST", "/monde", corps, null, null, 120000);
                 if (Json.Vrai(r.Donnees, "perdu") || Json.Vrai(r.Donnees, "conflit")) throw new VerrouPerduException();
                 var absents = Json.Textes(r.Donnees, "manquants");
