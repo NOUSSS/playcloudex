@@ -20,7 +20,7 @@ foreach ($g in @('geyser', '2.13.0', '1358', 'Geyser-Spigot'), @('floodgate', '2
 Prendre 'https://hangarcdn.papermc.io/plugins/ViaVersion/ViaVersion/versions/5.13.2/PAPER/ViaVersion-5.13.2.jar' "$s\plugins\ViaVersion.jar" '76868b1f77c0dfafe844120ff8048e26f899b21e3e8e1653111e4ffdff7cf67e'
 Prendre 'https://hangarcdn.papermc.io/plugins/ViaVersion/ViaBackwards/versions/5.13.2/PAPER/ViaBackwards-5.13.2.jar' "$s\plugins\ViaBackwards.jar" '160582b694ceb3353bcaec726bab11570c52b5349e5dec457f2ce8263c00dc85'
 Set-Content "$s\eula.txt" 'eula=true'
-Set-Content "$s\server.properties" "server-port=26405`nserver-ip=127.0.0.1`nonline-mode=false`nview-distance=10`nlevel-seed=1"
+Set-Content "$s\server.properties" "server-port=26405`nserver-ip=127.0.0.1`nonline-mode=false`nwhite-list=false`nview-distance=10`nlevel-seed=1"
 Copy-Item "$r\mesure\config.yml" "$s\plugins\Geyser-Spigot\config.yml"
 cmd /c "git -C `"$r`" show origin/main:app/src/plugin/Cloudex.jar > `"$t\vieux.jar`""; Copy-Item "$r\app\src\plugin\Cloudex.jar" "$t\neuf.jar"
 Get-FileHash "$t\vieux.jar", "$t\neuf.jar" | ForEach-Object { Write-Host $_.Hash (Get-Item $_.Path).Length $_.Path }

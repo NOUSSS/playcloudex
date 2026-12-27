@@ -33,7 +33,7 @@ def lire():
     t['mort'] = T()
 def joueur():
     for l in bot.stdout:
-        l = l.decode().split(); ev.append('%s@%.1f' % (l[0], T())); t[l[0]] = T() if len(l) < 2 else l[1]
+        l = l.decode().split(); ev.append('%s@%.1f' % (l[0], T())); len(l) > 1 and len(ev) < 6 and print('   ', ' '.join(l)[:200], flush=True); t[l[0]] = T() if len(l) < 2 else l[1]
 for g in (port,) + ((joueur,) if bot else ()): threading.Thread(target=g, daemon=True).start()
 th = threading.Thread(target=lire); th.start(); lim = time.time() + int(E('LIMITE', '150'))
 while 'mort' not in t and time.time() < lim:
