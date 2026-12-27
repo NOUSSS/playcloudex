@@ -440,5 +440,18 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
   verifie("morceau d'une autre version : refusé, et ce refus n'est jamais gardé", perime.status === 404 && perime.headers.get("Cache-Control") === "no-store", perime.status);
   delete envJeu.CLE_SITE;
 }
+// ---------- l'adresse d'une page porte le nom du serveur ; un lien déjà envoyé marche toujours ----------
+{
+  const page = async (adresse) => { const m = /name="cloudex-serveur" content="([^"]*)" data-adresse="([^"]*)"/.exec((await SitePages.fetch(new Request("https://cloudex.exemple.fr/" + adresse), envSite, { waitUntil() {} }).then((r) => r.text()))) || []; return m[1] + " " + m[2]; };
+  const admin = (corps) => jeuAppel("/admin/serveur", { methode: "POST", entetes: { "x-admin": "admin-test" }, corps });
+  const vues = [await page("survie"), await page("survie-lagon"), await page("inconnu")];
+  verifie("page ouverte par l'identifiant ou par le nom", vues.join() === "survie survie-lagon,survie survie-lagon,inconnu inconnu", vues);
+  const vole = await admin({ id: "survie-lagon", nom: "Autre", nouveau: true }), jumeau = await admin({ id: "jumeau", nom: "Survie Lagon", nouveau: true });
+  verifie("un nouveau serveur ne prend pas la page d'un autre", vole.statut === 409 && jumeau.statut === 200 && await page("survie-lagon") === "survie survie-lagon" && await page("jumeau") === "jumeau jumeau", [vole, jumeau]);
+  await admin({ id: "jumeau", nom: "Télécharger" }); await admin({ id: "survie", nom: "L’Île d’été" });
+  const apres = [await page("survie-lagon"), await page("l-ile-d-ete"), await page("jumeau")];
+  verifie("serveur renommé : l'ancienne page y mène encore ; un nom réservé au site ne sert pas", apres.join() === "survie l-ile-d-ete,survie l-ile-d-ete,jumeau jumeau", apres);
+}
+
 console.log(`\n${ok} réussis, ${ko} en échec`);
 process.exit(ko ? 1 : 0);
