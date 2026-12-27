@@ -64,7 +64,7 @@ for (const s of [{ id: "essai", nom: "Essai" }, { id: "palm", nom: "Palm", jeu: 
 const crees = (await (await appeler("/admin/serveurs", { headers: { "x-admin": "admin-essai" } })).json()).serveurs;
 const code = crees.essai.code;
 
-const compte = { entiers: 0, empreintes: 0, morceaux: 0, octets: 0 };
+const compte = { entiers: 0, empreintes: 0, morceaux: 0, octets: 0, listes: 0 };   // listes : POST /monde
 let mode = "";
 http.createServer(async (req, res) => {
   const morceaux = [];
@@ -81,9 +81,12 @@ http.createServer(async (req, res) => {
   const difference = /^\/objet\/[0-9a-f]{64}\/difference$/.test(url.pathname);
   if (difference && mode === "ancien") return repondre(404, { erreur: "route" });
   if (/^\/objet\/[0-9a-f]{64}$/.test(url.pathname) && req.method === "PUT") { compte.entiers++; compte.octets += corps.length; }
+  if (url.pathname === "/monde" && req.method === "POST") compte.listes++;
   if (difference && req.method === "POST") { compte.empreintes++; compte.octets += corps.length; }
   if (difference && req.method === "PUT") {
     compte.morceaux++; compte.octets += corps.length;
+    // Ce que répond Cloudflare d'un Worker à court de mémoire.
+    if (mode === "memoire") { res.writeHead(503); return res.end("error code: 1102"); }
     if (mode === "corrompre") { const b = gunzipSync(corps); b[b.length - 1] ^= 1; corps = gzipSync(b); }
   }
   const entetes = new Headers();
