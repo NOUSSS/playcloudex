@@ -2426,7 +2426,7 @@ namespace Cloudex
                 {
                     var comptes = autres.Select(g => new CompteDeGroupe { Url = g.Url, Phrase = Moi.PhraseDe(Groupes.Dossier(Chemins.Racine, g.Nom)), ChezMoi = g.ChezMoi }).Where(c => c.Phrase != null).ToList();
                     comptes.Insert(0, new CompteDeGroupe { Url = url, Phrase = phrase, ChezMoi = chezMoi });
-                    return Compte.Relier(moi.AppliCommune(), comptes);
+                    return Compte.Relier(Moi.AppliCommune(), comptes);
                 }
                 catch (Exception ex) { return ex.Message; }
             });

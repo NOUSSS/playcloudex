@@ -431,11 +431,20 @@ namespace Cloudex
             return d == null || Json.Texte(d, "pc") != Empreinte() || Json.Texte(d, "graine") != null ? null : Json.Texte(d, "phrase");
         }
 
-        // Le même identifiant quel que soit le groupe suivi, tiré de celui de la racine.
-        public string AppliCommune()
+        // Ce PC à l'adresse MCP commune, le même dans tous ses groupes. Tiré au hasard et jamais dit à un cloud : qui le connaîtrait
+        // lirait ses autres comptes, et Machine se voit dans /etat. Une copie du dossier sur un autre PC en donne un autre.
+        public static string AppliCommune()
         {
-            string racine = Chemins.Groupe == null ? Machine : Json.Texte(Json.Lire(Path.Combine(Chemins.Racine, "app", "moi.json")), "machine");
-            return Nuage.Sha("commun:" + (racine ?? Machine)).Substring(0, 32);
+            string f = Path.Combine(Chemins.Racine, "app", "commun.txt");
+            if (!File.Exists(f))
+            {
+                var hasard = new byte[32];
+                using (var r = RandomNumberGenerator.Create()) r.GetBytes(hasard);
+                File.WriteAllText(f, BitConverter.ToString(hasard).Replace("-", ""));
+            }
+            string secret = File.ReadAllText(f).Trim();
+            if (secret.Length != 64) { File.Delete(f); throw new IOException("app\\commun.txt illisible, refait au prochain essai"); }
+            return Nuage.Sha(secret + "|" + Empreinte());
         }
 
         static string Empreinte()

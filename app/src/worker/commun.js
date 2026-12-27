@@ -146,7 +146,7 @@ const TOUS = {
 // ------------------------------------------------------------------ routes de l'appli et des clouds
 
 // POST /ranger { appli, comptes: [{ chez, jeton, racine }] } : tous les comptes de la personne devant ce PC, chacun prouvé par son
-// jeton. Sans jeton, son cloud n'a pas répondu au PC : ce qui était lié le reste.
+// jeton. « appli » est le secret de ce PC (Moi.AppliCommune) : il suffit à garder les liens d'avant. Sans jeton, son cloud n'a pas répondu au PC : ce qui était lié le reste.
 async function ranger(env, d) {
   if (typeof d.appli !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(d.appli)) return json({ erreur: "Identifiant d'appli manquant." }, 400);
   const donnes = (Array.isArray(d.comptes) ? d.comptes : []).slice(0, COMPTES_MAX).filter((c) => c && typeof c.chez === "string");

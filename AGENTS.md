@@ -121,7 +121,7 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 
 - Ne jamais afficher, commiter ni copier ailleurs : `app/connexion.txt`, `app/src/cle-admin.txt`,
   `app/cle-admin.json`, `app/cloudflare.json`, `app/desec.json`,
-  `app/serveurs.json`, `app/serveurs/*/playit.toml`, `app/playit/playit.toml`, `app/moi.json`,
+  `app/serveurs.json`, `app/serveurs/*/playit.toml`, `app/playit/playit.toml`, `app/moi.json`, `app/commun.txt`,
   `site/code-invitation.txt`. Le jeton Cloudflare n'est jamais écrit dans le dossier.
 - Ne jamais supprimer `original-cloudnord-2026-10-17.zip` (dans `sauvegardes/principal/`).
 - Ne jamais effacer les clés playit ni celles du relais qui restent dans le registre, même inutiles.
