@@ -436,7 +436,7 @@ namespace Cloudex
                 // Port ouvert à la main : l'adresse n'attend pas une box qui ne répondra sans doute pas.
                 bool annoncee = premier && boxALaMain && await annoncer(null);
                 if (fini()) { if (!portRepris()) FermerDirect(); return; }
-                if (!annoncee) boxALaMain = false;
+                if (premier) boxALaMain = annoncee;
                 string ipLocale = await Task.Run(() => ConnexionDirecte.IpLocale());
                 var etapes = new List<string>();
                 Box.Ouverture o = null;
