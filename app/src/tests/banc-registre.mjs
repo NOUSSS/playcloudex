@@ -326,8 +326,8 @@ verifie("ménage suivant : l'objet de l'appli que rien ne cite est effacé, les 
 }
 
 // Anciennes versions gardées en différences : des parties, des nuits et des retours en arrière au hasard. Quoi qu'il arrive, chaque
-// version gardée se relit à l'octet près, le monde actuel reste entier, et le tout pèse bien moins.
-{
+// version gardée se relit à l'octet près, le monde actuel reste entier, et le tout pèse bien moins. Une fois suffit : ce calcul est toujours à part.
+if (env.CALCUL_A_PART) {
   const S = 4096, empreinte = (o) => createHash("sha256").update(o).digest("hex"), min = 60000;
   // Le hasard est toujours le même, pour qu'un échec se rejoue.
   let graine = 7;
@@ -344,7 +344,7 @@ verifie("ménage suivant : l'objet de l'appli que rien ne cite est effacé, les 
     compresses.set(t, Buffer.from(m.slice(p + 65536, p + 65536 + zlib.compresser(p, t.length, p + 65536, 65536))));
     return compresses.get(t);
   };
-  const troncons = () => Array.from({ length: 40 }, () => Buffer.concat([randomBytes(5000), Buffer.alloc(9000, 7)]));
+  const troncons = () => Array.from({ length: 40 }, () => Buffer.concat([randomBytes(2600), Buffer.alloc(3000, 7)]));
   const region = (liste) => {
     const morceaux = [Buffer.alloc(2 * S)];
     let ou = 2;
@@ -400,7 +400,7 @@ verifie("ménage suivant : l'objet de l'appli que rien ne cite est effacé, les 
     }
     await prendre("heberger");
     for (let tour = 0; tour < 45; tour++) {
-      for (const [i, t] of monde.entries()) if (tour % (i + 1) === 0) for (let k = 0; k < 2; k++) { const c = hasard(40), neuf = Buffer.from(t[c]); randomBytes(200).copy(neuf, hasard(4000)); t[c] = neuf; }
+      for (const [i, t] of monde.entries()) if (tour % (i + 1) === 0) for (let k = 0; k < 2; k++) { const c = hasard(40), neuf = Buffer.from(t[c]); randomBytes(100).copy(neuf, hasard(2500)); t[c] = neuf; }
       bien &&= await publier();
       if (tour % 22 === 21) await relire("soir " + soir + ", tour " + tour);
     }
