@@ -167,6 +167,30 @@ class EssaiReception : EssaiCommun
         Cas("d'avance : la récupération ne redemande rien au cloud" + (erreur == null ? "" : " (" + erreur.Message + ")"), erreur == null
             && nouveau.All(e => Sha(File.ReadAllBytes(chemin(e.Key))) == Sha(e.Value)));
 
+        // Retour à une sauvegarde de ce PC : l'intacte n'est pas redemandée (le cloud ne l'a plus), les abîmées viennent du cloud.
+        byte[] intacte = Hasard(200000, 41), coupee = Hasard(120000, 42), autre = Hasard(150000, 43);
+        var retour = new Dictionary<string, byte[]>(nouveau);
+        retour["world/region/r.0.0.mca"] = intacte;
+        retour["world/region/r.4.0.mca"] = coupee;
+        retour["world/region/r.2.0.mca"] = autre;
+        presents.Clear();
+        foreach (var e in nouveau) presents[e.Key] = f(Sha(e.Value), e.Value.Length);
+        nouveau = retour;
+        string gardes = Path.Combine(travail, "sauvegardes", "objets");
+        Directory.CreateDirectory(gardes);
+        var compresser = T("Nuage").GetMethod("Compresser");
+        Action<byte[], byte[]> garder = (sous, contenu) => compresser.Invoke(null, new object[] { Path.Combine(gardes, Sha(sous) + ".gz"), contenu });
+        garder(intacte, intacte);
+        garder(coupee, coupee);
+        using (var c = new FileStream(Path.Combine(gardes, Sha(coupee) + ".gz"), FileMode.Open)) c.SetLength(c.Length / 2);
+        garder(autre, Hasard(150000, 44));
+        foreach (var x in new[] { coupee, autre }) File.WriteAllBytes(Path.Combine(objets, Sha(x)), x);
+        erreur = null;
+        try { recuperer.Invoke(synchro, new object[] { presents, nouveauManifeste(), CancellationToken.None }); }
+        catch (TargetInvocationException ex) { erreur = ex.InnerException; }
+        Cas("retour : pris dans les sauvegardes de ce PC, sinon dans le cloud" + (erreur == null ? "" : " (" + erreur.Message + ")"), erreur == null
+            && nouveau.All(e => Sha(File.ReadAllBytes(chemin(e.Key))) == Sha(e.Value)));
+
         // 4. Version publiée.
         var poser = T("VersionPubliee").GetMethod("Poser");
         Func<List<string>> publie = () =>

@@ -245,6 +245,40 @@ namespace Cloudex
             catch (UnauthorizedAccessException) { return null; }
         }
 
+        // Au-delà, refaire une région demande plus de calcul que la télécharger sur une bonne ligne.
+        const int DifferencesReprises = 2;
+
+        // Pose dans « destination » le contenu de cette empreinte, s'il est ici intact ; faux sinon, sans rien y laisser.
+        // Sans verrou : une sauvegarde en cours ne fait pas attendre un lancement, et ce qu'elle efface ou change
+        // entre-temps donne une erreur ou un autre sha256.
+        public static bool Poser(string dossier, string h, string destination, System.Threading.CancellationToken annulation)
+        {
+            if (!Range(dossier, h)) return false;
+            string temporaire = destination + ".partiel";
+            try
+            {
+                int differences = Chaine(dossier, h).Count - 1;
+                if (differences > DifferencesReprises) return false;
+                if (differences == 0)
+                    using (var gz = File.OpenRead(CheminObjet(dossier, h))) Nuage.Deballer(gz, h, temporaire, annulation, long.MaxValue);
+                else
+                {
+                    bool exact;
+                    byte[] contenu = Contenu(dossier, h, out exact);
+                    if (!exact) return false;
+                    File.WriteAllBytes(temporaire, contenu);
+                }
+                File.Move(temporaire, destination);
+                return true;
+            }
+            catch (Exception)
+            {
+                try { File.Delete(temporaire); }
+                catch { }
+                return false;
+            }
+        }
+
         // Garde les 10 dernières sauvegardes de fin de partie (5 des autres sortes), puis efface les
         // contenus que plus aucune sauvegarde ne cite. Si une sauvegarde ne se lit pas, aucun
         // contenu n'est effacé : on ne sait pas lesquels elle cite.
