@@ -35,7 +35,6 @@
   .jo-ouvre:hover { background: var(--survol); } .jo-ouvre:focus-visible { outline: 2px solid var(--cle); outline-offset: -2px; }
   .jo-rang:has(> .jo-ouvre) { padding: 0; } .jo-rang:has(> .jo-ouvre) .jo-gestes { margin-left: 16px; }
   .jo-ouvre > svg { width: 12px; height: 12px; flex: none; color: var(--texte-2); } .jo-ouvre > .ge-img { width: 32px; height: 32px; margin: 4px; flex: none; object-fit: contain; image-rendering: pixelated; }
-  @media (max-width: 1150px) { .jo-large { display: none; } } @media (min-width: 1151px) { .jo-rang:has(.jo-large) .jo-op { display: none; } }
   .jo-nom { display: flex; align-items: center; gap: 8px; min-width: 0; } .jo-nom .jo-op { display: block; width: 16px; height: 16px; }
   .jo-fiche section { display: grid; gap: 12px; margin: 0; padding: 0; } .jo-fiche section + section { padding-top: 16px; border-top: 2px solid var(--filet); }
   .jo-fiche h3 { margin: 0; color: var(--texte-2); font: 400 14px/20px var(--police); } .jo-fiche p { margin: 0; } .jo-fiche .jo-deuxb { display: flex; gap: 8px; } .jo-deuxb .pl-bouton { flex: 1; }
@@ -55,7 +54,6 @@
   if (!C || !S) return;
   const { el, dire, fenetre } = C;
   const palworld = () => (C.ctx().serveur || {}).jeu === "palworld";
-  const LIGNE = window.__variante === "b";   // PROTOTYPE
   const sansPoint = (nom) => nom.replace(/^\./, "");
   const FAIT = { expulser: (n) => n + " est hors du serveur, et peut revenir.", bannir: (n) => n + " ne peut plus entrer.", debannir: (n) => n + " peut revenir.",
     operateur: (n) => n + " peut taper toutes les commandes du jeu.", retirer: (n) => n + " n’a plus les commandes du jeu." };
@@ -194,7 +192,7 @@
       const sous = j.banni ? ["Banni" + (j.quand ? " " + S.ilYa(j.quand) : ""), j.motif].filter(Boolean).join(". ")
         : [chef && "Admin", !j.enJeu && j.derniere ? (chef ? "vu " : "Vu ") + S.ilYa(j.derniere) : "", j.nom.startsWith(".") && "Bedrock", droits() && perm.pretes() && !siens.length && "sans Cloudex", siens.length > 1 && siens.length + " comptes ont ce pseudo"].filter(Boolean).join(", ");
       const g = gestes(j), roue = occupes.has(j.id) && el("span", { class: "ge-roue", role: "status", "aria-label": "Changement en cours" });
-      if (droits() && (!j.banni || siens.length)) return el("li", { class: "jo-rang" }, ouvre(S.tete(j), el("span", { class: "jo-nom" }, el("b", { texte: sansPoint(j.nom) }), blocOp(j)), sous || (j.compte && perm.vu(j.compte)), siens.length === 1 && siens[0].droits, () => ouvrirTout(j)), roue, j.id && (j.banni || LIGNE) && el("div", { class: "jo-gestes" + (j.banni ? "" : " jo-large") }, g));
+      if (droits() && (!j.banni || siens.length)) return el("li", { class: "jo-rang" }, ouvre(S.tete(j), el("span", { class: "jo-nom" }, el("b", { texte: sansPoint(j.nom) }), blocOp(j)), sous || (j.compte && perm.vu(j.compte)), siens.length === 1 && siens[0].droits, () => ouvrirTout(j)), roue, j.id && j.banni && el("div", { class: "jo-gestes" }, g));
       return el("li", { class: "jo-rang" }, S.tete(j), el("span", { class: "jo-qui" }, el("b", { texte: sansPoint(j.nom) }), sous && el("small", { texte: sous })),
         blocOp(j), roue, j.id && [el("div", { class: "jo-gestes" }, g), g.length > 1 && el("button", { type: "button", class: "pl-bouton jo-gerer", disabled: occupes.has(j.id), texte: "Gérer", clic: () => ouvrirFiche(j) })]);
     }
