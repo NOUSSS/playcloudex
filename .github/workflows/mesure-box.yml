@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        quoi: [tel-quel, pare, prive, prive-pare]
+        quoi: [attente, attente-route]
     name: ${{ matrix.quoi }}
     env:
       VERSIONS: avant=a10678e
@@ -29,4 +29,4 @@ jobs:
       - shell: powershell
         run: ./mesure/prep.ps1
       - shell: pwsh
-        run: ./mesure/explorer2.ps1
+        run: ./mesure/explorer3.ps1
