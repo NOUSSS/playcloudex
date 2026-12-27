@@ -1474,7 +1474,7 @@
       return "Le site ne répond pas. Réessaie.";
     }
   }
-  // Un pseudo refusé il y a peu parce qu'il vient d'une autre connexion : « C'est moi » la lui ouvre. Avec le code gardé ici, ou le compte.
+  // Un pseudo refusé il y a peu parce qu'il vient d'une autre connexion : « Laisser entrer » la lui ouvre. Avec le code gardé ici, ou le compte.
   const ESSAI_RECENT = 30 * 60000, passes = new Set();
   let essaisLus = 0, essaiMontre = "";
   async function lireEssais(tout) {
@@ -1488,12 +1488,12 @@
     const dire = (b, t) => { const p = el("p", {}, el("b", { texte: b }), t); n.replaceChildren(tete({ nom: e.pseudo }), p); };
     // Un inconnu a pu taper ce pseudo : d'une autre connexion que cette page, pas de bouton à cliquer par erreur.
     if (e.ici === false) return dire("Quelqu’un a essayé d’entrer avec " + e.pseudo + ", " + ilYa(e.quand) + ".", "C’est toi ? Ouvre cette page sur la connexion Internet où tu joues.");
-    dire(e.pseudo + " n’a pas pu entrer, " + ilYa(e.quand) + ".", "Ce pseudo joue d’habitude depuis une autre connexion. " + (e.ici ? "C’est toi ?" : "C’est toi qui viens d’essayer ?"));
-    const non = el("button", { classe: "bouton voile", type: "button", texte: "Non" }), oui = el("button", { classe: "bouton principal", type: "button", texte: "C’est moi" });
+    dire(e.pseudo + " n’a pas pu entrer, " + ilYa(e.quand) + ".", "Ce pseudo joue d’habitude depuis une autre connexion. Si c’est bien " + e.pseudo + ", laisse entrer.");
+    const non = el("button", { classe: "bouton voile", type: "button", texte: "Ignorer" }), oui = el("button", { classe: "bouton principal", type: "button", texte: "Laisser entrer" });
     n.append(non, oui);
     non.addEventListener("click", () => { passes.add(e.pseudo + e.quand); lireEssais(true); });
     oui.addEventListener("click", () => travail(oui, async () => {
-      try { await cestMoi({ pseudo: e.pseudo, quand: e.quand }); dire("C’est bon.", "Reconnecte-toi dans Minecraft avec " + e.pseudo + "."); }
+      try { await cestMoi({ pseudo: e.pseudo, quand: e.quand }); dire(e.pseudo + " peut entrer.", "Il faut maintenant se reconnecter dans Minecraft."); }
       catch (x) { dire("Pas encore.", x.message); }
       passes.add(e.pseudo + e.quand);
     }));

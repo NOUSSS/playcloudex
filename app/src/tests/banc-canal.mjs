@@ -153,21 +153,21 @@ verifie("PC passé dans un autre compte : plus dans l'ancien, plus d'ordre", (aw
   const poser = async (session, id = "survie") => (await site("/site/reperes", { method: "POST", headers: { "x-session": session, "x-ip-visiteur": "203.0.113.7" }, corps: { id, action: "ajouter", repere: { nom: "Maison", type: "maison", dim: "overworld", x: 1, y: 64, z: 2 } } })).status;
   const poses = [await poser(t), await poser(""), await poser(t, "autre")], vus = (await (await site("/site/mes-serveurs", { headers: { "x-ip-visiteur": "203.0.113.7" } })).json()).serveurs.map((x) => x.id);
   verifie("même connexion, sans compte ni code : voit le serveur, ne change pas les repères", poses.join() === "200,403,403" && vus.join() === "survie", [poses, vus]);
-  // « C'est moi » : un pseudo pris, d'une autre connexion.
+  // « Laisser entrer » : un pseudo pris, d'une autre connexion.
   const avecCode = (chemin, corps) => appel(chemin, { method: "POST", headers: { "x-code": CODES.survie, "cf-connecting-ip": "203.0.113.7" }, corps }).then((x) => x.json());
   const jouer = (pseudo, ip) => avecCode("/direct/entree", { pseudo, ip, nom: "survie.exemple.fr", verifie: false });
   const moi = async (corps, session = "", id = "survie", ip = "198.51.100.9") => { const x = await site("/site/cestmoi", { method: "POST", headers: { "x-session": session, "x-ip-visiteur": ip }, corps: { id, ...corps } }); return { statut: x.status, ...(await x.json()) }; };
   await avecCode("/prendre", { machine: "pc-hote", pseudo: "Hote" });
   await jouer("Malo", "198.51.100.1"); const bloque = await jouer("Malo", "198.51.100.2"), sansRien = await moi({}), l = (await moi({ code: CODES.survie })).essais;
   const etat = JSON.stringify(await (await appel("/etat", { headers: { "x-code": CODES.survie } })).json());
-  verifie("c'est moi : l'essai refusé se voit avec le code, jamais sans, ni son IP", bloque.raison === "pris" && sansRien.erreur === "code" && (await moi({}, t, "autre")).erreur === "code" && l.length === 1 && l[0].pseudo === "Malo" && !(etat + JSON.stringify(l)).includes("198.51.100"), [bloque, sansRien, l]);
+  verifie("laisser entrer : l'essai refusé se voit avec le code, jamais sans, ni son IP", bloque.raison === "pris" && sansRien.erreur === "code" && (await moi({}, t, "autre")).erreur === "code" && l.length === 1 && l[0].pseudo === "Malo" && !(etat + JSON.stringify(l)).includes("198.51.100"), [bloque, sansRien, l]);
   const dOu = []; for (const ip of ["198.51.100.2", "198.51.100.9", "2001:db8::1"]) dOu.push((await moi({}, t, "survie", ip)).essais[0].ici);
-  verifie("c'est moi : la page sait si l'essai vient de sa connexion, d'une autre, ou ne peut pas le dire", JSON.stringify(dOu) === "[true,false,null]", dOu);
+  verifie("laisser entrer : la page sait si l'essai vient de sa connexion, d'une autre, ou ne peut pas le dire", JSON.stringify(dOu) === "[true,false,null]", dOu);
   const vieux = await moi({ code: CODES.survie, pseudo: "Malo", quand: l[0].quand - 1 }), encore = await jouer("Malo", "198.51.100.2");
   const oui = await moi({ pseudo: "Malo", quand: (await moi({}, t)).essais[0].quand }, t);
-  verifie("c'est moi : il entre d'ici ensuite, pas d'ailleurs, et un essai qui n'est plus celui montré est refusé", vieux.erreur === "essai" && !encore.entre && oui.ok && (await jouer("Malo", "198.51.100.2")).entre && !(await jouer("Malo", "198.51.100.3")).entre && !(await moi({}, t)).essais.some((x) => x.quand === l[0].quand), [vieux, encore, oui]);
+  verifie("laisser entrer : il entre d'ici ensuite, pas d'ailleurs, et un essai qui n'est plus celui montré est refusé", vieux.erreur === "essai" && !encore.entre && oui.ok && (await jouer("Malo", "198.51.100.2")).entre && !(await jouer("Malo", "198.51.100.3")).entre && !(await moi({}, t)).essais.some((x) => x.quand === l[0].quand), [vieux, encore, oui]);
   await jouer("Hote", "198.51.100.4"); const q = (await moi({}, t)).essais.find((x) => x.pseudo === "Hote").quand, vole = await moi({ code: CODES.survie, pseudo: "Hote", quand: q }), lui = await moi({ pseudo: "Hote", quand: q }, chef);
-  verifie("c'est moi : le pseudo de l'hôte ne s'ouvre pas avec le lien, seulement par l'admin", vole.erreur === "garde" && lui.ok, [vole, lui]);
+  verifie("laisser entrer : le pseudo de l'hôte ne s'ouvre pas avec le lien, seulement par l'admin", vole.erreur === "garde" && lui.ok, [vole, lui]);
   // Agents IA, « Autoriser l'IA » éteint.
   const ia = async (mots, quoi) => (await env.COORD.get("survie").fetch(new Request("https://coordinateur/ia", { method: "POST", headers: { "x-salon": "survie", "x-compte": sha(mots) }, body: JSON.stringify({ quoi }) }))).json();
   const lit = [await ia(CHEF, "etat"), await ia(TOM, "etat"), await ia(CHEF, "blocs"), await ia(CHEF, "construire"), await ia(CHEF, "annuler"), await ia(TOM, "blocs")];

@@ -125,7 +125,7 @@ verifie("autre majuscule : refusé, avec le pseudo à remettre", !t.entre && t.r
 r = [await recent("malo", "7.0.0.1"), await recent("Malo", "7.0.0.1"), await recent("Malo", "7.0.0.1")];
 verifie("s'il insiste, il entre, et l'inverse aussi", r[0].entre === true && r[1].raison === "casse" && r[2].entre === true, r);
 t = await recent("malo", "7.0.0.2");
-verifie("d'une autre connexion : pris, sans dire la majuscule", t.raison === "pris" && dit(t, "Petit Bois", "C'est moi"), t);
+verifie("d'une autre connexion : pris, sans dire la majuscule", t.raison === "pris" && dit(t, "Petit Bois", "Laisser entrer"), t);
 t = [await recent("Malo", "7.0.0.2", true), await recent("Malo", "7.0.0.2")];
 verifie("compte vérifié : entre d'ailleurs, sans ouvrir cette connexion", t[0].entre === true && t[1].raison === "pris", t);
 t = await recent("MaloTV", "7.0.0.1");

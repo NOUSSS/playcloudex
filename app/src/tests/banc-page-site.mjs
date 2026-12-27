@@ -1056,7 +1056,7 @@ for (const [fiche, largeur] of [[true, 800], [true, 390], [false, 1101], [false,
   await p.context().close();
 }
 
-// ---------- pseudo refusé parce qu'il vient d'une autre connexion : « C'est moi » ----------
+// ---------- pseudo refusé parce qu'il vient d'une autre connexion : « Laisser entrer » ----------
 for (const largeur of [1280, 390]) {
   if (!tour()) continue;
   etat.essai = { pseudo: "Mae", quand: Date.now() - 3 * 60e3, ici: false };
@@ -1067,14 +1067,14 @@ for (const largeur of [1280, 390]) {
   await q.context().close();
   etat.essai.ici = true;
   const p = await ouvrir("/survie", largeur), n = p.locator("#cestMoi");
-  await n.locator("button", { hasText: "C’est moi" }).waitFor();
+  await n.locator("button", { hasText: "Laisser entrer" }).waitFor();
   const demande = await n.innerText();
   await capture(p, "cest-moi-" + largeur);
-  await n.locator("button", { hasText: "C’est moi" }).click();
-  await n.locator("b", { hasText: "C’est bon." }).waitFor();
+  await n.locator("button", { hasText: "Laisser entrer" }).click();
+  await n.locator("b", { hasText: "Mae peut entrer." }).waitFor();
   await capture(p, "cest-moi-fait-" + largeur);
   const boutons = await n.locator("button").count();
-  verifie("« C'est moi », " + largeur + " px : l'essai refusé se voit, un clic ouvre la connexion ; d'une autre connexion, pas de bouton", demande.includes("Mae n’a pas pu entrer") && !sans && !boutons && etat.essai === null, [demande, sans, boutons]);
+  verifie("« Laisser entrer », " + largeur + " px : l'essai refusé se voit, un clic ouvre la connexion ; d'une autre connexion, pas de bouton", demande.includes("Mae n’a pas pu entrer") && !sans && !boutons && etat.essai === null, [demande, sans, boutons]);
   etat.essai = null;
   await p.context().close();
 }

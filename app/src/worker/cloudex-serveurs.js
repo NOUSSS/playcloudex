@@ -1339,7 +1339,7 @@ async function routesSite(req, env, url) {
 
 const duCompte = async (env, req, id) => ((await lireCompte(env, req.headers.get("x-session")).catch(() => ({}))).serveurs || []).includes(id);
 
-// « C'est moi » : qui a le code ou ce serveur dans son compte ouvre au joueur refusé la connexion d'où il vient d'essayer.
+// « Laisser entrer » : qui a le code ou ce serveur dans son compte ouvre au joueur refusé la connexion d'où il vient d'essayer.
 // Sans « pseudo » : les essais refusés.
 async function cestMoi(req, env, registre) {
   const corps = await req.json().catch(() => ({})), { id, code } = corps;
@@ -1499,9 +1499,9 @@ function messageEntree(r, pseudo, nom) {
     case "connexion": return { titre: "Ta connexion est bannie de " + n, texte: (r.autre || "Un joueur banni") + " a joué depuis cette connexion Internet.",
       faire: "Ce n'est pas toi ? Demande à l'hôte de débannir " + (r.autre || "ce joueur") + "." };
     case "pris": return { titre: "Le pseudo " + pseudo + " est déjà pris sur " + n, texte: "Son joueur vient d'une autre connexion Internet.",
-      faire: "C'est toi ? Ouvre le lien d'invitation, clique « C'est moi », puis reconnecte-toi.\nPas de lien ? Demande-le à l'hôte.\nSinon, choisis un autre pseudo." };
+      faire: "C'est toi ? Ouvre le lien d'invitation, clique « Laisser entrer », puis reconnecte-toi.\nPas de lien ? Demande-le à l'hôte.\nSinon, choisis un autre pseudo." };
     case "garde": return { titre: "Le pseudo " + pseudo + " est réservé sur " + n, texte: "Il est gardé pour l'hôte ou un joueur du serveur.",
-      faire: "C'est toi ? Ouvre le lien d'invitation, clique « C'est moi », puis reconnecte-toi.\nPas de lien ? Demande-le à l'hôte.\nSinon, choisis un autre pseudo." };
+      faire: "C'est toi ? Ouvre le lien d'invitation, clique « Laisser entrer », puis reconnecte-toi.\nPas de lien ? Demande-le à l'hôte.\nSinon, choisis un autre pseudo." };
     case "casse": return { titre: "Ici, ton pseudo s'écrit " + r.autre,
       texte: "Avec " + pseudo + ", tu commences un nouveau personnage.", faire: ecris(r.autre) + "\nPour garder " + pseudo + ", reconnecte-toi, puis demande à l'hôte de transférer ton personnage." };
     case "renomme": return { titre: "Le personnage de " + pseudo + " est passé à " + r.autre, texte: "Avec " + pseudo + ", tu commences un nouveau personnage.", faire: ecris(r.autre) + "\nPour garder " + pseudo + ", reconnecte-toi." };
@@ -4119,7 +4119,7 @@ export class Coordinateur {
     if (!a.actif) return { entre: true };
     const non = (raison, plus) => {
       const cas = (plus && plus.cas) || raison;
-      // D'où il vient, pour « C'est moi » (/acces/cestmoi). À part de « essais », que les applis lisent.
+      // D'où il vient, pour « Laisser entrer » (/acces/cestmoi). À part de « essais », que les applis lisent.
       const venu = Object.entries(a.venus || {}).filter(([k, x]) => k !== cle && t - x.quand < ACCES_DEMANDE).slice(-ACCES_ESSAIS + 1);
       a.venus = Object.fromEntries(raison === "pris" ? [...venu, [cle, { ip, quand: t }]] : venu);
       // Les robots (IP nue) ne sont pas montrés à l'hôte.

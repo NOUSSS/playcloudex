@@ -51,8 +51,8 @@
   const REFUS = {
     refuse: () => "Banni. Pour qu’il revienne, débannis-le.",
     connexion: (e) => "Il joue sur la connexion de " + (e.autre || "quelqu’un") + ", banni. Pour qu’il entre, débannis " + (e.autre || "ce joueur") + ".",
-    garde: () => "Pseudo réservé à l’hôte ou à un joueur du serveur. Si c’est lui, laisse-le entrer.",
-    pris: () => "Ce pseudo joue d’habitude depuis une autre connexion. Si c’est lui, laisse-le entrer.",
+    garde: (e) => "Pseudo réservé à l’hôte ou à un joueur du serveur. Si c’est bien " + e.pseudo + ", laisse entrer.",
+    pris: (e) => "Ce pseudo joue d’habitude depuis une autre connexion. Si c’est bien " + e.pseudo + ", laisse entrer.",
     casse: (e) => "Son pseudo s’écrit " + e.autre + ". Il doit le corriger dans son launcher, sinon il commence un nouveau personnage.",
     renomme: (e) => "Son personnage est passé à " + e.autre + ". Il doit mettre ce pseudo dans son launcher, sinon il commence un nouveau personnage.",
     plein: () => "Trop de nouveaux pseudos aujourd’hui depuis sa connexion. Il peut réessayer demain.",
@@ -145,7 +145,7 @@
       const l = ((c.etat.entrees || {}).essais || []).filter((e) => REFUS[e.raison]);
       return l.length > 0 && el("section", {}, el("h2", { texte: "N’ont pas pu entrer" }), el("ul", {}, l.map((e) => el("li", { class: "jo-rang jo-peut" }, S.tete(nomme(e.pseudo) || nomme(e.autre) || { nom: e.pseudo }),
         el("span", { class: "jo-qui" }, el("span", { class: "jo-quand" }, el("b", { texte: e.pseudo }), el("small", { texte: S.ilYa(e.quand) })), el("small", { texte: REFUS[e.raison](e) })),
-        ["pris", "garde"].includes(e.raison) && el("button", { type: "button", class: "pl-bouton", clic: (ev) => ouvrirA(e, ev.currentTarget) }, image("Oak_Door"), "C’est lui")))));
+        ["pris", "garde"].includes(e.raison) && el("button", { type: "button", class: "pl-bouton", clic: (ev) => ouvrirA(e, ev.currentTarget) }, image("Oak_Door"), "Laisser entrer")))));
     }
     // Serveur éteint : les joueurs déjà venus, pour rendre son personnage à qui a changé de pseudo.
     function montrerEteint() {
