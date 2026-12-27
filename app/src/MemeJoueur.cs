@@ -243,7 +243,7 @@ namespace Cloudex
             if (mode == "moi") throw new OrdreRefuse("Le serveur tourne sur ce PC. Éteins-le, puis recommence.", "heberge");
             if (synchro.EnvoiEnAttente) throw new OrdreRefuse("Ce PC a encore une partie à envoyer au cloud. Héberge le serveur une fois, éteins-le, puis recommence.", "occupe");
             if (modsEnCours || reglagesEnCours || retourEnCours || majPluginsEnCours || majEnCours || creationEnCours || relais || envoiRate || !PeutChanger())
-                throw new OrdreRefuse("Cloudex est occupé sur ce PC. Réessaie dans un instant.", "occupe");
+                throw RefusOccupe();
             ExigerPseudo();
             var s = actuel;
             Dictionary<string, object> r;

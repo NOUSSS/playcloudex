@@ -366,7 +366,7 @@ namespace Cloudex
             string id = Creation.IdRecu(rep.Donnees), serveurNom = Json.Texte(rep.Donnees, "nom") ?? id;
             if (!rep.Ok || id == null) return non(Connexion.Refusee);
             if (!InfosServeur.Depuis(rep.Donnees).JeuConnu) return non("Cloudex ne fait plus tourner le jeu de ce serveur.");
-            if (duLien && System.Windows.Forms.MessageBox.Show(this, "Ajouter « " + NomCourt(serveurNom) + " » à tes serveurs ?\n\nIl est chez « " + NomCourt(installation) + " ». Réponds oui si tu connais la personne qui t'a invité.", Chemins.NomAppli,
+            if (duLien && System.Windows.Forms.MessageBox.Show(this, "Ajouter « " + NomCourt(serveurNom) + " » à tes serveurs ?\n\nIl est chez « " + NomCourt(installation) + " ». Son monde, ses plugins et ses mods pourront se lancer sur ce PC. Réponds oui si tu connais la personne qui t'a invité.", Chemins.NomAppli,
                     System.Windows.Forms.MessageBoxButtons.YesNo, System.Windows.Forms.MessageBoxIcon.Question, System.Windows.Forms.MessageBoxDefaultButton.Button2) != System.Windows.Forms.DialogResult.Yes)
             {
                 LienRefuse();
@@ -376,6 +376,7 @@ namespace Cloudex
             {
                 var ici = new InfosServeur { Id = id, Code = code };
                 ici.MajDepuis(rep.Donnees);
+                if (duLien) NoterConfiance(NoteConfianceDe(id), Connexion.Url);
                 if (duLien && LienCloudex.Relie(lienAjoute)) RelierNavigateur(id);
                 AjouterServeur(ici);
                 return Tuple.Create((string)null, false);
@@ -384,6 +385,8 @@ namespace Cloudex
             if (g == null) g = NouveauGroupe(installation, url);
             Groupes.NoterSite(Chemins.Racine, g, siteDuCloud);
             Groupes.Ajouter(Chemins.Racine, g, rep.Donnees, code);
+            // Le oui ci-dessus vaut aussi pour lancer ce serveur : une seule question (ConfianceAFaire).
+            if (duLien) NoterConfiance(Path.Combine(Groupes.Dossier(Chemins.Racine, g.Nom), "app", "serveurs", id, "confiance.txt"), g.Url);
             Journal("[Appli] Serveur ajouté dans un autre groupe : " + serveurNom + ".");
             EnvoyerEtat();
             DireAilleurs();

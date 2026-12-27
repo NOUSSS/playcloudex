@@ -768,6 +768,8 @@ for (const quoi of ["Réglages", "Mon compte", "Nouveau serveur", "Se connecter"
   }); });
   await c.route("**/*", (r) => { const u = new URL(r.request().url()); return u.origin !== B ? r.abort() : u.pathname === "/api/compte" ? r.fulfill({ json: visiteur ? { relie: false } : { relie: true, pseudo: "Tom", serveurs: ["survie"], pcs: [pc] } }) : r.continue(); });
   await c.addInitScript((id) => localStorage.setItem("cloudex-peut-creer", JSON.stringify({ pcs: [id], montre: false })), pc.pc);
+  // Les « evaluate » de Playwright comptent comme un clic pour le navigateur : seuls les vrais clics comptent ici.
+  await c.addInitScript(() => { let clic = -1e9; addEventListener("pointerdown", () => { clic = performance.now(); }, true); Object.defineProperty(navigator, "userActivation", { value: { get isActive() { return performance.now() - clic < 5000; } } }); });
   const p = suivre(await c.newPage()), erreurs = [], cdp = await c.newCDPSession(p);
   p.on("pageerror", (e) => erreurs.push(e.message));
   await cdp.send("Page.enable"); cdp.on("Page.frameRequestedNavigation", (e) => { if (e.url.startsWith("cloudex:")) appels.push(e.url.split(/[@?]/)[0]); });
@@ -793,6 +795,29 @@ for (const quoi of ["Réglages", "Mon compte", "Nouveau serveur", "Se connecter"
   const suite = await p.locator({ "Réglages": ".ge button >> text=Réglages par défaut", "Mon compte": "dialog[open] .po-lignes button >> text=Pseudo", "Nouveau serveur": ".ge-trois button" }[quoi]).first().waitFor({ timeout: 10000 }).then(() => true, () => false);
   await attendre(p); await capture(p, "reveil-suite-" + quoi);
   verifie(quoi + ", Cloudex fermé : le clic l'ouvre une fois, puis la page se remplit", !erreurs.length && !seul && bouton && suite && !(await p.locator(".po-reveil").count()) && appels.join() === "cloudex://fond/survie", { seul, bouton, suite, appels, erreurs });
+  await c.close();
+}
+
+// PC occupé, puis relancé par sa mise à jour : « Héberger » repart tout seul quand il revient.
+if (tour()) {
+  const c = await contexteNeuf({ viewport: { width: 1300, height: 860 } }), recus = [];
+  const libre = { mode: "libre", serveur: { id: "survie", nom: "Survie" } };
+  const pc = { pc: "a".repeat(16), nom: "PC", pseudo: "Tom", version: "1", ouvert: true, sait: ["heberger"], serveurs: ["survie"], etat: libre };
+  let prise = null; const dire = (x) => prise.send(JSON.stringify({ t: "pcs", pcs: [{ ...pc, ...x }] }));
+  await c.routeWebSocket("**/api/canal", (w) => { prise = w; w.onMessage((brut) => {
+    if (brut[0] !== "{") return;
+    const m = JSON.parse(brut); if (m.nom !== "heberger") return;
+    recus.push(m.n); w.send(JSON.stringify({ t: "reponse", n: m.n, pc: m.pc, ...(recus.length === 1 ? { ok: false, erreur: "attend", texte: "Cloudex se met à jour sur ce PC…" } : { ok: true }) }));
+  }); });
+  await c.route("**/*", (r) => { const u = new URL(r.request().url()); return u.origin !== B ? r.abort() : u.pathname === "/api/compte" ? r.fulfill({ json: { relie: true, pseudo: "Tom", serveurs: ["survie"], pcs: [pc] } }) : r.continue(); });
+  await c.route(B + "/api/serveur?**", async (r) => { const rep = await r.fetch(); return r.fulfill({ response: rep, json: { ...await rep.json(), hebergeur: null } }); });
+  const p = suivre(await c.newPage());
+  await p.clock.install(); await p.goto(B + "/survie"); await jusqua(() => prise); dire({}); await attendre(p);   // sa réponse redessine les boutons : un clic au même instant se perdrait
+  await p.locator(".ap-poste button:visible", { hasText: "Héberger" }).click(); await p.clock.runFor(1000); await p.locator(".pl-mot", { hasText: "se met à jour" }).waitFor();
+  dire({ etat: { ...libre, maj: true } }); await p.clock.runFor(6000); dire({ ouvert: false, etat: null, parti: "maj", vu: Date.now() + 6000 }); await p.clock.runFor(6000);
+  const pendant = recus.length;
+  dire({ etat: libre }); await p.clock.runFor(3000); await jusqua(() => recus.length > 1);
+  verifie("Héberger pendant une mise à jour : l'ordre attend, puis repart une seule fois", pendant === 1 && recus.length === 2 && !(await p.locator("dialog[open]").count()), { pendant, recus: recus.length });
   await c.close();
 }
 

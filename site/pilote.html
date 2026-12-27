@@ -179,9 +179,11 @@
   // Une question à deux boutons : vrai seulement si on clique sur « oui ».
   const demander = (f, non, oui) => new Promise((fin) => { let r = false; fenetre({ ...f, boutons: [{ texte: non, style: "principal" }, oui && { texte: oui, action: () => { r = true; } }].filter(Boolean) }).addEventListener("close", () => fin(r)); });
   let minuteurMot = 0;
+  const devant = () => [...document.querySelectorAll("dialog[open]")].pop();
   function dire(texte, non) {
     document.querySelectorAll(".pl-mot").forEach((x) => x.remove());
-    document.body.append(el("div", { class: "pl-mot" + (non ? " non" : ""), role: non ? "alert" : "status" }, avecLogos(texte)));
+    // Une fenêtre ouverte passe devant la page : le mot s'affiche dedans, sinon elle le cache.
+    (devant() || document.body).append(el("div", { class: "pl-mot" + (non ? " non" : ""), role: non ? "alert" : "status" }, avecLogos(texte)));
     clearTimeout(minuteurMot);
     minuteurMot = setTimeout(() => document.querySelectorAll(".pl-mot").forEach((x) => x.remove()), 6000);
   }
@@ -235,6 +237,7 @@
   }
   const WINDOWS = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%230078d4'%3E%3Cpath d='M1 1h10.4v10.4H1zM12.6 1H23v10.4H12.6zM1 12.6h10.4V23H1zM12.6 12.6H23V23H12.6z'/%3E%3C/svg%3E";
   // Pourquoi un PC ne répond pas, et quoi faire : il le dit en partant ; muet, il a été coupé net (ou son Cloudex est ancien).
+  const enMaj = (p) => (p.ouvert ? !!(p.etat && p.etat.maj) : p.parti === "maj" && Date.now() - p.vu < 3e5);
   function absence(p) {
     const jour = (t) => new Date(t).toDateString(), quand = !p.vu ? "" : jour(p.vu) === jour(Date.now()) ? " depuis " + heure(p.vu) : " depuis le " + new Date(p.vu).toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
     const cas = { quitte: ["Cloudex y est fermé" + quand, "Cloudex est fermé", "Cloudex est fermé sur " + p.nom + quand + ". Ouvre-le là-bas, puis réessaie."],
@@ -390,8 +393,19 @@
     serveur: "L’invitation de ce PC pour ce serveur ne marche plus.", ordre: "Ça n’existe pas encore." };
   // Un ordre pour un PC : sa réponse, ou une erreur avec une phrase à montrer. Le numéro ne sert qu'une
   // fois : le PC ne refait jamais un ordre déjà reçu. Lien pas encore prêt : l'ordre attend quelques
-  // secondes.
-  async function ordreA(pc, nom, args = {}, delai = 20000) {
+  // secondes. PC occupé, ou qui attend une réponse là-bas (« attend ») : il n'a rien fait, l'ordre repart tout seul.
+  async function ordreA(pc, nom, args, delai) {
+    const f = devant(), maj = () => pcs.some((p) => p.pc === pc && enMaj(p));   // fenêtre fermée : on ne veut plus de cet ordre
+    for (const fin = Date.now() + 180000; ;) try { return await unOrdre(pc, nom, args, delai); } catch (e) {
+      if (e.cle !== "attend" && !(e.cle === "ferme" && maj())) throw e;
+      do {
+        if (Date.now() > fin || (f && !f.open)) throw e;
+        if (!document.querySelector(".pl-mot")) dire(e.message);
+        await new Promise((ok) => setTimeout(ok, 2500));
+      } while (maj());   // il se relance : l'ordre repart quand il revient
+    }
+  }
+  async function unOrdre(pc, nom, args = {}, delai = 20000) {
     for (let i = 0; i < 40 && (!ws || ws.readyState !== 1); i++) await new Promise((ok) => setTimeout(ok, 200));
     return new Promise((oui, non) => {
       if (!ws || ws.readyState !== 1) return non(new Error("Le lien avec ton PC se rétablit. Réessaie dans un instant."));
@@ -706,7 +720,7 @@
     pcsLus();
     relier();
   }
-  window.Cloudex = { page, surCompte: (f) => surCompte.push(f), actions: ACTIONS, surRefus, refuser, avisRefus, ordre: ordreA, garder: () => { gardee = true; }, ctx, redessiner, fenetre, dire, LOGOS, avecLogos, el, poster, telephone, chemin, formPhrase, objet, PHRASE, APPAREIL };
+  window.Cloudex = { page, surCompte: (f) => surCompte.push(f), actions: ACTIONS, surRefus, refuser, avisRefus, ordre: ordreA, enMaj, garder: () => { gardee = true; }, ctx, redessiner, fenetre, dire, LOGOS, avecLogos, el, poster, telephone, chemin, formPhrase, objet, PHRASE, APPAREIL };
   // Après les autres morceaux : leurs pages sont déjà inscrites. « interactive » passe avant le premier affichage.
   document.addEventListener("readystatechange", ouvrirDeMemoire, { once: true });
   // La page lue en entier : le ticket ne sert qu'une fois, et un morceau manquant (SECOURS, worker.js) la recharge avant.

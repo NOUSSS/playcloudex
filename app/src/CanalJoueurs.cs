@@ -70,7 +70,7 @@ namespace Cloudex
             {
                 ExigerEnLigne();
                 for (int i = 0; gesteJoueur && i < 60; i++) await Task.Delay(200);
-                if (gesteJoueur) throw new OrdreRefuse("Le serveur est occupé. Réessaie dans un instant.");
+                if (gesteJoueur) throw new OrdreRefuse("Le serveur finit autre chose…", OrdreRefuse.Attend);
                 gesteJoueur = true;
                 try
                 {

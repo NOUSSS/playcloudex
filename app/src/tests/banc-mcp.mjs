@@ -504,11 +504,14 @@ const reg = JSON.parse(objets.get("registre/serveurs.json").octets);
 reg.serveurs.principal.code = "NOUV-EAUC-ODE1";
 mettre("registre/serveurs.json", reg);
 decalage += 31000;
+const autrePc = () => appel("/compte/retrouver", { methode: "POST", corps: { phrase, appli: "appli-essai-0002", codes: [CODES.principal] } }).then((x) => (x.j.codes || []).includes("NOUV-EAUC-ODE1"));
+const tropTot = await autrePc();
 r = await rpc("tools/call", { name: "serveurs", arguments: {} }, { jeton: jetons3.access_token });
 verifie("code changé par l'admin : le serveur n'est plus lisible", r.statut === 200 && /Aucun serveur/.test(r.j.result.content[0].text), r.j);
 r = await appel("/compte/synchro", { methode: "POST", corps: { phrase, appli: "appli-essai-0001", pseudo: "Kenzo92", codes: ["NOUV-EAUC-ODE1"] } });
 decalage += 31000;
 r = await rpc("tools/call", { name: "serveurs", arguments: {} }, { jeton: jetons3.access_token });
+verifie("code changé : un autre PC du compte le reprend, seulement une fois qu'un PC du compte l'a", !tropTot && await autrePc(), tropTot);
 verifie("l'appli se resynchronise avec le nouveau code : de retour", /Survie Lagon/.test(r.j.result.content[0].text), r.j);
 // Synchro juste après un changement de code (registre encore gardé, moins de 30 s) : relu.
 for (const code of ["ENCO-REUN-AUTR", "NOUV-EAUC-ODE1"]) {
