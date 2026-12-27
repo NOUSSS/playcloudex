@@ -62,8 +62,22 @@ export async function empreintePhrase(texte) {
 // Nom de l'instance d'un compte : l'empreinte seule ne suffit pas à le retrouver sans CLE_SITE.
 async function nomCompte(env, empreinte) {
   if (!env.CLE_SITE || !/^[0-9a-f]{64}$/.test(empreinte || "")) return null;
+  return hex(await signer(env, "compte:" + empreinte));
+}
+async function signer(env, texte) {
   const cle = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.CLE_SITE), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return hex(await crypto.subtle.sign("HMAC", cle, new TextEncoder().encode("compte:" + empreinte)));
+  return crypto.subtle.sign("HMAC", cle, new TextEncoder().encode(texte));
+}
+// L'empreinte d'un compte, gardée chiffrée dans son instance : les permissions (X-Compte) se lisent alors PC éteints, sans que
+// ce qui est rangé suffise à retrouver la phrase.
+const cleSceau = async (env) => crypto.subtle.importKey("raw", await signer(env, "sceau"), "AES-GCM", false, ["encrypt", "decrypt"]);
+async function sceller(env, empreinte) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  return hex(iv) + hex(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await cleSceau(env), new TextEncoder().encode(empreinte)));
+}
+async function desceller(env, sceau) {
+  const o = Uint8Array.from(sceau.match(/../g), (x) => parseInt(x, 16));
+  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: o.subarray(0, 12) }, await cleSceau(env), o.subarray(12)));
 }
 const appeler = (env, h, chemin, init) => env.COORD.get(env.COORD.idFromName(COMPTE + h)).fetch(new Request("https://coordinateur/compte" + chemin, init));
 const poster = (env, h, chemin, corps) => appeler(env, h, chemin, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corps) });
@@ -76,7 +90,7 @@ export async function canalPc(req, env) {
   // Débit par connexion et par serveur (liaison du Worker, absente des bancs). Une appli coupée revient quelques fois par minute.
   if (env.LIMITE_PUBLIC) for (const cle of [req.headers.get("cf-connecting-ip"), await sha(req.headers.get("x-code") || "")])
     if (cle && !(await env.LIMITE_PUBLIC.limit({ key: "canal:" + cle })).success) return json({ erreur: "trop" }, 429);
-  return appeler(env, h, "/pc", { headers: { upgrade: "websocket", "x-nom": h } });
+  return appeler(env, h, "/pc", { headers: { upgrade: "websocket", "x-nom": h, "x-sceau": await sceller(env, req.headers.get("x-compte")) } });
 }
 
 // Le témoin de connexion du site : « <h>.<secret> ».
@@ -87,6 +101,14 @@ export async function lireCompte(env, temoin, appareil) {
   const s = lireSession(temoin);
   if (!s) return { relie: false };
   return (await poster(env, s.h, "/lire", { secret: s.secret, appareil })).json();
+}
+
+// Le code d'un serveur de ce compte, et l'empreinte du compte pour vérifier sa permission : { code, compte }, ou { erreur }.
+export async function lireInvitation(env, temoin, id) {
+  const s = lireSession(temoin);
+  if (!s) return { erreur: "session" };
+  const { sceau, ...r } = await (await poster(env, s.h, "/invitation", { secret: s.secret, id })).json();
+  return sceau ? { ...r, compte: await desceller(env, sceau) } : r;
 }
 
 // Le navigateur d'une connexion au site, d'après son User-Agent : « Chrome sur Windows ». appli : la fenêtre Cloudex.
@@ -168,9 +190,9 @@ export class CompteSite {
 
   // Serveurs du compte : ceux dont un de ses PC a le code, tant que ce code est le bon. Relu à chaque
   // fois : l'admin qui change le code d'un serveur en retire l'accès ici aussi.
-  async serveurs() {
+  async serveurs(frais) {
     const codes = new Set(Object.values(this.c.pcs).flatMap((p) => p.codes || []));
-    return this.serveursDe([...codes]);
+    return this.serveursDe([...codes], frais);
   }
 
   // La plus récente : une prise coupée net traîne encore dans getWebSockets un moment.
@@ -272,7 +294,7 @@ export class CompteSite {
     if (url.pathname === "/compte/fausses") return this.fausses(await req.json());
     const c = await this.charger(), t = Date.now(), chemin = url.pathname.slice("/compte".length);
     if (chemin === "/pc" && c.ferme) return json({ erreur: "phrase" }, 410);
-    if (chemin === "/pc") return this.ouvrir("pc", { h: req.headers.get("x-nom") }).reponse;
+    if (chemin === "/pc") return this.ouvrir("pc", { h: req.headers.get("x-nom"), sceau: req.headers.get("x-sceau") }).reponse;
     if (chemin === "/site") {
       const cle = await sha(req.headers.get("x-secret") || "");
       if (!Object.hasOwn(c.sessions, cle)) return json({ erreur: "session" }, 401);
@@ -293,6 +315,12 @@ export class CompteSite {
         await this.sauver();
       }
       return json({ ok: true, connexions: this.connexions(cle) });
+    }
+    if (chemin === "/invitation") {
+      if (!Object.hasOwn(c.sessions, await sha(String(corps.secret)))) return json({ erreur: "session" });
+      const s = (await this.serveurs(true)).find((x) => x.id === corps.id);
+      if (!s) return json({ erreur: "serveur" });
+      return json(c.sceau ? { code: s.code, sceau: c.sceau } : { erreur: "inconnu" });   // aucun PC relié depuis que le sceau existe
     }
     if (chemin === "/lire" || chemin === "/sortir") {
       const cle = await sha(String(corps.secret));
@@ -369,6 +397,7 @@ export class CompteSite {
         distance: typeof m.distance === "boolean" ? m.distance : undefined,   // lancement à distance ; absent : appli d'avant
         sait: (Array.isArray(m.sait) ? m.sait : []).filter((x) => typeof x === "string" && x.length <= 40).slice(0, 80), codes: valables.map((s) => s.code), ids: valables.map((s) => s.id) };
       this.c.pcs[pc] = neuf;
+      if (a.sceau) this.c.sceau = a.sceau;
       const anciens = Object.entries(this.c.pcs).sort((x, y) => y[1].vu - x[1].vu).slice(PCS_MAX);
       for (const [k] of anciens) delete this.c.pcs[k];
       await this.sauver();

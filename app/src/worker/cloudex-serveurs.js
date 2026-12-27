@@ -22,7 +22,7 @@
 import { lireMondePalworld, especeDe } from "./palworld.js";
 import carteWasm from "./carte.wasm";
 import { appliquer, difference, DIFFERENCE_OUVERTE } from "./regions.js";
-import { canalPc, routesCompte, lireCompte, noterAdmin, lireAdmins, CompteSite, LienJeu, json, hex as hexDe } from "./canal.js";
+import { canalPc, routesCompte, lireCompte, lireInvitation, noterAdmin, lireAdmins, CompteSite, LienJeu, json, hex as hexDe } from "./canal.js";
 import { gzipSync, gunzipSync, deflateRawSync, crc32, constants as ZLIB } from "node:zlib";
 import { createHash } from "node:crypto";
 // Connexion directe : le Worker vérifie lui-même que le Minecraft de l'hôte répond avant d'y envoyer les joueurs.
@@ -80,7 +80,7 @@ function lireReglages(env) {
 }
 // Permissions d'un serveur, et ce que chacun peut tant que l'admin n'a rien choisi. Une personne est son compte (X-Compte,
 // empreinte de sa phrase) : l'identifiant de son PC se lit dans /etat, il ne prouve rien. Sans compte, ou jamais vue :
-// les permissions de tout le monde. L'admin a toujours tout. « console » et « inviter » ne se vérifient que dans l'appli.
+// les permissions de tout le monde. L'admin a toujours tout. « console » ne se vérifie que dans l'appli.
 // « ia » : les agents IA (MCP) lisent ce serveur et y construisent. Un seul choix pour tout le serveur, dans « tous », admin compris.
 const DROITS = { heberger: true, reglages: true, sauvegardes: true, joueurs: true, console: true, mods: false, inviter: false, ia: false };
 // Un serveur neuf ne laisse aux potes que « héberger » : l'admin ouvre le reste. Ceux d'avant gardent DROITS.
@@ -734,13 +734,13 @@ function adressesSelonBedrock(s) {
   return reste;
 }
 // Ce que peut celui qui appelle, demandé au Coordinateur de ce serveur.
-async function droitsDuServeur(req, env, id, admin) {
+async function droitsDuServeur(env, id, compte, admin) {
   return (await (await env.COORD.get(env.COORD.idFromName(id)).fetch(new Request("https://coordinateur/droits", {
-    headers: { "x-salon": id, "x-compte": req.headers.get("x-compte") || "", "x-est-admin": admin ? "1" : "" } }))).json()).droits;
+    headers: { "x-salon": id, "x-compte": compte || "", "x-est-admin": admin ? "1" : "" } }))).json()).droits;
 }
 async function routeBedrock(req, env, id, admin) {
   const corps = await req.json().catch(() => ({}));
-  if (!(await droitsDuServeur(req, env, id, admin)).reglages) return json({ ok: false, refusDroit: "reglages" }, 409);
+  if (!(await droitsDuServeur(env, id, req.headers.get("x-compte"), admin)).reglages) return json({ ok: false, refusDroit: "reglages" }, 409);
   if (typeof corps.actif !== "boolean") return json({ erreur: "actif" }, 400);
   const registre = await lireRegistre(env, true), s = registre.serveurs[id];
   if (!s) return json({ erreur: "absent" }, 404);
@@ -1299,6 +1299,7 @@ async function noterConsole(env, id, pseudo) {
 // rien.
 async function routesSite(req, env, url) {
   if (!(await cleEgale(req.headers.get("x-site-cle"), env.CLE_SITE))) return json({ erreur: "site" }, 403);
+  if (url.pathname === "/site/compte/invitation" && req.method === "POST") return invitationPour(req, env);
   if (url.pathname === "/site/canal" || url.pathname.startsWith("/site/compte")) return routesCompte(req, env, url, prefixeIp(req.headers.get("x-ip-visiteur") || ""));
   const ip = req.headers.get("x-ip-visiteur") || "";
   const registre = await lireRegistre(env);
@@ -1370,6 +1371,16 @@ async function adressesPour(req, env, registre, ip) {
   if ((compte.serveurs || []).includes(corps.id)) return donner();
   if (ipValide(ip) && (await accesDe(env, corps.id, "reconnu", ip)).reconnu) return donner(false);
   return json({ ok: false, erreur: "code" });
+}
+
+// « Inviter » sans PC allumé : le code d'un serveur du compte connecté, s'il a la permission. Même réponse que l'ordre « inviter »
+// de l'appli (CanalPoste.cs).
+async function invitationPour(req, env) {
+  const { id } = (await req.json().catch(() => null)) || {}, r = await lireInvitation(env, req.headers.get("x-session"), id);
+  if (r.erreur) return json({ ok: false, erreur: r.erreur }, r.erreur === "session" ? 401 : 409);
+  if (!(await droitsDuServeur(env, id, r.compte)).inviter) return json({ ok: false, erreur: "droit" }, 409);
+  const s = propre((await lireRegistre(env, true)).serveurs, id);   // le mot de passe change avec le code
+  return json({ ok: true, code: r.code, motDePasse: s && s.palworld ? await motDePassePalworld(env, id, s) : null });
 }
 
 // Un serveur en une ligne ou une carte (menu « Mes serveurs », accueil d'une installation guidée).
@@ -3414,7 +3425,7 @@ export default {
     if (url.pathname === "/dns" && req.method === "POST") {
       const corps = await req.json().catch(() => ({}));
       // Ce que l'hôte a lu chez Geyser ne se note que de qui peut héberger ; le reste ne change rien au registre.
-      if (corps && ["bedrock", "bedrockIntegre", "console"].some((k) => corps[k] !== undefined) && !(await droitsDuServeur(req, env, salon, admin)).heberger)
+      if (corps && ["bedrock", "bedrockIntegre", "console"].some((k) => corps[k] !== undefined) && !(await droitsDuServeur(env, salon, req.headers.get("x-compte"), admin)).heberger)
         corps.bedrock = corps.bedrockIntegre = corps.console = undefined;
       let bedrockNote = false;
       if (corps && corps.bedrock !== undefined) {

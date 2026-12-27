@@ -525,6 +525,10 @@ async function compte(req, env, url) {
       const r = await versJeu(req, env, "/site/compte/couper", { method: "POST", body: JSON.stringify({ id: corps.id }) });
       return json(await r.json(), r.status);
     }
+    if (url.pathname === "/api/compte/invitation") {
+      const r = await versJeu(req, env, "/site/compte/invitation", { method: "POST", body: JSON.stringify({ id: corps.id }) });
+      return json(await r.json(), r.status);
+    }
     if (url.pathname !== "/api/compte/entrer") return json({ erreur: "route" }, 404);
     // Un ticket ne remplace la connexion à un autre compte qu'après un oui sur la page (pilote.html, partirDici).
     const actuel = temoin(req), deCompte = (t) => String(t).split(".")[0];
