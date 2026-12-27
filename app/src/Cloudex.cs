@@ -6434,16 +6434,7 @@ namespace Cloudex
             // Paper lancé sans paperclip (démarrage rapide) et arrêté avant d'être prêt : après deux
             // fois, retour au lancement habituel pour cette version de Paper.
             if (!prevu && !aEteEnLigne && demarrageRapide != null)
-            {
                 DemarrageRapide.NoterEchec(demarrageRapide, "arrêté avant d'être prêt (code " + code + ")");
-                if (jeton != null && !perdu && !fermetureDemandee && !extinction && retourApres == null && DemarrageRapide.Ecarter(demarrageRapide))
-                {
-                    raisonArret = null;
-                    Journal("[Appli] Relancé tout de suite sans son cache de démarrage rapide.");
-                    LancerServeur();
-                    return;
-                }
-            }
             demarrageRapide = null;   // sinon l'échec d'un serveur Palworld lancé ensuite serait noté contre ce Paper
 
             string fin = !prevu ? "Le serveur s'est arrêté tout seul. Regarde la console."

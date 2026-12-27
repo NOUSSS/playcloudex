@@ -10,6 +10,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -237,7 +238,8 @@ namespace Cloudex
         public class DernierBuild
         {
             public Plugins.AFaire Jar;        // null : pas de build stable, ou Fill injoignable
-            public List<string> Anciens;      // sha256 des builds plus anciens de la version, du premier au dernier
+            public List<string> Suite;        // sha256 des builds de la version, du premier à celui-là
+            public List<DateTime> Sorties;    // leur date de sortie
             public DateTime Lu;
         }
 
@@ -275,6 +277,7 @@ namespace Cloudex
             if (stable == null) return null;
             Func<Dictionary<string, object>, string> sha = b => (Json.Texte(Json.Dico(Json.Dico(Json.Dico(b, "downloads"), "server:default"), "checksums"), "sha256") ?? "").ToLowerInvariant();
             var jar = Json.Dico(Json.Dico(stable, "downloads"), "server:default");
+            var suite = tous.Where(b => Val.Entier(b, "id") <= Val.Entier(stable, "id")).OrderBy(b => Val.Entier(b, "id")).ToList();
             var d = new DernierBuild
             {
                 Jar = new Plugins.AFaire
@@ -284,7 +287,8 @@ namespace Cloudex
                     Sha256 = sha(stable),
                     Fichier = "server.jar"
                 },
-                Anciens = tous.Where(b => Val.Entier(b, "id") < Val.Entier(stable, "id")).OrderBy(b => Val.Entier(b, "id")).Select(sha).Where(h => h.Length == 64).ToList(),
+                Suite = suite.Select(sha).ToList(),
+                Sorties = suite.Select(b => { DateTime t; DateTime.TryParse(Json.Texte(b, "time"), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out t); return t; }).ToList(),
                 Lu = DateTime.Now
             };
             return string.IsNullOrEmpty(d.Jar.Url) || d.Jar.Sha256.Length != 64 ? null : d;
@@ -317,18 +321,34 @@ namespace Cloudex
             lock (verrou) derniers.TryGetValue(version, out d);
             if (d == null) d = Lire(version);
             if (d.Jar == null) return null;
-            string h = (Nuage.HacherFichier(Path.Combine(dossier, "server.jar")) ?? "").ToLowerInvariant();
-            return h != d.Jar.Sha256 && d.Anciens.Contains(h) ? d.Jar : null;
+            int ici = d.Suite.IndexOf(Empreinte(dossier));
+            return ici >= 0 && ici < d.Suite.Count - 1 ? d.Jar : null;
         }
 
-        // « nouveau » est-il sorti après le build de ce serveur, sans être le dernier ? D'après ce que MiseAJour vient de lire.
-        public static bool PlusRecent(string dossier, string nouveau)
+        public static string Empreinte(string dossier)
+        {
+            string jar = Path.Combine(dossier, "server.jar");
+            return File.Exists(jar) ? Nuage.HacherFichier(jar).ToLowerInvariant() : "";
+        }
+
+        // Ce build fait-il avancer ce serveur, ou est-ce déjà le sien ? null : PaperMC pas lu.
+        public static bool? Convient(string dossier, string build)
         {
             DernierBuild d;
             lock (verrou) derniers.TryGetValue(PreGeneration.VersionPaper(dossier) ?? "", out d);
-            if (d == null || d.Jar == null) return false;
-            int ici = d.Anciens.IndexOf(Nuage.HacherFichier(Path.Combine(dossier, "server.jar")).ToLowerInvariant());
-            return ici >= 0 && d.Anciens.IndexOf(nouveau) > ici;
+            string h = Empreinte(dossier);
+            if (h == build) return true;
+            if (d == null || d.Jar == null) return null;
+            int ici = d.Suite.IndexOf(h);
+            return ici >= 0 && d.Suite.IndexOf(build) > ici;
+        }
+
+        // Depuis combien d'heures il manque un build à ce serveur, d'après ce que MiseAJour vient de lire.
+        public static double HeuresDeRetard(string dossier)
+        {
+            DernierBuild d;
+            lock (verrou) d = derniers[PreGeneration.VersionPaper(dossier)];
+            return (DateTime.UtcNow - d.Sorties[d.Suite.IndexOf(Empreinte(dossier)) + 1]).TotalHours;
         }
 
         // Avec la vérification des plugins, toutes les heures : les versions déjà lues sont relues.
@@ -1550,7 +1570,6 @@ namespace Cloudex
             public string Arguments;       // à la place de « -jar server.jar »
             public string Configuration;   // enregistrement dont on tire le cache (null : rien à faire)
             public string Cache;
-            public string EnService;       // le cache que ce lancement utilise
             public string Classpath;
             public string Note;            // pour le journal
             public string Cle, DossierAot;
@@ -1650,19 +1669,12 @@ namespace Cloudex
             if (File.Exists(lancement.Cache))
             {
                 lancement.Arguments = Silence + "-XX:AOTCache=\"" + lancement.Cache + "\" " + cp;
-                lancement.EnService = lancement.Cache;
                 lancement.Configuration = lancement.Cache = null;
                 lancement.Note = "démarrage rapide (cache de Java)";
                 return lancement;
             }
             lancement.Arguments = cp;
             return lancement;
-        }
-
-        // Trop d'échecs avec le Paper de ce dossier : plus de cache pour lui.
-        public static bool Abandonne(string dossierAot)
-        {
-            return Directory.Exists(dossierAot) && Directory.GetFiles(dossierAot, "paper-*" + FinEchecs).Any(f => File.ReadAllLines(f).Length >= EchecsMax);
         }
 
         static int Echecs(string dossierAot, string cle)
@@ -1675,16 +1687,6 @@ namespace Cloudex
         {
             try { File.AppendAllText(Path.Combine(l.DossierAot, "paper-" + l.Cle + FinEchecs), DateTime.Now.ToString("s") + " " + detail + "\n"); }
             catch { }
-        }
-
-        // Java écarte lui-même un cache qui ne colle plus ; un cache abîmé peut le faire planter. Vrai : cache effacé, à relancer sans.
-        public static bool Ecarter(Lancement l)
-        {
-            if (l.EnService == null) return false;
-            try { File.Delete(l.EnService); }
-            catch (IOException) { return false; }
-            catch (UnauthorizedAccessException) { return false; }
-            return true;
         }
 
         // Un essai de fabrication ; « detail » : ce que Java a répondu s'il a échoué.
@@ -1756,15 +1758,16 @@ namespace Cloudex
         public static void Lier(string de, string vers)
         {
             Directory.CreateDirectory(vers);
-            foreach (var f in Directory.GetFiles(de))
-            {
-                string ici = Path.Combine(vers, Path.GetFileName(f));
-                bool lie = false;
-                try { lie = CreateHardLink(ici, f, IntPtr.Zero); }
-                catch { }
-                if (!lie) Copier(f, ici);
-            }
+            foreach (var f in Directory.GetFiles(de)) LierFichier(f, Path.Combine(vers, Path.GetFileName(f)));
             foreach (var d in Directory.GetDirectories(de)) Lier(d, Path.Combine(vers, Path.GetFileName(d)));
+        }
+
+        public static void LierFichier(string de, string vers)
+        {
+            bool lie = false;
+            try { lie = CreateHardLink(vers, de, IntPtr.Zero); }
+            catch { }
+            if (!lie) Copier(de, vers);
         }
 
         // Le serveur jetable : les jars du vrai, réglages par défaut. Seule la configuration de Geyser est
@@ -1887,6 +1890,54 @@ namespace Cloudex
             }
         }
 
+        // Le serveur jetable, vérifié. Renvoie pourquoi il n'est pas monté (null : il l'est).
+        static string MonterVerifie(string dossier, string essai, Lancement l, string plugins)
+        {
+            MonterEssai(dossier, essai, plugins);
+            // Relu sur les copies : la synchro peut remplacer ceux du serveur pendant ce temps.
+            if (!DejaHeberges(essai, l.DossierAot))
+            {
+                Directory.Delete(essai, true);
+                return "cache de démarrage rapide remis au prochain hébergement sur ce PC : les plugins ont changé";
+            }
+            string faux = JarFaux(essai, l);
+            if (faux == null) return null;
+            Directory.Delete(essai, true);
+            throw new InvalidDataException(faux + " n'est pas celui de Paper");
+        }
+
+        // Comme paperclip : les jars pris sont ceux que ce server.jar annonce. Rend le premier qui ne l'est pas.
+        public static string JarFaux(string dossier, Lancement l)
+        {
+            return l.Empreintes.Where(e => !string.Equals(Nuage.HacherFichier(Path.Combine(dossier, e.Key.Replace('/', Path.DirectorySeparatorChar))), e.Value, StringComparison.OrdinalIgnoreCase))
+                .Select(e => e.Key).FirstOrDefault();
+        }
+
+        // Démarre une fois le serveur jetable avec le cache. « on » : Java refuse de partir si le cache ne va pas, au lieu de s'en passer.
+        // Renvoie ce qui a raté (null : il a démarré).
+        public static string Essayer(string dossier, string java, string jvm, Lancement l, CancellationToken annul, string plugins)
+        {
+            string essai = Path.Combine(l.DossierAot, "essai"), detail;
+            string change = MonterVerifie(dossier, essai, l, plugins);
+            if (change != null) return change;
+            bool reussi = Tour(essai, java, jvm + " -Dterminal.jline=false -Dterminal.ansi=false -XX:AOTMode=on " + l.Arguments + " --nogui", annul, out detail);
+            try { Directory.Delete(essai, true); }
+            catch { }
+            if (reussi) return null;
+            NoterEchec(l, detail);
+            return PasFabrique(l, detail);
+        }
+
+        // Java relit tout le cache et dit s'il est entier : abîmé (courant coupé), il le ferait planter en plein lancement.
+        public static bool CacheSain(string dossier, string java, string jvm, Lancement l)
+        {
+            using (var p = Process.Start(new ProcessStartInfo(java, jvm + " -XX:AOTMode=on -XX:+VerifySharedSpaces " + l.Arguments + " --version") { WorkingDirectory = dossier, UseShellExecute = false, CreateNoWindow = true }))
+            {
+                GroupeProcessus.Rattacher(p);
+                return Attendre(p, () => p.HasExited, 20, CancellationToken.None) && p.ExitCode == 0;
+            }
+        }
+
         // Enregistre ce que Paper charge, avec un serveur jetable (voir en haut). Rien si c'est déjà fait.
         // Renvoie ce qui a raté (null : l'enregistrement est là). Annulé : OperationCanceledException.
         // plugins : ceux du serveur, quand « dossier » n'a que Paper (ProchainPaper).
@@ -1903,20 +1954,8 @@ namespace Cloudex
             detail = "";
             if (!File.Exists(monte) || File.ReadAllText(monte) != l.Cle || !DejaHeberges(essai, l.DossierAot))
             {
-                MonterEssai(dossier, essai, plugins);
-                // Relu sur les copies : la synchro peut remplacer ceux du serveur pendant ce temps.
-                if (!DejaHeberges(essai, l.DossierAot))
-                {
-                    Directory.Delete(essai, true);
-                    return "cache de démarrage rapide remis au prochain hébergement sur ce PC : les plugins ont changé";
-                }
-                // Comme paperclip : les jars pris sont ceux que ce server.jar annonce.
-                foreach (var e in l.Empreintes)
-                    if (!string.Equals(Nuage.HacherFichier(Path.Combine(essai, e.Key.Replace('/', Path.DirectorySeparatorChar))), e.Value, StringComparison.OrdinalIgnoreCase))
-                    {
-                        Directory.Delete(essai, true);
-                        throw new InvalidDataException(e.Key + " n'est pas celui de Paper");
-                    }
+                string change = MonterVerifie(dossier, essai, l, plugins);
+                if (change != null) return change;
                 annul.ThrowIfCancellationRequested();
                 reussi = Tour(essai, java, commun + l.Arguments + " --nogui", annul, out detail);
                 if (reussi) File.WriteAllText(monte, l.Cle);
@@ -1979,22 +2018,24 @@ namespace Cloudex
         }
     }
 
-    // Le premier lancement d'un nouveau build de Paper se fait sans cache (DemarrageRapide), bien plus lentement. Le build d'ici sert donc
-    // jusqu'à ce que le nouveau soit prêt : extrait et avec son cache dans aot\prochain, l'appli ne faisant rien. Rien de prêt au bout de
-    // JoursAttente (l'appli n'est jamais laissée ouverte) : mis quand même, il corrige des failles.
+    // Le premier lancement d'un nouveau build de Paper se fait sans cache (DemarrageRapide), bien plus lentement. Il est donc préparé à
+    // part (aot\prochain) quand l'appli ne fait rien : extrait, son cache fait, démarré une fois avec. Le build d'ici sert en
+    // attendant, jamais plus de HeuresAttente après la sortie de celui qui lui manque : il corrige des failles.
     static class ProchainPaper
     {
-        const int JoursAttente = 3;
+        const int HeuresAttente = 24;
+        const long PlaceLibre = 3L << 30;   // la préparation ne prend jamais les derniers Go du PC
         static readonly object verrou = new object();   // la préparation et la pose touchent aux mêmes fichiers
 
         static string Serveur(string dossierAot) { return Path.Combine(dossierAot, "prochain", "serveur"); }
         static string Aot(string dossierAot) { return Path.Combine(dossierAot, "prochain", "aot"); }
-        static string Attente(string dossierAot) { return Path.Combine(dossierAot, "attente-paper.txt"); }
+        static string Essaye(string dossierAot) { return Path.Combine(Aot(dossierAot), "essaye.txt"); }
 
-        static string Empreinte(string dossier)
+        // A démarré à l'essai, avec ces réglages de Java.
+        static bool Pret(DemarrageRapide.Lancement l, string dossierAot)
         {
-            string jar = Path.Combine(dossier, "server.jar");
-            return File.Exists(jar) ? Nuage.HacherFichier(jar).ToLowerInvariant() : "";
+            string f = Essaye(dossierAot);
+            return l != null && l.Note != null && File.Exists(f) && File.ReadAllText(f) == l.Cle;
         }
 
         static void Effacer(string dossierAot)
@@ -2003,51 +2044,79 @@ namespace Cloudex
             if (Directory.Exists(d)) Directory.Delete(d, true);
         }
 
-        // Une étape par appel, en tâche de fond ; rend ce qu'il faut dire au journal. occupe : un nouveau build est là, le
-        // cache de celui d'ici ne vaut plus la peine.
+        // En tâche de fond ; rend ce qu'il faut dire au journal. Coupé, il reprend à l'étape où il en était. occupe : un nouveau
+        // build est là, le cache de celui d'ici ne vaut plus la peine.
         public static string Preparer(string dossier, string dossierAot, string java, string jvm, CancellationToken annul, out bool occupe)
         {
             occupe = false;
-            string heberges = Path.Combine(dossierAot, DemarrageRapide.FichierHeberges);
-            if (!Plugins.AMettreAJour(dossier) || !File.Exists(heberges)) return null;
             lock (verrou)
             {
-                var paper = Paper.MiseAJour(dossier);
-                if (paper == null) { Effacer(dossierAot); return null; }
-                string reserve = Plugins.EnReserve(paper), serveur = Serveur(dossierAot), aot = Aot(dossierAot);
-                if (!File.Exists(reserve)) return null;
-                if (Empreinte(serveur) != paper.Sha256)
+                string serveur = Serveur(dossierAot), aot = Aot(dossierAot), pret = Paper.Empreinte(serveur);
+                bool suivi = Plugins.AMettreAJour(dossier);
+                var paper = suivi ? Paper.MiseAJour(dossier) : null;
+                if (paper == null)
+                {
+                    // Plus suivi, retiré par PaperMC, ou déjà en service ici.
+                    if (pret != "" && (!suivi || Paper.Convient(dossier, pret) == false
+                        || (pret == Paper.Empreinte(dossier) && DemarrageRapide.Preparer(dossier, dossierAot, java, jvm) != null))) Effacer(dossierAot);
+                    return null;
+                }
+                string reserve = Plugins.EnReserve(paper);
+                // Hors hébergement, seulement les plugins déjà hébergés ici.
+                if (!File.Exists(reserve) || !DemarrageRapide.DejaHeberges(dossier, dossierAot)) return null;
+                if (new DriveInfo(Path.GetPathRoot(Path.GetFullPath(dossierAot))).AvailableFreeSpace < PlaceLibre) { Effacer(dossierAot); return null; }
+                if (pret != paper.Sha256)
                 {
                     Effacer(dossierAot);
                     Directory.CreateDirectory(serveur);
                     Directory.CreateDirectory(aot);
-                    DemarrageRapide.Copier(reserve, Path.Combine(serveur, "server.jar"));
-                    if (Empreinte(serveur) != paper.Sha256) { Effacer(dossierAot); throw new InvalidDataException(paper.Nom + " abîmé dans la réserve"); }
+                    DemarrageRapide.LierFichier(reserve, Path.Combine(serveur, "server.jar"));
+                    if (Paper.Empreinte(serveur) != paper.Sha256) { Effacer(dossierAot); throw new InvalidDataException(paper.Nom + " abîmé dans la réserve"); }
                 }
-                if (DemarrageRapide.Abandonne(aot)) return null;
-                occupe = true;
                 var l = DemarrageRapide.Preparer(serveur, aot, java, jvm);
                 if (l == null)
                 {
                     ExtrairePaper(dossier, serveur, java, annul);
                     l = DemarrageRapide.Preparer(serveur, aot, java, jvm);
-                    if (l == null) throw new InvalidDataException(paper.Nom + " pas extrait");
+                    if (l == null) return null;   // pas extrait, ou abandonné
                 }
-                if (l.Configuration == null) return null;
+                occupe = true;
+                if (Pret(l, dossierAot)) return null;
                 Program.JournalFichier("[Appli] " + paper.Nom + " : démarrage rapide préparé avant de le mettre.");
-                // Lancé hors hébergement : les plugins déjà hébergés ici, et ce Paper, dont PaperMC donne l'empreinte.
-                File.WriteAllLines(Path.Combine(aot, DemarrageRapide.FichierHeberges), File.ReadAllLines(heberges).Concat(new[] { paper.Sha256 }));
-                return DemarrageRapide.Entrainer(serveur, java, jvm, l, annul, Path.Combine(dossier, "plugins")) ?? DemarrageRapide.Fabriquer(serveur, java, jvm, l, annul);
+                // Ce Paper n'a jamais été hébergé ici : PaperMC donne son empreinte.
+                File.WriteAllLines(Path.Combine(aot, DemarrageRapide.FichierHeberges), File.ReadAllLines(Path.Combine(dossierAot, DemarrageRapide.FichierHeberges)).Concat(new[] { paper.Sha256 }));
+                string plugins = Path.Combine(dossier, "plugins"), rate;
+                if (l.Configuration != null)
+                {
+                    rate = DemarrageRapide.Entrainer(serveur, java, jvm, l, annul, plugins);
+                    if (rate != null) return rate;
+                    string dit = DemarrageRapide.Fabriquer(serveur, java, jvm, l, annul);
+                    l = DemarrageRapide.Preparer(serveur, aot, java, jvm);
+                    if (l == null || l.Note == null) return dit;
+                }
+                rate = DemarrageRapide.Essayer(serveur, java, jvm, l, annul, plugins);
+                if (rate != null) return rate;
+                File.WriteAllText(Essaye(dossierAot), l.Cle);
+                return paper.Nom + " prêt avec son démarrage rapide, mis au prochain lancement";
             }
         }
 
-        // Paperclip seul, sans lancer le serveur. Le jar de Mojang est déjà sur ce PC : copié, pour ne pas le retélécharger.
+        // Paperclip seul, sans lancer le serveur. Ce que ce PC a déjà est repris : le jar de Mojang et les bibliothèques, presque toutes
+        // les mêmes d'un build à l'autre. Seulement à la bonne empreinte : paperclip récrirait les autres, qui sont aussi celles du serveur.
         static void ExtrairePaper(string dossier, string serveur, string java, CancellationToken annul)
         {
-            string cache = Path.Combine(serveur, "cache");
+            string cache = Path.Combine(serveur, "cache"), liste;
             Directory.CreateDirectory(cache);
             if (Directory.Exists(Path.Combine(dossier, "cache")))
                 foreach (var f in Directory.GetFiles(Path.Combine(dossier, "cache"), "*.jar")) DemarrageRapide.Copier(f, Path.Combine(cache, Path.GetFileName(f)));
+            using (var zip = ZipFile.OpenRead(Path.Combine(serveur, "server.jar"))) liste = DemarrageRapide.Lire(zip, "META-INF/libraries.list") ?? "";
+            foreach (var c in liste.Split('\n').Select(x => x.Trim().Split('\t')).Where(c => c.Length == 3 && !c[2].Contains("..")))
+            {
+                string rel = Path.Combine("libraries", c[2].Replace('/', Path.DirectorySeparatorChar)), ici = Path.Combine(dossier, rel), la = Path.Combine(serveur, rel);
+                if (File.Exists(la) || !File.Exists(ici) || !string.Equals(Nuage.HacherFichier(ici), c[0], StringComparison.OrdinalIgnoreCase)) continue;
+                Directory.CreateDirectory(Path.GetDirectoryName(la));
+                DemarrageRapide.LierFichier(ici, la);
+            }
             using (var p = Process.Start(new ProcessStartInfo(java, "-Dpaperclip.patchonly=true -jar server.jar") { WorkingDirectory = serveur, UseShellExecute = false, CreateNoWindow = true }))
             {
                 GroupeProcessus.Rattacher(p);
@@ -2058,17 +2127,23 @@ namespace Cloudex
             Directory.Delete(cache, true);
         }
 
-        // Au lancement : met le build préparé, s'il est prêt, et rend son nom. Le cache retient la date des jars : ils sont repris
-        // tels quels, pas réextraits. Coupé au milieu, paperclip réextrait ce qui manque.
-        public static string Poser(string dossier, string dossierAot, string java, string jvm, string dernier)
+        // Au lancement : met le build préparé, s'il est prêt et entier, et rend son nom. Le cache retient la date des jars : ils sont repris
+        // tels quels, pas réextraits. server.jar en dernier : coupé avant, paperclip réextrait l'ancien.
+        public static string Poser(string dossier, string dossierAot, string java, string jvm)
         {
             if (!Monitor.TryEnter(verrou)) return null;
             try
             {
-                string serveur = Serveur(dossierAot), aot = Aot(dossierAot), jar = Path.Combine(serveur, "server.jar"), empreinte = Empreinte(serveur);
-                if (empreinte == "" || (empreinte != dernier && !Paper.PlusRecent(dossier, empreinte))) return null;
+                string serveur = Serveur(dossierAot), aot = Aot(dossierAot);
+                if (!File.Exists(Essaye(dossierAot)) || Paper.Convient(dossier, Paper.Empreinte(serveur)) != true) return null;
                 var l = DemarrageRapide.Preparer(serveur, aot, java, jvm);
-                if (l == null || l.Note == null) return null;
+                if (!Pret(l, dossierAot)) return null;
+                if (DemarrageRapide.JarFaux(serveur, l) != null || !DemarrageRapide.CacheSain(serveur, java, jvm, l))
+                {
+                    Program.JournalFichier("[Appli] Nouveau Paper préparé abîmé sur ce disque : effacé, il sera refait.");
+                    Effacer(dossierAot);
+                    return null;
+                }
                 foreach (var d in new[] { "versions", "libraries" })
                 {
                     string ici = Path.Combine(dossier, d);
@@ -2079,10 +2154,9 @@ namespace Cloudex
                 foreach (var f in Directory.GetFiles(aot, "paper-*.aot").Concat(Directory.GetFiles(aot, "version-paper.txt")))
                     Nuage.Remplacer(f, Path.Combine(dossierAot, Path.GetFileName(f)));
                 string partiel = Path.Combine(dossier, "server.jar.partiel");
-                File.Copy(jar, partiel, true);
+                File.Copy(Path.Combine(serveur, "server.jar"), partiel, true);
                 Nuage.Remplacer(partiel, Path.Combine(dossier, "server.jar"));
                 Effacer(dossierAot);
-                File.Delete(Attente(dossierAot));
                 return "Paper " + PreGeneration.VersionPaper(dossier) + ", nouveau build avec son démarrage rapide";
             }
             catch (Exception ex)
@@ -2093,16 +2167,13 @@ namespace Cloudex
             finally { Monitor.Exit(verrou); }
         }
 
-        // Garder encore le build de ce serveur ? Seulement s'il a son cache, et pas indéfiniment.
+        // Garder encore le build de ce serveur ? Seulement s'il a son cache, et si le suivant vient de sortir.
         public static bool Attendre(string dossier, string dossierAot, string java, string jvm)
         {
+            double heures = Paper.HeuresDeRetard(dossier);
+            if (heures < 0 || heures >= HeuresAttente) return false;
             var l = DemarrageRapide.Preparer(dossier, dossierAot, java, jvm);
-            if (l == null || l.Note == null || DemarrageRapide.Abandonne(Aot(dossierAot))) return false;
-            var jar = new FileInfo(Path.Combine(dossier, "server.jar"));
-            string f = Attente(dossierAot), ici = jar.Length + " " + jar.LastWriteTimeUtc.Ticks;   // attend depuis la date du fichier
-            if (File.Exists(f) && File.ReadAllText(f) == ici) return Math.Abs((DateTime.UtcNow - File.GetLastWriteTimeUtc(f)).TotalDays) < JoursAttente;
-            File.WriteAllText(f, ici);
-            return true;
+            return l != null && l.Note != null;
         }
     }
 
@@ -2449,13 +2520,16 @@ namespace Cloudex
             try
             {
                 var paper = Paper.MiseAJour(dossier);
-                string pret = paper == null || dossierAot == null ? null : ProchainPaper.Poser(dossier, dossierAot, Chemins.Java, jvm, paper.Sha256);
-                if (pret != null)
+                if (dossierAot != null)
                 {
-                    faits.Add(pret);
-                    if (!File.Exists(EnReserve(paper))) plusTard.Add(paper);   // encore plus neuf : téléchargé pendant la partie
+                    string pret = ProchainPaper.Poser(dossier, dossierAot, Chemins.Java, jvm);
+                    if (pret != null)
+                    {
+                        faits.Add(pret);
+                        paper = Paper.MiseAJour(dossier);   // un build encore plus neuf ?
+                    }
                 }
-                else if (paper != null && dossierAot != null && File.Exists(EnReserve(paper)) && ProchainPaper.Attendre(dossier, dossierAot, Chemins.Java, jvm))
+                if (paper != null && dossierAot != null && File.Exists(EnReserve(paper)) && ProchainPaper.Attendre(dossier, dossierAot, Chemins.Java, jvm))
                     Program.JournalFichier("[Appli] " + paper.Nom + " attend son démarrage rapide, préparé quand l'appli ne fait rien.");
                 else if (paper != null)
                 {
