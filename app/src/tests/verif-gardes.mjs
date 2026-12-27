@@ -44,7 +44,7 @@ const parMethode = cs.split(/\n(?=        (?:[\w<>\[\],]+ )+\w+\([^;\n]*\n      
 const sansSite = parMethode.filter((m) => !m.includes("void OrdresPoste()") && !/\w != Instance\.SiteConfirme\b/.test(m)).map((m) => m.split("\n")[0].trim());
 dire("ticket de connexion (" + parMethode.length + " envois)", parMethode.length > 1 && !sansSite.length, sansSite + " : compare d'abord le site à Instance.SiteConfirme");
 // Ordres du site qui ne lancent ni ne posent rien d'un serveur : ils lisent, règlent, arrêtent ou publient.
-const SANS_LANCER = new Set(("adminRetirer adminsLire annulerPassage arretVide arreter bedrock boxAnnuler boxOuvrir boxPasser boxRevoir codeAjouter commande compteCouper compteLire compteRejoindre consolesLire consolesOuvrir "
+const SANS_LANCER = new Set(("adminRetirer adminsLire annulerPassage arretVide arreter bedrock boxAnnuler boxOuvrir boxPasser boxRevoir codeAjouter commande compteCouper compteLire compteRejoindre consolesAnnuler consolesLire consolesOuvrir "
   + "creationInfos creer creerAnnuler creerChezMoi diagnostic distance droitsChanger droitsLire inviter joueurGerer joueursLire laisserTourner lienChanger logicielChanger memeJoueur modpackChanger modsChanger modsLire ouvrirIci "
   + "parefeu passer phraseChanger phraseMontrer placeLiberer placeLire pseudo reglagesChanger reglagesLire renoncer retours sauvegardesLire serveurSupprimer stockageLire stockageReconnecter ticketAppareil").split(" "));
 const accord = new Set(((/OrdresAvecAccord = new HashSet<string> \{([^}]*)\}/.exec(cs) || [])[1] || "").match(/\w+/g)), ordres = [...new Set([...cs.matchAll(/\bordres\["(\w+)"\] =/g)].map((m) => m[1]))];

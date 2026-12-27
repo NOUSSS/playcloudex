@@ -10,6 +10,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -18,7 +19,10 @@ namespace Cloudex
     static class Consoles
     {
         public const string Fichier = @"plugins\Geyser-Spigot\extensions\MCXboxBroadcastExtension.jar";
-        const string Config = @"plugins\Geyser-Spigot\extensions\mcxboxbroadcast\config.yml";
+        const string Dossier = @"plugins\Geyser-Spigot\extensions\mcxboxbroadcast\";
+        const string Config = Dossier + "config.yml";
+        // Annulé pendant que le serveur tourne : son fichier est pris, il part à l'arrêt, sinon au prochain lancement.
+        public const string Annule = Dossier + "annule.txt";
         const string Versions = "https://api.github.com/repos/MCXboxBroadcast/Broadcaster/releases/latest";
 
         // « To sign in, use a web browser to open the page https://www.microsoft.com/link and enter the code XXXX to authenticate. »
@@ -35,7 +39,38 @@ namespace Cloudex
 
         public static bool Installee(string dossier)
         {
-            return File.Exists(Path.Combine(dossier, Fichier));
+            return File.Exists(Path.Combine(dossier, Fichier)) && !File.Exists(Path.Combine(dossier, Annule));
+        }
+
+        public static bool Installee(Func<string, string> empreinte)
+        {
+            return empreinte(Fichier) != null && empreinte(Annule) == null;
+        }
+
+        // Tout ce que l'extension a mis dans le monde, parmi ces chemins du cloud.
+        public static List<string> Traces(IEnumerable<string> chemins)
+        {
+            string jar = Fichier.Replace('\\', '/'), dossier = Dossier.Replace('\\', '/');
+            return chemins.Where(c => c.Equals(jar, StringComparison.OrdinalIgnoreCase) || c.StartsWith(dossier, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
+        public static void Annuler(string dossier)
+        {
+            string f = Path.Combine(dossier, Annule);
+            Directory.CreateDirectory(Path.GetDirectoryName(f));
+            File.WriteAllText(f, "Ouverture aux consoles annulée.\n");
+        }
+
+        // Serveur éteint. Vrai si une annulation attendait. La marque part en dernier : un fichier encore pris sera retenté.
+        public static bool FinirAnnulation(string dossier)
+        {
+            string marque = Path.Combine(dossier, Annule);
+            if (!File.Exists(marque)) return false;
+            File.Delete(Path.Combine(dossier, Fichier));
+            foreach (string f in Directory.GetFiles(Path.Combine(dossier, Dossier), "*", SearchOption.AllDirectories))
+                if (!f.Equals(marque, StringComparison.OrdinalIgnoreCase)) File.Delete(f);
+            Directory.Delete(Path.Combine(dossier, Dossier), true);
+            return true;
         }
 
         public static int PortSignalisation(int portJava)
