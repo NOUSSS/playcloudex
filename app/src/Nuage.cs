@@ -869,10 +869,16 @@ namespace Cloudex
         static void RecevoirObjet(string hash, string temporaire, string salon, CancellationToken annulation, long maxi)
         {
             var req = Requete("GET", "/objet/" + hash, salon, 180000);
-            string obtenu;
             using (annulation.Register(() => { try { req.Abort(); } catch { } }))
             using (var rep = Repondre(req, salon == null))
-            using (var gz = new GZipStream(rep.GetResponseStream(), CompressionMode.Decompress))
+                Deballer(rep.GetResponseStream(), hash, temporaire, annulation, maxi);
+        }
+
+        // Décompresse un objet dans « temporaire » ; erreur si le contenu n'a pas cette empreinte.
+        public static void Deballer(Stream source, string hash, string temporaire, CancellationToken annulation, long maxi)
+        {
+            string obtenu;
+            using (var gz = new GZipStream(source, CompressionMode.Decompress))
             using (var sortie = new FileStream(temporaire, FileMode.Create, FileAccess.Write))
             using (var sha = SHA256.Create())
             {
@@ -1677,16 +1683,21 @@ namespace Cloudex
                     try { File.Delete(chemin); }
                     catch { }
                 }
-            long recus = 0;
-            Nuage.EnParallele(objets, Nuage.TransfertsDAvance, f =>
-            {
-                annulation.ThrowIfCancellationRequested();
-                string recu = Path.Combine(Reception, f.H);
-                if (File.Exists(recu)) return;
-                Nuage.RecupererObjet(f.H, recu, null, Math.Max(0, f.T), annulation);
-                Interlocked.Add(ref recus, f.T);
-            });
-            return recus;
+            long recus = 0, repris = 0;
+            Nuage.EnParallele(objets, Nuage.TransfertsDAvance, f => Obtenir(f, annulation, ref recus, ref repris));
+            return recus + repris;
+        }
+
+        // Met un contenu dans le dossier de réception, où il n'arrive qu'entier et vérifié : déjà là (essai annulé), repris d'une
+        // sauvegarde de ce PC (retour à une sauvegarde), sinon téléchargé.
+        void Obtenir(Fichier f, CancellationToken annulation, ref long recus, ref long repris)
+        {
+            annulation.ThrowIfCancellationRequested();
+            string recu = Path.Combine(Reception, f.H);
+            if (File.Exists(recu)) return;
+            if (SauvegardesLocales.Poser(Ici.Sauvegardes, f.H, recu, annulation)) { Interlocked.Add(ref repris, f.T); return; }
+            Nuage.RecupererObjet(f.H, recu, null, Math.Max(0, f.T), annulation);
+            Interlocked.Add(ref recus, f.T);
         }
 
         // Met ce PC à jour avec une génération du cloud, en deux temps : tout est téléchargé à part
@@ -1708,17 +1719,15 @@ namespace Cloudex
             string reception = Reception;
             Directory.CreateDirectory(reception);
             var objets = Objets(aTelecharger);
-            long total = objets.Sum(f => f.T), fait = 0;
+            long total = objets.Sum(f => f.T), fait = 0, recus = 0, repris = 0;
             dire("Récupération du monde…", 0, total);
             Nuage.EnParallele(objets, Nuage.Transferts, f =>
             {
-                annulation.ThrowIfCancellationRequested();
-                string recu = Path.Combine(reception, f.H);
-                // Déjà reçu lors d'un essai annulé : un fichier n'y arrive qu'entier et vérifié.
-                if (!File.Exists(recu)) Nuage.RecupererObjet(f.H, recu, null, Math.Max(0, f.T), annulation);
+                Obtenir(f, annulation, ref recus, ref repris);
                 dire("Récupération du monde…", Interlocked.Add(ref fait, f.T), total);
             });
             annulation.ThrowIfCancellationRequested();
+            if (repris > 0) Journal("[Appli] Monde repris en partie des sauvegardes de ce PC : " + (repris >> 10) + " Ko, et " + (recus >> 10) + " Ko du cloud.");
 
             // Mise en place. Un même contenu à plusieurs chemins : copié, le dernier déplacé.
             foreach (var groupe in aTelecharger.GroupBy(e => e.Value.H, StringComparer.OrdinalIgnoreCase))
