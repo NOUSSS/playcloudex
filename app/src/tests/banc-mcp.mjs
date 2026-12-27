@@ -157,12 +157,14 @@ mettre("principal/reperes.json", { reperes: [{ nom: "Base", type: "maison", dim:
 
 const etats = { principal: { generation: 2, majMonde: date2, parQui: "Kenzo92", hebergeur: { pseudo: "Kenzo92", depuis: date1, signal: Date.now(), etat: "enligne", joueurs: ["Kenzo92"] },
   reserve: { machine: "machine-secrete-41", pseudo: "Malo481", jusqua: Date.now() + 600000 }, coupure: { machine: "machine-secrete-42", pseudo: "Malo481", quand: date1, envoi: date1 } } };
+let rattrapage = null;   // { appels, fini } : cloudex-serveurs relit des heures de morts avant de répondre
 const env = {
   SEAU, POIVRE: "poivre-du-banc",
   COORD: { idFromName: (n) => n, get: (id) => ({ fetch: async () => (etats[id] ? Response.json({ ...etats[id], maintenant: Date.now() }) : new Response("{}", { status: 404 })) }) },
   JEU: { fetch: async (r) => {
     const u = new URL(r.url);
     if (u.pathname === "/admin/serveurs") return new Response("{}", { status: r.headers.get("x-admin") === "cle-admin" ? 200 : 403 });
+    if (u.pathname === "/public/morts" && rattrapage) { rattrapage.appels++; await rattrapage.fini; }
     if (u.pathname === "/public/morts") return Response.json({ generation: 2, morts: [{ uuid: NOUSS, quand: date1, par: { "minecraft:zombie": 1 }, pos: [1, 64, 1], dim: "overworld" }] });
     return new Response("{}", { status: 404 });
   } },
@@ -189,12 +191,12 @@ globalThis.fetch = async (u) => {
   throw new Error("réseau coupé dans le banc : " + url);
 };
 
-const O = "https://cloudex-mcp.banc";
+const O = "https://cloudex-mcp.banc", apresReponse = [];   // ce que le Worker finit une fois sa réponse partie
 async function appel(chemin, { methode = "GET", entetes = {}, corps, formulaire } = {}) {
   const init = { method: methode, headers: { "CF-Connecting-IP": "203.0.113.9", ...entetes } };
   if (formulaire) { init.body = new URLSearchParams(formulaire).toString(); init.headers["Content-Type"] = "application/x-www-form-urlencoded"; }
   else if (corps !== undefined) { init.body = typeof corps === "string" ? corps : JSON.stringify(corps); init.headers["Content-Type"] = init.headers["Content-Type"] || "application/json"; }
-  const r = await W.fetch(new Request(O + chemin, init), env, {});
+  const r = await W.fetch(new Request(O + chemin, init), env, { waitUntil: (p) => apresReponse.push(p) });
   const texte = await r.text();
   let j = null;
   try { j = JSON.parse(texte); } catch (e) {}
@@ -369,6 +371,22 @@ t = await outil("joueurs");
 verifie("joueurs : Kenzo92 en ligne, compte masqué absent", !t.erreur && /Kenzo92 · EN LIGNE/.test(t.texte) && !/DoubleCache/.test(t.texte) && !t.texte.includes(MASQUE), t.texte);
 t = await outil("joueur", { joueur: "kenzo92" });
 verifie("joueur : inventaire et stats, sans le coffre de l'Ender", !t.erreur && /netherite_sword/.test(t.texte) && /Temps de jeu/.test(t.texte) && !/dragon_egg/.test(t.texte) && /Morts récentes/.test(t.texte), t.texte);
+verifie("joueur : morts à jour, rien n'est dit en retard", !/en retard/.test(t.texte), t.texte);
+{
+  // Des heures de morts à relire : la fiche part avant, avec les morts déjà rangées, et dit qu'il peut en manquer.
+  let finir;
+  rattrapage = { appels: 0, fini: new Promise((f) => { finir = f; }) };
+  mettre("principal/morts.json", { v: 1, derniere: 1, morts: [{ uuid: NOUSS, quand: date1, par: { "minecraft:spider": 1 } }] });
+  const sansAttendre = async () => { const secours = setTimeout(finir, 20000), x = await outil("joueur", { joueur: "kenzo92" }); clearTimeout(secours); return x; };
+  apresReponse.length = 0;
+  const a = await sansAttendre(), b = await sansAttendre();
+  verifie("joueur : n'attend pas un long rattrapage des morts, et le dit", [a, b].every((x) => !x.erreur && /Morts récentes : .*spider/.test(x.texte) && /en retard \(lu jusqu'à la génération 1\)[^\n]*peuvent manquer/.test(x.texte)), a.texte);
+  verifie("joueur : le rattrapage finit après la réponse, un seul à la fois", rattrapage.appels === 1 && apresReponse.length === 1, [rattrapage.appels, apresReponse.length]);
+  finir(); await Promise.all(apresReponse); rattrapage = null;
+  const c = await outil("joueur", { joueur: "kenzo92" });
+  verifie("joueur : rattrapage fini, les morts sont à jour", /Morts récentes : .*zombie/.test(c.texte) && !/en retard/.test(c.texte), c.texte);
+  objets.delete("principal/morts.json");
+}
 t = await outil("joueur", { joueur: "DoubleCache" });
 verifie("joueur masqué : introuvable", t.erreur, t.texte);
 t = await outil("etat_serveur", { serveur: "principal" });
@@ -399,6 +417,19 @@ t = await outil("chercher", { quoi: "objet", id: "string", x: 0, z: 0, rayon: 32
 verifie("chercher objet : coffre et joueur", !t.erreur && /Total trouvé : 17/.test(t.texte) && /12 dans chest/.test(t.texte) && /5 sur le joueur Kenzo92/.test(t.texte), t.texte);
 t = await outil("chercher", { quoi: "objet", id: "dragon_egg" });
 verifie("chercher objet : jamais dans le coffre de l'Ender", !t.erreur && /Total trouvé : 0/.test(t.texte), t.texte);
+{
+  // Quarante joueurs de plus, dont un très gros : lus à plusieurs, six au plus (ce que Cloudflare ouvre par requête), rendus dans l'ordre.
+  const m = JSON.parse(objets.get("principal/mondes/2.json").octets), vraiGet = SEAU.get, uuid = (i) => "20000000-0000-4000-8000-0000000000" + (10 + i);
+  for (let i = 0; i < 40; i++) m.fichiers["world/players/data/" + uuid(i) + ".dat"] = fichier("principal", gzipSync(nbt({ Inventory: [{ Slot: B(0), id: "minecraft:elytra", count: i + 1 }] })));
+  const gros = m.fichiers["world/players/data/" + uuid(20) + ".dat"];
+  gros.t = 5e6;
+  m.generation = 3; mettre("principal/mondes/3.json", m);
+  let enVol = 0, pic = 0, seul = true;
+  SEAU.get = async (k) => { const lourd = k.endsWith(gros.h); pic = Math.max(pic, ++enVol); if (lourd) seul = enVol === 1; await new Promise(setImmediate); if (lourd && enVol > 1) seul = false; enVol--; return vraiGet(k); };
+  try { t = await outil("chercher", { quoi: "objet", id: "elytra", generation: 3 }); } finally { SEAU.get = vraiGet; objets.delete("principal/mondes/3.json"); }
+  verifie("chercher objet, quarante joueurs : tous comptés, dans l'ordre", /Total trouvé : 820 /.test(t.texte) && [...t.texte.matchAll(/^- (\d+) sur le joueur/gm)].map((x) => +x[1]).join() === Array.from({ length: 40 }, (_, i) => i + 1).join(), t.texte);
+  verifie("chercher objet, quarante joueurs : lus à plusieurs, six au plus, une grosse fiche seule", pic >= 2 && pic <= 6 && seul, [pic, seul]);
+}
 t = await outil("chercher", { quoi: "poi", id: "home", x: 0, z: 0 });
 verifie("chercher poi : lit pris", !t.erreur && /home \(1 65 4\)/.test(t.texte) && /pris par un villageois/.test(t.texte), t.texte);
 t = await outil("historique", { heures: 24 });

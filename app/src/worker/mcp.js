@@ -671,7 +671,9 @@ async function traiterMessage(m, requete, env, session) {
   return traiterAvecInit(m, params, requete, env, session);
 }
 
-async function routeMcp(requete, env, o) {
+// suite : le contexte de la requête, qui garde le Worker en vie après la réponse (waitUntil).
+async function routeMcp(requete, env, o, suite) {
+  env = { ...env, apresReponse: (p) => suite.waitUntil(p) };
   if (requete.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST, OPTIONS" } });
   const session = await sessionDe(requete, env);
   if (session && session.trop) return json(rpcErreur(null, -32000, "Trop d'appels : réessaie dans une minute."), 429, { "Retry-After": "60" });
@@ -774,14 +776,14 @@ async function routeCompte(action, requete, env, o) {
 const imagesOctets = {};
 
 export default {
-  async fetch(requete, env) {
+  async fetch(requete, env, contexte) {
     const url = new URL(requete.url), o = url.origin, chemin = url.pathname, post = requete.method === "POST";
     try {
       if (requete.method === "OPTIONS") return cors(new Response(null, { status: 204 }));
       if (chemin === "/mcp" || chemin === "/mcp/") return cors(env.CALCUL_A_PART
         // Offre gratuite : voir CALCUL_A_PART dans cloudex-serveurs.js. Un objet par jeton (256 au plus) : personne n'attend un autre.
         ? await env.GARDIEN.get(env.GARDIEN.idFromName("calcul:" + (await sha256(requete.headers.get("Authorization") || "")).slice(0, 2))).fetch(requete)
-        : await routeMcp(requete, env, o));
+        : await routeMcp(requete, env, o, contexte));
       if (chemin.startsWith("/.well-known/")) return cors(metadonnees(chemin, o));
       if (chemin === "/oauth/inscription" && post) return cors(await inscription(requete, env));
       if (chemin === "/oauth/jeton" && post) return cors(await routeJeton(requete, env, o));
@@ -890,7 +892,7 @@ export class Gardien {
 
   async fetch(requete) {
     const url = new URL(requete.url);
-    if (/^\/mcp\/?$/.test(url.pathname)) return routeMcp(requete, this.env, url.origin);
+    if (/^\/mcp\/?$/.test(url.pathname)) return routeMcp(requete, this.env, url.origin, this.etat);
     if (!this.alarmeVue) {
       this.alarmeVue = true;
       if ((await this.st.getAlarm()) == null) await this.st.setAlarm(Date.now() + 86400000);

@@ -1,6 +1,6 @@
 // Outils du MCP de Cloudex, en lecture seule. Chaque outil reçoit ctx = { env, ids (serveurs permis), admin }
 // et rend du texte (une image pour un .png). Le monde lu est la dernière génération envoyée par l'hôte, pas
-// le jeu en direct.
+// le jeu en direct. env.apresReponse(promesse) laisse un travail finir une fois la réponse partie.
 import {
   heure, ilYa, duree, nombre, octetsObjet, octetsGardes, jsonObjet, manifeste, dossierMonde, Longs, lireNbt,
   nbtFichier, nbtEnJson, uuidDe, court, morceau, dateMorceau, DIMS, dimension, cheminRegion, sectionsDe,
@@ -201,6 +201,7 @@ function uuidsJoueurs(fichiers, monde) {
   return r;
 }
 const JOUEUR_MAX = 8 * 1024 * 1024, JOUEUR_VALEURS = 3e5;   // une fiche fait quelques dizaines de Ko
+const FICHE_LEGERE = 256 * 1024;   // le .dat, déjà gzippé par le jeu
 async function nbtJoueur(env, id, fichiers, monde, uuid) {
   const c = cheminJoueur(fichiers, monde, "data", uuid);
   if (!c) return null;
@@ -643,6 +644,29 @@ async function jeuPublic(env, chemin, params) {
     return r.ok ? await r.json() : null;
   } catch (e) { return null; }
 }
+// L'historique des morts tel que cloudex-serveurs l'a rangé, peut-être en retard.
+async function mortsRangees(env, id) {
+  const o = await env.SEAU.get(id + "/morts.json"), j = o ? await o.json().catch(() => null) : null;
+  return j ? { generation: j.derniere, morts: (j.morts || []).slice().reverse() } : null;
+}
+// Les morts sans attendre un long rattrapage : il continue après la réponse, sinon il ne serait jamais rangé, et un seul à la fois par
+// serveur. Celles rendues peuvent donc être en retard (« generation ») : le dire à celui qui les lit.
+const ATTENTE_MORTS = 1000, RATTRAPAGE_MAX = 30000;
+const rattrapages = new Map();   // id -> début
+async function mortsVite(env, id) {
+  let enCours = Date.now() - rattrapages.get(id) < RATTRAPAGE_MAX;
+  if (!enCours) {
+    rattrapages.set(id, Date.now());
+    const calcul = jeuPublic(env, "/public/morts", { id }).finally(() => rattrapages.delete(id));
+    env.apresReponse(calcul);
+    let minuteur;
+    const h = await Promise.race([calcul, new Promise((fini) => { minuteur = setTimeout(fini, ATTENTE_MORTS); })]);
+    clearTimeout(minuteur);
+    if (h) return h;
+    enCours = h === undefined;   // null : cloudex-serveurs a répondu, mais sans les morts
+  }
+  return { ...(await mortsRangees(env, id).catch(() => null)), enCours };
+}
 const jsonCompact = (v, max = 60000) => { const j = JSON.stringify(v); return j.length > max ? j.slice(0, max) + "… (coupé)" : j; };
 
 // ------------------------------------------------------------------ état d'un serveur
@@ -825,7 +849,7 @@ outil({
       nbtJoueur(ctx.env, srv.id, w.fichiers, j.monde, j.uuid), jsonJoueur(ctx.env, srv.id, w.fichiers, j.monde, "stats", j.uuid),
       jsonJoueur(ctx.env, srv.id, w.fichiers, j.monde, "advancements", j.uuid), etatDe(ctx.env, srv.id),
       ctx.env.SEAU.get(srv.id + "/inventaires/" + j.uuid + ".json").then((o) => (o ? o.json() : null)).catch(() => null),
-      jeuPublic(ctx.env, "/public/morts", { id: srv.id }),
+      mortsVite(ctx.env, srv.id),
     ]);
     const maintenant = Date.now();
     const enLigne = enLigneDe(e).has(j.nom.toLowerCase());
@@ -852,8 +876,11 @@ outil({
     }
     if (st) l.push(...resumeStats(st));
     l.push(...resumeProgres(av));
-    const morts = Array.isArray(mortsJ && mortsJ.morts) ? mortsJ.morts.filter((x) => x.uuid === j.uuid) : [];
+    const morts = Array.isArray(mortsJ.morts) ? mortsJ.morts.filter((x) => x.uuid === j.uuid) : [];
     if (morts.length) l.push("Morts récentes : " + morts.slice(0, 8).map((x) => texteMort(x, j.noms, srv.masques)).join(" ; "));
+    if (!e || !(mortsJ.generation >= e.generation))
+      l.push("Historique des morts peut-être en retard (" + (mortsJ.generation ? "lu jusqu'à la génération " + mortsJ.generation : "pas encore lu") + ") : des morts récentes peuvent manquer ici."
+        + (mortsJ.enCours ? " Redemande dans une minute, ou prends l'outil morts, qui attend plus longtemps." : ""));
     return l.join("\n");
   },
 });
@@ -1100,13 +1127,19 @@ outil({
           }
         });
       }
-      for (const u of uuidsJoueurs(w.fichiers, monde).filter((x) => !srv.masques.has(x))) {
+      const uuids = uuidsJoueurs(w.fichiers, monde).filter((x) => !srv.masques.has(x)), chez = new Map();
+      const lire = async (u) => {
         const p = await nbtJoueur(ctx.env, srv.id, w.fichiers, monde, u);
-        if (!p) continue;
+        if (!p) return;
         const eq = p.equipment && typeof p.equipment === "object" ? Object.values(p.equipment) : [];
         const n = dansPile(p.Inventory) + dansPile(eq);
-        if (n) garder({ d: -1, n, t: n + " sur le joueur " + (noms.get(u) || u) + " (" + dimCourte(p.Dimension) + " " + pos3(p.Pos) + ", sans le coffre de l'Ender)" });
-      }
+        if (n) chez.set(u, { d: -1, n, t: n + " sur le joueur " + (noms.get(u) || u) + " (" + dimCourte(p.Dimension) + " " + pos3(p.Pos) + ", sans le coffre de l'Ender)" });
+      };
+      // Six à la fois au plus : ce que Cloudflare ouvre par requête. Une grosse fiche se lit seule, pour la mémoire du Worker.
+      const legere = (u) => { const c = cheminJoueur(w.fichiers, monde, "data", u); return !!c && w.fichiers[c].t <= FICHE_LEGERE; };
+      await parallele(uuids.filter(legere), 6, lire);
+      await parallele(uuids.filter((u) => !legere(u)), 1, lire);
+      for (const u of uuids) if (chez.has(u)) garder(chez.get(u));
       l.push("Total trouvé : " + totalObjets + (sansZone ? " (joueurs seulement : donne x, z pour les coffres et entités)" : ""));
     }
     trouves.sort((p, q) => p.d - q.d);
@@ -1220,8 +1253,7 @@ outil({
   inputSchema: { type: "object", properties: { serveur: P_SERVEUR, joueur: { type: "string" }, max: { type: "integer", minimum: 1, maximum: 500 } }, additionalProperties: false },
   async executer(ctx, a) {
     const srv = await serveurDe(ctx, a.serveur, ["minecraft"]);
-    let h = await jeuPublic(ctx.env, "/public/morts", { id: srv.id });
-    if (!h) { const o = await ctx.env.SEAU.get(srv.id + "/morts.json"); const j = o ? await o.json().catch(() => null) : null; h = j ? { generation: j.derniere, morts: (j.morts || []).slice().reverse() } : null; }
+    const h = (await jeuPublic(ctx.env, "/public/morts", { id: srv.id })) || await mortsRangees(ctx.env, srv.id);
     if (!h) return "Pas d'historique des morts pour " + srv.nom + ".";
     const w = await mondeDe(ctx, srv);
     const noms = await nomsVisibles(ctx, srv, w.fichiers);
