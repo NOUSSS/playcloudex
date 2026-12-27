@@ -1924,7 +1924,7 @@ namespace Cloudex
         // d'en reprendre ou d'en créer un.
         bool PeutChanger()
         {
-            return etat == Etat.Arrete && jeton == null && !relais && !prechargeEnCours && !envoiRate && !majEnCours && !synchroEnCours && !creationEnCours && !reparationEnCours;
+            return etat == Etat.Arrete && jeton == null && !relais && !prechargeEnCours && !envoiRate && !majEnCours && !synchroEnCours && !creationEnCours && !reparationEnCours && !liberationEnCours;
         }
 
         void ChoisirServeur(InfosServeur s)
@@ -3498,8 +3498,8 @@ namespace Cloudex
         {
             try
             {
-                var derniere = SauvegardesLocales.Derniere(Ici.Sauvegardes);
-                derniereSauvegarde = derniere == null ? null : derniere.Value.ToString("dd/MM/yyyy à HH:mm");
+                var local = synchro.Local;
+                derniereSauvegarde = local == null || local.Date <= 0 ? null : Quand(local.Date).Substring(3);
             }
             catch { derniereSauvegarde = null; }
         }
@@ -3791,6 +3791,7 @@ namespace Cloudex
             }
             RecevoirDAvance(t);
             AllegerEnAttente(t);
+            if (t >= prochaineLiberation) LibererInutile(t);
             if (t >= prochainCacheJava)
             {
                 prochainCacheJava = t.AddMinutes(1);
@@ -4138,6 +4139,7 @@ namespace Cloudex
             malgreCoupure = false;
             if (etat != Etat.Arrete || jeton != null || majEnCours || creationEnCours || reparationEnCours || apercu) return;
             if (!Connexion.Prete || actuel == null) return;
+            if (liberationEnCours) { ChangerEtat(Etat.Arrete, "Cloudex libère de la place sur ce PC. Réessaie dans un instant."); return; }
             if (hebergerAvant != DateTime.MinValue) OublierInvitation();
             if ((DateTime.Now - finAnnulation).TotalSeconds < SecondesAvantAnnuler) return;
             if (!AvoirPseudo()) return;
@@ -4231,11 +4233,11 @@ namespace Cloudex
         void RecevoirDAvance(DateTime t)
         {
             if (etat != Etat.Arrete || jeton != null || relais || majEnCours || creationEnCours || envoiRate
-                || prechargeEnCours || synchroEnCours || fermetureDemandee || distant == null || Hebergeur() != null) return;
+                || prechargeEnCours || synchroEnCours || liberationEnCours || fermetureDemandee || distant == null || Hebergeur() != null) return;
             if (t < prochaineAvance || (avance != null && !avance.IsCompleted)) return;
             var sync = synchro;
             long generation = Json.Nombre(distant, "generation");
-            if (sync == null || sync.Local == null || sync.EnvoiEnAttente || generation <= sync.Local.Generation || generation == avanceGeneration) return;
+            if (sync == null || sync.Local == null || sync.EnvoiEnAttente || generation <= sync.Local.Generation || generation == avanceGeneration || Place.Delaisse(sync.Ici)) return;
             avanceGeneration = generation;
             if (ConfianceAFaire()) return;
             var annulation = annulAvance = new CancellationTokenSource();
@@ -6525,10 +6527,9 @@ namespace Cloudex
             }
             else
             {
-                // Copie locale après l'envoi : en cas de passage de main, l'autre PC n'attend pas le zip.
-                // Windows attend pour s'éteindre : le cloud a le monde, la copie locale attendra.
-                // Retour à une sauvegarde : une copie de plus pourrait effacer celle de ce PC où l'on revient.
-                if (aEteEnLigne && !extinction && retourApres == null) await SauvegardeLocale("auto");
+                // Pas de copie de plus sur ce PC : le monde y est encore, et le cloud l'a.
+                if (aEteEnLigne) Place.NoterHeberge(Ici);
+                MajDerniereSauvegarde();
                 ChangerEtat(Etat.Arrete, fin);
             }
             if (extinction) { FermerPourExtinction(); return; }
@@ -6541,7 +6542,7 @@ namespace Cloudex
         async void CacheJavaEnAttente()
         {
             if (cacheJavaEnCours || actuel == null || EstPalworld || synchro == null || etat != Etat.Arrete || jeton != null || relais || apercu
-                || majEnCours || synchroEnCours || creationEnCours || fermetureDemandee || finServeurEnCours || (avance != null && !avance.IsCompleted)
+                || majEnCours || synchroEnCours || liberationEnCours || creationEnCours || fermetureDemandee || finServeurEnCours || (avance != null && !avance.IsCompleted)
                 || (allegement != null && !allegement.IsCompleted) || ConfianceAFaire()) return;
             string dossier = Ici.Dossier, aot = DossierAot, jvm = ReglagesJvm(), cle;
             try { cle = dossier + "|" + jvm + "|" + File.GetLastWriteTimeUtc(Path.Combine(dossier, "server.jar")).Ticks; }
@@ -7010,7 +7011,7 @@ namespace Cloudex
             return erreur;
         }
 
-        bool CacheLibre { get { return etat == Etat.Arrete && jeton == null && !majEnCours && !creationEnCours && !synchroEnCours && !prechargeEnCours && !packEnCours; } }
+        bool CacheLibre { get { return etat == Etat.Arrete && jeton == null && !majEnCours && !creationEnCours && !synchroEnCours && !prechargeEnCours && !packEnCours && !liberationEnCours; } }
 
         async void ViderCache()
         {

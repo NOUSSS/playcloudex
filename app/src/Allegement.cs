@@ -313,7 +313,7 @@ namespace Cloudex
 
         void AllegerEnAttente(DateTime t)
         {
-            if (t < prochainAllegement || etat != Etat.Arrete || jeton != null || relais || majEnCours || synchroEnCours || creationEnCours
+            if (t < prochainAllegement || etat != Etat.Arrete || jeton != null || relais || majEnCours || synchroEnCours || liberationEnCours || creationEnCours
                 || prechargeEnCours || fermetureDemandee || cacheJavaEnCours || (avance != null && !avance.IsCompleted)
                 || (allegement != null && !allegement.IsCompleted)) return;
             if (JeuOuvert.Maintenant()) { prochainAllegement = t.AddMinutes(5); return; }

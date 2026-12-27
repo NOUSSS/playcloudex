@@ -20,7 +20,7 @@ namespace Cloudex
     class PointSauvegarde
     {
         public string Nom;          // « auto-2026-12-11_21-14-03 » : la sorte, puis l'heure
-        public string Sorte;        // auto (fin de partie), conflit, avant-synchro
+        public string Sorte;        // conflit, avant-synchro : une partie que le cloud n'a pas eue. auto : fins de partie d'une appli d'avant
         public long Date;           // ms depuis 1970
         public long Generation;     // génération du cloud qui a le même monde, 0 si aucune connue
         public string Par;          // pseudo de ce PC quand la sauvegarde a été faite
@@ -48,8 +48,9 @@ namespace Cloudex
 
     static class SauvegardesLocales
     {
-        public const int GarderAuto = 10, GarderAutres = 5;
-        public static readonly string[] Sortes = { "auto", "conflit", "avant-synchro" };
+        const string Auto = "auto";
+        const int Garder = 3, JoursGardes = 30;
+        public static readonly string[] Sortes = { Auto, "conflit", "avant-synchro" };
         const string FormatDate = "yyyy-MM-dd_HH-mm-ss";
 
         // Un verrou par dossier : la sauvegarde de fin de partie et la conversion des anciens zips
@@ -239,16 +240,17 @@ namespace Cloudex
             catch (UnauthorizedAccessException) { return null; }
         }
 
-        // Garde les 10 dernières sauvegardes de fin de partie (5 des autres sortes), puis efface les
-        // contenus que plus aucune sauvegarde ne cite. Si une sauvegarde ne se lit pas, aucun
-        // contenu n'est effacé : on ne sait pas lesquels elle cite.
+        // Garde un mois les 3 dernières parties mises de côté de chaque sorte. Les fins de partie d'une appli d'avant
+        // partent : le cloud a ces mondes. Puis efface les contenus que plus aucune sauvegarde ne cite. Si une
+        // sauvegarde ne se lit pas, aucun contenu n'est effacé : on ne sait pas lesquels elle cite.
         static void Trier(string dossier)
         {
             if (!Directory.Exists(Points(dossier))) return;
             var noms = Directory.GetFiles(Points(dossier), "*.json").Select(Path.GetFileNameWithoutExtension).ToList();
+            string limite = DateTime.Now.AddDays(-JoursGardes).ToString(FormatDate, CultureInfo.InvariantCulture);
             foreach (var sorte in Sortes)
                 foreach (var ancien in noms.Where(n => SorteDe(n) == sorte).OrderByDescending(n => n, StringComparer.Ordinal)
-                             .Skip(sorte == "auto" ? GarderAuto : GarderAutres).ToList())
+                             .Where((n, i) => sorte == Auto || i >= Garder || string.CompareOrdinal(n.Substring(sorte.Length + 1), limite) < 0).ToList())
                 {
                     try { File.Delete(Path.Combine(Points(dossier), ancien + ".json")); }
                     catch { }
@@ -365,6 +367,8 @@ namespace Cloudex
             var versions = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
             var cites = new HashSet<string>();
             lock (Verrou(dossier))
+            {
+                Trier(dossier);
                 foreach (var p in Lister(dossier))
                     foreach (var f in p.Fichiers)
                     {
@@ -374,6 +378,7 @@ namespace Cloudex
                         if (!versions.TryGetValue(f.Key, out liste)) versions[f.Key] = liste = new List<string>();
                         if (!liste.Contains(f.Value.H)) liste.Add(f.Value.H);
                     }
+            }
             foreach (var liste in versions.Values)
             {
                 var lu = new KeyValuePair<string, byte[]>();   // la version d'avant sert à la suivante
@@ -426,17 +431,6 @@ namespace Cloudex
             catch (IOException) { return 0; }
             catch (InvalidDataException) { return 0; }   // un contenu abîmé reste tel quel
             catch (UnauthorizedAccessException) { return 0; }
-        }
-
-        // Heure de la dernière sauvegarde de ce PC (sauvegarde sans doublons ou zip), ou null.
-        public static DateTime? Derniere(string dossier)
-        {
-            var p = Lister(dossier).FirstOrDefault();
-            DateTime? d = p == null ? (DateTime?)null : new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(p.Date).ToLocalTime();
-            if (Directory.Exists(dossier))
-                foreach (var z in new DirectoryInfo(dossier).GetFiles("*.zip"))
-                    if (d == null || z.LastWriteTime > d) d = z.LastWriteTime;
-            return d;
         }
     }
 }

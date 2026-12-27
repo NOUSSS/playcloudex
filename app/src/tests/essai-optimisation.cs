@@ -525,7 +525,7 @@ static class EssaiOptimisation
             versions.Add(v); File.WriteAllBytes(Path.Combine(racine, cle.Replace('/', '\\')), v);
             var fichiers = Activator.CreateInstance(typeof(Dictionary<,>).MakeGenericType(typeof(string), T("Fichier")));
             ((IDictionary)fichiers)[cle] = Activator.CreateInstance(T("Fichier"));
-            Appel(s, "Creer", dossier, "auto", racine, fichiers, 0L, "essai", null);
+            Appel(s, "Creer", dossier, "conflit", racine, fichiers, 0L, "essai", null);
         };
         Func<long> reduire = () => (long)Appel(s, "Reduire", dossier, CancellationToken.None);
         Func<byte[], object[]> relire = v => { var a = new object[] { dossier, Sha(v), null }; return new[] { Methode(s, "Contenu", 3).Invoke(null, a), a[2] }; };

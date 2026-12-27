@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -132,6 +133,14 @@ namespace Cloudex
                 await Task.Run(() => Stockage.ViderCache());
                 return new Dictionary<string, object> { { "disque", await Task.Run(() => Stockage.Disque()) } };
             };
+            // Pour tout le monde : la place prise sur ce PC.
+            ordres["placeLire"] = a => VuePlace();
+            ordres["placeLiberer"] = async a =>
+            {
+                Refuser(await Liberer(Json.Texte(a, "id") ?? "", true, Json.Vrai(a, "malgre")));
+                return await VuePlace();
+            };
+            foreach (var nom in new[] { "placeLire", "placeLiberer" }) ordresSansServeur.Add(nom);
             // Ce que seule l'interface locale sait faire : relier un domaine, changer l'adresse du site.
             ordres["ouvrirIci"] = a =>
             {
@@ -314,6 +323,84 @@ namespace Cloudex
         }
 
         // ---------------------------------------------------------------- stockage
+
+        async Task<Dictionary<string, object>> VuePlace()
+        {
+            bool cache = EstAdmin && StockageVisible;
+            return await Task.Run(() => new Dictionary<string, object> { { "disque", Stockage.Disque() }, { "serveurs", Place.SurCePc().ToArray() }, { "cacheSeVide", cache } });
+        }
+
+        bool liberationEnCours;
+        DateTime prochaineLiberation = DateTime.Now.AddMinutes(20);
+
+        // Rend la place d'un serveur sur ce PC ; l'erreur, ou null. tout : ses parties mises de côté aussi. malgre : un serveur
+        // que ce PC ne connaît plus, dont le cloud ne dit rien.
+        async Task<string> Liberer(string id, bool tout, bool malgre)
+        {
+            bool jeu = id == Place.JeuPalworld;
+            if (!jeu && !Creation.IdValide.IsMatch(id)) return "ce serveur n'est pas sur ce PC";
+            if (!PeutChanger() || serveur != null || majPluginsEnCours || retourEnCours || reglagesEnCours) return "Cloudex est occupé. Réessaie quand ce PC n'héberge pas";
+            var s = MesServeurs.Trouver(id);
+            if (!jeu && s == null && !malgre) return "ce PC ne connaît plus ce serveur";
+            liberationEnCours = true;
+            try
+            {
+                await ArreterAvance();
+                ArreterCacheJava();
+                while (cacheJavaEnCours || (allegement != null && !allegement.IsCompleted)) await Task.Delay(100);
+                await verrouEnvoi.WaitAsync();
+                try
+                {
+                    var sync = jeu ? null : actuel != null && actuel.Id == id ? synchro : new SynchroServeur(ServeurLocal.Pour(id));
+                    string refus = await Task.Run(() =>
+                    {
+                        if (jeu)
+                        {
+                            foreach (var d in new[] { Palworld.Dossier, Palworld.DossierSteamCmd }) if (Directory.Exists(d)) Directory.Delete(d, true);
+                            return null;
+                        }
+                        string non = s == null ? null : Place.Refus(sync, s.Code);
+                        if (non == null) Place.Effacer(sync, tout);
+                        return non;
+                    });
+                    if (refus != null) return refus;
+                }
+                finally { verrouEnvoi.Release(); }
+                Journal("[Appli] Place libérée sur ce PC : " + (jeu ? "serveur dédié de Palworld" : s == null ? id : s.Nom) + ".");
+                return null;
+            }
+            catch (IOException ex) { return "un fichier est encore ouvert. Ferme ce qui s'en sert et réessaie (" + ex.Message + ")"; }
+            catch (UnauthorizedAccessException ex) { return "Windows refuse d'effacer un fichier (" + ex.Message + ")"; }
+            catch (Exception ex) { return ex.Message; }
+            finally
+            {
+                liberationEnCours = false;
+                if (actuel != null) MajDerniereSauvegarde();
+                EnvoyerEtat();
+            }
+        }
+
+        // Un monde que ce PC n'héberge plus : un autre l'a hébergé depuis, le cloud l'a. Jamais chez le dernier hôte.
+        async void LibererInutile(DateTime t)
+        {
+            if (!PeutChanger() || serveur != null || fermetureDemandee || apercu) return;
+            if (JeuOuvert.Maintenant()) { prochaineLiberation = t.AddMinutes(5); return; }
+            prochaineLiberation = t.AddHours(12);
+            foreach (var s in MesServeurs.Liste.ToList())
+            {
+                var ici = ServeurLocal.Pour(s.Id);
+                if (!File.Exists(ici.Manifeste) || !Place.Delaisse(ici)) continue;
+                try
+                {
+                    var r = await Task.Run(() => Nuage.Appeler("GET", "/etat", null, null, null, 15000, s.Code));
+                    string par = Json.Texte(r.Donnees, "parQui");
+                    if (!r.Ok || par == null || par == moi.PseudoPour(s.Palworld)) continue;
+                    string refus = await Liberer(s.Id, false, false);
+                    if (refus != null) Program.JournalFichier("[Appli] " + s.Nom + " gardé sur ce PC : " + refus + ".");
+                }
+                catch (Exception ex) { Program.JournalFichier("[Appli] Place pas libérée : " + ex.Message); }
+            }
+        }
 
         void ExigerStockage()
         {

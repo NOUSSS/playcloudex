@@ -1,6 +1,6 @@
-// Ce que les serveurs prennent chez Cloudflare et sur ce PC (Mon compte > Stockage), pour l'admin d'une
-// installation guidée. La place de chaque serveur est comptée par le Worker (/admin/stockage) ; la part
-// gratuite et les prix sont dans app/ui/index.html.
+// Mon compte > Stockage. Stockage : ce que les serveurs prennent chez Cloudflare, pour l'admin d'une installation guidée
+// (la place de chaque serveur est comptée par le Worker, /admin/stockage ; la part gratuite et les prix sont dans
+// app/ui/index.html). Place : ce qu'ils prennent sur ce PC, pour tout le monde.
 
 using System;
 using System.Collections.Generic;
@@ -9,6 +9,76 @@ using System.Linq;
 
 namespace Cloudex
 {
+    // La place des serveurs sur ce PC, et de quoi la rendre : le monde revient du cloud au prochain « Héberger ».
+    static class Place
+    {
+        public const string JeuPalworld = "jeu:palworld";   // jamais l'identifiant d'un serveur (Creation.IdValide)
+        public const int JoursSansHeberger = 14;
+
+        public static List<Dictionary<string, object>> SurCePc()
+        {
+            var ids = new[] { Chemins.Serveurs, Chemins.Sauvegardes }.Where(Directory.Exists).SelectMany(d => Directory.GetDirectories(d)).Select(d => Path.GetFileName(d))
+                .Where(id => Creation.IdValide.IsMatch(id)).Distinct(StringComparer.OrdinalIgnoreCase);
+            var liste = ids.Select(id =>
+            {
+                var s = MesServeurs.Trouver(id);
+                var ici = ServeurLocal.Pour(id);
+                return new Dictionary<string, object>
+                {
+                    { "id", id }, { "nom", s == null ? id : s.Nom }, { "jeu", s == null ? null : s.Palworld ? "palworld" : "minecraft" }, { "connu", s != null },
+                    { "monde", Stockage.Taille(ici.Dossier) + Stockage.Taille(Path.GetDirectoryName(ici.EtatLocal)) }, { "sauvegardes", Stockage.Taille(SauvegardesLocales.Objets(ici.Sauvegardes)) },
+                    { "misesDeCote", SauvegardesLocales.Lister(ici.Sauvegardes).Count(p => p.Sorte != "auto") }
+                };
+            }).ToList();
+            if (Directory.Exists(Palworld.Dossier))
+                liste.Add(new Dictionary<string, object> { { "id", JeuPalworld }, { "nom", "Serveur dédié de Palworld" }, { "jeu", "palworld" }, { "connu", true }, { "monde", Stockage.Taille(Palworld.Dossier) + Stockage.Taille(Palworld.DossierSteamCmd) } });
+            return liste.Where(l => Json.Nombre(l, "monde") + Json.Nombre(l, "sauvegardes") >= 1 << 20).ToList();
+        }
+
+        // Pourquoi le monde de ce PC ne peut pas partir, ou null : le cloud doit l'avoir, entier.
+        public static string Refus(SynchroServeur sync, string code)
+        {
+            if (sync.EnvoiEnAttente) return "ta dernière partie n'est pas encore dans le cloud. Laisse Cloudex ouvert, il l'envoie";
+            var fichiers = sync.Analyser();
+            if (!SynchroServeur.AUnMonde(fichiers)) return null;
+            if (sync.ChangementsLocaux(fichiers) && !sync.IgnorerChangements) return "le monde de ce PC a des changements que le cloud n'a pas. Héberge ce serveur une fois pour les envoyer";
+            var r = Nuage.Appeler("GET", "/etat", null, null, null, 15000, code);
+            if (!r.Ok) return "le cloud ne répond pas. Réessaie dans un instant";
+            long ici = sync.Local == null ? 0 : sync.Local.Generation, cloud = Json.Nombre(r.Donnees, "generation");
+            return cloud <= 0 || cloud < ici || Json.Nombre(r.Donnees, "manques") > 0 ? "il manque des fichiers à ce monde dans le cloud, et celui de ce PC peut servir à le réparer" : null;
+        }
+
+        // Le monde de ce PC, et les parties mises de côté si « tout ». Les archives posées à la main restent.
+        public static void Effacer(SynchroServeur sync, bool tout)
+        {
+            var ici = sync.Ici;
+            sync.Oublier();   // d'abord : coupé au milieu, ce qui reste du monde ne partirait pas au cloud
+            foreach (var d in Directory.GetDirectories(ici.Dossier)) Directory.Delete(d, true);
+            foreach (var f in Directory.GetFiles(ici.Dossier).Where(f => !SynchroServeur.EstArchive(Path.GetFileName(f)))) File.Delete(f);
+            var restes = new List<string> { ici.Envoi, ici.Envoi + "-reception" };
+            if (tout) restes.AddRange(new[] { SauvegardesLocales.Points(ici.Sauvegardes), SauvegardesLocales.Objets(ici.Sauvegardes) });
+            foreach (var d in restes.Where(Directory.Exists)) Directory.Delete(d, true);
+        }
+
+        static string Marque(ServeurLocal ici) { return Path.Combine(Path.GetDirectoryName(ici.EtatLocal), "heberge.txt"); }
+
+        public static void NoterHeberge(ServeurLocal ici)
+        {
+            try { File.WriteAllText(Marque(ici), "Dernier hébergement sur ce PC : la date de ce fichier.\n"); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        // Ce PC n'héberge plus ce serveur : ni monde reçu d'avance, ni monde gardé (LibererInutile). Sans marque (appli
+        // d'avant), les jours se comptent à partir d'aujourd'hui.
+        public static bool Delaisse(ServeurLocal ici)
+        {
+            string marque = Marque(ici);
+            if (!File.Exists(marque)) { NoterHeberge(ici); return false; }
+            return DateTime.UtcNow - File.GetLastWriteTimeUtc(marque) > TimeSpan.FromDays(JoursSansHeberger);
+        }
+    }
+
     static class Stockage
     {
         // Octets gardés chez Cloudflare, tous seaux du compte confondus : c'est là-dessus que porte la part
