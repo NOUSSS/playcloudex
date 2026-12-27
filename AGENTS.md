@@ -119,7 +119,7 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 
 ## Interdits
 
-- Ne jamais afficher, commiter ni copier ailleurs : `app/connexion.txt`, `app/src/cle-admin.txt`,
+- Ne jamais afficher, commiter ni copier : `app/connexion.txt`, `app/src/cle-admin.txt`,
   `app/cle-admin.json`, `app/cloudflare.json`, `app/desec.json`,
   `app/serveurs.json`, `app/serveurs/*/playit.toml`, `app/playit/playit.toml`, `app/moi.json`, `app/commun.txt`,
   `site/code-invitation.txt`. Le jeton Cloudflare n'est jamais écrit dans le dossier.

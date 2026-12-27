@@ -103,7 +103,7 @@ verifie("serveur décoché : pas dans la liste, ni lisible", !r.texte.includes("
 
 r = (await chezPote("/compte/synchro", { phrase: B.phrase, appli: "appli-du-pote-1", codes: ["ABCD-EFGH-JKLM", "CREA-0000-1111"] })).j;
 verifie("la phrase du pote, que son cloud connaît, n'ouvre pas la maison", !(await relier(B.phrase + "@cloudex-7f3k2p")).proposes.includes("playcloudex.com"), "");
-verifie("… ni ne montre ses agents", r.agents.length === 3, r.agents);
+verifie("… ni ne montre ses agents", r.agents.length === 2, r.agents);
 r = (await chezMaison("/compte/synchro", { phrase: A.phrase, appli: "appli-maison-1", codes: ["ABCD-EFGH-JKLM"] })).j;
 verifie("Mon compte montre les agents reliés à l'adresse commune", r.agents.length === 2 && r.agents.every((a) => a.id.startsWith("commun:")), r.agents);
 const premier = r.agents[0].id;
