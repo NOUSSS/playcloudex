@@ -249,6 +249,56 @@ export function etatPalette(p) {
 export const texteEtat = (e, avecProps = true) =>
   avecProps && e.props ? e.nom + "[" + Object.entries(e.props).map(([k, v]) => k + "=" + v).join(",") + "]" : e.nom;
 
+// « minecraft:oak_stairs[facing=north] », tel que le serveur l'écrit en direct.
+export function etatTexte(t) {
+  const m = /^([^[]+)(?:\[(.*)\])?$/.exec(t);
+  return { nom: court(m ? m[1] : t), props: m && m[2] ? Object.fromEntries(m[2].split(",").map((x) => x.split("="))) : null };
+}
+
+// NBT en texte (SNBT), que rend « data get » : les mêmes valeurs que lireNbt, les longs en nombres.
+export function lireSnbt(t) {
+  let i = 0;
+  const blanc = () => { while (/\s/.test(t[i] || "")) i++; };
+  const attendre = (c) => { blanc(); if (t[i] !== c) throw new Error("SNBT illisible au caractère " + i); i++; };
+  const chaine = () => {
+    const fin = t[i++];
+    let r = "";
+    while (i < t.length && t[i] !== fin) {
+      if (t[i] !== "\\") { r += t[i++]; continue; }
+      const c = t[i + 1], h = { x: 2, u: 4, U: 8 }[c];
+      i += 2;
+      if (h) { r += String.fromCodePoint(parseInt(t.slice(i, i + h), 16)); i += h; } else r += { n: "\n", t: "\t", r: "\r", b: "\b", f: "\f", s: " " }[c] || c;
+    }
+    i++;
+    return r;
+  };
+  const mot = () => { const d = i; while (i < t.length && !/[\s,:\]}]/.test(t[i])) i++; if (d === i) throw new Error("SNBT illisible au caractère " + i); return t.slice(d, i); };
+  const liste = (lire) => { const r = []; blanc(); while (t[i] !== "]") { r.push(lire()); blanc(); if (t[i] === ",") { i++; blanc(); } else if (t[i] !== "]") throw new Error("SNBT illisible au caractère " + i); } i++; return r; };
+  const valeur = (niveau = 0) => {
+    if (niveau > 128) throw new Error("SNBT trop profond");
+    blanc();
+    if (t[i] === "{") {
+      const o = Object.create(null);
+      i++; blanc();
+      while (t[i] !== "}") {
+        const cle = t[i] === '"' || t[i] === "'" ? chaine() : mot();
+        attendre(":");
+        o[cle] = valeur(niveau + 1);
+        blanc();
+        if (t[i] === ",") { i++; blanc(); } else if (t[i] !== "}") throw new Error("SNBT illisible au caractère " + i);
+      }
+      i++;
+      return o;
+    }
+    if (t[i] === "[") { i++; if (/^[BIL];/.test(t.slice(i, i + 2))) i += 2; return liste(() => valeur(niveau + 1)); }
+    if (t[i] === '"' || t[i] === "'") return chaine();
+    const m = mot();
+    if (m === "true" || m === "false") return m === "true" ? 1 : 0;
+    return /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?[bslfd]?$/i.test(m) ? parseFloat(m) : m;
+  };
+  return valeur();
+}
+
 // Valeur n° i d'un tableau de longs tassés (sans chevauchement, depuis 1.16).
 function valeurTassee(o, bits, i) {
   const parLong = Math.floor(64 / bits), l = Math.floor(i / parLong), dec = (i - l * parLong) * bits, masque = (1 << bits) - 1;
