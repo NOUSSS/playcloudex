@@ -1,8 +1,9 @@
 // Ce qui a changé dans une région (.mca) entre deux jours. <id>/blocs/<génération>-<morceau>.gz : une ligne de JSON d'en-tête, puis une
 // par région. n : chunks vus pour la première fois ; t : [chunk, minutes passées, …] ; p : palette ; b : { "chunk,Y": [blocs sautés,
-// combien, rang d'avant, rang d'après, …] } dans l'ordre y, z, x. Se relit dans les deux sens, depuis n'importe quel monde du serveur.
+// combien, rang d'avant, rang d'après, …] } dans l'ordre y, z, x. Se relit dans les deux sens, depuis n'importe quel monde du serveur, sauf région « refaite ».
 import { inflateSync, gzipSync } from "node:zlib";
 
+const NOTES_MAX = 1e6;   // nombres dans « b » ; au-delà (région refaite), la mémoire du Worker n'y suffirait pas
 const SECTEUR = 4096, TRONCONS = 1024, BLOCS = 4096, CHUNK_MAX = 16 * 1024 * 1024;
 // Les propriétés qui font un autre bloc (dalle doublée, escalier retourné). Les autres bougent seules : portes, cultures, redstone, eau.
 const POSEES = ["type", "axis", "facing", "half"];
@@ -108,7 +109,7 @@ function caseDe(region, i) {
 // Une ligne de JSON sans le chemin de la région, ou null si rien n'a changé. « avant » : null pour une région neuve.
 export function comparerRegions(avant, apres) {
   const p = [], rangs = new Map(), n = [], t = [], b = {};
-  let illisibles = 0;
+  let illisibles = 0, notes = 0;
   const rang = (e) => { let r = rangs.get(e.nom); if (r === undefined) { rangs.set(e.nom, r = p.length); p.push(e.nom); } return r; };
   for (let i = 0; i < TRONCONS; i++) {
     const vieux = caseDe(avant, i), neuf = caseDe(apres, i);
@@ -120,7 +121,7 @@ export function comparerRegions(avant, apres) {
       if (c.temps > 0 && !(a && a.temps > 0)) n.push(i);
       const minutes = Math.floor(c.temps / 1200) - Math.floor((a ? a.temps : 0) / 1200);
       if (minutes > 0) t.push(i, minutes);
-      if (!a) continue;
+      if (!a || notes > NOTES_MAX) continue;
       for (const y of new Set([...a.sections.keys(), ...c.sections.keys()])) {
         const sa = a.sections.get(y), sc = c.sections.get(y);
         if (sa && sc && pareils(sa, sc)) continue;
@@ -136,11 +137,12 @@ export function comparerRegions(avant, apres) {
           suivant = k + 1;
         }
         if (l.length) b[i + "," + y] = l;
+        notes += l.length;
       }
     } catch (e) { illisibles++; }
   }
   if (!n.length && !t.length && !p.length && !illisibles) return null;
-  return { ...(n.length ? { n } : {}), ...(t.length ? { t } : {}), ...(p.length ? { p, b } : {}), ...(illisibles ? { illisibles } : {}) };
+  return { ...(n.length ? { n } : {}), ...(t.length ? { t } : {}), ...(notes > NOTES_MAX ? { refaite: 1 } : p.length ? { p, b } : {}), ...(illisibles ? { illisibles } : {}) };
 }
 
-export const ligne = (o) => gzipSync(JSON.stringify(o) + "\n", { level: 9 });
+export const ligne = (o) => gzipSync(JSON.stringify(o) + "\n", { level: 6 });

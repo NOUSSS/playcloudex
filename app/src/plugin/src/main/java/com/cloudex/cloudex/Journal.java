@@ -176,7 +176,7 @@ final class Journal implements Listener {
     synchronized void poser(String nom, String texte) {
         try {
             Files.createDirectories(dossier);
-            Path neuf = dossier.resolve(nom + ".neuf");
+            Path neuf = dossier.resolve(nom + ".tmp");
             Files.writeString(neuf, texte);
             Files.move(neuf, dossier.resolve(nom), StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) { plugin.getLogger().warning("Journal des joueurs pas écrit : " + e.getMessage()); }

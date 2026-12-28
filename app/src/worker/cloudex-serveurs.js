@@ -2861,12 +2861,14 @@ async function releverJours(env, id, jeu, budgetMs) {
 // Ce qui a changé dans le monde entre deux fins de journée (blocs.js), gardé pour toujours : de quoi rejouer une construction sans ses
 // vieilles générations. Un fichier par jour, en morceaux si le temps manque : « suite » dit où reprendre.
 const REGION = /(?:^|\/)region\/r\.-?\d+\.-?\d+\.mca$/;
-const BLOCS_MORCEAU = 60, BLOCS_REGIONS = 300, BLOCS_TEMPS = 180000;
+const BLOCS_MORCEAU = 60, BLOCS_REGIONS = 300, BLOCS_TEMPS = 90000;
 const cleBlocs = (id, n, depart) => id + "/blocs/" + String(n).padStart(8, "0") + "-" + String(depart).padStart(5, "0") + ".gz";
 
 async function blocsDeRegion(env, id, q) {
   const lire = (h) => octetsDuMonde(env, id, h, 32 * 1024 * 1024), f = q.get("f"), avant = q.get("avant");
   const a = avant && await lire(avant), b = await lire(q.get("apres"));
+  // Là mais pas lue : peut-être une panne. releverBlocs réessaie, puis finit par s'en passer.
+  for (const [o, h] of [[a, avant], [b, q.get("apres")]]) if (h && !o && await env.SEAU.head(id + "/objets/" + h)) return json({ erreur: "lecture" }, 503);
   const r = !b || (avant && !a) ? { illisibles: 1 } : comparerRegions(a, b);
   for (const o of [a, b]) if (o) liberer(o);
   return r ? new Response(ligne({ f, ...r })) : new Response(null, { status: 204 });
@@ -2885,15 +2887,17 @@ async function releverBlocs(env, id) {
     const gens = (await listerTout(env.SEAU, id + "/mondes/", { include: ["customMetadata"] }))
       .map((o) => ({ n: parseInt(o.key.split("/").pop()), cle: o.key, date: o.uploaded.getTime(), retour: estRetour(o) })).filter((g) => g.n > 0).sort((a, b) => a.n - b.n);
     if (!gens.length) return base;
+    // Illisible pour de bon : null. Une panne de R2 remonte, sinon elle ferait perdre un jour.
+    const manifeste = (cle) => lireJson(env.SEAU, cle).catch((e) => { if (e instanceof SyntaxError) return null; throw e; });
     let avant = null;
     const jours = aRelever(gens, debut).filter((g) => g.n > base);
     if (!base && jours[0] !== gens[0]) jours.unshift(gens[0]);
     for (const g of jours) {
-      const m = await lireJson(env.SEAU, g.cle).catch((e) => { if (e instanceof SyntaxError) return null; throw e; });
+      const m = await manifeste(g.cle);
       if (!m) continue;
       if (genreDe(m.fichiers) === "pvp") return Infinity;   // ses cartes se cassent et se refont à chaque partie
       const fichiers = m.fichiers || {}, de = gens.find((x) => x.n === base);
-      if (!avant && de) avant = await lireJson(env.SEAU, de.cle).catch(() => null);
+      if (!avant && de) avant = await manifeste(de.cle);
       const tete = { v: 1, g: g.n, d: g.date, ...(g.retour ? { r: 1 } : {}), ...(avant ? { avant: base } : {}) };
       // Premier jour, ou génération d'avant perdue : un point de départ, sans rien à comparer.
       const changees = avant ? Object.keys(fichiers).filter((c) => REGION.test(c) && fichiers[c].h !== ((avant.fichiers || {})[c] || {}).h).sort() : [];
@@ -4890,10 +4894,10 @@ export class Coordinateur {
         }
         if (s.verrou.etat === "enligne") noterPresents(s, s.verrou.joueurs, t);
         else finirPartie(s, t);
-        await this.rangerPresences(s, salon);
         const rg = corps.reglages;
         s.verrou.reglages = rg && typeof rg === "object" && JSON.stringify(rg).length < 4000 ? rg : null;
         await this.sauver();
+        this.rangerPresences(s, salon);
         // Un réglage changé par un autre PC : donné à l'hôte jusqu'à ce qu'il réponde (reglagesFaits).
         const d = this.demande && this.demande.jeton === s.verrou.jeton ? this.demande : null, faits = corps.reglagesFaits;
         if (d && faits && faits.n === d.n) d.fait = { erreur: faits.erreur ? texte(faits.erreur, 200) : null,
@@ -4981,10 +4985,10 @@ export class Coordinateur {
         if (s.verrou.lance && !s.reserve) s.arret = { pseudo: s.verrou.pseudo, quand: t, raison: RAISONS_ARRET.includes(corps.raison) ? corps.raison : s.verrou.raison || null };
         finirPartie(s, t, corps.raison);
         s.verrou = null;
-        await this.rangerPresences(s, salon, true);
         finirMods(s);
         if (s.elaguee !== s.generation) this.elaguer(s, salon);
         await this.sauver();
+        this.rangerPresences(s, salon, true);
         await this.finDirect();
         return json({ ok: true, ...this.vue(s) });
       }
@@ -5161,7 +5165,8 @@ export class Coordinateur {
     return reponse;
   }
 
-  // Les présences finies partent dans R2, par paquets : toutes les 20 min, ou « vite » quand l'hôte s'arrête.
+  // Les présences finies partent dans R2, par paquets : toutes les 20 min, ou « vite » quand l'hôte s'arrête. Jamais attendu : pendant un
+  // appel à R2, une autre requête peut changer l'hôte.
   async rangerPresences(s, salon, vite) {
     const lot = (s.presences || []).slice(), t = Date.now();
     if (!lot.length || this.range || (!vite && t - (s.presencesLe || 0) < 20 * 60000)) return;
@@ -5177,7 +5182,9 @@ export class Coordinateur {
         }
         await this.env.SEAU.put(cle, JSON.stringify(f));
       }
-      s.presences = s.presences.slice(lot.length);
+      const faites = new Set(lot);
+      s.presences = s.presences.filter((x) => !faites.has(x));
+      await this.sauver();
     } catch (e) { console.error("présences de " + salon + " pas rangées", e && e.message); }
     this.range = false;
   }
