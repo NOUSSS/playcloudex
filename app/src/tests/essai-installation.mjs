@@ -2,7 +2,7 @@
 // fausses versions GitHub (/releases). Une mise à jour y est tenue comme chez Cloudflare : sans keep_bindings
 // les secrets sont perdus, et une migration déjà faite est refusée.
 //   POST /essai/regler   { r2, mail, panne, comptes, etranger, clic, muet } : refus à venir (nombre de fois), Worker
-//                        dont l'envoi échoue une fois, comptes, Worker d'un autre déjà là, debrancher : débranchements refusés, debranche : plus aucun nom sur un Worker, clic : le
+//                        dont l'envoi échoue une fois, comptes, Worker d'un autre déjà là, debrancher : débranchements refusés, debranche : plus aucun nom sur un Worker, effacer : Worker supprimé à la main, clic : le
 //                        lien du mail de deSEC est cliqué, muet : pas de statistiques du compte
 //   POST /essai/publier?nom=…   fichier de la dernière version publiée
 //   GET  /essai/etat     scripts, seaux, appels qui écrivent, adresse, crons, registre, desec
@@ -168,6 +168,7 @@ http.createServer(async (req, res) => {
     if (d.clic) for (const c of Object.values(desec.comptes)) c.actif = true;
     if (d.debranche) branches = [];
     if (d.sansSeau) seaux.clear();
+    if (d.effacer) scripts.delete(d.effacer);
     if (d.etranger) { scripts.clear(); scripts.set(d.etranger, { modules: {}, liaisons: [], secrets: {} }); ecritures.length = 0; }
     r = { statut: 200, corps: {} };
   } else if (url.pathname === "/essai/publier") {

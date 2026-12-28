@@ -38,6 +38,10 @@ class EssaiInstallation : EssaiCommun
         try { using (var rep = req.GetResponse()) using (var l = new StreamReader(rep.GetResponseStream())) return l.ReadToEnd(); }
         catch (WebException ex) { return "REFUS " + (ex.Response == null ? ex.Message : ((int)((HttpWebResponse)ex.Response).StatusCode).ToString()); }
     }
+    static string DuSite(string cloud, string cle)
+    {
+        using (var c = new WebClient()) { c.Headers["X-Site-Cle"] = cle; try { return c.DownloadString(cloud + "/site/serveurs"); } catch (WebException ex) { return "REFUS " + ex.Message; } }
+    }
     static Dictionary<string, object> Lire(string texte) { return (Dictionary<string, object>)json.DeserializeObject(texte); }
     static Dictionary<string, object> Etat() { return Lire(Demander("GET", faux + "/essai/etat")); }
     static void Regler(string j) { Demander("POST", faux + "/essai/regler", j); }
@@ -130,7 +134,7 @@ class EssaiInstallation : EssaiCommun
         Cas("nom workers.dev sans rien de la personne", System.Text.RegularExpressions.Regex.IsMatch(sous, "^cloudex-[a-z0-9]{6}$"));
         Cas("le secret des comptes n'est pas refait à la reprise", (string)De(avant, "scripts", "cloudex-agents", "secrets", "POIVRE") == (string)De(e, "scripts", "cloudex-agents", "secrets", "POIVRE"));
         string cleSite = (string)De(e, "scripts", "cloudex", "secrets", "CLE_SITE");
-        Cas("le cloud et le site partagent la même clé", !string.IsNullOrEmpty(cleSite) && cleSite == (string)De(e, "scripts", "cloudex-web", "secrets", "CLE_SITE"));
+        Cas("le cloud reconnaît le site, pas un autre", !string.IsNullOrEmpty(cleSite) && !DuSite(cloud, (string)De(e, "scripts", "cloudex-web", "secrets", "CLE_SITE")).StartsWith("REFUS") && DuSite(cloud, "autre").StartsWith("REFUS"));
         Cas("ménage programmé, seau créé", ((object[])De(e, "crons", "cloudex")).Length == 1 && ((object[])e["seaux"]).Cast<string>().SequenceEqual(new[] { "cloudex-mondes" }));
         var changes = new List<string>();
         int modules = 0;
@@ -315,6 +319,18 @@ class EssaiInstallation : EssaiCommun
         rendu = appeler(installation, "MettreAJour", new object[] { "cloudex-autre1" });
         Cas("mauvais compte Cloudflare : dit, rien d'écrit, reconnexion possible", ("" + rendu).Contains("n'est pas celui") && ((object[])Etat()["ecritures"]).Length == ((object[])e["ecritures"]).Length
             && !(bool)compte.GetProperty("Relie", Tout).GetValue(null, null));
+        // ---- le site effacé chez Cloudflare, sous un cloud d'avant : refait, les comptes gardent leur nom (nomCompte, canal.js)
+        Statique(versions, "DeLExe", 202702010000L); Statique(installation, "empreinte", "cccccccccccc");
+        Regler("{\"effacer\":\"cloudex-web\"}");
+        ecritures = ((object[])Etat()["ecritures"]).Length;
+        p = Lancer("pc-2", Accepter);
+        e = Etat();
+        neuves = ((object[])e["ecritures"]).Cast<string>().Skip(ecritures).ToList();
+        Cas("site refait : le cloud garde la clé qui nomme les comptes" + (p.Erreur == null ? "" : " (" + p.Erreur + ")"), p.Erreur == null && cleSite == (string)De(e, "scripts", "cloudex", "secrets", "CLE_SITE"));
+        Cas("site refait : le cloud, d'abord mis à jour, le reconnaît", neuves.Contains("PUT /workers/scripts/cloudex") && !DuSite(cloud, (string)De(e, "scripts", "cloudex-web", "secrets", "CLE_SITE")).StartsWith("REFUS"));
+        Cas("site refait : la mise à jour des autres Workers reste à faire, et passe", retard() && appeler(installation, "MettreAJour", new object[] { sous }) == null && !retard()
+            && ((object[])Etat()["ecritures"]).Skip(((object[])e["ecritures"]).Length).Contains("PUT /workers/scripts/cloudex-agents") && !DuSite(cloud, (string)De(Etat(), "scripts", "cloudex-web", "secrets", "CLE_SITE")).StartsWith("REFUS"));
+
         Statique(versions, "DeLExe", 202601010000L); Statique(installation, "empreinte", "bbbbbbbbbbbb");
         Cas("autre PC de l'admin, appli plus vieille : pas de retour en arrière", !retard());
 

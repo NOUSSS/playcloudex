@@ -6,7 +6,7 @@ const lire = (f) => readFileSync(depot + "/" + f, "utf8");
 const workers = [
   // « guidee » : posés par Installation.cs seulement.
   // « essais » : noms que seuls les bancs donnent (faux Cloudflare, faux deSEC), jamais en ligne.
-  { nom: "cloudex-serveurs", sources: ["app/src/worker/cloudex-serveurs.js", "app/src/worker/palworld.js", "app/src/worker/canal.js"], script: "app/src/worker/deployer.ps1", essais: ["API_CF", "API_DESEC", "API_DOH", "API_OAUTH"], guidee: ["VERSION"] },
+  { nom: "cloudex-serveurs", sources: ["app/src/worker/cloudex-serveurs.js", "app/src/worker/palworld.js", "app/src/worker/canal.js"], script: "app/src/worker/deployer.ps1", essais: ["API_CF", "API_DESEC", "API_DOH", "API_OAUTH"], guidee: ["VERSION", "PREUVE_SITE"] },
   { nom: "cloudex-site", sources: ["site/worker.js"], script: "site/deployer.ps1", essais: [] },
   { nom: "cloudex-mcp", sources: ["app/src/worker/mcp.js", "app/src/worker/mcp-outils.js", "app/src/worker/mcp-monde.js"], script: "app/src/worker/deployer-mcp.ps1", essais: [] },
   { nom: "cloudex-commun", sources: ["app/src/worker/commun.js"], script: "app/src/worker/deployer-commun.ps1", essais: [] },
