@@ -3,19 +3,22 @@
 //   node app/src/tests/parcours.mjs .                        ils vont au bout, sans erreur ni texte cassé (CI)
 //   node app/src/tests/parcours.mjs . --avant origin/main    et leurs écrans, avant et après la branche, à REGARDER avant la PR
 // --sortie <dossier> : où les écrire (sinon /tmp/parcours) ; seul, tous les écrans d'aujourd'hui. CAS=<mot> : un seul parcours.
+// NAVIGATEUR=firefox : les mêmes dans Firefox (npx playwright install firefox) ; la CI le fait après une fusion.
 // Prérequis : npm install --no-save playwright miniflare@4.20260730.0 (Chromium de Playwright).
 // Une page ajoutée au menu ou à « Mon compte » est visitée toute seule ; un nouveau parcours s'ajoute dans PARCOURS.
 import { execFileSync, fork, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { availableParallelism, tmpdir } from "node:os";
+import { connect } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { attendre, jusqua, suivre } from "./attente.mjs";
 import { FauxPc, installation, SITE } from "./faux-cloudex.mjs";
 import { fauxSite } from "./faux-site.mjs";
 
-const { chromium } = createRequire(import.meta.url)("playwright");
+const { chromium, firefox } = createRequire(import.meta.url)("playwright"), FIREFOX = process.env.NAVIGATEUR === "firefox";
 // Ce que le faux PC répond, page par page : une page qui lit mal sa réponse s'afficherait vide, sans erreur.
 const LISTES = { Joueurs: "Mae", Sauvegardes: /Lina/, Plugins: "Simple Voice Chat" };
 const NOMS = { bande: "La bande", survie: "Survie", pvp: "Duels", chezlina: "Chez Lina", pal: "Palpagos", palpagos: "Palpagos" };
@@ -183,7 +186,12 @@ let fait = "départ";
 async function jouer(depot, nom, sortie, images) {
   const cloud = await installation(depot, (r) => dehors(r.url, images)), faux = fauxSite(depot), erreurs = [], ecrans = [], mots = [];
   await new Promise((ok) => faux.serveur.listen(0, "127.0.0.1", ok));
-  const nav = await chromium.launch({ proxy: { server: "http://127.0.0.1:9", bypass: "*.workers.dev,localhost" }, args: ["--host-resolver-rules=MAP *.workers.dev 127.0.0.1:" + cloud.port] });
+  const porte = createServer().on("connect", (r, de) => {   // *.workers.dev mène ici, le reste nulle part
+    const vers = connect(/\.workers\.dev:443$/.test(r.url) ? cloud.port : 9, "127.0.0.1", () => { de.write("HTTP/1.1 200 OK\r\n\r\n"); de.pipe(vers).pipe(de); });
+    vers.on("error", () => de.destroy()); de.on("error", () => vers.destroy());
+  });
+  await new Promise((ok) => porte.listen(0, "127.0.0.1", ok));
+  const nav = await (FIREFOX ? firefox : chromium).launch({ proxy: { server: "http://127.0.0.1:" + porte.address().port, bypass: "localhost" } });
   const pages = [];
   let locale = null, derniere = null;
   const m = {
@@ -197,7 +205,7 @@ async function jouer(depot, nom, sortie, images) {
     // Une page. « monde » : les stats, la carte et les fiches de faux-site.mjs, car aucun vrai monde n'est envoyé ici.
     // « horloge » : celle de Playwright, pour passer d'un coup les 25 s où Cloudex ne répond pas. « contexte » : le même navigateur.
     async ouvrir(taille, chemin, { monde, fenetre, horloge, contexte, origine = SITE } = {}) {
-      const tel = taille === TEL, c = contexte || await nav.newContext({ ignoreHTTPSErrors: true, viewport: taille, isMobile: tel, hasTouch: tel, locale: "fr-FR", timezoneId: "Europe/Paris", reducedMotion: "reduce" });
+      const tel = taille === TEL, c = contexte || await nav.newContext({ ignoreHTTPSErrors: true, viewport: taille, ...(FIREFOX ? {} : { isMobile: tel }), hasTouch: tel, locale: "fr-FR", timezoneId: "Europe/Paris", reducedMotion: "reduce" });
       if (!contexte) {
         c.setDefaultTimeout(15000);
         if (fenetre) await c.addInitScript(() => { window.chrome = window.chrome || {}; window.chrome.webview = { postMessage() {}, addEventListener() {} }; });
@@ -208,7 +216,9 @@ async function jouer(depot, nom, sortie, images) {
       p.on("pageerror", (e) => erreurs.push("après « " + fait + " », erreur dans la page : " + e.message + " " + (e.stack || "").split("\n").slice(1, 3).map((l) => l.trim()).join(" ")));
       p.on("console", (t) => { if (/Content Security Policy/.test(t.text()) && !/connect-src/.test(t.text())) erreurs.push("après « " + fait + " » : " + t.text().slice(0, 200)); });
       pages.push(p); p.appels = [];
-      const cdp = await c.newCDPSession(p); await cdp.send("Page.enable"); cdp.on("Page.frameRequestedNavigation", (e) => { if (e.url.startsWith("cloudex:")) p.appels.push(e.url); });
+      // Un lien cloudex: n'ouvre rien ici : Firefox ne le dit que dans la console, Chromium par ses outils.
+      if (FIREFOX) p.on("console", (t) => { const u = /Prevented navigation to .(cloudex:[^\s”"]*)/.exec(t.text()); if (u) p.appels.push(u[1]); });
+      else { const cdp = await c.newCDPSession(p); await cdp.send("Page.enable"); cdp.on("Page.frameRequestedNavigation", (e) => { if (e.url.startsWith("cloudex:")) p.appels.push(e.url); }); }
       if (horloge) await p.clock.install();
       await p.goto(origine + chemin); await attendre(p);
       return p;
@@ -273,7 +283,7 @@ async function jouer(depot, nom, sortie, images) {
   }
   for (const r of cloud.refus) erreurs.push("le PC a refusé un ordre, " + r);
   if (locale) locale.e.kill();
-  await nav.close(); faux.serveur.close(); await cloud.fermer();
+  await nav.close(); porte.close(); faux.serveur.close(); await cloud.fermer();
   return { ecrans, mots, erreurs };
 }
 

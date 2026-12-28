@@ -1,0 +1,33 @@
+# Les parcours (app/src/tests/parcours.mjs) dans Firefox, après une fusion : jamais sur une PR, et aucune publication
+# ne l'attend. Un échec répété se voit dans « Santé de la CI ».
+name: Parcours dans Firefox
+
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', 'app/ui/**', 'app/src/worker/**', 'app/src/navigateur/**', 'app/src/*.cs', 'app/src/tests/parcours*', 'app/src/tests/faux-*', 'app/src/tests/attente.mjs', '.github/workflows/parcours-firefox.yml']
+  # Seulement pour essayer ce fichier.
+  pull_request:
+    paths: ['.github/workflows/parcours-firefox.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: parcours-firefox-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  firefox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: npm install --no-save miniflare@4.20260730.0 playwright@1.63.0 && npx playwright install firefox
+      - run: node app/src/tests/parcours.mjs .
+        env:
+          NAVIGATEUR: firefox
