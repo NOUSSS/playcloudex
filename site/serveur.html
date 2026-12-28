@@ -530,7 +530,7 @@
   /* La semaine : une colonne par jour, sa hauteur dit le temps joué, les têtes qui était là. */
   .sem { grid-column: span 2; display: flex; justify-content: space-between; gap: 20px; } body[data-genre="pvp"] .sem, .sem[hidden] { display: none; }
   body:not([data-genre="pvp"]) .tuiles:has(.sem[hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .sem-jours { flex: none; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; width: min(330px, 62%); }
+  .sem-jours { flex: 0 1 auto; min-width: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; width: min(330px, 62%); }
   .sem-jours li { display: grid; gap: 6px; min-width: 0; } .sem-pile { display: flex; flex-direction: column; justify-content: flex-end; gap: 3px; min-height: 71px; }
   .sem-jours i { flex: none; display: block; border-radius: 2px; background: var(--bord); } .sem-jours li.auj i { background: var(--cle); }
   .sem-tetes { display: flex; flex-wrap: wrap-reverse; justify-content: center; gap: 2px; } .sem-tetes .mini-tete { width: 12px; height: 12px; border-radius: 2px; font-size: 0; }
@@ -1778,7 +1778,7 @@
     const max = Math.max(...jours.map(total), 1), nom = (x) => x.nom.replace(/^\./, "");
     majEnfants(t, [
       el("div", null, el("h2", { texte: "Cette semaine" }), el("p", { classe: "chiffre", texte: !qui.size ? "–" : mesure ? heures(jours.reduce((n, j) => n + total(j), 0)) : String(qui.size) }),
-        el("p", { classe: "sous", texte: !qui.size ? "personne n’a joué" : mesure ? "à " + pluriel(qui.size, "joueur") : qui.size > 1 ? "joueurs" : "joueur" })),
+        el("p", { classe: "sous", texte: !qui.size ? "personne" : mesure ? "à " + pluriel(qui.size, "joueur") : qui.size > 1 ? "joueurs" : "joueur" })),
       el("ol", { classe: "sem-jours" }, jours.map((j) => el("li", { classe: j.jour === semaine.jour ? "auj" : null, title: j.qui.length ? j.qui.map(([x, s]) => nom(x) + (s != null ? " " + heures(s) : "")).join(", ") : "Personne" },
         el("span", { classe: "sem-pile" }, el("span", { classe: "sem-tetes" }, j.qui.slice(0, 5).map(([x]) => teteDe(x.nom, "mini-tete"))), el("i", { style: "height:" + (j.qui.length ? Math.max(5, Math.round(total(j) / max * 28)) : 2) + "px" })),
         el("small", { texte: j.jour === semaine.jour ? "Auj." : new Date(j.jour + "T12:00").toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", "") }))))]);
