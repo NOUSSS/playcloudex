@@ -108,8 +108,8 @@
   const parQui = (id) => (id === "player" ? "un joueur" : nomTueur(id, {}));
 
   let fen = null, donnees = null, pousse = 0;
-  const nom = (u) => { const j = S.joueurs().find((x) => (x.uuid || x.uid || "").toLowerCase() === u); return j ? j.nom.replace(/^\./, "") : null; };
-  const tete = (u) => { const j = S.joueurs().find((x) => (x.uuid || x.uid || "").toLowerCase() === u); return teteDe(j && j.nom, "tete"); };
+  const nom = (u) => { const j = S.joueurs().find((x) => (x.uuid || x.uid || "").toLowerCase() === u); const n = j ? j.nom : donnees && donnees.joueurs[u] && donnees.joueurs[u].nom; return n ? n.replace(/^\./, "") : null; };
+  const tete = (u) => { const j = S.joueurs().find((x) => (x.uuid || x.uid || "").toLowerCase() === u); return teteDe(j ? j.nom : nom(u), "tete"); };
   // Connecté : son joueur, s'il a joué ce mois-là.
   const moi = () => { const p = (C.pseudo() || "").replace(/^\./, "").toLowerCase(); return (p && Object.keys(donnees.joueurs).find((u) => (nom(u) || "").toLowerCase() === p)) || null; };
   const ensemble = (n, unite) => (unite === "jours" ? n + nb + "jours" : heures(n));
@@ -122,7 +122,7 @@
 
   // Les écrans : [texture du mur, contenu, large]. Un écran sans rien à dire n'existe pas.
   // Un bloc qui fait un vrai mur ; les autres (herbe, torche…) laissent la pierre.
-  const MURS = ["netherrack", "deepslate", "stone", "dirt", "sand", "end_stone", "cobblestone", "andesite", "granite", "diorite", "tuff", "sandstone", "gravel", "obsidian", "basalt", "blackstone", "oak_log", "spruce_log", "birch_log", "clay", "ice", "packed_ice", "terracotta", "soul_sand"];
+  const MURS = ["netherrack", "deepslate", "stone", "dirt", "sand", "end_stone", "cobblestone", "andesite", "granite", "diorite", "tuff", "sandstone", "gravel", "obsidian", "blackstone", "oak_log", "spruce_log", "birch_log", "clay", "ice", "packed_ice", "terracotta", "soul_sand"];
   const mur = (bloc, sinon) => "block/" + (bloc && MURS.includes(bloc[0]) ? bloc[0] : sinon);
   function ecransGroupe(r) {
     const g = r.groupe, qui = Object.keys(r.joueurs).sort((a, b) => r.joueurs[b].secondes - r.joueurs[a].secondes), n = qui.length, cles = titres(r);
@@ -133,12 +133,12 @@
     const duo = g.duo && nom(g.duo[0]) && nom(g.duo[1]) && ["block/oak_log", () => [dymo("Les inséparables"), el("div", { classe: "wr-duo" }, tete(g.duo[0]), tete(g.duo[1])), chiffre(ensemble(g.duo[2], g.unite), "ensemble"), dit(fort(nom(g.duo[0])), " et ", fort(nom(g.duo[1])))]];
     if (estPal()) return [...debut,
       g.captures && [null, () => [dymo("Vos captures"), chiffre(g.captures, "pals"), el("div", { classe: "wr-pals" }, g.especes.slice(0, 24).map(imagePal)), dit("De ", fort(g.especes.length), " espèces.")], true],
-      g.pal && g.pal[1] > 2 && [null, () => [image(imagePal(g.pal[0]), true), dymo("Le chouchou"), chiffre(g.pal[1], nomPal(g.pal[0])), n > 1 && g.pal[3] ? dit("Dont ", fort(g.pal[3]), " pour ", fort(nom(g.pal[2])), ".") : null]],
-      g.boss && [null, () => [image(imageUiPal("ui-palworld?sorte=ennemi&n=strong"), true), dymo("Vos boss"), chiffre(g.boss, "vaincus"), n > 1 && g.chasseur ? dit("Dont ", fort(g.chasseur[1]), " pour ", fort(nom(g.chasseur[0])), ".") : null]], duo, ...fin].filter(Boolean);
+      g.pal && g.pal[1] > 2 && [null, () => [image(imagePal(g.pal[0]), true), dymo("Le chouchou"), chiffre(g.pal[1], nomPal(g.pal[0])), n > 1 && nom(g.pal[2]) ? dit("Dont ", fort(g.pal[3]), " pour ", fort(nom(g.pal[2])), ".") : null]],
+      g.boss && [null, () => [image(imageUiPal("ui-palworld?sorte=ennemi&n=strong"), true), dymo("Vos boss"), chiffre(g.boss, "vaincus"), n > 1 && g.chasseur && nom(g.chasseur[0]) ? dit("Dont ", fort(g.chasseur[1]), " pour ", fort(nom(g.chasseur[0])), ".") : null]], duo, ...fin].filter(Boolean);
     return [...debut,
       g.blocs > 99 && [mur(g.bloc, "stone"), () => [dymo("Ce que vous avez creusé"), chiffre(g.blocs, "blocs"), dit("Surtout : ", fort(nomObjet(g.bloc[0])), ", ", entier(g.bloc[1]), "."), n > 1 ? podium("blocs") : null]],
-      g.creature && g.creatures > 19 && ["block/end_stone", () => [image(visage(g.creature[0])), dymo("Vos victimes"), chiffre(g.creatures, "créatures"), dit("Surtout : ", fort(nomTueur(g.creature[0], {})), ", ", entier(g.creature[1]), n > 1 ? [", dont ", entier(g.creature[3]), " pour ", fort(nom(g.creature[2]))] : null, ".")]],
-      g.mort && ["block/soul_sand", () => [dymo(entier(g.morts) + nb + (g.morts > 1 ? "morts" : "mort")), ecranMort(nom(g.mort[0]), g.mort[2] && parQui(g.mort[2])), n > 1 ? dit("Dont ", fort(g.mort[1]), " pour ", fort(nom(g.mort[0])), g.mort[3] > 1 ? [", ", fort(g.mort[3]), " fois par ", parQui(g.mort[2])] : null, ".") : null]], duo, ...fin].filter(Boolean);
+      g.creature && g.creatures > 19 && ["block/end_stone", () => [image(visage(g.creature[0])), dymo("Vos victimes"), chiffre(g.creatures, "créatures"), dit("Surtout : ", fort(nomTueur(g.creature[0], {})), ", ", entier(g.creature[1]), n > 1 && nom(g.creature[2]) ? [", dont ", entier(g.creature[3]), " pour ", fort(nom(g.creature[2]))] : null, ".")]],
+      g.mort && nom(g.mort[0]) && ["block/soul_sand", () => [dymo(entier(g.morts) + nb + (g.morts > 1 ? "morts" : "mort")), ecranMort(nom(g.mort[0]), g.mort[2] && parQui(g.mort[2])), n > 1 ? dit("Dont ", fort(g.mort[1]), " pour ", fort(nom(g.mort[0])), g.mort[3] > 1 ? [", ", fort(g.mort[3]), " fois par ", parQui(g.mort[2])] : null, ".") : null]], duo, ...fin].filter(Boolean);
   }
   function ecransJoueur(r, u) {
     const j = r.joueurs[u], toi = u === moi(), a = (x, y) => (toi ? x : y), cible = j.pote && nom(j.pote[0]);
@@ -255,7 +255,7 @@
       const [chemin, contenu, large] = liste[n], ici = n;
       scene.replaceChildren(el("div", { classe: "wr-dedans" + (large ? " large" : "") }, contenu()));
       [...segments.children].forEach((s, i) => s.classList.toggle("fait", i <= n)); avant.disabled = !n;
-      if (!pal) texture(chemin).then((i) => { if (numero !== pousse || ici !== n) return; bloc = i; peindre(); if (document.fonts) document.fonts.ready.then(() => { if (numero === pousse && ici === n) peindre(); }); });
+      if (!pal) texture(chemin).then((i) => { if (numero !== pousse || ici !== n) return; bloc = i; if (!i) paroi.width = 0; peindre(); if (document.fonts) document.fonts.ready.then(() => { if (numero === pousse && ici === n) peindre(); }); });
     }
     function aller(p) { const v = n + p; if (v < 0) return; if (v >= liste.length) return fen.close(); const faire = () => { n = v; montrer(); }; if (p > 0) casser(faire); else faire(); }
     fen.aller = aller; fen.peindre = pal ? null : peindre;
@@ -276,10 +276,13 @@
     if (b.classList.contains("charge")) return;
     b.classList.add("charge");
     try {
+      for (let i = 0; !S.joueurs().length && i < 75; i++) await new Promise((f) => setTimeout(f, 200));   // la bande est là avant eux
       const [r] = await Promise.all([S.lire("recap", "&mois=" + mois), langue().catch(() => null)]);
-      r.joueurs = Object.fromEntries(Object.entries(r.joueurs).map(([u, j]) => [u.toLowerCase(), { ...j, pote: j.pote && [j.pote[0].toLowerCase(), j.pote[1]] }]).filter(([u]) => nom(u)));
+      donnees = r;
+      r.joueurs = Object.fromEntries(Object.entries(r.joueurs).map(([u, j]) => [u.toLowerCase(), { ...j, pote: j.pote && [j.pote[0].toLowerCase(), j.pote[1]] }]));
+      for (const u of Object.keys(r.joueurs)) if (!nom(u)) delete r.joueurs[u];
       for (const [k, i] of [["duo", 0], ["duo", 1], ["mort", 0], ["creature", 2], ["pal", 2], ["chasseur", 0]]) if (r.groupe[k]) r.groupe[k][i] = r.groupe[k][i].toLowerCase();
-      donnees = r; ouvrir(null);
+      ouvrir(null);
     } catch (e) { C.dire("Le récap ne se lit pas pour l’instant. Réessaie dans un moment.", true); } finally { b.classList.remove("charge"); }
   });
   S.outils.quandRecap();

@@ -26,10 +26,11 @@ export function etatFinal(m, u) {
 }
 
 // Ce que chacun a gagné chaque jour : { jour: { uuid: { compteur: gain } } }. mois : les fichiers de relevés à la suite ; direct : l'état
-// d'après le dernier relevé ({ d, j }) ; departs : l'état d'avant ces fichiers ; ne : le jour de création du serveur, si rien n'a été relevé avant.
-export function gainsParJour(mois, direct, ne, jourDe, departs = {}) {
+// d'après le dernier relevé ({ d, j }) ; departs : l'état d'avant ces fichiers ; ne : le jour de création du serveur, si rien n'a été relevé avant ;
+// suite : d'autres fichiers précèdent, un inconnu y est donc un nouveau.
+export function gainsParJour(mois, direct, ne, jourDe, departs = {}, suite = false) {
   const etats = { ...departs }, jours = {};
-  let base = true;
+  let base = !suite;
   for (const x of [...mois.flatMap((m) => m.releves), ...(direct ? [direct] : [])]) {
     if (!x.j || x.illisible) continue;
     const jour = jourDe(x.d), neuf = base && jour === ne;
@@ -119,7 +120,7 @@ export function resumeSemaine({ jeu, mois, direct, departs, ne, presences = [], 
     for (const u in total) r[u] = Object.fromEntries(Object.entries(COLONNES[jeu]).map(([nom, f]) => [nom, Math.round(f(total[u]) * 10) / 10]));
     return r;
   };
-  const releves = mois.flatMap((m) => m.releves), premier = releves[0] || direct, moisRecap = cumul(Object.keys(jours).filter((j) => j.startsWith(moisDuRecap(auj))));
+  const releves = mois.flatMap((m) => m.releves), premier = releves[0] || direct, raconte = moisDuRecap(auj), releve = releves.length ? jourDe(releves[releves.length - 1].d) : "";
   return {
     jour: auj, depuis: premier ? jourDe(premier.d) : null,
     semaine: cumul(semaine), mois: cumul(Object.keys(jours).filter((j) => j.slice(0, 7) === auj.slice(0, 7))),
@@ -131,16 +132,17 @@ export function resumeSemaine({ jeu, mois, direct, departs, ne, presences = [], 
       return { jour, qui };
     }),
     faits: faitsDeLaSemaine(jeu, jours, etats, semaine),
-    // Le mois à raconter, s'il s'y est passé assez de choses pour remplir ses écrans (recap.js).
-    recap: Object.values(moisRecap).reduce((t, x) => t + (jeu === "palworld" ? x.captures / 20 : x.secondes / 18000), 0) >= 1 ? moisDuRecap(auj) : null,
+    // Le mois à raconter (recap.js), et la part de chacun dans ce qu'il faut pour remplir ses écrans : lui non plus ne lit que les jours relevés.
+    recap: { mois: raconte, parts: Object.fromEntries(Object.entries(cumul(Object.keys(jours).filter((j) => j.startsWith(raconte) && j <= releve))).map(([u, x]) => [u, jeu === "palworld" ? x.captures / 20 : x.secondes / 18000])) },
   };
 }
 
 // Le mois en cours à partir du 20, sinon celui d'avant.
 export const moisDuRecap = (auj) => (auj.slice(8) >= "20" ? auj : jourPlus(auj.slice(0, 7) + "-01", -1)).slice(0, 7);
 
-// Sans les joueurs cachés de la page.
+// Sans les joueurs cachés de la page. recap : le mois, si les autres ont de quoi le raconter.
 export function sansJoueurs(r, caches) {
   const garder = (o) => Object.fromEntries(Object.entries(o).filter(([u]) => !caches.has(u.toLowerCase())));
-  return { ...r, semaine: garder(r.semaine), mois: garder(r.mois), jours: r.jours.map((j) => ({ ...j, qui: garder(j.qui) })), faits: r.faits.filter((f) => !caches.has(f.u.toLowerCase())) };
+  const recap = r.recap && Object.values(garder(r.recap.parts)).reduce((a, b) => a + b, 0) >= 1 ? r.recap.mois : null;
+  return { ...r, recap, semaine: garder(r.semaine), mois: garder(r.mois), jours: r.jours.map((j) => ({ ...j, qui: garder(j.qui) })), faits: r.faits.filter((f) => !caches.has(f.u.toLowerCase())) };
 }

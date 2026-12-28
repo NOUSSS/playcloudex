@@ -38,7 +38,7 @@ function ensemble(jours, presences, uuidDe, mois) {
 // mois : "2026-12" ; releve : le fichier de ce mois ; departs : l'état de chacun avant lui ; presences : [pseudo, arrivée, départ] ;
 // noms : { uuid: pseudo } ; estBloc : un objet qui se pose ; caches : les joueurs à taire. null : rien à raconter.
 export function recapDuMois({ jeu, mois, releve, departs, ne, presences, noms, estBloc, caches, jourDe }) {
-  const { jours: tous } = gainsParJour([releve], null, ne, jourDe, departs), jours = {}, totaux = {}, pal = jeu === "palworld", C = COLONNES[jeu], secondes = C.secondes || (() => 0);
+  const { jours: tous } = gainsParJour([releve], null, ne, jourDe, departs, ne === null), jours = {}, totaux = {}, pal = jeu === "palworld", C = COLONNES[jeu], secondes = C.secondes || (() => 0);
   for (const [jour, qui] of Object.entries(tous)) if (jour.startsWith(mois)) for (const [u, g] of Object.entries(qui)) {
     if (caches.has(u.toLowerCase()) || (pal && Object.keys(g).every((x) => x === "fabrique"))) continue;   // compté pour toute la guilde
     (jours[jour] = jours[jour] || {})[u] = g;
@@ -63,7 +63,7 @@ export function recapDuMois({ jeu, mois, releve, departs, ne, presences, noms, e
   for (const u of joueurs) {
     const t = totaux[u], jour = Object.entries(temps).map(([j, qui]) => [j, Math.round(qui[u] || 0)]).sort((a, b) => b[1] - a[1])[0], pote = duos.paires.find((p) => p[0] === u || p[1] === u);
     const s = pal ? Object.values(present).reduce((n, qui) => n + (qui[u] || 0), 0) : secondes(t);
-    r[u] = { secondes: Math.round(s), jour: jour && jour[1] ? jour : null, pote: pote ? [pote[0] === u ? pote[1] : pote[0], pote[2]] : null, titre: titre[u] || null,
+    r[u] = { nom: noms[u] || null, secondes: Math.round(s), jour: jour && jour[1] ? jour : null, pote: pote ? [pote[0] === u ? pote[1] : pote[0], pote[2]] : null, titre: titre[u] || null,
       ...(pal ? { captures: t.captures || 0, especes: t.especes || 0, boss: t.boss || 0, pal: plus(t, "capturesParEspece/") }
         : { blocs: C.blocsMines(t), poses: t.poses, creatures: C.creatures(t), km: Math.round(C.km(t)), morts: C.morts(t), bloc: plus(t, "mined/"), creature: plus(t, "killed/"), tueur: plus(t, "killed_by/") }) };
   }

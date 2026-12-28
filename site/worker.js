@@ -641,6 +641,7 @@ async function api(req, env, url) {
   let suite = "";
   if (route === "/public/joueur") suite = "&uuid=" + uuid;
   if (route === "/public/pals") suite = "&uuid=" + uuid + "&espece=" + espece;
+  if (route === "/public/recap") { const mois = url.searchParams.get("mois") || ""; if (!/^\d{4}-\d\d$/.test(mois)) return json({ erreur: "parametres" }, 400); suite = "&mois=" + mois; }
   try {
     const r = await env.JEU.fetch(new Request("https://cloudex-serveurs" + route + "?id=" + id + suite));
     // L'icône du serveur : une image, gardée 5 minutes par le navigateur.

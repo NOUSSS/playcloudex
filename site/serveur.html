@@ -1871,7 +1871,7 @@
     const squelette = !!table.querySelector(".squelette");
     // Pas encore lus, ou panne passagère (relue au sondage suivant) : le tableau attend en squelette.
     if (!j || (j.erreur === true && essaisJoueurs < ESSAIS_PATIENTS) || (semaine === null && !j.erreur)) { if (!squelette) squelettesJoueurs(); return; }
-    const rien = (texte) => { table.hidden = $("tousJoueurs").hidden = $("periodes").hidden = $("semaine").hidden = $("faits").hidden = true; table.querySelector("ol").replaceChildren(); $("joueursSous").textContent = ""; vide.hidden = false; vide.textContent = texte; };
+    const rien = (texte) => { table.hidden = $("tousJoueurs").hidden = $("periodes").hidden = $("semaine").hidden = $("faits").hidden = $("recap").hidden = true; table.querySelector("ol").replaceChildren(); $("joueursSous").textContent = ""; vide.hidden = false; vide.textContent = texte; };
     if (j.erreur) { rien((j.erreur === "lecture" ? "Le monde n’a pas pu être lu. Nouvel essai au prochain envoi du monde." : "Les joueurs n’ont pas pu être lus. Nouvel essai dans un moment.")); return; }
     retenir("joueurs", j.joueurs.length);
     if (!j.joueurs.length) { rien(d.generation ? "Personne n’a encore joué ici." : "Ce serveur n’a encore jamais été hébergé."); return; }
