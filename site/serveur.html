@@ -1746,7 +1746,7 @@
   let semaine = null, cleSemaine = null, periodeChoisie = null, colonneChoisie = null;
   async function chargerSemaine() {
     if (estPvp()) return;
-    const cle = d.generation + " " + new Date(Date.now() - 4 * 36e5).toISOString().slice(0, 10);
+    const cle = d.generation + (d.hebergeur ? " " : " libre ") + new Date(Date.now() - 4 * 36e5).toISOString().slice(0, 10);
     if (cle === cleSemaine) return;
     cleSemaine = cle;
     if (!d.generation) semaine = false;
@@ -1773,8 +1773,8 @@
     if (t.hidden) { retenir("semaine", false); retenir("faits", []); return; }
     retenir("semaine", true);
     const jours = semaine.jours.map((j) => ({ jour: j.jour, qui: presentsDu(j) })), qui = new Set(jours.flatMap((j) => j.qui.map(([x]) => x.uuid)));
-    // Palworld ne compte pas le temps : le cloud ne le sait que depuis qu'il note les présences. Un jour sans, on compte les joueurs.
-    const mesure = jours.every((j) => j.qui.every(([, s]) => s != null)), total = (j) => (mesure ? j.qui.reduce((n, [, s]) => n + s, 0) : j.qui.length);
+    // Palworld ne compte pas le temps : le cloud ne le sait que depuis qu'il note les présences. Un jour sans, on compte les joueurs ; ce soir, le temps vient à leur départ.
+    const su = ([, s]) => s != null, mesure = jours.some((j) => j.qui.some(su)) && jours.every((j) => j.jour === semaine.jour || j.qui.every(su)), total = (j) => (mesure ? j.qui.reduce((n, [, s]) => n + (s || 0), 0) : j.qui.length);
     const max = Math.max(...jours.map(total), 1), nom = (x) => x.nom.replace(/^\./, "");
     majEnfants(t, [
       el("div", null, el("h2", { texte: "Cette semaine" }), el("p", { classe: "chiffre", texte: !qui.size ? "–" : mesure ? heures(jours.reduce((n, j) => n + total(j), 0)) : String(qui.size) }),

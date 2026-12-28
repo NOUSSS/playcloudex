@@ -421,11 +421,15 @@ if (env.CALCUL_A_PART) {
   verifie("relevés : tous les compteurs, pas seulement ceux de la page, et le pseudo", releves[0].j[A]["custom/play_time"] === 30 && releves[0].j[A]["mined/stone"] === 9 && releves[0].j[B]["custom/play_time"] === 7 && totaux[A]["custom/play_time"] === 110 && totaux[A]["mined/stone"] === 0 && tout[0].noms[A] === "Zoe", releves);
   const mondes = (id) => [...objets.keys()].filter((k) => k.startsWith(id + "/mondes/")).map((k) => parseInt(k.split("/").pop())).sort((x, y) => x - y).join();
   // La semaine de la page : le temps d'avant un retour compte, revenir en arrière n'enlève ni n'ajoute rien, et un vieux serveur ne « gagne » pas ses totaux au premier relevé.
-  const { resumeSemaine } = await import(new URL("semaine.js", new URL(process.argv[2], "file:///"))), jourDe = (d) => new Date(d - 4 * 3600000).toISOString().slice(0, 10);
+  const { resumeSemaine, sansDepart, etatFinal } = await import(new URL("semaine.js", new URL(process.argv[2], "file:///"))), jourDe = (d) => new Date(d - 4 * 3600000).toISOString().slice(0, 10);
   const resume = (ne) => resumeSemaine({ jeu: "minecraft", mois: tout, direct: { d: minuit - 5 * 86400000, j: { [A]: { "custom/play_time": 170 }, [B]: { "custom/play_time": 40, "killed/wither": 1 } } }, ne, maintenant: minuit - 5 * 86400000 + 3600000, jourDe });
   const page = resume(null), neuf = resume(jourDe(releves[0].d));
   verifie("semaine : gains de chacun, retour à une sauvegarde compris", page.semaine[A].secondes === 9 && page.semaine[A].blocsMines === 0 && page.semaine[B].secondes === 2 && page.jours.filter((x) => x.qui[A]).length === 2, page);
   verifie("semaine : né ce mois-ci, son premier jour compte", neuf.semaine[A].secondes === 10.5 && neuf.semaine[A].blocsMines === 9, neuf.semaine);
+  // Trois mois rangés, seuls les deux derniers sont lus : B revient avec 30 min de plus, C est neuf.
+  const revenu = { releves: [{ g: 9, d: minuit, j: { [B]: { "custom/play_time": 612000, "killed/wither": 1 }, c: { "custom/play_time": 200 } } }] }, vieux = { releves: [{ g: 1, d: minuit - 60 * 86400000, j: { [B]: { "custom/play_time": 576000 } } }, { g: 2, d: minuit - 59 * 86400000, j: { [B]: { "killed/wither": 1 } } }] };
+  const cherches = sansDepart([revenu], null, jourDe(minuit), jourDe), apresAbsence = resumeSemaine({ jeu: "minecraft", mois: [{ releves: [{ g: 3, d: minuit - 40 * 86400000, j: {} }] }, revenu], direct: null, departs: { [B]: etatFinal(vieux, B) }, ne: null, maintenant: minuit, jourDe });
+  verifie("semaine : un habitué revenu après des mois ne gagne que ce qu'il vient de faire", cherches.length === 2 && etatFinal(vieux, "c") === null && apresAbsence.semaine[B].secondes === 1800 && apresAbsence.semaine.c.secondes === 10 && !apresAbsence.faits.length, apresAbsence);
   verifie("semaine : une première fois est à retenir", page.faits.length === 1 && page.faits[0].u === B && page.faits[0].quoi === "wither", page.faits);
   verifie("relevés : une fois relevées, les vieilles générations partent", mondes("jours") === "9,10,11", mondes("jours"));
   verifie("relevés : un monde illisible garde une génération par jour en attendant", mondes("lagune") === "1,2,3,5,6,7" && ![...objets.keys()].some((k) => k.startsWith("lagune/releves/")), mondes("lagune"));

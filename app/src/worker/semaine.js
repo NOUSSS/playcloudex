@@ -11,10 +11,24 @@ const COLONNES = {
 const UN_JOUR = 86400000, JOURS = 7;
 export const jourPlus = (jour, n) => new Date(Date.parse(jour) + n * UN_JOUR).toISOString().slice(0, 10);
 
+// Les joueurs dont le premier état lu tombe à partir de ce jour-là : sans leur état d'avant, tout ce qu'ils ont fait depuis toujours
+// passerait pour un gain.
+export function sansDepart(mois, direct, depuis, jourDe) {
+  const vus = new Set(), r = [];
+  for (const x of [...mois.flatMap((m) => m.releves), ...(direct ? [direct] : [])]) for (const u in x.j || {}) if (!vus.has(u)) { vus.add(u); if (jourDe(x.d) >= depuis) r.push(u); }
+  return r;
+}
+// Le dernier état d'un joueur dans un mois de relevés, ou null.
+export function etatFinal(m, u) {
+  let r = null;
+  for (const x of m.releves) if (x.j && u in x.j) r = x.j[u] && { ...r, ...x.j[u] };
+  return r;
+}
+
 // Ce que chacun a gagné chaque jour : { jour: { uuid: { compteur: gain } } }. mois : les fichiers de relevés à la suite ; direct : l'état
-// d'après le dernier relevé ({ d, j }) ; ne : le jour de création du serveur, si rien n'a été relevé avant.
-export function gainsParJour(mois, direct, ne, jourDe) {
-  const etats = {}, jours = {};
+// d'après le dernier relevé ({ d, j }) ; departs : l'état d'avant ces fichiers ; ne : le jour de création du serveur, si rien n'a été relevé avant.
+export function gainsParJour(mois, direct, ne, jourDe, departs = {}) {
+  const etats = { ...departs }, jours = {};
   let base = true;
   for (const x of [...mois.flatMap((m) => m.releves), ...(direct ? [direct] : [])]) {
     if (!x.j || x.illisible) continue;
@@ -96,8 +110,8 @@ function faitsDeLaSemaine(jeu, jours, etats, semaine) {
 
 // Rend { jour, depuis, semaine, mois, jours, faits }. semaine et mois : { uuid: { colonne: gain } } ; jours : les sept derniers, qui y a
 // joué et combien de secondes (null : pas mesuré). noms : { uuid: pseudo }, pour les présences.
-export function resumeSemaine({ jeu, mois, direct, ne, presences = [], noms = {}, maintenant, jourDe }) {
-  const auj = jourDe(maintenant), { jours, etats } = gainsParJour(mois, direct, ne, jourDe), semaine = Array.from({ length: JOURS }, (_, i) => jourPlus(auj, i - JOURS + 1));
+export function resumeSemaine({ jeu, mois, direct, departs, ne, presences = [], noms = {}, maintenant, jourDe }) {
+  const auj = jourDe(maintenant), { jours, etats } = gainsParJour(mois, direct, ne, jourDe, departs), semaine = Array.from({ length: JOURS }, (_, i) => jourPlus(auj, i - JOURS + 1));
   const temps = jeu === "palworld" ? tempsPresents(presences, jourDe) : null;
   const cumul = (choisis) => {
     const total = {}, r = {};
