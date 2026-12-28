@@ -253,9 +253,10 @@ verifie("ménage suivant : l'objet de l'appli que rien ne cite est effacé, les 
 }
 
 // Place des serveurs (/admin/stockage) et « Retours en arrière » de chacun (/retours). Une génération par jour depuis 60
-// jours, chacune avec un objet à elle, un objet commun à toutes, et une partie de 3 générations aujourd'hui.
+// jours, chacune avec un objet à elle, un objet commun à toutes, et une partie de 3 générations il y a 25 minutes
+// (donc la veille juste après minuit : les jours se comptent depuis elle).
 {
-  const jour = 86400000, midi = Math.floor(Date.now() / jour) * jour - jour / 2, h = (n) => String(n).padStart(64, "0"), id = "place";
+  const jour = 86400000, partie = Date.now() - 1500000, midi = Math.floor((partie - 3000) / jour) * jour - jour / 2, h = (n) => String(n).padStart(64, "0"), id = "place";
   await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id, nom: "Place", nouveau: true } });
   const generation = (n, quand, objet) => {
     objets.set("place/mondes/" + n + ".json", { v: JSON.stringify({ fichiers: { a: { h: h(0) }, b: { h: h(objet) } } }), etag: "p" + n, quand: new Date(quand) });
@@ -264,7 +265,7 @@ verifie("ménage suivant : l'objet de l'appli que rien ne cite est effacé, les 
   objets.set("place/objets/" + h(0), { v: "x", etag: "o", quand: new Date(midi - 60 * jour), taille: 1000 });
   const poser = () => { for (let j = 1; j <= 60; j++) generation(100 - j, midi - (j - 1) * jour, 100 - j); };
   poser();
-  for (let i = 0; i < 3; i++) generation(500 + i, Date.now() - 1500000 - (3 - i) * 1000, 200);
+  for (let i = 0; i < 3; i++) generation(500 + i, partie - (3 - i) * 1000, 200);
   const code = registre().serveurs.place.code, chez = { ...admin, "x-salon": id };
   const choisir = async (retours, entetes = chez) => { const r = await appel("/retours", { methode: "POST", entetes, corps: { retours } }); await Promise.all(elagages); return r; };
   const restes = () => [...objets.keys()].filter((k) => k.startsWith("place/objets/")).length;
