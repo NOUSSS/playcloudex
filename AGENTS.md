@@ -141,12 +141,12 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 - Une fonction s'essaie avec une vraie réponse du service ou un vrai client du jeu, jamais seulement
   avec des données écrites à la main ou des bots en local ; si elle échoue ou ne fait rien, elle le dit
   dans le journal. Ce qui n'a pas pu être essayé en vrai se dit dans la PR.
-- Avant de dire fini, repasser les surfaces que le changement peut toucher et dire lesquelles
-  s'appliquaient : ordinateur et téléphone (site), fenêtre large et étroite (appli) ; la page seule,
-  dans la fenêtre Cloudex (`chrome.webview`) et dans l'iframe de l'interface locale (`?appli`) ;
-  Minecraft et Palworld ; admin ou joueur ; serveur libre, qui démarre, hébergé ici, chez un autre ;
-  données vides ou anciennes ; les copies de la même logique (appli et site, `cloudex-serveurs` et
-  `cloudex-site`, Java et Bedrock).
+- Un écran, un texte ou un ordre du PC change : `node app/src/tests/parcours.mjs . --avant origin/main`, puis regarder
+  ses images, l'écran changé et la planche autour : ce qui devait changer avec, ce qui n'est
+  pas clair. Le corriger ou le dire dans la PR.
+- Dire lesquelles comptaient : la page seule, dans la fenêtre Cloudex (`chrome.webview`) et dans l'iframe
+  (`?appli`) ; admin ou joueur ; données vides ou anciennes ; les copies de la même logique (appli et site,
+  Minecraft et Palworld, `cloudex-serveurs` et `cloudex-site`, Java et Bedrock).
 - Relecture : avant la PR, faire relire le diff complet par un sous-agent neuf, en lui donnant
   seulement la branche de base, l'objectif en une phrase et la profondeur, jamais son propre
   raisonnement. « Aucun bug » est une réponse normale ; vérifier chaque bug rapporté avant de le

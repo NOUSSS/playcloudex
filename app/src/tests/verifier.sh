@@ -1,13 +1,13 @@
 #!/bin/sh
 # Vérifie Cloudex hors Windows, sans réseau ni secret. Prérequis : Node 22 ou plus récent, python3.
-# Usage : sh app/src/tests/verifier.sh [page | interface | reste]
-#   Sans argument, tout. « page » et « interface » : seulement ce banc de navigateur ; « reste » : tout sauf eux. La CI
+# Usage : sh app/src/tests/verifier.sh [page | interface | parcours | reste]
+#   Sans argument, tout. « page », « interface » et « parcours » : seulement ce banc de navigateur ; « reste » : tout sauf eux. La CI
 #   donne une machine à chacun, car un navigateur occupe tous les cœurs.
 #   MONDE_PALWORLD=<dossier d'un monde Palworld> : ajoute le banc Palworld.
 #   PARTIE_COOP=<dossier d'une partie Palworld en coop> : la convertit aussi en mémoire.
 #   DLL_WEBVIEW2=<dossier des DLL WebView2> : compile aussi le C# et l'essaie sous mono (voir essais-mono.sh).
-#   BANC_INTERFACE=1 : ajoute le banc de l'interface (Playwright et son Chromium).
-#   DEPUIS=<commit> : saute les groupes lents (site, page, interface, mono) que rien n'a touchés depuis.
+#   BANC_INTERFACE=1 : ajoute le banc de l'interface (Playwright et son Chromium) et les parcours (avec miniflare).
+#   DEPUIS=<commit> : saute les groupes lents (site, page, interface, parcours, mono) que rien n'a touchés depuis.
 set -e
 unset CAS   # un seul cas (morceaux.mjs) : jamais ici
 ICI="$(cd "$(dirname "$0")" && pwd)"
@@ -22,7 +22,7 @@ trap 'for g in $GROUPES; do kill "${g#*:}" 2>/dev/null || true; done; rm -rf "$S
 trap 'exit 1' TERM INT
 PARTIE_VOULUE="$1"
 veut() { [ -z "$PARTIE_VOULUE" ] || [ "$PARTIE_VOULUE" = "$1" ]; }
-veut page || veut interface || veut reste || { echo "partie inconnue : $1"; exit 2; }
+veut page || veut interface || veut parcours || veut reste || { echo "partie inconnue : $1"; exit 2; }
 # groupe <titre> <commande> : la lance en fond.
 groupe() { N=$((N + 1)); echo "$1" > "$SORTIES/$N.titre"; shift; "$@" > "$SORTIES/$N" 2>&1 & GROUPES="$GROUPES $N:$!"; }
 # touche <chemins> : vrai si l'un d'eux, ou la vérification elle-même, a changé depuis DEPUIS (toujours vrai sans DEPUIS).
@@ -58,6 +58,9 @@ if veut page; then
 fi
 if veut interface && [ -n "$BANC_INTERFACE$PARTIE_VOULUE" ]; then
   lent "Banc de l'interface (Chromium)" 'app/ui/|site/|app/src/navigateur/|app/src/Cloudex\.cs|app/src/tests/(banc-interface|faux-site|morceaux|attente)' node "$ICI/banc-interface.mjs" "$D"
+fi
+if veut parcours && [ -n "$BANC_INTERFACE$PARTIE_VOULUE" ]; then
+  lent "Parcours complets (navigateur et vrais Workers)" 'app/ui/|site/|app/src/(worker|navigateur)/|app/src/[^/]*\.cs|app/src/tests/(parcours|faux-|attente)' node "$ICI/parcours.mjs" "$D"
 fi
 if veut reste; then
   groupe "Syntaxe des scripts" syntaxe

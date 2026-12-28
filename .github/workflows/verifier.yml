@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        partie: [page, interface, reste]
+        partie: [page, interface, parcours, reste]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,6 +36,9 @@ jobs:
       # ses bibliothèques aussi : seul le Chromium sans fenêtre manque.
       - if: matrix.partie != 'reste'
         run: npm install --no-save playwright@1.63.0 && npx playwright install --only-shell chromium
+      # Le moteur des Workers de Cloudflare, sur cette machine.
+      - if: matrix.partie == 'parcours'
+        run: npm install --no-save miniflare@4.20260730.0 playwright@1.63.0
       # Le vrai code de l'appli, sous mono. La DLL ne sert qu'à compiler.
       - if: matrix.partie == 'reste'
         run: |

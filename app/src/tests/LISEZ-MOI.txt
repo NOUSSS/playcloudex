@@ -10,5 +10,11 @@ Un seul cas des bancs du navigateur (banc-page-site, banc-interface), en quelque
 de son titre ou de son code>. verifier.sh l'ignore et joue toujours tout.
     CAS="repère très loin" node app/src/tests/banc-page-site.mjs .
 
+Les parcours (parcours.mjs) font Cloudex comme une personne : arriver avec une invitation, l'avoir déjà, l'avoir perdu, créer, régler,
+rejoindre un pote qui héberge… sur les trois vrais Workers, avec un faux PC. La CI vérifie qu'ils vont au bout. Avant une PR, ils
+montrent chaque écran changé (avant, après) et le parcours entier autour :
+    npm install --no-save playwright@1.63.0 miniflare@4.20260730.0
+    node app/src/tests/parcours.mjs . --avant origin/main
+
 essai-windows.mjs ne se lance pas ici : c'est l'essai complet de la vraie appli, sur une machine Windows de GitHub et un
 compte Cloudflare d'essai (docs/installation-manuelle.md, « Essai complet sous Windows »).

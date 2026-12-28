@@ -4002,7 +4002,9 @@
       d = ecrit || await lire("serveur");
     } catch (e) {
       if (e.statut === 404) {
-        $("page").replaceChildren(el("div", { classe: "absent" }, el("h1", { texte: "Serveur introuvable" }), el("p", { texte: "Aucun serveur Cloudex ne porte ce nom. Vérifie le lien qu’on t’a donné." })));
+        const reste = el("div");   // caché, pas retiré : les scripts qui suivent y cherchent leurs éléments
+        reste.hidden = true; reste.append(...$("page").childNodes);
+        $("page").replaceChildren(reste, el("div", { classe: "absent" }, el("h1", { texte: "Serveur introuvable" }), el("p", { texte: "Aucun serveur Cloudex ne porte ce nom. Vérifie le lien qu’on t’a donné." })));
         $("nom").textContent = "Cloudex";
         document.querySelector(".onglets").hidden = true;
         $("hebergerHaut").hidden = true;
