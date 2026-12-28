@@ -179,13 +179,13 @@ const defiger = () => { for (const [n, t] of window.__avant) n.data = t; };
 const STYLE_FIXE = '.po-qr path { d: path("M4 4h7v7h-7zM4 34h7v7h-7zM34 4h7v7h-7zM16 16h12v12h-12z"); } .maj, .apparait { animation: none; }';
 const TEXTE_CASSE = /\bundefined\b|\bNaN\b|\[object |\bnull\b|\{\{/;
 
+let fait = "départ";
 async function jouer(depot, nom, sortie, images) {
   const cloud = await installation(depot, (r) => dehors(r.url, images)), faux = fauxSite(depot), erreurs = [], ecrans = [], mots = [];
   await new Promise((ok) => faux.serveur.listen(0, "127.0.0.1", ok));
   const nav = await chromium.launch({ proxy: { server: "http://127.0.0.1:9", bypass: "*.workers.dev,localhost" }, args: ["--host-resolver-rules=MAP *.workers.dev 127.0.0.1:" + cloud.port] });
   const pages = [];
   let locale = null, derniere = null;
-  let fait = "départ";
   const m = {
     // Un PC et ses serveurs : créés (« ids »), ou ceux d'un autre (déjà là).
     async pc(nomPc, pseudo, ids, jeu = "minecraft") {
@@ -296,6 +296,8 @@ async function dehors(url, cache) {
 
 // ---------- un parcours par processus ----------
 if (process.send) {
+  // Trois fois le plus long : bloqué, il échoue ici au lieu de retenir la CI.
+  setTimeout(() => process.send({ ecrans: [], mots: [], erreurs: ["pas fini en 60 s, arrivé à « " + fait + " »"] }, () => process.exit(1)), 60000);
   process.once("message", async ({ depot, nom, sortie, images }) => { process.send(await jouer(depot, nom, sortie, images).catch((e) => ({ ecrans: [], mots: [], erreurs: [e.stack] })), () => process.exit(0)); });
 } else {
   const args = process.argv.slice(2), option = (n) => { const i = args.indexOf(n); return i < 0 ? null : args.splice(i, 2)[1]; };

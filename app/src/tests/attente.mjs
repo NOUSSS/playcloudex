@@ -5,8 +5,10 @@ const enVol = new WeakMap();
 // Compte les requêtes d'une page : à appeler avant son premier goto.
 export const suivre = (p) => {
   const v = { requetes: new Set(), bouge: Date.now() }; enVol.set(p, v);
-  // Celles de la page quittée ne disent pas toujours leur fin : une nouvelle page les oublie.
-  p.on("request", (r) => { if (r.isNavigationRequest() && r.frame() === p.mainFrame()) v.requetes.clear(); v.requetes.add(r); v.bouge = Date.now(); });
+  // Celles de la page quittée ne disent pas toujours leur fin, même lancées pendant qu'on la quitte : la nouvelle page, une fois là, les oublie.
+  let page = null;
+  p.on("request", (r) => { if (r.isNavigationRequest() && r.frame() === p.mainFrame()) { v.requetes.clear(); page = r; } v.requetes.add(r); v.bouge = Date.now(); });
+  p.on("framenavigated", (f) => { if (f !== p.mainFrame() || !page) return; for (const r of v.requetes) if (r !== page) v.requetes.delete(r); page = null; });
   for (const fin of ["requestfinished", "requestfailed"]) p.on(fin, (r) => { v.requetes.delete(r); v.bouge = Date.now(); });
   return p;
 };
