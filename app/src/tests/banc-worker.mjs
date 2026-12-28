@@ -784,10 +784,11 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
   };
   try {
     await publier();
-    for (const route of ["joueurs", "carte", "progres", "morts"]) await lire(route, true);
+    for (const route of ["joueurs", "carte", "progres", "morts", "semaine"]) await lire(route, true);
     joueur(7, 2); await publier(); lus = [];
-    const [j, c, p] = [await lire("joueurs"), await lire("carte"), await lire("progres")], relus = [...new Set(lus.filter((k) => aQui.get(k) !== undefined && aQui.get(k) !== 7))];
+    const [j, c, p, sem] = [await lire("joueurs"), await lire("carte"), await lire("progres"), await lire("semaine")], relus = [...new Set(lus.filter((k) => aQui.get(k) !== undefined && aQui.get(k) !== 7))];
     verifie("page d'un serveur, trente joueurs : tous lus, celui qui a bougé à jour", [j, c, p].every((x) => x.joueurs.length === 30) && j.joueurs.find((x) => x.uuid === uuid(7)).morts === 2, [j, c, p].map((x) => x.joueurs.length));
+    verifie("page d'un serveur créé aujourd'hui : ses premières parties sont dans la semaine et le mois", sem.semaine[uuid(7)].morts === 2 && sem.mois[uuid(8)].morts === 1 && sem.jours.length === 7, sem);
     verifie("page d'un serveur, génération neuve : les fichiers qui n'ont pas changé ne sont pas relus (passe par tirerDesFichiers)", !relus.length, relus.length + " relus");
     verifie("page d'un serveur, génération neuve : son manifeste n'est lu qu'une fois (passe par manifestePublic)", lus.filter((k) => k === "foule/mondes/" + g + ".json").length === 1, lus.filter((k) => k.includes("/mondes/")));
     // Un ménage en cours de partie lit aussi les morts : fini, et ce qu'il a lu défait.

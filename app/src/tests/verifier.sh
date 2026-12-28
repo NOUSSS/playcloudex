@@ -33,7 +33,7 @@ lent() { titre="$1"; if touche "$2"; then shift 2; groupe "$titre" "$@"; else gr
 
 syntaxe() {
   set -e
-  for f in app/src/worker/cloudex-serveurs.js app/src/worker/canal.js app/src/worker/regions.js app/src/worker/blocs.js app/src/worker/palworld.js app/src/worker/palworld-donnees.js \
+  for f in app/src/worker/cloudex-serveurs.js app/src/worker/canal.js app/src/worker/regions.js app/src/worker/blocs.js app/src/worker/semaine.js app/src/worker/palworld.js app/src/worker/palworld-donnees.js \
            app/src/worker/mcp.js app/src/worker/mcp-outils.js app/src/worker/mcp-monde.js app/src/worker/mcp-mots.js \
            app/src/worker/mcp-agents.js app/src/worker/mcp-images.js app/src/worker/commun.js app/src/worker/rapports.js \
            app/src/coop/coop.js site/worker.js site/pack.js app/src/navigateur/hote-factice.js app/src/navigateur/servir.mjs; do

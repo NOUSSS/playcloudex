@@ -1,5 +1,5 @@
 ﻿# Déploie le Worker des serveurs (« cloudex-serveurs », ou « worker » de reglages.json) sur Cloudflare.
-# Neuf modules : cloudex-serveurs.js (principal), canal.js (site et PC des joueurs), regions.js (différence de deux régions), blocs.js (blocs changés),
+# Dix modules : cloudex-serveurs.js (principal), canal.js (site et PC des joueurs), regions.js (différence de deux régions), blocs.js (blocs changés), semaine.js (page : la semaine),
 # palworld.js (lecture des mondes Palworld), ses tables palworld-donnees.js, ooz.wasm (décompresseur Oodle), carte.wasm (dessin de
 # la carte) et troncons.wasm (zlib d'origine ; un Worker ne compile pas de WebAssembly à la volée).
 # Le jeton Cloudflare se passe par la variable d'environnement CLOUDFLARE_API_TOKEN :
@@ -76,6 +76,7 @@ Verifier (curl.exe -s -X PUT "$api/workers/scripts/$nom" -H "Authorization: Bear
     -F "canal.js=@$ici\canal.js;type=application/javascript+module" `
     -F "regions.js=@$ici\regions.js;type=application/javascript+module" `
     -F "blocs.js=@$ici\blocs.js;type=application/javascript+module" `
+    -F "semaine.js=@$ici\semaine.js;type=application/javascript+module" `
     -F "palworld.js=@$ici\palworld.js;type=application/javascript+module" `
     -F "palworld-donnees.js=@$ici\palworld-donnees.js;type=application/javascript+module" `
     -F "ooz.wasm=@$ici\ooz.wasm;type=application/wasm" `

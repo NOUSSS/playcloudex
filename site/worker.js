@@ -627,7 +627,7 @@ async function api(req, env, url) {
     return liste ? json(liste) : json({ erreur: "serveurs" }, 502);
   }
   const route = { "/api/serveur": "/public/serveur", "/api/joueurs": "/public/joueurs", "/api/joueur": "/public/joueur", "/api/icone-serveur": "/public/icone",
-    "/api/progres": "/public/progres", "/api/carte": "/public/carte", "/api/pals": "/public/pals", "/api/morts": "/public/morts" }[url.pathname];
+    "/api/progres": "/public/progres", "/api/carte": "/public/carte", "/api/pals": "/public/pals", "/api/morts": "/public/morts", "/api/semaine": "/public/semaine" }[url.pathname];
   const id = url.searchParams.get("id") || "";
   const uuid = (url.searchParams.get("uuid") || "").toLowerCase();
   if (!route) return json({ erreur: "route" }, 404);

@@ -32,7 +32,7 @@
   ne sont que dans le Coordinateur `#dns` : celui de Cloudflare change à chaque usage, deux
   renouvellements en même temps le perdraient.
 - `morts.json` se met à jour avant chaque ménage. Les morts d'une partie abandonnée par un retour restent.
-- `<id>/releves` (compteurs des joueurs, un par jour de jeu), `blocs`, `presences`, `journal` : jamais effacés, jamais par `/public/`. Formats :
+- `<id>/releves` (compteurs des joueurs, un par jour de jeu), `blocs`, `presences`, `journal` : jamais effacés ni servis tels quels (`semaine.js` : des sommes). Formats :
   `releverJours`, `blocs.js`, `noterPresents`, `Journal.java`.
 - Carte : un chunk pré-généré que personne n'a vu n'est pas dessiné (`filtrePregen`) ; ni villages
   ni portails trouvés tout seuls, seulement les repères ajoutés.

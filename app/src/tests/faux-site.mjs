@@ -40,6 +40,15 @@ export function fauxSite(depot) {
       plateforme: i ? "Steam" : "PS5", pals: 80, captures: 300, paldex: PALS, capturesParEspece: { SheepBall: 12 }, boss: 3, bossTours: 2, technologies: 50, zones: 10,
       effigies: 5, donjons: 2, peche: 1, fabrique: 9, guilde: "g1", meilleurs: [{ espece: "Anubis", niveau: 45 }] })),
     guildes: [{ id: "g1", nom: "Les potes", niveauBase: 12, bases: 2 }], bases: [{ nom: null, position: { x: 100, y: -200 }, guilde: "g1", objets: 420 }] });
+  // Comme semaine.js : les gains de chacun, sept jours, et ce qui est à retenir.
+  const semaine = (pal) => {
+    const jour = (n) => new Date(T0 - 4 * 3600e3 - n * 864e5).toISOString().slice(0, 10), qui = pal ? [1, 2].map((i) => String(i).repeat(32)) : [2, 1, 4, 7].map(uuid);
+    const gains = (k) => Object.fromEntries(qui.map((u, i) => [u, pal ? { especes: 3 - i, captures: 40 * k, boss: 2, niveau: k, fabrique: 90 } : { secondes: (4 - i) * 9000 * k, creatures: 300 * k + i, blocsMines: 2000 * k, km: 12.4 * k, morts: i }]));
+    return { jour: jour(0), depuis: jour(20), semaine: gains(1), mois: gains(3),
+      jours: [6, 5, 4, 3, 2, 1, 0].map((n) => ({ jour: jour(n), qui: Object.fromEntries(qui.slice(0, n % 5).map((u, i) => [u, pal ? null : 3600 * (i + n)])) })),
+      faits: pal ? [{ u: qui[0], t: "record", c: "captures", n: 41, jour: jour(1), quoi: "Anubis" }, { u: qui[1], t: "niveau", n: 39, jour: jour(2) }]
+        : [{ u: qui[2], t: "premier", n: 1, jour: jour(2), quoi: "wither" }, { u: qui[0], t: "record", c: "blocs", n: 6480, jour: jour(1), quoi: "netherrack" }, { u: qui[3], t: "morts", n: 9, jour: jour(1), quoi: "player", dont: 6 }] };
+  };
   const palFiche = (p) => ({ espece: p, niveau: 50, surnom: null, genre: "m", etoiles: 4, alpha: true, place: 0, confiance: 5,
     stats: { pv: 12345, attaque: 1234, defense: 1099, travail: 170 }, ames: { pv: 20, attaque: 20, defense: 20, travail: 20 },
     passifs: [{ id: "a", nom: "Légende", rang: 4, effet: "Attaque +20 %" }, { id: "b", nom: "Musclé", rang: 2, effet: "Efficacité au travail +30 %" }],
@@ -102,6 +111,9 @@ export function fauxSite(depot) {
     }
     if (u.pathname === "/api/serveurs") return json(res, { maintenant: T0, serveurs: etat.serveurs });
     if (u.pathname === "/api/joueurs") return json(res, pal ? joueursPal() : pvp ? joueursPvp(id === "pvp-neuf") : joueursMc());
+    if (u.pathname === "/api/semaine") return json(res, semaine(pal));
+    if (u.pathname === "/api/morts") return json(res, { generation: etat.generation, depuis: T0 - 20 * 864e5, morts: pal ? [] : [{ uuid: uuid(2), n: 1, quand: T0 - 96e5, par: { creeper: 1 }, pos: [10, 64, 20], dim: "overworld" },
+      { uuid: uuid(7), n: 4, quand: T0 - 80e6, par: { player: 3 }, tueur: uuid(1) }] });
     if (u.pathname === "/api/joueur") return json(res, pal ? fichePal() : ficheMc());
     if (u.pathname === "/api/progres") return json(res, { joueurs: NOMS.map((_, i) => ({ uuid: uuid(i + 1),
       faits: [["story/root", 1], ["story/mine_stone", 1700000000000 + i], ["nether/root", 5], ["husbandry/plant_seed", 1700000000000]] })) });
