@@ -33,7 +33,11 @@ export async function installation(depot, dehors) {
   };
   // Les ordres que l'appli de ce dépôt annonce : un nouvel ordre que le faux PC ne connaît pas fait échouer le parcours qui s'en sert.
   const ordres = readdirSync(depot + "/app/src").filter((f) => f.endsWith(".cs")).flatMap((f) => [...readFileSync(depot + "/app/src/" + f, "utf8").matchAll(/\bordres\["(\w+)"\]/g)].map((m) => m[1]));
-  return { port, fermer: () => mf.dispose(), ordres: [...new Set(ordres)], inconnus: new Set(),
+  // De même, ce que la page peut attendre d'une appli à jour : les « { "…", true } » d'EtatGestion.
+  const [etat] = /EtatGestion\(\)\s*\{[^;]*;/.exec(readFileSync(depot + "/app/src/CanalGestion.cs", "utf8")) || [""];
+  const atouts = Object.fromEntries([...etat.matchAll(/\{ "(\w+)", true \}/g)].map((m) => [m[1], true]));
+  if (!Object.keys(atouts).length) throw new Error("CanalGestion.cs : EtatGestion() ne se lit plus, change la lecture ci-dessus");
+  return { port, fermer: () => mf.dispose(), atouts, ordres: [...new Set(ordres)], refus: new Set(),
     jeu: (chemin, code, corps, entetes) => appeler(jeu, chemin, { "x-code": code, ...entetes }, corps), admin: (chemin, corps) => appeler(jeu, chemin, { "x-admin": CLE }, corps),
     compte: (chemin, corps) => appeler(agents, chemin, {}, corps), canal: (entetes) => jeu.fetch("https://interne/canal", { headers: { upgrade: "websocket", ...entetes } }) };
 }
@@ -74,7 +78,7 @@ export class FauxPc {
     Object.assign(this.etat, plus);
     const s = this.la || this.serveurs[0], droits = Object.fromEntries(["heberger", "reglages", "sauvegardes", "joueurs", "console", "mods", "inviter"].map((d) => [d, true]));
     this.dire({ t: "etat", etat: { ...this.etat, pseudo: this.pseudo, serveur: { id: s.id, nom: s.nom, jeu: s.jeu }, peutChanger: this.etat.mode === "libre", maxJoueurs: 20, motDePasse: s.jeu === "palworld" ? "potes42" : null,
-      gestion: { admin: this.admin, peutCreer: this.admin && this.etat.mode === "libre", arretVide: true, retourEnMarche: true, majMonde: 1, creation: this.creation, mondes: this.mondes, droits } } });
+      gestion: { admin: this.admin, peutCreer: this.admin && this.etat.mode === "libre", arretVide: true, ...this.cloud.atouts, majMonde: 1, creation: this.creation, mondes: this.mondes, droits } } });
   }
   ticket() { return new Promise((ok) => { this.surTicket = ok; this.dire({ t: "ticket" }); }); }
   // Cloudex se ferme en disant pourquoi (DirePourquoi, Canal.cs), ou rien s'il est coupé net : le site ne parle plus qu'au cloud.
@@ -87,12 +91,11 @@ export class FauxPc {
     if (m.t === "regarde" && m.oui) { this.change({}); this.dire({ t: "console", debut: true, lignes: this.etat.mode === "moi" ? ["[Appli] Lancement du serveur…", '[12:00:00 INFO]: Done (6.812s)! For help, type "help"'] : [] }); }
     if (m.t !== "ordre") return;
     const faire = Object.hasOwn(ORDRES, m.nom) && ORDRES[m.nom];
-    if (!faire) this.cloud.inconnus.add(m.nom);
     try {
-      if (!faire) throw new Error("Ordre inconnu du faux PC : " + m.nom);
+      if (!faire) throw new Error("ordre inconnu du faux PC, ajoute sa réponse à ORDRES (faux-cloudex.mjs) comme la donne Canal*.cs");
       const s = this.serveurs.find((x) => x.id === m.id) || this.serveurs[0];
       this.dire({ t: "reponse", n: m.n, ok: true, ...await faire.call(this, m, s) });
-    } catch (e) { this.dire({ t: "reponse", n: m.n, ok: false, erreur: "refus", texte: e.message }); }
+    } catch (e) { this.cloud.refus.add(m.nom + " : " + e.message); this.dire({ t: "reponse", n: m.n, ok: false, erreur: "refus", texte: e.message }); }
   }
   async creer(v) {
     const suivre = (plus) => { this.creation = { id: v.id, nom: v.nom, fait: 0, total: 0, annule: false, fini: false, remarques: [], erreur: null, ...plus }; this.change({}); };

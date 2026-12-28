@@ -7,7 +7,7 @@
 // Une page ajoutée au menu ou à « Mon compte » est visitée toute seule ; un nouveau parcours s'ajoute dans PARCOURS.
 import { execFileSync, fork, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -16,6 +16,8 @@ import { FauxPc, installation, SITE } from "./faux-cloudex.mjs";
 import { fauxSite } from "./faux-site.mjs";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
+// Ce que le faux PC répond, page par page : une page qui lit mal sa réponse s'afficherait vide, sans erreur.
+const LISTES = { Joueurs: "Mae", Sauvegardes: /Lina/, Plugins: "Simple Voice Chat" };
 const NOMS = { bande: "La bande", survie: "Survie", pvp: "Duels", chezlina: "Chez Lina", pal: "Palpagos", palpagos: "Palpagos" };
 const PC = { width: 1280, height: 860 }, TEL = { width: 390, height: 844 };
 
@@ -48,15 +50,15 @@ const PARCOURS = {
   },
   async "Régler son serveur, page par page"(m) {
     const p = await m.fenetre(await m.pc("PC-DE-TOM", "Tom", ["bande"]));
-    await m.menu(p); await m.monCompte(p);
+    await m.menu(p, "", LISTES); await m.monCompte(p);
   },
   async "Les mêmes pages au téléphone"(m) {
     const p = await m.connecte(TEL, await m.pc("PC-DE-TOM", "Tom", ["bande"]));
-    await m.menu(p); await m.monCompte(p);
+    await m.menu(p, "", LISTES); await m.monCompte(p);
   },
   async "Un serveur Palworld, page par page"(m) {
     const p = await m.fenetre(await m.pc("PC-DE-TOM", "Tom", ["palpagos"], "palworld"));
-    await m.menu(p); await m.heberger(p); await enLigne(p); await m.menu(p, "en ligne, ");
+    await m.menu(p, "", LISTES); await m.heberger(p); await enLigne(p); await m.menu(p, "en ligne, ");
   },
   async "Il a une invitation, pas Cloudex"(m) {
     const hote = await m.pc("PC-DE-TOM", "Tom", ["bande"]), lien = "/bande#invite/" + hote.serveurs[0].code, tel = await m.ouvrir(TEL, lien);
@@ -215,7 +217,7 @@ async function jouer(depot, nom, sortie, images) {
     async appele(p, quoi) { if (!await jusqua(() => p.appels.some((u) => u.startsWith("cloudex://" + quoi)))) throw new Error("la page n'a pas appelé cloudex://" + quoi + ", mais : " + p.appels.join(", ")); },
     async connecte(taille, pc, contexte, horloge) { const p = await m.ouvrir(taille, "/entrer#" + await pc.ticket() + "/" + pc.serveurs[0].id, { contexte, horloge }); await p.locator(".pl-pages button").nth(3).waitFor(); return p; },
     async locale(taille, requete) {
-      if (!locale) { const e = spawn(process.execPath, [depot + "/app/src/navigateur/servir.mjs", "0"], { stdio: ["ignore", "pipe", "inherit"] }); locale = { e, port: await new Promise((ok) => e.stdout.once("data", (d) => ok(/:(\d+)\//.exec(d)[1]))) }; }
+      if (!locale) { const e = spawn(process.execPath, [depot + "/app/src/navigateur/servir.mjs", "0"], { stdio: ["ignore", "pipe", "inherit"] }); locale = { e, port: await new Promise((ok, non) => { e.once("exit", (c) => non(new Error("servir.mjs s'est arrêté (" + c + ")"))); e.stdout.once("data", (d) => ok(/:(\d+)\//.exec(d)[1])); }) }; }
       return m.ouvrir(taille, "/" + requete, { origine: "http://localhost:" + locale.port });
     },
     async fenetre(pc) { const p = await m.ouvrir({ width: 1100, height: 760 }, "/entrer?appli#" + await pc.ticket() + "/" + pc.serveurs[0].id, { fenetre: true }); await p.locator(".pl-pages button").first().waitFor(); return p; },
@@ -230,23 +232,25 @@ async function jouer(depot, nom, sortie, images) {
       const vu = await p.evaluate(() => ({ texte: document.body.innerText, deborde: document.documentElement.scrollWidth - document.documentElement.clientWidth }));
       if (TEXTE_CASSE.test(vu.texte)) erreurs.push("« " + titre + " » affiche « " + vu.texte.match(new RegExp(".{0,40}(" + TEXTE_CASSE.source + ").{0,40}"))[0] + " »");
       if (vu.deborde > 0) erreurs.push("« " + titre + " » dépasse de " + vu.deborde + " px sur le côté");
-      ecrans.push(titre);
-      if (!sortie) return;
+      if (!sortie) return void ecrans.push(titre);
       // Sinon une image encore en décodage manque à un passage et pas à l'autre.
       if (entiere) { await p.evaluate(() => { for (const i of document.images) { i.loading = "eager"; i.decoding = "sync"; } }); await attendre(p); await p.evaluate(() => Promise.all([...document.images].map((i) => i.decode().catch(() => {})))); }
       await p.evaluate(figer);
-      mots.push(await p.evaluate(() => (([...document.querySelectorAll("dialog[open]")].pop() || document.body).innerText)));
-      await p.screenshot({ path: join(sortie, String(ecrans.length).padStart(2, "0") + ".png"), animations: "disabled", caret: "hide", fullPage: !!entiere, style: QR_FIXE });
+      const texte = await p.evaluate(() => (([...document.querySelectorAll("dialog[open]")].pop() || document.body).innerText));
+      await p.screenshot({ path: join(sortie, String(ecrans.length + 1).padStart(2, "0") + ".png"), animations: "disabled", caret: "hide", fullPage: !!entiere, style: QR_FIXE });
+      ecrans.push(titre); mots.push(texte);   // une fois l'image écrite : parcours-images.mjs la relit
       await p.evaluate(defiger);
     },
     // Toutes les pages du menu, telles qu'elles sont là.
-    async menu(p, prefixe = "") {
+    async menu(p, prefixe = "", attendu = {}) {
       await p.locator(".pl-pages button").nth(1).waitFor(); await attendre(p);
       const noms = await p.locator(".pl-pages button:not(.pl-plus), .pl-suite button").allTextContents(), tel = p.viewportSize().width < 760;
       for (const nom of [...new Set(noms)]) {
         const b = p.locator(".pl-pages button:not(.pl-plus), .pl-suite button", { hasText: new RegExp("^" + nom + "$") }).first();
         if (tel && !(await b.isVisible())) { await p.locator(".pl-plus").click(); if (!ecrans.includes(prefixe + "« Plus »")) await m.voir(p, prefixe + "« Plus »"); }
-        await b.click(); await m.voir(p, prefixe + nom);
+        await b.click();
+        for (const t of [].concat(attendu[nom] || [])) await p.getByText(t).filter({ visible: true }).first().waitFor().catch(() => { throw new Error("« " + prefixe + nom + " » ne montre pas « " + t + " »"); });
+        await m.voir(p, prefixe + nom);
       }
       await p.locator(".pl-pages button").first().click();
     },
@@ -267,20 +271,19 @@ async function jouer(depot, nom, sortie, images) {
     erreurs.push("bloqué après « " + fait + " » : " + e.message.replace(/\u001b\[\d+m/g, "").split("\n").filter(Boolean).slice(0, 4).join(" | "));
     if (sortie) for (const [i, p] of pages.entries()) await p.screenshot({ path: join(sortie, "bloque-" + (p === derniere ? "ici" : i) + ".png"), timeout: 3000 }).catch(() => {});
   }
-  if (cloud.inconnus.size) erreurs.push("ordre inconnu du faux PC : " + [...cloud.inconnus].join(", ") + ". Ajoute sa réponse à ORDRES (faux-cloudex.mjs), comme la donne Canal*.cs");
+  for (const r of cloud.refus) erreurs.push("le PC a refusé un ordre, " + r);
   if (locale) locale.e.kill();
   await nav.close(); faux.serveur.close(); await cloud.fermer();
   return { ecrans, mots, erreurs };
 }
 
 // Images de dehors (wiki, têtes, paldb) : demandées une fois puis gardées, seulement quand on regarde les écrans.
-const CACHE = join(tmpdir(), "parcours-images");
-async function dehors(url, permis) {
+async function dehors(url, cache) {
   const R = createRequire(import.meta.url)("miniflare").Response, absent = () => new R("", { status: 404 });
-  if (!permis || !/^https:\/\/(minecraft\.wiki|cdn\.paldb\.cc|mc-heads\.net|assets\.mcasset\.cloud|cdn\.modrinth\.com)\//.test(url)) return absent();
-  const f = join(CACHE, createHash("md5").update(url).digest("hex"));
+  if (!cache || !/^https:\/\/(minecraft\.wiki|cdn\.paldb\.cc|mc-heads\.net|assets\.mcasset\.cloud|cdn\.modrinth\.com)\//.test(url)) return absent();
+  const f = join(cache, createHash("md5").update(url).digest("hex"));
   if (!existsSync(f + ".type")) {
-    mkdirSync(CACHE, { recursive: true });
+    mkdirSync(cache, { recursive: true });
     const r = await fetch(url, { headers: { "user-agent": "essai de pages" }, signal: AbortSignal.timeout(8000) }).catch(() => null);
     if (!r) return absent();   // coupure : redemandée la prochaine fois
     const bon = r.ok, prov = f + "." + process.pid + Math.random();
@@ -304,18 +307,21 @@ if (process.send) {
   if (avant) {
     const base = execFileSync("git", ["-C", depot, "merge-base", avant, "HEAD"]).toString().trim();
     copie = join(tmpdir(), "parcours-avant-" + process.pid); mkdirSync(copie);
-    execFileSync("sh", ["-c", 'git -C "$1" archive "$2" app/src site | tar -x -C "$3"', "sh", depot, base, copie], { maxBuffer: 1 << 28 });
+    execFileSync("sh", ["-c", 'git -C "$1" archive "$2" app/src app/ui site | tar -x -C "$3"', "sh", depot, base, copie], { maxBuffer: 1 << 28 });
     cotes.push(["avant", copie]);
   }
+  const brouillon = mkdtempSync(join(tmpdir(), "parcours-"));   // miniflare y laisse 2 Mo par passage
   if (garder) rmSync(join(sortie, "ecrans"), { recursive: true, force: true });
-  const file = noms.flatMap((nom) => cotes.map(([cote, d]) => ({ nom, cote, depot: d, images: garder, sortie: garder && join(sortie, "ecrans", nom, cote) }))), rendus = {};
-  await Promise.all(Array.from({ length: Math.max(2, availableParallelism()) }, async () => {
+  const file = noms.flatMap((nom) => cotes.map(([cote, d]) => ({ nom, cote, depot: d, images: garder && join(tmpdir(), "parcours-images"), sortie: garder && join(sortie, "ecrans", nom, cote) }))), rendus = {};
+  // Deux par cœur : un parcours attend plus qu'il ne calcule.
+  await Promise.all(Array.from({ length: availableParallelism() * 2 }, async () => {
     for (let t; (t = file.shift());) {
       if (t.sortie) mkdirSync(t.sortie, { recursive: true });
-      const e = fork(process.argv[1], [], { env: { ...process.env, NODE_USE_ENV_PROXY: "1", NODE_NO_WARNINGS: "1" } });
+      const e = fork(process.argv[1], [], { env: { ...process.env, TMPDIR: brouillon, NODE_USE_ENV_PROXY: "1", NODE_NO_WARNINGS: "1" } });
       (rendus[t.nom] ||= {})[t.cote] = await new Promise((ok) => { e.once("message", ok); e.once("exit", (c) => ok({ ecrans: [], mots: [], erreurs: ["arrêté en route (" + c + ")"] })); e.send(t); });
     }
   }));
+  rmSync(brouillon, { recursive: true, force: true });
   if (copie) rmSync(copie, { recursive: true, force: true });
   let rates = 0;
   for (const nom of noms) {

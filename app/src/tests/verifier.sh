@@ -60,7 +60,7 @@ if veut interface && [ -n "$BANC_INTERFACE$PARTIE_VOULUE" ]; then
   lent "Banc de l'interface (Chromium)" 'app/ui/|site/|app/src/navigateur/|app/src/Cloudex\.cs|app/src/tests/(banc-interface|faux-site|morceaux|attente)' node "$ICI/banc-interface.mjs" "$D"
 fi
 if veut parcours && [ -n "$BANC_INTERFACE$PARTIE_VOULUE" ]; then
-  lent "Parcours complets (navigateur et vrais Workers)" 'app/ui/|site/|app/src/(worker|navigateur)/|app/src/Canal[^/]*\.cs|app/src/tests/(parcours|faux-|attente)' node "$ICI/parcours.mjs" "$D"
+  lent "Parcours complets (navigateur et vrais Workers)" 'app/ui/|site/|app/src/(worker|navigateur)/|app/src/[^/]*\.cs|app/src/tests/(parcours|faux-|attente)' node "$ICI/parcours.mjs" "$D"
 fi
 if veut reste; then
   groupe "Syntaxe des scripts" syntaxe
