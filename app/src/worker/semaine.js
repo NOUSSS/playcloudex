@@ -2,9 +2,9 @@
 // et quelques faits en sortent, jamais une position ni un compteur brut.
 
 const CM = ["walk", "sprint", "crouch", "swim", "walk_on_water", "walk_under_water", "climb", "fly", "aviate", "horse", "boat", "minecart", "pig", "strider", "happy_ghast", "nautilus"];
-const somme = (k, prefixe) => { let t = 0; for (const x in k) if (x.startsWith(prefixe)) t += k[x]; return t; };
+export const somme = (k, prefixe) => { let t = 0; for (const x in k) if (x.startsWith(prefixe)) t += k[x]; return t; };
 const secondes = (k) => (k["custom/play_time"] || k["custom/play_one_minute"] || 0) / 20;
-const COLONNES = {
+export const COLONNES = {
   minecraft: { secondes, creatures: (k) => k["custom/mob_kills"] || 0, blocsMines: (k) => somme(k, "mined/"), km: (k) => CM.reduce((t, x) => t + (k["custom/" + x + "_one_cm"] || 0), 0) / 1e5, morts: (k) => k["custom/deaths"] || 0 },
   palworld: { especes: (k) => k.especes || 0, captures: (k) => k.captures || 0, boss: (k) => k.boss || 0, niveau: (k) => k.niveau || 0, fabrique: (k) => k.fabrique || 0 },
 };
@@ -59,7 +59,7 @@ function tempsPresents(presences, jourDe) {
   return r;
 }
 
-const plusGros = (g, prefixe) => { let r = null; for (const x in g) if (x.startsWith(prefixe) && (!r || g[x] > g[r])) r = x; return r && r.slice(prefixe.length); };
+export const plusGros = (g, prefixe) => { let r = null; for (const x in g) if (x.startsWith(prefixe) && (!r || g[x] > g[r])) r = x; return r && r.slice(prefixe.length); };
 const PREMIERS = ["ender_dragon", "wither", "warden", "elder_guardian"];
 // Records d'un jour : [nom, compteur, à partir de combien, préfixe de ce qui l'illustre].
 const RECORDS = {
@@ -119,7 +119,7 @@ export function resumeSemaine({ jeu, mois, direct, departs, ne, presences = [], 
     for (const u in total) r[u] = Object.fromEntries(Object.entries(COLONNES[jeu]).map(([nom, f]) => [nom, Math.round(f(total[u]) * 10) / 10]));
     return r;
   };
-  const releves = mois.flatMap((m) => m.releves), premier = releves[0] || direct;
+  const releves = mois.flatMap((m) => m.releves), premier = releves[0] || direct, moisRecap = cumul(Object.keys(jours).filter((j) => j.startsWith(moisDuRecap(auj))));
   return {
     jour: auj, depuis: premier ? jourDe(premier.d) : null,
     semaine: cumul(semaine), mois: cumul(Object.keys(jours).filter((j) => j.slice(0, 7) === auj.slice(0, 7))),
@@ -131,8 +131,13 @@ export function resumeSemaine({ jeu, mois, direct, departs, ne, presences = [], 
       return { jour, qui };
     }),
     faits: faitsDeLaSemaine(jeu, jours, etats, semaine),
+    // Le mois à raconter, s'il s'y est passé assez de choses pour remplir ses écrans (recap.js).
+    recap: Object.values(moisRecap).reduce((t, x) => t + (jeu === "palworld" ? x.captures / 20 : x.secondes / 18000), 0) >= 1 ? moisDuRecap(auj) : null,
   };
 }
+
+// Le mois en cours à partir du 20, sinon celui d'avant.
+export const moisDuRecap = (auj) => (auj.slice(8) >= "20" ? auj : jourPlus(auj.slice(0, 7) + "-01", -1)).slice(0, 7);
 
 // Sans les joueurs cachés de la page.
 export function sansJoueurs(r, caches) {

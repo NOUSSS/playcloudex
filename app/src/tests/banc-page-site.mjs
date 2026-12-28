@@ -394,12 +394,35 @@ if (tour()) {
     p = await page(c, "/test");
     await p.close();
     p = await page(c, "/test", false);
-    const ZONES = ["#semaine", "#faits", "#joueurs", "#listeProgres"], mesure = () => p.evaluate((zones) => ({ hauts: zones.map((z) => Math.round(document.querySelector(z).getBoundingClientRect().height)), squelettes: document.querySelectorAll("#page .squelette").length }), ZONES);
+    const ZONES = ["#semaine", "#recap", "#faits", "#joueurs", "#listeProgres"], mesure = () => p.evaluate((zones) => ({ hauts: zones.map((z) => Math.round(document.querySelector(z).getBoundingClientRect().height)), squelettes: document.querySelectorAll("#page .squelette").length }), ZONES);
     const vide = await mesure();
     await attendre(p);
     const plein = await mesure();
-    r = { vide, plein, sauts: (await Promise.all(["semaine", "faits", "joueurs", "progres"].map((z) => sauts(p, z)))).reduce((x, y) => x + y) };
+    r = { vide, plein, sauts: (await Promise.all(["semaine", "recap", "faits", "joueurs", "progres"].map((z) => sauts(p, z)))).reduce((x, y) => x + y) };
     verifie("la 2e visite ne bouge pas", vide.squelettes > 0 && plein.squelettes === 0 && vide.hauts.join() === plein.hauts.join() && r.sauts === 0, r);
+    await c.close();
+  }
+
+  // 5 bis. Le récap du mois, du premier écran au dernier, puis celui d'un joueur par sa clé : chaque écran tient sur un téléphone.
+  for (const [chemin, ecrans] of [["/test", 8], ["/palpagos", 8]]) if (tour()) {
+    c = await contexte(375);
+    p = await page(c, chemin);
+    await p.setViewportSize({ width: 375, height: 667 });
+    await p.locator("#recap").click();
+    await p.waitForSelector("dialog.wr[open] .wr-dedans", { timeout: 20000 });
+    const vus = [], lire = () => p.evaluate(() => { const a = document.querySelector(".wr-dedans").getBoundingClientRect(), b = document.querySelector(".wr-scene").getBoundingClientRect(); return { texte: document.querySelector(".wr-dedans").textContent, tient: a.top >= b.top && a.bottom <= b.bottom && document.querySelector(".wr-dedans").scrollWidth <= Math.ceil(a.width) }; });
+    for (let i = 0; i < 12 && await p.locator("dialog.wr[open]").count(); i++) {
+      vus.push(await lire());
+      if (vus.length === ecrans - 1) await capture(p, "037-recap-cles" + chemin.replace("/", "-"));
+      await p.keyboard.press("ArrowRight");
+    }
+    await p.locator("#recap").click();
+    await p.waitForSelector("dialog.wr[open]");
+    for (let i = 0; i < ecrans - 2; i++) await p.keyboard.press("ArrowRight");
+    await p.locator(".wr-cle").first().click();
+    const joueur = await lire();
+    r = { vus, joueur };
+    verifie("récap du mois " + chemin + " : tous les écrans, sans rien qui déborde, et celui d'un joueur", vus.length === ecrans && vus.every((v) => v.tient && !/undefined|object|NaN|null/.test(v.texte)) && /^(Tom|Jean Michel)Son mois/.test(joueur.texte), r);
     await c.close();
   }
 

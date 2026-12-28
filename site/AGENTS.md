@@ -18,7 +18,7 @@ touche pas aux serveurs.
   un lien, sauf à l'accueil et sur la landing : seul le code d'invitation du site y sert.
 - L'adresse d'un serveur ne s'affiche qu'avec son invitation, ou à un membre reconnu ou connecté (elle
   donne l'IP de l'hôte) : jamais dans `/public/` ni dans le HTML.
-- `pilote.html`, `joueurs.html`, `gestion.html`, `mods.html`, `poste.html`, `consoles.html` : morceaux ajoutés aux pages par `worker.js`
+- `pilote.html`, `joueurs.html`, `gestion.html`, `mods.html`, `poste.html`, `consoles.html`, `wrapped.html` : morceaux ajoutés aux pages par `worker.js`
   (`{{PILOTE}}`), comme `commun.html` (`{{COMMUN}}`). `FENETRE` dans `worker.js` : le site s'ouvre dans l'appli de tous (`true`),
   de l'admin seul (`"admin"` ; tous sur une installation guidée) ou de personne (`false`), sans la republier.
 - Modpacks montrés d'abord (`PACKS`, `gestion.html`) : seulement ceux qu'un vrai serveur a démarrés avec `Creation.cs`.

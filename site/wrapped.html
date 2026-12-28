@@ -1,0 +1,287 @@
+<!-- Le récap du mois (Wrapped), en plein écran : le groupe, ou un joueur. Morceau ajouté après consoles.html ; il dessine avec les outils de
+     serveur.html (CloudexServeur.outils). Les sommes viennent de /api/recap (recap.js). -->
+<style>
+  .wr { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--puits); color: var(--texte); overflow: hidden; outline: none; }
+  html:has(.wr[open]) { scrollbar-gutter: auto; }   /* sinon la place de la barre de défilement reste nue à droite */
+  .wr::backdrop { background: var(--puits); }
+  .wr canvas { image-rendering: pixelated; }
+  .wr-mur, .wr-casse { position: absolute; left: 0; top: 0; pointer-events: none; } .wr-casse { z-index: 3; }
+  .wr-fond { position: absolute; left: 50%; top: 50%; width: max(100vw, 100dvh); aspect-ratio: 1; transform: translate(-50%, -50%); display: grid; grid-template-columns: 1fr 1fr; } .wr-fond img { width: 100%; height: 100%; display: block; }
+  .wr-fond::after { content: ""; position: absolute; inset: 0; background: rgba(16, 20, 26, .84); }
+  .wr-haut { position: absolute; z-index: 4; left: 0; right: 0; top: 0; padding: calc(12px + env(safe-area-inset-top)) var(--marge) 0; pointer-events: none; } .wr-haut button { pointer-events: auto; }
+  .wr-segments { display: flex; gap: 4px; } .wr-segments i { flex: 1; height: 4px; border-radius: 2px; background: rgba(244, 241, 234, .3); } .wr-segments i.fait { background: var(--texte); }
+  .wr-barre { display: flex; justify-content: space-between; align-items: center; min-height: 44px; margin-top: 12px; } .wr-barre .sous-onglets { margin: 0; } .wr-barre > .bouton { margin-left: auto; }
+  /* Comme une story : toucher à droite avance, à gauche recule. */
+  .wr-cote { position: absolute; z-index: 1; top: 0; bottom: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .wr-cote.g { left: 0; width: 32%; } .wr-cote.d { right: 0; width: 68%; } .wr-cote:disabled { cursor: default; } .wr-cote:focus-visible { outline-offset: -6px; }
+  .wr-scene { position: absolute; z-index: 2; inset: calc(84px + env(safe-area-inset-top)) 0 16px; display: grid; place-items: center; pointer-events: none; } .wr-scene button { pointer-events: auto; }
+  .wr-dedans { display: flex; flex-direction: column; align-items: center; gap: 18px; width: min(560px, calc(100vw - 72px)); text-align: center; } .wr-dedans.large { width: min(860px, calc(100vw - 56px)); }
+  .wr-dedans p { margin: 0; }
+  .wr-pal .wr-dedans { animation: wr-entre .3s var(--ease-out); } @keyframes wr-entre { from { opacity: 0; } }
+  .wr-titre { margin: 0; line-height: 1.25; } .wr-titre .dymo { font-size: clamp(22px, 3.4vw, 32px); line-height: 1.3; padding: 4px 16px; white-space: normal; }
+  .wr-titre.grand .dymo { font-size: clamp(30px, 6vw, 60px); overflow-wrap: anywhere; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .wr-chiffre b { display: block; font-family: var(--dymo); font-stretch: 90%; font-weight: 850; font-size: min(132px, 128vw / var(--l)); line-height: .95; font-variant-numeric: tabular-nums; letter-spacing: -.02em; white-space: nowrap; }
+  .wr-chiffre span { display: block; margin-top: 14px; font-size: clamp(20px, 2.6vw, 26px); line-height: 1.2; font-weight: 600; }
+  .wr-dit { max-width: 34em; font-size: clamp(17px, 2vw, 20px); line-height: 1.45; text-wrap: balance; } .wr-dit b { font-weight: 700; }
+  .wr :is(.tete, .mini-tete) { border-radius: 0; } .wr :is(.tete, .mini-tete):not(.pal) img { image-rendering: pixelated; }
+  .wr-tetes { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; } .wr-tetes .tete { width: 56px; height: 56px; }
+  .wr-duo { display: flex; gap: 12px; } .wr-duo .tete { width: clamp(110px, 16vw, 150px); height: clamp(110px, 16vw, 150px); }
+  .wr-image { width: 128px; height: 128px; display: grid; place-items: center; } .wr-image > * { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; } .wr-image.pal { width: 200px; height: 200px; } .wr-image.pal > * { image-rendering: auto; }
+  .wr-podium { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; width: 100%; }
+  .wr-podium li { display: grid; justify-items: center; gap: 2px; min-width: 0; font-size: 16px; } .wr-podium .tete { width: 64px; height: 64px; margin-bottom: 6px; } .wr-podium b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-weight: 700; } .wr-podium li > span:last-child { font-variant-numeric: tabular-nums; }
+  .wr-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; width: min(364px, 100%); } .wr-cal small { font-size: 13px; color: var(--texte-2); font-weight: 600; }
+  .wr-cal span { display: grid; place-items: center; height: 38px; background: #26231f; color: var(--texte-3); font-weight: 600; font-size: 14px; } .wr-cal .joue { background: color-mix(in srgb, var(--ok) var(--p), #26231f); color: var(--texte); }
+  .wr-cal .max { color: var(--encre); outline: 2px solid var(--texte); }
+  .wr-mort { box-sizing: border-box; width: min(440px, 100%); padding: 26px 20px 22px; background: linear-gradient(rgba(80, 0, 0, .55), rgba(150, 24, 24, .72)); font-family: var(--pixel); text-shadow: 2px 2px 0 rgba(40, 8, 8, .9); }
+  .wr-mort strong { display: block; font-size: min(38px, 8.2vw); line-height: 1.16; font-weight: 400; } .wr-mort p { margin: 12px 0 18px; font-size: 18px; line-height: 24px; }
+  .wr-mort span { display: block; box-sizing: border-box; margin: 8px auto 0; width: min(300px, 100%); padding: 7px; background: #6f6f6f; border: 2px solid #000; box-shadow: inset 2px 2px 0 #a8a8a8, inset -2px -2px 0 #565656; font-size: 17px; line-height: 20px; }
+  .wr-cles { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; width: 100%; margin: 0; padding: 0; list-style: none; } .wr-cles li { width: 128px; display: flex; }
+  .wr-cle { position: relative; flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; gap: 2px; padding: 44px 8px 14px; border: 0; background: var(--c); color: var(--encre); font: inherit; clip-path: polygon(50% 0, 100% 26px, 100% 100%, 0 100%, 0 26px); border-radius: 0 0 8px 8px; cursor: pointer; }
+  .wr-cle i { position: absolute; top: 16px; left: calc(50% - 8px); width: 16px; height: 16px; border-radius: 50%; background: #1a1613; border: 3px solid var(--texte); box-sizing: border-box; }
+  .wr-cle .tete { width: 64px; height: 64px; margin-bottom: 8px; background: none; } .wr-cle strong { font-family: var(--dymo); font-stretch: 85%; font-weight: 800; font-size: 16px; line-height: 20px; }
+  .wr-cle > span:not(.tete) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-weight: 600; } .wr-cle small { font-size: 13px; line-height: 17px; }
+  .wr-pals { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: 100%; } .wr-pals img { width: calc((100% - 88px) / 12); aspect-ratio: 1; object-fit: contain; }
+  .wr canvas.wr-carte { display: block; width: auto; height: auto; max-width: 100%; max-height: calc(100dvh - 190px); border-radius: 8px; image-rendering: auto; }
+
+  /* L'entrée, sur la page : le même mur, creusé. */
+  #recap { display: flex; align-items: center; justify-content: space-between; gap: 16px; box-sizing: border-box; width: 100%; min-height: 76px; margin-top: 16px; padding: 12px 20px; border: 2px solid var(--filet); border-radius: 8px; background: var(--tableau) center / 48px; color: var(--texte); font: inherit; text-align: left; cursor: pointer; image-rendering: pixelated; }
+  #recap[hidden], body[data-genre="pvp"] #recap { display: none; } #recap .dymo { font-size: 20px; line-height: 26px; padding: 4px 12px; white-space: normal; }
+  body[data-jeu="palworld"] #recap { background-size: cover; image-rendering: auto; }
+  @media (max-width: 720px) {
+    .wr-dedans { gap: 14px; } .wr-cles { gap: 10px; } .wr-cles li { width: calc((100% - 20px) / 3); } .wr-cle .tete { width: 48px; height: 48px; } .wr-cle strong { font-size: 14px; line-height: 17px; }
+    .wr-pals img { width: calc((100% - 40px) / 6); } .wr-cal span { height: 34px; } #recap { padding: 12px 14px; } #recap .dymo { font-size: 15px; line-height: 22px; padding: 4px 10px; }
+  }
+  @media (max-height: 760px) { .wr-dedans { gap: 12px; } .wr-chiffre b { font-size: min(96px, 128vw / var(--l)); } .wr-cal span { height: 30px; } .wr-image.pal { width: 140px; height: 140px; } .wr-cle .tete { width: 44px; height: 44px; } }
+  @media (max-width: 720px) and (max-height: 760px) { .wr-cles { gap: 8px 10px; } .wr-cle { padding: 36px 6px 8px; } .wr-cle i { top: 12px; } .wr-cle .tete { width: 36px; height: 36px; margin-bottom: 4px; } .wr-cle small { line-height: 16px; } }
+</style>
+<script>
+(() => {
+  "use strict";
+  const C = window.Cloudex, S = window.CloudexServeur, bande = document.getElementById("recap");
+  if (!C || !S || !bande) return;
+  const { el, teteDe, heures, entier, nb, imageMc, imageWiki, imageUiPal, imagePal, icone, nomObjet, nomTueur, nomPal, textures, langue } = S.outils;
+  const calme = () => matchMedia("(prefers-reduced-motion: reduce)").matches, estPal = () => (S.donnees() || {}).jeu === "palworld";
+  const jourLong = (j) => new Date(j + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric" }), nomMois = (m) => new Date(m + "-15T12:00").toLocaleDateString("fr-FR", { month: "long" });
+  const deMois = (m) => (/^[aeiou]/.test(nomMois(m)) ? "d’" : "de ") + nomMois(m), majuscule = (t) => t.replace(/^./, (x) => x.toUpperCase());
+  const COULEURS = ["orange", "bleu", "vert", "jaune", "rose", "violet", "sarcelle"], CLES_VUES = 9;
+
+  // [titre, ce qu'il compte] ; recap.js choisit à qui il va.
+  const fois = (mots) => (n) => entier(n) + " " + mots;
+  const TITRES = { pilier: ["Le pilier", (n) => heures(n) + " de jeu"], taupe: ["La taupe", fois("blocs minés")], faucheuse: ["La faucheuse", fois("créatures")], architecte: ["L’architecte", fois("blocs posés")], fusee: ["La fusée", fois("km")],
+    cible: ["La cible", fois("morts")], coffre: ["Le coffre", fois("minerais de diamant")], comptoir: ["Le comptoir", fois("échanges")], hamecon: ["L’hameçon", fois("prises")], ferme: ["La ferme", fois("animaux élevés")], grimoire: ["Le grimoire", fois("objets enchantés")],
+    marmotte: ["La marmotte", fois("nuits au lit")], guillotine: ["La guillotine", fois("joueurs tués")], ressort: ["Le ressort", fois("sauts")], eponge: ["L’éponge", fois("cœurs perdus")], fantome: ["Le fantôme", (n) => Math.round(n / 60) + nb + "min de jeu"],
+    filet: ["Le filet", fois("captures")], encyclopedie: ["L’encyclopédie", fois("nouvelles espèces")], marteau: ["Le marteau", fois("boss vaincus")], echelle: ["L’échelle", (n) => "+" + n + nb + "niveaux"], torche: ["La torche", fois("donjons")], boussole: ["La boussole", fois("zones trouvées")] };
+
+  const dymo = (t, classe) => el("h2", { classe: "wr-titre" + (classe ? " " + classe : "") }, el("span", { classe: "dymo", texte: t }));
+  const chiffre = (n, mot) => { const t = typeof n === "number" ? entier(n) : n; return el("p", { classe: "wr-chiffre", style: "--l:" + Math.max(4, t.length) }, el("b", { texte: t }), mot ? el("span", { texte: mot }) : null); };
+  const fort = (t) => el("b", { texte: typeof t === "number" ? entier(t) : t }), dit = (...x) => el("p", { classe: "wr-dit" }, x.flat());
+  const image = (x, pal) => el("div", { classe: "wr-image" + (pal ? " pal" : ""), "aria-hidden": "true" }, x);
+
+  // Une texture du jeu, lisible par un canevas ; null si elle manque.
+  const gardees = new Map();
+  const charger = (src) => { if (!gardees.has(src)) gardees.set(src, new Promise((fini) => { const i = new Image(); if (!src.startsWith("/")) i.crossOrigin = "anonymous"; i.onload = () => fini(i); i.onerror = () => { gardees.delete(src); fini(null); }; i.src = src; })); return gardees.get(src); };
+  const texture = (chemin) => charger(textures() + chemin + ".png");
+
+  // Le visage d'une créature, pris dans sa texture ; les autres ont leur œuf.
+  const VISAGES = { enderman: ["enderman/enderman", "enderman/enderman_eyes"], creeper: ["creeper/creeper"], zombie: ["zombie/zombie"], husk: ["zombie/husk"], drowned: ["zombie/drowned"], skeleton: ["skeleton/skeleton"], wither_skeleton: ["skeleton/wither_skeleton"], stray: ["skeleton/stray"], blaze: ["blaze/blaze"], piglin: ["piglin/piglin"], zombified_piglin: ["piglin/zombified_piglin"] };
+  function visage(id) {
+    if (!VISAGES[id]) return imageMc("item/" + id + "_spawn_egg");
+    const c = el("canvas", { width: 8, height: 8 }), g = c.getContext("2d");
+    Promise.all(VISAGES[id].map((x) => texture("entity/" + x))).then((l) => {
+      if (!l[0]) return c.replaceWith(imageMc("item/" + id + "_spawn_egg"));
+      if (id === "enderman") g.drawImage(l[0], 8, 24, 8, 8, 0, 0, 8, 8);   // sa mâchoire, sous le visage
+      for (const i of l) if (i) g.drawImage(i, 8, 8, 8, 8, 0, 0, 8, 8);
+    });
+    return c;
+  }
+
+  function calendrier(r) {
+    const debut = new Date(r.mois + "-01T12:00"), vides = (debut.getDay() + 6) % 7, jours = new Date(debut.getFullYear(), debut.getMonth() + 1, 0).getDate(), max = Math.max(...Object.values(r.jours));
+    return el("div", { classe: "wr-cal" }, ["L", "M", "M", "J", "V", "S", "D"].map((j) => el("small", { texte: j })), Array.from({ length: vides }, () => el("i")), Array.from({ length: jours }, (_, i) => {
+      const s = r.jours[r.mois + "-" + String(i + 1).padStart(2, "0")] || 0;
+      return el("span", { classe: s === max ? "joue max" : s ? "joue" : null, style: s ? "--p:" + Math.round(18 + 82 * s / max) + "%" : null, title: s ? heures(s) : "Personne", texte: String(i + 1) });
+    }));
+  }
+  const plusGrosJour = (jours) => Object.entries(jours).sort((a, b) => b[1] - a[1])[0][0];
+  // L'écran de mort du jeu, avec ses mots.
+  const ecranMort = (nom, tueur) => el("div", { classe: "wr-mort" }, el("strong", { texte: "Vous êtes mort !" }), el("p", { texte: nom + (tueur ? " a été tué par " + tueur : " est mort") }), el("span", { texte: "Réapparaître" }), el("span", { texte: "Écran-titre" }));
+  const parQui = (id) => (id === "player" ? "un joueur" : nomTueur(id, {}));
+
+  let fen = null, donnees = null, pousse = 0;
+  const nom = (u) => { const j = S.joueurs().find((x) => (x.uuid || x.uid || "").toLowerCase() === u); return j ? j.nom.replace(/^\./, "") : null; };
+  const tete = (u) => { const j = S.joueurs().find((x) => (x.uuid || x.uid || "").toLowerCase() === u); return teteDe(j && j.nom, "tete"); };
+  // Connecté : son joueur, s'il a joué ce mois-là.
+  const moi = () => { const p = (C.pseudo() || "").replace(/^\./, "").toLowerCase(); return (p && Object.keys(donnees.joueurs).find((u) => (nom(u) || "").toLowerCase() === p)) || null; };
+  const ensemble = (n, unite) => (unite === "jours" ? n + nb + "jours" : heures(n));
+
+  const cle = (u, i) => { const [titre, texte] = TITRES[donnees.joueurs[u].titre[0]], b = el("button", { type: "button", classe: "wr-cle", style: "--c:var(--cle-" + COULEURS[i % COULEURS.length] + ")", title: "Voir son mois" }, el("i"), tete(u), el("strong", { texte: titre }), el("span", { texte: nom(u) }), el("small", { texte: texte(donnees.joueurs[u].titre[1]) }));
+    b.addEventListener("click", () => ouvrir(u)); return el("li", null, b); };
+  const titres = (r) => Object.keys(r.joueurs).filter((u) => TITRES[(r.joueurs[u].titre || [])[0]]).sort((a, b) => r.joueurs[b].secondes - r.joueurs[a].secondes).slice(0, CLES_VUES);
+  const couverture = (r) => "Votre mois " + deMois(r.mois) + (enCours(r) ? ", jusqu’au " + Number(r.jusqua.slice(8)) : "");
+  const enCours = (r) => new Date(Date.now() - 4 * 36e5).toISOString().slice(0, 7) === r.mois;
+
+  // Les écrans : [texture du mur, contenu, large]. Un écran sans rien à dire n'existe pas.
+  // Un bloc qui fait un vrai mur ; les autres (herbe, torche…) laissent la pierre.
+  const MURS = ["netherrack", "deepslate", "stone", "dirt", "sand", "end_stone", "cobblestone", "andesite", "granite", "diorite", "tuff", "sandstone", "gravel", "obsidian", "basalt", "blackstone", "oak_log", "spruce_log", "birch_log", "clay", "ice", "packed_ice", "terracotta", "soul_sand"];
+  const mur = (bloc, sinon) => "block/" + (bloc && MURS.includes(bloc[0]) ? bloc[0] : sinon);
+  function ecransGroupe(r) {
+    const g = r.groupe, qui = Object.keys(r.joueurs).sort((a, b) => r.joueurs[b].secondes - r.joueurs[a].secondes), n = qui.length, cles = titres(r);
+    const podium = (champ) => el("ol", { classe: "wr-podium" }, qui.filter((u) => r.joueurs[u][champ]).sort((a, b) => r.joueurs[b][champ] - r.joueurs[a][champ]).slice(0, 3).map((u) => el("li", null, tete(u), fort(nom(u)), el("span", { texte: entier(r.joueurs[u][champ]) }))));
+    const debut = [["block/deepslate", () => [el("div", { classe: "wr-tetes", style: "max-width:" + 64 * (n > 5 ? Math.ceil(Math.min(n, 12) / (n > 8 ? 3 : 2)) : 5) + "px" }, qui.slice(0, 12).map(tete)), dymo((S.donnees() || {}).nom, "grand"), dit(couverture(r))]],
+      g.secondes >= 3600 && ["block/moss_block", () => [dymo("Le temps ensemble"), chiffre(heures(g.secondes), n > 1 ? "à " + n + " joueurs" : ""), calendrier(r), dit("Le plus gros jour : ", fort(jourLong(plusGrosJour(r.jours))), ".")]]];
+    const fin = [cles.length > 1 && ["block/spruce_planks", () => [dymo("À chacun sa clé"), el("ul", { classe: "wr-cles" }, cles.map(cle))], true], ["block/stone_bricks", () => carte(r, null)]];
+    const duo = g.duo && nom(g.duo[0]) && nom(g.duo[1]) && ["block/oak_log", () => [dymo("Les inséparables"), el("div", { classe: "wr-duo" }, tete(g.duo[0]), tete(g.duo[1])), chiffre(ensemble(g.duo[2], g.unite), "ensemble"), dit(fort(nom(g.duo[0])), " et ", fort(nom(g.duo[1])))]];
+    if (estPal()) return [...debut,
+      g.captures && [null, () => [dymo("Vos captures"), chiffre(g.captures, "pals"), el("div", { classe: "wr-pals" }, g.especes.slice(0, 24).map(imagePal)), dit("De ", fort(g.especes.length), " espèces.")], true],
+      g.pal && g.pal[1] > 2 && [null, () => [image(imagePal(g.pal[0]), true), dymo("Le chouchou"), chiffre(g.pal[1], nomPal(g.pal[0])), n > 1 && g.pal[3] ? dit("Dont ", fort(g.pal[3]), " pour ", fort(nom(g.pal[2])), ".") : null]],
+      g.boss && [null, () => [image(imageUiPal("ui-palworld?sorte=ennemi&n=strong"), true), dymo("Vos boss"), chiffre(g.boss, "vaincus"), n > 1 && g.chasseur ? dit("Dont ", fort(g.chasseur[1]), " pour ", fort(nom(g.chasseur[0])), ".") : null]], duo, ...fin].filter(Boolean);
+    return [...debut,
+      g.blocs > 99 && [mur(g.bloc, "stone"), () => [dymo("Ce que vous avez creusé"), chiffre(g.blocs, "blocs"), dit("Surtout : ", fort(nomObjet(g.bloc[0])), ", ", entier(g.bloc[1]), "."), n > 1 ? podium("blocs") : null]],
+      g.creature && g.creatures > 19 && ["block/end_stone", () => [image(visage(g.creature[0])), dymo("Vos victimes"), chiffre(g.creatures, "créatures"), dit("Surtout : ", fort(nomTueur(g.creature[0], {})), ", ", entier(g.creature[1]), n > 1 ? [", dont ", entier(g.creature[3]), " pour ", fort(nom(g.creature[2]))] : null, ".")]],
+      g.mort && ["block/soul_sand", () => [dymo(entier(g.morts) + nb + (g.morts > 1 ? "morts" : "mort")), ecranMort(nom(g.mort[0]), g.mort[2] && parQui(g.mort[2])), n > 1 ? dit("Dont ", fort(g.mort[1]), " pour ", fort(nom(g.mort[0])), g.mort[3] > 1 ? [", ", fort(g.mort[3]), " fois par ", parQui(g.mort[2])] : null, ".") : null]], duo, ...fin].filter(Boolean);
+  }
+  function ecransJoueur(r, u) {
+    const j = r.joueurs[u], toi = u === moi(), a = (x, y) => (toi ? x : y), cible = j.pote && nom(j.pote[0]);
+    const debut = [["block/deepslate", () => [el("div", { classe: "wr-duo" }, tete(u)), dymo(nom(u), "grand"), dit(couverture(r).replace("Votre", a("Ton", "Son")))]],
+      j.jour && ["block/moss_block", () => [dymo(a("Ta", "Sa") + " plus grosse journée"), chiffre(heures(j.jour[1]), jourLong(j.jour[0])), dit("Sur ", fort(heures(j.secondes)), " dans le mois.")]]];
+    const pote = cible && ["block/oak_log", () => [dymo(a("Ton", "Son") + " meilleur pote"), el("div", { classe: "wr-duo" }, tete(u), tete(j.pote[0])), chiffre(ensemble(j.pote[1], r.groupe.unite), "avec " + cible)]], fin = ["block/stone_bricks", () => carte(r, u)];
+    if (estPal()) return [...debut, j.pal && [null, () => [image(imagePal(j.pal[0]), true), dymo(a("Ton", "Son") + " pal"), chiffre(j.pal[1], nomPal(j.pal[0])), dit("Sur ", fort(j.captures), " captures.")]], pote, fin].filter(Boolean);
+    return [...debut,
+      j.bloc && [mur(j.bloc, "stone"), () => [image(icone(j.bloc[0], el("span"))), dymo(a("Ton", "Son") + " bloc"), chiffre(j.bloc[1], nomObjet(j.bloc[0])), dit("Sur ", fort(j.blocs), " blocs minés.")]],
+      j.creature && ["block/end_stone", () => [image(visage(j.creature[0])), dymo(a("Ta", "Sa") + " victime"), chiffre(j.creature[1], nomTueur(j.creature[0], {})), dit("Sur ", fort(j.creatures), " créatures tuées.")]], pote,
+      j.morts && ["block/soul_sand", () => [dymo(entier(j.morts) + nb + (j.morts > 1 ? "morts" : "mort")), ecranMort(nom(u), j.tueur && parQui(j.tueur[0])), j.tueur && j.tueur[1] > 1 ? dit(fort(j.tueur[1]), " fois par ", parQui(j.tueur[0]), ".") : null]], fin].filter(Boolean);
+  }
+
+  // Le dernier écran est l'image à envoyer elle-même : ce qu'on voit est ce qu'on enregistre.
+  const LARGE = 1080, HAUT = 1350;
+  function carte(r, u) {
+    const c = el("canvas", { classe: "wr-carte", width: LARGE, height: HAUT, role: "img", "aria-label": "Le récap en image" }), b = el("button", { type: "button", classe: "bouton principal", texte: matchMedia("(pointer: coarse)").matches ? "Partager l’image" : "Enregistrer l’image", disabled: true });
+    let fichier = null;
+    dessinerCarte(c, r, u).then(() => c.toBlob((x) => { if (!x) return; fichier = new File([x], "recap-" + r.mois + ".png", { type: "image/png" }); b.disabled = false; }, "image/png")).catch((e) => console.error("récap", e));
+    b.addEventListener("click", () => {
+      if (matchMedia("(pointer: coarse)").matches && navigator.canShare && navigator.canShare({ files: [fichier] })) return void navigator.share({ files: [fichier] }).catch(() => {});
+      const a = el("a", { href: URL.createObjectURL(fichier), download: fichier.name });
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    });
+    return [c, b];
+  }
+  async function dessinerCarte(c, r, u) {
+    const g = c.getContext("2d"), pal = estPal(), j = u && r.joueurs[u], x = j || r.groupe, encre = "#141210", clair = "#f4f1ea", police = "Archivo, \"Segoe UI\", sans-serif";
+    const ecrire = (t, X, Y, taille, couleur, graisse, large) => { g.font = (graisse || 800) + " " + taille + "px " + police; while (large && g.measureText(t).width > large && taille > 18) g.font = (graisse || 800) + " " + --taille + "px " + police; g.fillStyle = couleur || clair; g.fillText(t, X, Y); return g.measureText(t).width; };
+    const src = (i) => i.src.replace(location.origin, ""), icones = pal ? (n) => src(imageUiPal(n)) : (n) => textures() + "item/" + n + ".png";
+    const lignes = pal ? [r.groupe.secondes >= 3600 && [icones("ui-palworld?sorte=atelier&n=Clock01_Wall_Iron"), j ? "Temps de jeu" : "Ensemble", heures(x.secondes)], [icones("objet-palworld?id=PalSphere"), "Captures", entier(x.captures)],
+      [icones("objet-palworld?id=Consume_TechnologyBook_G1"), j ? "Nouvelles espèces" : "Espèces", entier(j ? x.especes : x.especes.length)], [icones("ui-palworld?sorte=ennemi&n=strong"), "Boss", entier(x.boss)]].filter(Boolean)
+      : [[icones("clock_00"), j ? "Temps de jeu" : "Ensemble", heures(x.secondes)], [icones("diamond_pickaxe"), "Blocs minés", entier(x.blocs)], [icones("diamond_sword"), "Créatures", entier(x.creatures)], [src(imageWiki("Skeleton_Skull")), "Morts", entier(x.morts)], [icones("elytra"), "Distance", entier(x.km) + nb + "km"], [icones("brick"), "Blocs posés", entier(x.poses)]];
+    const qui = j ? [u] : Object.keys(r.joueurs).sort((a, b) => r.joueurs[b].secondes - r.joueurs[a].secondes).slice(0, 10), titre = j && TITRES[(j.titre || [])[0]];
+    const [fond, imgs, tetes] = await Promise.all([pal ? charger("/api/carte-palworld?z=0&x=0&y=0") : texture(mur(x.bloc, "deepslate")), Promise.all(lignes.map((l) => charger(l[0]))), Promise.all(qui.map((v) => charger(src(tete(v).querySelector("img"))))), document.fonts && document.fonts.load("800 60px Archivo").catch(() => null)]);
+    // Le mur autour, le trou au milieu.
+    g.imageSmoothingEnabled = false; g.fillStyle = "#26231f"; g.fillRect(0, 0, LARGE, HAUT);
+    const T = 90;
+    if (fond && pal) { g.imageSmoothingEnabled = true; g.drawImage(fond, (LARGE - HAUT) / 2, 0, HAUT, HAUT); g.fillStyle = "rgba(16, 20, 26, .72)"; g.fillRect(0, 0, LARGE, HAUT); }
+    else for (let X = 0; X * T < LARGE; X++) for (let Y = 0; Y * T < HAUT; Y++) {
+      const bord = Math.min(X, LARGE / T - 1 - X, Y, HAUT / T - 1 - Y), trou = bord > 0 || (bord === 0 && hasard(X, Y, 5) < .22 && X % 11 && Y % 14);
+      if (fond) g.drawImage(fond, 0, 0, 16, 16, X * T, Y * T, T, T);
+      g.fillStyle = "rgba(14, 12, 11, " + (trou ? .88 : .1 + hasard(X, Y, 7) * .16) + ")"; g.fillRect(X * T, Y * T, T, T);
+    }
+    if (pal) { g.lineWidth = 12; g.strokeStyle = "#3a3632"; g.strokeRect(6, 6, LARGE - 12, HAUT - 12); }
+    const M = 140, L = LARGE - 2 * M;
+    g.textBaseline = "alphabetic";
+    let y = 150;
+    if (j) {
+      // Sa clé, en grand.
+      const h = 470; g.fillStyle = COULEURS_FIXES[Math.max(0, titres(r).indexOf(u)) % COULEURS_FIXES.length];
+      g.beginPath(); g.moveTo(M, y + 70); g.lineTo(LARGE / 2, y); g.lineTo(LARGE - M, y + 70); g.lineTo(LARGE - M, y + h); g.lineTo(M, y + h); g.fill();
+      g.beginPath(); g.arc(LARGE / 2, y + 62, 20, 0, 7); g.fillStyle = "#1a1613"; g.fill(); g.lineWidth = 8; g.strokeStyle = clair; g.stroke();
+      if (tetes[0]) { g.imageSmoothingEnabled = pal; g.drawImage(tetes[0], M + 50, y + 150, 250, 250); }
+      const X = M + 340, l = L - 390; ecrire(titre ? titre[0] : nom(u), X, y + 236, 60, encre, 800, l); if (titre) { ecrire(nom(u), X, y + 300, 42, encre, 600, l); ecrire(titre[1](j.titre[1]), X, y + 356, 34, encre, 500, l); }
+      y += h + 60; ecrire((S.donnees() || {}).nom || "", M, y + 20, 40, clair, 700, L); ecrire(majuscule(nomMois(r.mois)) + " " + r.mois.slice(0, 4), M, y + 72, 32, "#b9b2a6", 500); y += 130;
+    } else { ecrire((S.donnees() || {}).nom || "", M, y + 90, 84, clair, 800, L); ecrire(majuscule(nomMois(r.mois)) + " " + r.mois.slice(0, 4), M, y + 150, 40, "#b9b2a6", 500); y += 260; }
+    const rangs = Math.ceil(lignes.length / 2), pas = j ? (rangs < 3 ? 170 : 120) : 215;
+    lignes.forEach(([, quoi, combien], i) => {
+      const X = M + (i % 2) * (L / 2), Y = y + Math.floor(i / 2) * pas, t = j ? 76 : 104, im = imgs[i];
+      if (im) { const e = Math.min(t / im.naturalWidth, t / im.naturalHeight); g.imageSmoothingEnabled = pal || im.naturalWidth > 64; g.drawImage(im, X + (t - im.naturalWidth * e) / 2, Y + (t - im.naturalHeight * e) / 2, im.naturalWidth * e, im.naturalHeight * e); }
+      ecrire(quoi, X + t + 24, Y + t * .32, j ? 28 : 34, "#b9b2a6", 500, L / 2 - t - 30); ecrire(combien, X + t + 24, Y + t * .92, j ? 46 : 56, clair, 800, L / 2 - t - 30);
+    });
+    if (!j) tetes.forEach((im, i) => { if (im) { g.imageSmoothingEnabled = pal; g.drawImage(im, M + i * 80, HAUT - 230, 70, 70); } });
+  }
+  const COULEURS_FIXES = COULEURS.map((x) => getComputedStyle(document.documentElement).getPropertyValue("--cle-" + x).trim());
+
+  // Toujours le même nombre pour une même case, entre 0 et 1.
+  const hasard = (x, y, k) => { let v = Math.imul(x * 374761393 + y * 668265263 + k * 974711, 1274126177); v ^= v >>> 13; return ((Math.imul(v, 1103515245) >>> 8) & 1023) / 1023; };
+
+  // qui : null pour le groupe, sinon un joueur. Minecraft : chaque écran est un mur où l'on a creusé la place du texte ; avancer casse le mur.
+  function ouvrir(qui) {
+    if (!fen) {
+      fen = el("dialog", { classe: "wr" }); document.body.append(fen);
+      fen.addEventListener("close", () => { fen.replaceChildren(); fen.aller = null; });
+      fen.addEventListener("keydown", (e) => { if (fen.aller && (e.key === "ArrowRight" || (e.key === " " && e.target === fen))) fen.aller(1); if (fen.aller && e.key === "ArrowLeft") fen.aller(-1); });
+      addEventListener("resize", () => { if (fen.open && fen.peindre) fen.peindre(); });
+    }
+    const pal = estPal(), liste = qui ? ecransJoueur(donnees, qui) : ecransGroupe(donnees), autre = qui || moi(), numero = ++pousse;
+    let n = 0, bloc = null;
+    fen.setAttribute("aria-label", "Le récap " + deMois(donnees.mois)); fen.classList.toggle("wr-pal", pal);
+    const paroi = el("canvas", { classe: "wr-mur", "aria-hidden": "true" }), casse = el("canvas", { classe: "wr-casse", "aria-hidden": "true" }), scene = el("div", { classe: "wr-scene", "aria-live": "polite" }), segments = el("div", { classe: "wr-segments", "aria-hidden": "true" }, liste.map(() => el("i")));
+    const bouton = (classe, nomme, faire) => { const b = el("button", { type: "button", classe, "aria-label": nomme }); b.addEventListener("click", faire); return b; };
+    const avant = bouton("wr-cote g", "Précédent", () => aller(-1)), apres = bouton("wr-cote d", "Suivant", () => aller(1)), fermer = bouton("bouton voile", null, () => fen.close());
+    fermer.textContent = "Fermer";
+    const onglets = autre && el("div", { classe: "sous-onglets", role: "tablist", "aria-label": "Récap" }, [[null, "Le groupe"], [autre, autre === moi() ? "Toi" : nom(autre)]].map(([v, t]) => { const b = el("button", { type: "button", role: "tab", "aria-selected": String(v === qui), texte: t }); b.addEventListener("click", () => { if (v !== qui) ouvrir(v); }); return b; }));
+    fen.replaceChildren(...[pal && el("div", { classe: "wr-fond", "aria-hidden": "true" }, [0, 1].flatMap((y) => [0, 1].map((x) => imageUiPal("carte-palworld?z=1&x=" + x + "&y=" + y)))), paroi, avant, apres, scene, casse, el("div", { classe: "wr-haut" }, segments, el("div", { classe: "wr-barre" }, onglets || null, fermer))].filter(Boolean));
+    if (!fen.open) fen.showModal();
+    fen.focus();
+
+    const ombre = (g, x, y, a) => { g.drawImage(bloc, 0, 0, 16, 16, x * 16, y * 16, 16, 16); g.fillStyle = "rgba(14, 12, 11, " + a + ")"; g.fillRect(x * 16, y * 16, 16, 16); };
+    function peindre() {
+      if (!bloc || !scene.firstChild) return;
+      const T = innerWidth < 720 ? 40 : 64, c = Math.ceil(innerWidth / T), l = Math.ceil(innerHeight / T), g = paroi.getContext("2d"), b = scene.firstChild.getBoundingClientRect();
+      paroi.width = c * 16; paroi.height = l * 16; paroi.style.cssText = "width:" + c * T + "px;height:" + l * T + "px";
+      const x0 = Math.floor((b.left - T * .4) / T), x1 = Math.ceil((b.right + T * .4) / T) - 1, y0 = Math.max(1, Math.floor((b.top - T * .3) / T)), y1 = Math.ceil((b.bottom + T * .3) / T) - 1;
+      const loin = (x, y) => Math.max(x0 - x, x - x1, 0) + Math.max(y0 - y, y - y1, 0), creux = (x, y) => { const d = loin(x, y); return !d || (d === 1 && hasard(x, y, n) < .55); };
+      for (let y = 0; y < l; y++) for (let x = 0; x < c; x++) {
+        const trou = creux(x, y);
+        ombre(g, x, y, trou ? .86 : .16 + hasard(x, y, 7) * .16);
+        if (trou) { g.fillStyle = "rgba(0, 0, 0, .5)"; if (!creux(x, y - 1)) g.fillRect(x * 16, y * 16, 16, 4); if (!creux(x - 1, y)) g.fillRect(x * 16, y * 16, 2, 16); }
+      }
+    }
+    function casser(faire) {
+      if (!bloc || calme()) return faire();
+      casse.width = paroi.width; casse.height = paroi.height; casse.style.cssText = paroi.style.cssText;
+      const g = casse.getContext("2d"), c = casse.width / 16, l = casse.height / 16, cases = [];
+      for (let y = 0; y < l; y++) for (let x = 0; x < c; x++) { ombre(g, x, y, .16 + hasard(x, y, 7) * .16); cases.push([x, y, Math.hypot(x - c / 2, y - l / 2) / Math.hypot(c / 2, l / 2) * 330 + hasard(x, y, 3) * 160]); }
+      cases.sort((a, b) => a[2] - b[2]); faire();
+      const t0 = performance.now(), tour = casse.tour = (casse.tour || 0) + 1;
+      requestAnimationFrame(function pas(t) { if (casse.tour !== tour) return; while (cases.length && t - t0 > cases[0][2]) { const [x, y] = cases.shift(); g.clearRect(x * 16, y * 16, 16, 16); } if (cases.length) requestAnimationFrame(pas); else casse.width = 0; });
+    }
+    function montrer() {
+      const [chemin, contenu, large] = liste[n], ici = n;
+      scene.replaceChildren(el("div", { classe: "wr-dedans" + (large ? " large" : "") }, contenu()));
+      [...segments.children].forEach((s, i) => s.classList.toggle("fait", i <= n)); avant.disabled = !n;
+      if (!pal) texture(chemin).then((i) => { if (numero !== pousse || ici !== n) return; bloc = i; peindre(); if (document.fonts) document.fonts.ready.then(() => { if (numero === pousse && ici === n) peindre(); }); });
+    }
+    function aller(p) { const v = n + p; if (v < 0) return; if (v >= liste.length) return fen.close(); const faire = () => { n = v; montrer(); }; if (p > 0) casser(faire); else faire(); }
+    fen.aller = aller; fen.peindre = pal ? null : peindre;
+    if (!pal) for (const [t] of liste) texture(t);
+    montrer();
+  }
+
+  // L'entrée sur la page. mois : ce que /api/semaine propose de raconter ; rien : pas de bande.
+  S.montrerRecap = (mois) => {
+    bande.hidden = !mois;
+    if (!mois || bande.dataset.mois === mois + estPal()) return;
+    bande.dataset.mois = mois + estPal();
+    bande.style.backgroundImage = "linear-gradient(rgba(14, 12, 11, .3), rgba(14, 12, 11, .3)), url(" + (estPal() ? "/api/carte-palworld?z=0&x=0&y=0" : textures() + "block/moss_block.png") + ")";
+    bande.replaceChildren(el("span", { classe: "dymo", texte: "Le récap " + deMois(mois) }), el("span", { classe: "bouton voile", texte: "Ouvrir" }));
+  };
+  bande.addEventListener("click", async () => {
+    const mois = bande.dataset.mois.slice(0, 7), b = bande.querySelector(".bouton");
+    if (b.classList.contains("charge")) return;
+    b.classList.add("charge");
+    try {
+      const [r] = await Promise.all([S.lire("recap", "&mois=" + mois), langue().catch(() => null)]);
+      r.joueurs = Object.fromEntries(Object.entries(r.joueurs).map(([u, j]) => [u.toLowerCase(), { ...j, pote: j.pote && [j.pote[0].toLowerCase(), j.pote[1]] }]).filter(([u]) => nom(u)));
+      for (const [k, i] of [["duo", 0], ["duo", 1], ["mort", 0], ["creature", 2], ["pal", 2], ["chasseur", 0]]) if (r.groupe[k]) r.groupe[k][i] = r.groupe[k][i].toLowerCase();
+      donnees = r; ouvrir(null);
+    } catch (e) { C.dire("Le récap ne se lit pas pour l’instant. Réessaie dans un moment.", true); } finally { b.classList.remove("charge"); }
+  });
+  S.outils.quandRecap();
+})();
+</script>

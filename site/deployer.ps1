@@ -104,6 +104,7 @@ try {
         -F "mods.html=@$ici\mods.html;type=text/plain" `
         -F "poste.html=@$ici\poste.html;type=text/plain" `
         -F "consoles.html=@$ici\consoles.html;type=text/plain" `
+        -F "wrapped.html=@$ici\wrapped.html;type=text/plain" `
         -F "utilitaire.html=@$ici\utilitaire.html;type=text/plain" `
         -F "utilitaire-palworld.json=@$ici\utilitaire-palworld.json;type=text/plain" `
         -F "utilitaire-palworld-carte.json=@$ici\utilitaire-palworld-carte.json;type=text/plain" `

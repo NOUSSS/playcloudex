@@ -33,7 +33,7 @@ lent() { titre="$1"; if touche "$2"; then shift 2; groupe "$titre" "$@"; else gr
 
 syntaxe() {
   set -e
-  for f in app/src/worker/cloudex-serveurs.js app/src/worker/canal.js app/src/worker/regions.js app/src/worker/blocs.js app/src/worker/semaine.js app/src/worker/palworld.js app/src/worker/palworld-donnees.js \
+  for f in app/src/worker/cloudex-serveurs.js app/src/worker/canal.js app/src/worker/regions.js app/src/worker/blocs.js app/src/worker/semaine.js app/src/worker/recap.js app/src/worker/palworld.js app/src/worker/palworld-donnees.js \
            app/src/worker/mcp.js app/src/worker/mcp-outils.js app/src/worker/mcp-monde.js app/src/worker/mcp-mots.js \
            app/src/worker/mcp-agents.js app/src/worker/mcp-images.js app/src/worker/commun.js app/src/worker/rapports.js \
            app/src/coop/coop.js site/worker.js site/pack.js app/src/navigateur/hote-factice.js app/src/navigateur/servir.mjs; do
@@ -45,7 +45,7 @@ syntaxe() {
   try { if (m) JSON.parse(m[1]); else if (l && !l.startsWith("//")) throw 0; } catch (e) { console.error("palworld-donnees.js, bloc " + (i + 1) + " : autre chose que des données"); process.exit(1); }
   })' "$D/app/src/worker/palworld-donnees.js"
   node "$ICI/scripts-des-pages.mjs" "$D/app/ui/index.html" "$D/site/index.html" "$D/site/liste.html" "$D/site/serveur.html" "$D/site/utilitaire.html" \
-    "$D/site/pilote.html" "$D/site/joueurs.html" "$D/site/gestion.html" "$D/site/mods.html" "$D/site/poste.html" "$D/site/consoles.html"
+    "$D/site/pilote.html" "$D/site/joueurs.html" "$D/site/gestion.html" "$D/site/mods.html" "$D/site/poste.html" "$D/site/consoles.html" "$D/site/wrapped.html"
 }
 csharp5() { python3 "$ICI/verif-csharp5.py" "$D/app/src" && node "$ICI/verif-attentes.mjs" "$D/app/src" && node "$ICI/verif-gardes.mjs" "$D"; }
 

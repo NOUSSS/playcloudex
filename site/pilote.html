@@ -723,7 +723,7 @@
     pcsLus();
     relier();
   }
-  window.Cloudex = { page, surCompte: (f) => surCompte.push(f), actions: ACTIONS, surRefus, refuser, avisRefus, ordre: ordreA, enMaj, garder: () => { gardee = true; }, ctx, redessiner, fenetre, dire, LOGOS, avecLogos, el, poster, telephone, chemin, formPhrase, objet, PHRASE, APPAREIL };
+  window.Cloudex = { pseudo: pseudoIci, page, surCompte: (f) => surCompte.push(f), actions: ACTIONS, surRefus, refuser, avisRefus, ordre: ordreA, enMaj, garder: () => { gardee = true; }, ctx, redessiner, fenetre, dire, LOGOS, avecLogos, el, poster, telephone, chemin, formPhrase, objet, PHRASE, APPAREIL };
   // Après les autres morceaux : leurs pages sont déjà inscrites. « interactive » passe avant le premier affichage.
   document.addEventListener("readystatechange", ouvrirDeMemoire, { once: true });
   // La page lue en entier : le ticket ne sert qu'une fois, et un morceau manquant (SECOURS, worker.js) la recharge avant.

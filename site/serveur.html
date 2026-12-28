@@ -1076,6 +1076,8 @@
     </section>
   </div>
 
+  <button type="button" id="recap" hidden></button>
+
   <section id="faits" aria-labelledby="titreFaits">
     <div class="titre"><h2 id="titreFaits">À retenir</h2></div>
     <ul class="faits" id="listeFaits"></ul>
@@ -1312,6 +1314,7 @@
     if (estPvp()) { squelettesPvp(); return; }
     const n = Math.min(combien("joueurs", 4), JOUEURS_VUS), vide = $("joueursVide"), faits = Array.isArray(forme.faits) ? forme.faits : [84, 84, 84];
     $("semaine").hidden = forme.semaine === false;
+    dessinerRecap(forme.recap);
     $("semaine").replaceChildren(el("div", { classe: "squelette" }, el("h2", { texte: "Cette semaine" }), el("p", { classe: "chiffre" }, barre("70px")), el("p", { classe: "sous" }, barre("90px"))), el("ol", { classe: "sem-jours squelette", "aria-hidden": "true" }, fois(7, () => el("li", null, el("span", { classe: "sem-pile" }), el("small", null, barre("20px"))))));
     $("faits").hidden = !faits.length;
     $("listeFaits").replaceChildren(...faits.map((h) => el("li", { classe: "squelette", "aria-hidden": "true", style: "height:" + h + "px" }, el("span", { classe: "illus" }), el("p", { style: "flex:1" }, barre("80%"), el("time", null, barre("40%"))))));
@@ -1770,6 +1773,7 @@
     if (estPvp() || semaine === null || !joueurs || joueurs.erreur) return;
     const t = $("semaine");
     t.hidden = $("faits").hidden = !semaine;
+    dessinerRecap(semaine && semaine.recap);
     if (t.hidden) { retenir("semaine", false); retenir("faits", []); return; }
     retenir("semaine", true);
     const jours = semaine.jours.map((j) => ({ jour: j.jour, qui: presentsDu(j) })), qui = new Set(jours.flatMap((j) => j.qui.map(([x]) => x.uuid)));
@@ -1787,6 +1791,10 @@
     majEnfants($("listeFaits"), faits.map((f) => { const [img, texte, le] = phraseFait(f); return el("li", null, illustration(img), el("p", null, nomFort(parUuidPage(f.u).nom, nom(parUuidPage(f.u))), " " + texte, el("time", { texte: le }))); }));
     if ($("page").offsetParent) retenir("faits", [...$("listeFaits").children].map((x) => x.offsetHeight));
   }
+
+  // La bande du récap du mois (wrapped.html, chargé après). Un cloud d'avant ne propose rien.
+  let moisRecap = null;
+  function dessinerRecap(mois) { moisRecap = mois || null; retenir("recap", moisRecap); if (window.CloudexServeur && window.CloudexServeur.montrerRecap) window.CloudexServeur.montrerRecap(moisRecap); }
 
   const FAITS_VUS = 3;
   const PREMIERS = { ender_dragon: ["dragon_head", "a tué son premier dragon de l’Ender"], wither: ["nether_star", "a tué son premier Wither"], warden: ["sculk_catalyst", "a tué son premier Warden"], elder_guardian: ["sponge", "a tué son premier ancien gardien"] };
@@ -4173,7 +4181,7 @@
     const adresse = adresseUtilitaire();
     for (const a of document.querySelectorAll("a.util")) { a.hidden = !adresse; if (adresse) a.href = adresse; }
   }
-  window.CloudexServeur = { id: ID, cestMoi, adresse: ADRESSE, sur: !!META.dataset.adresse, lire, donnees: () => d, pvp: estPvp, version: () => (d && d.mods && d.mods.minecraft) || (joueurs && joueurs.monde && joueurs.monde.version) || null, utilitaire: adresseUtilitaire, mondeLu: () => !!d && (jeuAttendu() !== "minecraft" || !!joueurs), relire: () => rafraichir(), joueurs: () => (joueurs && joueurs.joueurs) || [], tete, ilYa, adresses: (code) => lireAdresses(code), console: () => (adresses && adresses.console) || null, brancher: dansAppli,
+  window.CloudexServeur = { outils: { el, teteDe, heures, entier, nb, imageMc, imageWiki, imageUiPal, imagePal, icone, nomObjet, nomTueur, nomPal, langue: chargerLangue, textures: () => MCASSET + versionMc() + "/assets/minecraft/textures/", quandRecap: () => dessinerRecap(moisRecap) }, id: ID, cestMoi, adresse: ADRESSE, sur: !!META.dataset.adresse, lire, donnees: () => d, pvp: estPvp, version: () => (d && d.mods && d.mods.minecraft) || (joueurs && joueurs.monde && joueurs.monde.version) || null, utilitaire: adresseUtilitaire, mondeLu: () => !!d && (jeuAttendu() !== "minecraft" || !!joueurs), relire: () => rafraichir(), joueurs: () => (joueurs && joueurs.joueurs) || [], tete, ilYa, adresses: (code) => lireAdresses(code), console: () => (adresses && adresses.console) || null, brancher: dansAppli,
     avatarPal: (pseudo) => { const j = joueurNomme(pseudo); return j && j.meilleurs && j.meilleurs[0] ? avatarPal(j).src : null; } };
   function dansAppli(appli) {
     const clic = (cible) => appli({ cloudex: "clic", cible });
