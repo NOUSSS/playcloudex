@@ -85,6 +85,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
     volatile String code;
     Fermes fermes;
     Ia ia;
+    Journal journal;
 
     @Override
     public void onEnable() {
@@ -101,14 +102,14 @@ public final class Cloudex extends JavaPlugin implements Listener {
         // Inventaires en direct : aussi toutes les minutes (objets ramassés sans ouvrir d'inventaire).
         if (pret()) getServer().getScheduler().runTaskTimer(this, () -> { for (Player j : getServer().getOnlinePlayers()) inventaireBientot(j); }, 1200L, 1200L);
         if (pret()) getLogger().info("Repères de « " + nom + " » disponibles en jeu (/reperes).");
-        if (pret()) { fermes = new Fermes(this); fermes.demarrer(); ia = new Ia(this); ia.demarrer(); }
+        if (pret()) { fermes = new Fermes(this); fermes.demarrer(); ia = new Ia(this); ia.demarrer(); journal = new Journal(this); journal.demarrer(); }
         // L'appli attend cette ligne avant d'ouvrir le serveur à Internet (connexion directe).
         if (pret()) getLogger().info("Garde de la connexion directe active.");
         else getLogger().info("Lancé sans l'appli Cloudex : /reperes ne sait pas où lire les repères.");
     }
 
     @Override
-    public void onDisable() { if (ia != null) ia.arreter(); }
+    public void onDisable() { if (ia != null) ia.arreter(); if (journal != null) journal.arreter(); }
 
     // Une liste de repères à jour (réponse du Worker) : les fermes la suivent.
     void reperesChanges(JsonObject r) {

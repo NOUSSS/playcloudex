@@ -34,6 +34,7 @@
 - `morts.json` se met à jour avant chaque ménage. Les morts d'une partie abandonnée par un retour restent.
 - `<id>/releves/AAAA-MM.json` (`releverJours`) : compteurs des joueurs, jamais effacés, un par jour de jeu, plus avant
   et après un retour (`r`). `j` : tous au premier relevé du mois, puis ceux qui changent (0 : disparu ; joueur `null` : absent).
+- `<id>/blocs`, `presences` et `journal` : gardés aussi pour toujours, jamais par `/public/` (formats : `blocs.js`, `noterPresents`, `Journal.java`).
 - Carte : un chunk pré-généré que personne n'a vu n'est pas dessiné (`filtrePregen`) ; ni villages
   ni portails trouvés tout seuls, seulement les repères ajoutés.
 - `carte.wasm` (dessin de la carte) vient de `carte/construire.sh` : le commiter dans la même PR. Il ne relit que ses propres PNG : si leur format ou le dessin change, changer aussi `tuiles/v2` (`cleTuile`)
