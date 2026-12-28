@@ -279,7 +279,7 @@
     // La liste de la page publique, sans rien à y changer.
     function venus(l, note, geste, seul) {
       const vus = cherches(l);
-      return el("section", {}, el("div", { class: "jo-haut" }, el("h2", { texte: "Déjà venus" }), !seul && inviter, geste), note && el("small", { texte: note }), l.length > 12 && cherche,
+      return el("section", {}, el("div", { class: "jo-haut" }, el("h2", { texte: "Déjà venus" }), !seul && inviter, geste), note && l.length > 0 && el("small", { texte: note }), l.length > 12 && cherche,
         vus.length ? el("ul", {}, vus.map(simple)) : el("small", { texte: terme ? "Aucun joueur de ce nom." : "Personne pour l’instant." }));
     }
     const cherche = el("input", { class: "jo-cherche", type: "search", "aria-label": "Chercher un joueur", placeholder: "Chercher un joueur", autocomplete: "off" });

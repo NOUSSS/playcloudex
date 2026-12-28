@@ -372,7 +372,7 @@ static class EssaiOptimisation
         mettre("moi", Activator.CreateInstance(T("Moi")));
         mettre("options", Activator.CreateInstance(T("Options"), new object[] { new[] { "x" } }));
         mettre("ordres", null);   // LesOrdres les range
-        mettre("prochainSignalAcces", DateTime.MaxValue);   // il cherche le pseudo sur ce PC
+        mettre("accesEnCours", true);   // SignalerConnexion ne part pas : il cherche le pseudo sur ce PC
 
         var libre = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
         libre.Start();

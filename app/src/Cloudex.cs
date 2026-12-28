@@ -1331,6 +1331,7 @@ namespace Cloudex
         bool migration;                         // installation d'avant les codes : on récupère le code de son serveur
         bool migrationEnCours, autresEnCours, autoLance;
         DateTime prochaineMigration, prochainesInfos, autresLus, prochainSignalAcces;
+        int serveursSignales;   // combien l'ont été au dernier SignalerConnexion
         bool accesEnCours;                                              // l'appli se signale au cloud (qui peut entrer)
         readonly HashSet<string> demandesVues = new HashSet<string>();  // demandes d'entrée déjà signalées
         readonly Dictionary<string, object> etatsAutres = new Dictionary<string, object>();   // id → résumé (liste des serveurs)
@@ -3665,6 +3666,7 @@ namespace Cloudex
             if (accesEnCours || apercu) return;
             accesEnCours = true;
             prochainSignalAcces = DateTime.Now.AddMinutes(5);
+            serveursSignales = MesServeurs.Liste.Count;
             try
             {
                 string lu = await Task.Run(() => PseudoMinecraft.Trouver()), avant = moi.Pseudo;
@@ -4057,7 +4059,7 @@ namespace Cloudex
             CederAuJeu(t);
             if (migration && t >= prochaineMigration) MigrerConnexion();
             if (AutresARelire(t)) SonderAutres();
-            if (t >= prochainSignalAcces) SignalerConnexion();
+            if (t >= prochainSignalAcces || MesServeurs.Liste.Count != serveursSignales) SignalerConnexion();   // un serveur neuf : tout de suite, le site demande au cloud ce que ce compte y peut
             SuivreCanal(t);
             SuivreRelier(t);
             if (moi.Phrase != null && !PhraseRemplacee && !CompteEnCours && (t >= prochainCompte || SignatureCodes() != codesCompte)) SynchroCompte();

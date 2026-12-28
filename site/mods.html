@@ -156,7 +156,9 @@
       surveiller();
       const c = cle(y);
       if (c === cleEtat || enCours) return;
-      cleEtat = c; N = N && Object.assign(N, { garde: true }); lire();   // démarré, arrêté, chez un autre
+      cleEtat = c; N = N && Object.assign(N, { garde: true });
+      if (!S) { erreur = ""; dessiner(); }
+      lire();   // démarré, arrêté, chez un autre
     });
     dessiner(); lire();
   }
@@ -165,7 +167,8 @@
   function dessiner() {
     if (!S) {
       zones = null;
-      racine.replaceChildren(erreur ? el("div", { class: "pl-vide" }, el("p", { texte: erreur }), el("button", { type: "button", class: "pl-bouton", texte: "Réessayer", clic: () => { erreur = ""; dessiner(); lire(); } }))
+      const la = () => { const p = Cloudex.ctx().pc; return !!p && p.ouvert; };
+      racine.replaceChildren(erreur && !la() ? el("div", { class: "pl-vide" }, Cloudex.reveil({ la, nom: ctx.pc && ctx.pc.nom })) : erreur ? el("div", { class: "pl-vide" }, el("p", { texte: erreur }), el("button", { type: "button", class: "pl-bouton", texte: "Réessayer", clic: () => { erreur = ""; dessiner(); lire(); } }))
         : el("div", { class: "md", "aria-busy": "true" }, el("section", {}, el("h2", { texte: "Logiciel" }), el("div", { class: "md-types" }, Object.keys(TYPES).map((t) => el("button", { type: "button", class: "md-type", disabled: true }, el("img", { src: LOGOS[t], alt: "" }), el("span", {}, el("b", { texte: TYPES[t][0] }), el("small", { texte: TYPES[t][1] })))))),
           el("section", {}, el("h2", { texte: "Installés" }), el("div", { class: "md-liste" }, vides(4)))));
       return;

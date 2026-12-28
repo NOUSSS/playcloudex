@@ -5,7 +5,8 @@
 const [depot, date] = process.argv.slice(2);
 // Durée permise au plus long de ses jobs, en secondes ; l'attente d'une machine n'y est pas. Les bancs que les
 // publications relancent ne comptent que dans verifier.yml.
-const LIMITES = { "verifier.yml": 75, "version.yml": 290, "publier-appli.yml": 90 };
+const LIMITES = { "verifier.yml": 75, "version.yml": 290, "publier-appli.yml": 90, "parcours-firefox.yml": 180 };
+const SANS_BLOQUER = ["parcours-firefox.yml"];   // rouge ici, mais les autres PR fusionnent et publient quand même
 
 const lire = async (chemin, essai = 1) => {
   const r = await fetch("https://api.github.com/repos/" + depot + "/actions/" + chemin, {
@@ -27,7 +28,7 @@ for (const [workflow, limite] of Object.entries(LIMITES)) {
   if (passages.length > 1 && passages.slice(0, 2).every((p) => p.conclusion !== "success")) {
     defauts++;
     console.log("ECHEC " + workflow + " : ses deux derniers passages sur main ont échoué, rien n'en sort plus. " + passages[0].html_url
-      + "\n      Pas la faute de cette PR. Cherche une PR ouverte qui le répare, sinon ouvre-la ; elle seule peut fusionner malgré cet échec. Déjà réparé : il repart au prochain changement qui le lance.");
+      + "\n      Pas la faute de cette PR. Cherche une PR ouverte qui le répare, sinon ouvre-la ; " + (SANS_BLOQUER.includes(workflow) ? "cet échec n'empêche ni de fusionner ni de publier" : "elle seule peut fusionner malgré cet échec") + ". Déjà réparé : il repart au prochain changement qui le lance.");
   }
   const durees = await Promise.all(passages.filter((p) => p.conclusion === "success").slice(0, 5).map(plusLongJob));
   if (durees.length === 5 && Math.min(...durees) > limite) {
