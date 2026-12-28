@@ -45,7 +45,7 @@ const PARCOURS = {
     await m.voir(p, "inviter");
     await p.keyboard.press("Escape"); await p.locator(".ap-poste button:visible", { hasText: "Passer la main" }).click(); await arrivee(p, "Passer la main");
     await m.voir(p, "passer la main");
-    await p.keyboard.press("Escape"); await p.locator(".ap-poste button:visible", { hasText: "Arrêter" }).click(); await p.locator("#etat", { hasText: "Éteint" }).waitFor();
+    await p.keyboard.press("Escape"); await p.locator(".ap-poste button:visible", { hasText: "Arrêter" }).click(); await p.locator("#etat", { hasText: "Éteint" }).waitFor(); await p.locator(".ap-poste button:visible", { hasText: "Héberger" }).waitFor();
     await m.voir(p, "arrêté");
   },
   async "Régler son serveur, page par page"(m) {
@@ -108,7 +108,7 @@ const PARCOURS = {
   },
   async "Cloudex est fermé, il revient plus tard"(m) {
     const hote = await m.pc("PC-DE-TOM", "Tom", ["bande"]), p = await m.connecte(PC, hote), tel = await m.connecte(TEL, hote);
-    hote.fermer(); await p.reload(); await m.menu(p); await m.monCompte(p);
+    hote.fermer(); await p.reload(); await m.menu(p, "", Object.fromEntries(["Joueurs", "Réglages", "Sauvegardes", "Plugins"].map((n) => [n, /Cloudex s.ouvre/]))); await m.monCompte(p);
     await p.locator(".pl-pages button").first().click(); await p.locator("#poInviter").click(); await p.locator("dialog[open] .po-lien").waitFor();
     await m.voir(p, "inviter");
     await p.keyboard.press("Escape"); await p.locator("#geNouveau").click(); await p.locator(".ge-feuille .po-reveil").waitFor();
