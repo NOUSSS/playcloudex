@@ -255,7 +255,8 @@ verifie("ménage suivant : l'objet de l'appli que rien ne cite est effacé, les 
 // Place des serveurs (/admin/stockage) et « Retours en arrière » de chacun (/retours). Une génération par jour depuis 60
 // jours, chacune avec un objet à elle, un objet commun à toutes, et une partie de 3 générations aujourd'hui.
 {
-  const jour = 86400000, midi = Math.floor(Date.now() / jour) * jour - jour / 2, h = (n) => String(n).padStart(64, "0"), id = "place";
+  // « Aujourd'hui » est le jour de la partie, vieille de 25 min : juste après minuit UTC, c'est encore la veille.
+  const jour = 86400000, midi = Math.floor((Date.now() - 1503000) / jour) * jour - jour / 2, h = (n) => String(n).padStart(64, "0"), id = "place";
   await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id, nom: "Place", nouveau: true } });
   const generation = (n, quand, objet) => {
     objets.set("place/mondes/" + n + ".json", { v: JSON.stringify({ fichiers: { a: { h: h(0) }, b: { h: h(objet) } } }), etag: "p" + n, quand: new Date(quand) });

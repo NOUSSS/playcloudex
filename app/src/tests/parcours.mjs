@@ -176,7 +176,7 @@ const figer = () => {
   for (const n = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT); n.nextNode();) { const x = n.currentNode, t = net(x.data); if (t !== x.data && !/^(STYLE|SCRIPT)$/.test(x.parentNode.tagName)) { window.__avant.push([x, x.data]); x.data = t; } }
 };
 const defiger = () => { for (const [n, t] of window.__avant) n.data = t; };
-const QR_FIXE = '.po-qr path { d: path("M4 4h7v7h-7zM4 34h7v7h-7zM34 4h7v7h-7zM16 16h12v12h-12z"); }';
+const STYLE_FIXE = '.po-qr path { d: path("M4 4h7v7h-7zM4 34h7v7h-7zM34 4h7v7h-7zM16 16h12v12h-12z"); } .maj, .apparait { animation: none; }';
 const TEXTE_CASSE = /\bundefined\b|\bNaN\b|\[object |\bnull\b|\{\{/;
 
 async function jouer(depot, nom, sortie, images) {
@@ -237,7 +237,7 @@ async function jouer(depot, nom, sortie, images) {
       if (entiere) { await p.evaluate(() => { for (const i of document.images) { i.loading = "eager"; i.decoding = "sync"; } }); await attendre(p); await p.evaluate(() => Promise.all([...document.images].map((i) => i.decode().catch(() => {})))); }
       await p.evaluate(figer);
       const texte = await p.evaluate(() => (([...document.querySelectorAll("dialog[open]")].pop() || document.body).innerText));
-      await p.screenshot({ path: join(sortie, String(ecrans.length + 1).padStart(2, "0") + ".png"), animations: "disabled", caret: "hide", fullPage: !!entiere, style: QR_FIXE });
+      await p.screenshot({ path: join(sortie, String(ecrans.length + 1).padStart(2, "0") + ".png"), animations: "disabled", caret: "hide", fullPage: !!entiere, style: STYLE_FIXE });
       ecrans.push(titre); mots.push(texte);   // une fois l'image écrite : parcours-images.mjs la relit
       await p.evaluate(defiger);
     },
