@@ -214,7 +214,7 @@ async function jouer(depot, nom, sortie, images) {
       }
       const p = suivre(await c.newPage());
       p.on("pageerror", (e) => erreurs.push("après « " + fait + " », erreur dans la page : " + e.message + " " + (e.stack || "").split("\n").slice(1, 3).map((l) => l.trim()).join(" ")));
-      p.on("console", (t) => { if (/Content Security Policy/.test(t.text()) && !/connect-src/.test(t.text())) erreurs.push("après « " + fait + " » : " + t.text().slice(0, 200)); });
+      p.on("console", (t) => { if (/Content.Security.Policy/.test(t.text()) && !/connect-src/.test(t.text())) erreurs.push("après « " + fait + " » : " + t.text().slice(0, 200)); });
       pages.push(p); p.appels = [];
       // Un lien cloudex: n'ouvre rien ici : Firefox ne le dit que dans la console, Chromium par ses outils.
       if (FIREFOX) p.on("console", (t) => { const u = /Prevented navigation to .(cloudex:[^\s”"]*)/.exec(t.text()); if (u) p.appels.push(u[1]); });
