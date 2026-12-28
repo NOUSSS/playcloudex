@@ -353,6 +353,18 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
     await appel("/signal", { methode: "POST", entetes: qui, corps: { jeton: r.j.jeton, etat: "demarrage", joueurs: [] } });
     r = await appel("/liberer", { methode: "POST", entetes: qui, corps: { jeton: r.j.jeton } });
     verifie("son serveur a démarré : l'avertissement tombe", r.statut === 200 && r.j.coupure === null, r.j);
+
+    // Présences gardées pour de bon : qui a joué et hébergé, de quand à quand, à travers une panne du cloud.
+    const rangees = () => Object.assign({ joueurs: [], hotes: [] }, ...[...objets].filter(([k]) => k.startsWith("banc/presences/")).map(([, v]) => JSON.parse(v)));
+    const avantLa = rangees(), debut = Math.floor(Date.now() / 1000), prise = (await appel("/prendre", { methode: "POST", entetes: qui, corps: { machine: "pc-b", pseudo: "Hote" } })).j.jeton;
+    const la = (etat, ...joueurs) => appel("/signal", { methode: "POST", entetes: qui, corps: { jeton: prise, etat, joueurs } });
+    await la("demarrage"); plus(60); await la("enligne", "Hote"); plus(20); await la("enligne", "Hote", "Zoe"); plus(100); await la("enligne", "Hote");
+    plus(400); await appel("/etat", { entetes: qui });   // panne : la place tombe, puis il la retrouve
+    await la("enligne", "Hote"); plus(20); await la("envoi");
+    await appel("/liberer", { methode: "POST", entetes: qui, corps: { jeton: prise, raison: "arret" } });
+    const neuves = (cle) => rangees()[cle].slice(avantLa[cle].length).map(([nom, a, d]) => [nom, Math.round((a - debut) / 10) * 10, Math.round((d - debut) / 10) * 10]);
+    verifie("présences : arrivées et départs, sans trou pendant une panne", JSON.stringify(neuves("joueurs")) === JSON.stringify([["Zoe", 80, 180], ["Hote", 60, 180], ["Hote", 180, 600]]), neuves("joueurs"));
+    verifie("présences : qui a hébergé", JSON.stringify(neuves("hotes")) === JSON.stringify([["Hote", 60, 180], ["Hote", 180, 600]]), neuves("hotes"));
   } finally { Date.now = vraie; }
 }
 // Envoi par différence (/objet/<sha>/difference) : le Worker refait une région depuis la version

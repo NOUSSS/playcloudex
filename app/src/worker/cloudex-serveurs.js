@@ -22,6 +22,7 @@
 import { lireMondePalworld, especeDe } from "./palworld.js";
 import carteWasm from "./carte.wasm";
 import { appliquer, difference, DIFFERENCE_OUVERTE } from "./regions.js";
+import { comparerRegions, ligne } from "./blocs.js";
 import { canalPc, routesCompte, lireCompte, lireInvitation, noterAdmin, noterPc, lireAdmins, CompteSite, LienJeu, json, hex as hexDe } from "./canal.js";
 import { gzipSync, gunzipSync, deflateRawSync, crc32, constants as ZLIB } from "node:zlib";
 import { createHash } from "node:crypto";
@@ -2633,7 +2634,7 @@ async function progresPublics(env, id, s, masques) {
 // date de la génération moins time_since_death ; cause = killed_by en hausse, ou un autre joueur dont
 // killed.minecraft:player monte. Rangé dans <id>/morts.json, qui survit au ménage et aux retours à une
 // sauvegarde. La première génération lue ne donne que la dernière mort de chacun, « avant » sa date.
-const MORTS_MAX = 2000;
+const MORTS_MAX = 2000, MORTS_GARDEES = 20000;   // montrées ; gardées
 // Fichiers lus au plus par requête, le reste à la suivante : Cloudflare refuse au-delà de 1 000 appels en offre gratuite, 10 000 en payante.
 const MORTS_LECTURES = 500, MORTS_LECTURES_PAYANT = 8000;
 // Rend l'historique et s'il est à jour et rangé (« fini »).
@@ -2659,7 +2660,7 @@ async function majMorts(env, id, budgetMs, max = MORTS_LECTURES) {
     h.derniere = g.n; h.date = g.date; change = true;
   }
   if (change) {
-    if (h.morts.length > MORTS_MAX) h.morts = h.morts.slice(-MORTS_MAX);
+    if (h.morts.length > MORTS_GARDEES) h.morts = h.morts.slice(-MORTS_GARDEES);
     // Deux lectures en même temps : la seconde écriture n'écrase pas la première.
     if (!(await env.SEAU.put(cle, JSON.stringify(h), objet ? { onlyIf: { etagMatches: objet.etag } } : {}))) fini = false;
   }
@@ -2738,11 +2739,11 @@ async function mortsDeGeneration(env, id, h, fichiers, g) {
 }
 
 // ------------------------------------------------------------------ relevés
-// Les compteurs de chaque joueur, une fois par jour et pour toujours (format : AGENTS.md) : le monde n'a que leurs totaux
-// d'aujourd'hui, et ses vieilles générations partent.
+// <id>/releves/AAAA-MM.json : les compteurs de chaque joueur, un relevé par jour de jeu, plus avant et après un retour (r). j : tous au
+// premier relevé du mois, puis ceux qui changent (0 : disparu ; joueur null : absent).
 const HEURE_DU_JOUR = 4;   // UTC : une soirée qui passe minuit reste un seul jour, fini quand vient le ménage de la nuit
 const RELEVE_ATTENTE = 30 * 86400000;   // un monde illisible (jeu mis à jour) est réessayé jusque-là
-const RELEVE_JOUEURS = 400;   // par relevé, pour les 1 000 appels de l'offre gratuite ; les suivants au relevé d'après
+const RELEVE_JOUEURS = 250;   // par relevé, deux fichiers chacun, pour les 1 000 appels de l'offre gratuite ; les suivants au relevé d'après
 const jourDeJeu = (date) => new Date(date - HEURE_DU_JOUR * 3600000).toISOString().slice(0, 10);
 
 // Les générations à relever, de la plus ancienne à la plus récente, dans une liste triée pareil ({ n, date, retour }).
@@ -2769,7 +2770,7 @@ async function compteursDuMonde(env, id, jeu, fichiers, vus) {
     for (const j of w.joueurs) r[j.uid] = { h: 1, nom: j.nom, k: nombresDe(j, ["position", "derniere"]) };
     return { lus: r, tous: new Set(Object.keys(r)) };
   }
-  const monde = dossierMonde(fichiers), trouves = [];
+  const monde = dossierMonde(fichiers), trouves = [], fiches = new Map(fichesDe(fichiers, /^[^/]+\/(?:players\/data|playerdata)\/([0-9a-f-]{36})\.dat$/i).map((x) => [x.uuid, x.h]));
   for (const [chemin, f] of Object.entries(fichiers)) {
     const x = /^(?:([^/]+)\/(?:players\/)?stats|plugins\/PVP\/joueurs)\/([0-9a-f-]{36})\.json$/i.exec(chemin), uuid = x && x[2].toLowerCase();
     if (x && (!x[1] || x[1] === monde) && !/^[0-]+$/.test(uuid)) trouves.push({ uuid, pvp: !x[1], h: f.h, t: f.t });
@@ -2780,9 +2781,29 @@ async function compteursDuMonde(env, id, jeu, fichiers, vus) {
   for (const e of Array.isArray(cache) ? cache : []) if (e && typeof e.uuid === "string") noms[e.uuid.toLowerCase()] = e.name;
   await aLaFois(liste, async ({ uuid, h }) => {
     const j = await jsonDuMonde(env, id, h);
-    if (j) r[uuid] = { h, nom: pvp ? j.nom : noms[uuid], k: nombresDe(pvp ? j : j.stats) };
+    if (j) r[uuid] = { h, nom: pvp ? j.nom : noms[uuid], k: { ...nombresDe(pvp ? j : j.stats), ...(pvp ? {} : await etatDuJoueur(env, id, fiches.get(uuid))) } };
   });
   return { lus: r, tous: new Set(trouves.filter((x) => x.pvp === pvp).map((x) => x.uuid)) };
+}
+
+// Où était un joueur ce jour-là (dim : 0, -1 Nether, 1 End), et son niveau.
+async function etatDuJoueur(env, id, h) {
+  try {
+    const d = lireNbt(await gunzip(await octetsDuMonde(env, id, h))), dim = { overworld: 0, the_nether: -1, the_end: 1 }[dimCourte(d.Dimension)];
+    return nombresDe({ etat: { niveau: d.XpLevel, dim, ...Object.fromEntries(["x", "y", "z"].map((a, i) => [a, Math.floor(d.Pos[i])])) } });
+  } catch (e) { return {}; }
+}
+
+// Ce que le plugin note en jeu (Journal.java), un fichier par lancement et par jour. Il ne fait que grossir : après un retour à une
+// sauvegarde, celui du monde est plus court que celui déjà rangé.
+async function rangerJournal(env, id, fichiers) {
+  const prefixe = id + "/journal/", trouves = Object.entries(fichiers).map(([c, f]) => [/^plugins\/Cloudex\/journal\/([0-9-]{8,30})\.json$/.exec(c), f]).filter(([x]) => x);
+  if (!trouves.length) return;
+  const la = new Map((await listerTout(env.SEAU, prefixe, { include: ["customMetadata"] })).map((o) => [o.key, Number((o.customMetadata || {}).t)]));
+  await aLaFois(trouves.filter(([x, f]) => !(la.get(prefixe + x[1] + ".json.gz") >= f.t)).slice(0, 100).map(([x, f]) => ({ cle: prefixe + x[1] + ".json.gz", h: f.h, t: f.t })), async ({ cle, h, t }) => {
+    const o = t <= JSON_MAX && await env.SEAU.get(id + "/objets/" + h);
+    if (o) await env.SEAU.put(cle, await o.arrayBuffer(), { customMetadata: { t: String(t) } });
+  });
 }
 
 // Relève ce qui ne l'est pas encore. « derniere » : la dernière génération relevée ; « fini » faux s'il en reste à lire.
@@ -2803,12 +2824,13 @@ async function releverJours(env, id, jeu, budgetMs) {
     if (Date.now() - debut > budgetMs || lectures > RELEVE_JOUEURS) { fini = false; break; }
     const m = await lireJson(env.SEAU, g.cle).catch((e) => { if (e instanceof SyntaxError) return null; throw e; });
     const monde = m && await compteursDuMonde(env, id, jeu, m.fichiers || {}, mois.vus);
+    if (m && jeu === "minecraft") await rangerJournal(env, id, m.fichiers || {});
     if (!monde) {
       console.error("relevé de " + id + " : génération " + g.n + " illisible");
       if (debut - g.date < RELEVE_ATTENTE) break;   // les suivantes attendent aussi : chacune se compte depuis la précédente
     }
     const { lus, tous } = monde || { lus: {} };
-    lectures += 3 + Object.keys(lus).length;
+    lectures += 3 + 2 * Object.keys(lus).length;
     const nouveau = prefixe + jourDeJeu(g.date).slice(0, 7) + ".json";
     if (ou && nouveau > ou) {
       if (!(await ranger())) return { derniere: dernierRange, fini: false };
@@ -2821,7 +2843,7 @@ async function releverJours(env, id, jeu, budgetMs) {
     for (const [u, { h, nom, k }] of Object.entries(lus)) {
       const avant = totaux[u], bouge = {};
       for (const x in k) if (!avant || avant[x] !== k[x]) bouge[x] = k[x];
-      for (const x in avant) if (avant[x] && !(x in k)) bouge[x] = 0;
+      for (const x in avant) if (avant[x] && !(x in k) && !x.startsWith("etat/")) bouge[x] = 0;
       if (h) mois.vus[u] = h;
       if (texteCourt(nom, 40)) mois.noms[u] = texteCourt(nom, 40);
       if (Object.keys(bouge).length) j[u] = bouge;
@@ -2833,6 +2855,69 @@ async function releverJours(env, id, jeu, budgetMs) {
     derniere = g.n; change = true;
   }
   return (await ranger()) ? { derniere, fini } : { derniere: dernierRange, fini: false };
+}
+
+// ------------------------------------------------------------------ blocs
+// Ce qui a changé dans le monde entre deux fins de journée (blocs.js), gardé pour toujours : de quoi rejouer une construction sans ses
+// vieilles générations. Un fichier par jour, en morceaux si le temps manque : « suite » dit où reprendre.
+const REGION = /(?:^|\/)region\/r\.-?\d+\.-?\d+\.mca$/;
+const BLOCS_MORCEAU = 60, BLOCS_REGIONS = 300, BLOCS_TEMPS = 90000;
+const cleBlocs = (id, n, depart) => id + "/blocs/" + String(n).padStart(8, "0") + "-" + String(depart).padStart(5, "0") + ".gz";
+
+async function blocsDeRegion(env, id, q) {
+  const lire = (h) => octetsDuMonde(env, id, h, 32 * 1024 * 1024), f = q.get("f"), avant = q.get("avant");
+  const a = avant && await lire(avant), b = await lire(q.get("apres"));
+  // Là mais pas lue : peut-être une panne. releverBlocs réessaie, puis finit par s'en passer.
+  for (const [o, h] of [[a, avant], [b, q.get("apres")]]) if (h && !o && await env.SEAU.head(id + "/objets/" + h)) return json({ erreur: "lecture" }, 503);
+  const r = !b || (avant && !a) ? { illisibles: 1 } : comparerRegions(a, b);
+  for (const o of [a, b]) if (o) liberer(o);
+  return r ? new Response(ligne({ f, ...r })) : new Response(null, { status: 204 });
+}
+
+// Rend la génération d'où partira la prochaine comparaison : le ménage la garde. Infinity : aucune.
+async function releverBlocs(env, id) {
+  const faits = (await listerTout(env.SEAU, id + "/blocs/", { include: ["customMetadata"] })).map((o) => ({ n: parseInt(o.key.split("/").pop()), cle: o.key, suite: parseInt((o.customMetadata || {}).suite) || 0 }))
+    .sort((a, b) => (a.cle < b.cle ? -1 : 1));
+  const dernier = faits[faits.length - 1], reprise = dernier && dernier.suite ? dernier : null, debut = Date.now();
+  let base = (reprise ? faits.filter((x) => x.n < reprise.n).pop() || { n: 0 } : dernier || { n: 0 }).n, regions = 0;
+  const poser = async (n, depart, lignes, suite) => {
+    if (!(await env.SEAU.put(cleBlocs(id, n, depart), Buffer.concat(lignes), { onlyIf: new Headers({ "if-none-match": "*" }), customMetadata: suite ? { suite: String(suite) } : {} }))) throw new Error("déjà en cours");
+  };
+  try {
+    const gens = (await listerTout(env.SEAU, id + "/mondes/", { include: ["customMetadata"] }))
+      .map((o) => ({ n: parseInt(o.key.split("/").pop()), cle: o.key, date: o.uploaded.getTime(), retour: estRetour(o) })).filter((g) => g.n > 0).sort((a, b) => a.n - b.n);
+    if (!gens.length) return base;
+    // Illisible pour de bon : null. Une panne de R2 remonte, sinon elle ferait perdre un jour.
+    const manifeste = (cle) => lireJson(env.SEAU, cle).catch((e) => { if (e instanceof SyntaxError) return null; throw e; });
+    let avant = null;
+    const jours = aRelever(gens, debut).filter((g) => g.n > base);
+    if (!base && jours[0] !== gens[0]) jours.unshift(gens[0]);
+    for (const g of jours) {
+      const m = await manifeste(g.cle);
+      if (!m) continue;
+      if (genreDe(m.fichiers) === "pvp") return Infinity;   // ses cartes se cassent et se refont à chaque partie
+      const fichiers = m.fichiers || {}, de = gens.find((x) => x.n === base);
+      if (!avant && de) avant = await manifeste(de.cle);
+      const tete = { v: 1, g: g.n, d: g.date, ...(g.retour ? { r: 1 } : {}), ...(avant ? { avant: base } : {}) };
+      // Premier jour, ou génération d'avant perdue : un point de départ, sans rien à comparer.
+      const changees = avant ? Object.keys(fichiers).filter((c) => REGION.test(c) && fichiers[c].h !== ((avant.fichiers || {})[c] || {}).h).sort() : [];
+      let i = reprise && reprise.n === g.n ? reprise.suite : 0, depart = i, lignes = i ? [] : [ligne(tete)];
+      for (; i < changees.length; i++) {
+        const fin = regions >= BLOCS_REGIONS || Date.now() - debut > BLOCS_TEMPS;
+        if (i > depart && (fin || i - depart >= BLOCS_MORCEAU)) { await poser(g.n, depart, lignes, i); depart = i; lignes = []; }
+        if (fin) return base;
+        const c = changees[i], q = new URLSearchParams({ f: c, avant: ((avant.fichiers || {})[c] || {}).h || "", apres: fichiers[c].h });
+        const r = await calculer(env, "blocs", id, new Request("https://coordinateur/blocs?" + q)).catch((e) => ({ ok: false, status: e && e.message }));
+        regions++;
+        if (r.ok) { if (r.status !== 204) lignes.push(new Uint8Array(await r.arrayBuffer())); }
+        else if (debut - g.date < RELEVE_ATTENTE) throw new Error(c + " : " + r.status);
+        else lignes.push(ligne({ f: c, illisibles: 1 }));   // une région qui échoue toujours n'arrête pas les jours suivants
+      }
+      await poser(g.n, depart, lignes);
+      base = g.n; avant = m;
+    }
+  } catch (e) { console.error("blocs de " + id + " pas relevés, réessai au prochain ménage", e && e.message); }
+  return base;
 }
 
 // Les relevés à faire avant un ménage, chacun dans sa requête : lire un monde de Palworld prend du calcul. Rend la dernière génération relevée.
@@ -3741,6 +3826,12 @@ async function menageServeur(env, salon, retours, enPartie) {
   // Objets cités par une génération qui part : déjà publiés, ils n'attendent pas un jour comme un envoi en cours.
   const laches = new Set();
   let gardes = [], palierDe = () => -1, toutLu = true;   // -1 : dans le monde actuel
+  // Avant le repère : comparer prend des minutes, et une génération publiée entre-temps ferait refuser l'effacement.
+  let blocs = Infinity;
+  if (salon !== "appli") try {
+    const registre = await lireRegistre(env), s = registre.serveurs[salon] || (registre.supprimes || {})[salon];
+    if (s && (s.jeu || "minecraft") === "minecraft") blocs = await releverBlocs(env, salon);
+  } catch (e) { return null; }
   // Repère pris avant de lire les générations. Si la génération courante ou la date des personnages (serveurs
   // d'un jeu retiré) a bougé quand vient l'effacement, le Coordinateur le refuse. Illisible : on ne touche à
   // rien de ce serveur.
@@ -3785,7 +3876,8 @@ async function menageServeur(env, salon, retours, enPartie) {
       .map((o) => ({ cle: o.key, n: parseInt(o.key.split("/").pop()), date: o.uploaded.getTime(), retour: estRetour(o) }))
       .filter((g) => g.n > 0).sort((a, b) => b.n - a.n);
     const garder = generationsAGarder(gens, maintenant, retours);
-    for (const g of aRelever([...gens].reverse(), maintenant)) if (g.n > releve) garder.add(g.n);
+    for (const g of aRelever([...gens].reverse(), maintenant)) if (g.n > Math.min(releve, blocs)) garder.add(g.n);
+    if (gens.some((g) => g.n === blocs)) garder.add(blocs);
     const partent = gens.filter((g) => !garder.has(g.n) && toutLu);
     for (const g of partent.filter((g) => maintenant - g.date < 86400000)) for (const h of hashesDe(await lireJson(seau, g.cle))) laches.add(h);
     // Par lots : une génération toutes les 2 min de jeu, des centaines par jour.
@@ -3793,7 +3885,10 @@ async function menageServeur(env, salon, retours, enPartie) {
     for (let i = 0; i < parties.length; i += 1000) await seau.delete(parties.slice(i, i + 1000));
     gardes = gens.filter((g) => garder.has(g.n)).map((g) => g.cle).concat(clePubliee(salon));
     const parPalier = paliers.map((n) => generationsAGarder(gens, maintenant, n));
-    palierDe = (cle) => gens.length && cle === gens[0].cle ? -1 : parPalier.findIndex((g) => g.has(parseInt(cle.split("/").pop())));
+    palierDe = (cle) => {
+      const i = gens.length && cle === gens[0].cle ? -1 : parPalier.findIndex((g) => g.has(parseInt(cle.split("/").pop())));
+      return i < 0 && cle !== (gens[0] || {}).cle && cle !== clePubliee(salon) ? paliers.length : i;   // gardée jusqu'au prochain relevé seulement
+    };
   }
 
   const references = new Map();   // objet cité → le plus petit palier qui le garde
@@ -3822,6 +3917,7 @@ async function menageServeur(env, salon, retours, enPartie) {
   for (const o of objets) {
     const palier = references.get(o.key.split("/").pop());
     if (palier === undefined) { compte.attente += o.size; tailles.set(o.key, o.size); }
+    else if (palier === paliers.length) compte.attente += o.size;
     else if (palier === -1) compte.monde += o.size;
     else paliers.forEach((j, i) => { if (i >= palier) compte.versions[j] += o.size; });
   }
@@ -3856,6 +3952,28 @@ async function menageServeur(env, salon, retours, enPartie) {
     for (let i = 0; i < tuiles.length; i += 1000) await seau.delete(tuiles.slice(i, i + 1000));
   }
   return compte;
+}
+
+// Qui joue et qui héberge, de quand à quand (en secondes). verrou.presents : [pseudo, arrivée] ; s.presences : ce qui est fini, pas encore rangé.
+// <id>/presences/AAAA-MM.json : joueurs [pseudo, arrivée, départ] ; hotes [pseudo, début, fin, raison]. Une panne du Worker coupe une
+// présence en deux morceaux qui se touchent.
+function noterPresents(s, joueurs, t) {
+  const v = s.verrou, ici = new Set(joueurs), avant = v.presents || [];
+  v.partie = v.partie || t;
+  for (const [qui, a] of avant) if (!ici.has(qui)) noterFini(s, { qui, a, d: t });
+  const connus = new Map(avant);
+  v.presents = [...ici].map((qui) => [qui, connus.has(qui) ? connus.get(qui) : t]);
+}
+function finirPartie(s, t, raison) {
+  const v = s.verrou;
+  if (!v || !v.partie) return;
+  for (const [qui, a] of v.presents || []) noterFini(s, { qui, a, d: t });
+  const r = raison || v.raison;
+  noterFini(s, { hote: true, qui: v.pseudo, a: v.partie, d: t, ...(RAISONS_ARRET.includes(r) ? { raison: r } : {}) });
+  delete v.partie; delete v.presents;
+}
+function noterFini(s, x) {
+  s.presences = [...(s.presences || []), { ...x, a: Math.floor(x.a / 1000), d: Math.floor(x.d / 1000) }].slice(-500);   // R2 en panne : l'état tient dans 128 Ko
 }
 
 const estRetour = (o) => !!(o.customMetadata && o.customMetadata.retour);   // monde remis à une sauvegarde (publier)
@@ -3901,6 +4019,7 @@ export class Coordinateur {
       // L'hébergeur s'est tu sans libérer alors que son serveur a tourné : ce qu'il a joué depuis son dernier
       // envoi n'est que sur son PC. Noté jusqu'à ce qu'il revienne ou qu'un autre héberge quand même.
       const v = this.s.verrou;
+      finirPartie(this.s, v.signal);
       // Pas de faux avertissement : monde publié par ce verrou dans la dernière minute avant de se taire
       // pendant l'arrêt (seul /liberer s'est perdu).
       const envoye = ["arret", "envoi"].includes(v.etat) && this.s.parJeton === v.jeton && v.signal - this.s.majMonde < 60 * 1000;
@@ -3942,6 +4061,8 @@ export class Coordinateur {
     if (pour && !droits[pour] && Date.now() - x.verrou.signal > PANNE_COURTE) return;
     const p = x.verrou.passage;   // toujours proposé chez l'hôte ; le repreneur, lui, se réinscrira
     s.verrou = { ...x.verrou, signal: Date.now(), passage: p ? { depuis: p.depuis, candidat: null } : null };
+    // Son serveur tournait pendant la panne, sauf PC en veille.
+    if (x.verrou.etat === "enligne") noterPresents(s, x.verrou.joueurs, x.verrou.veille ? Date.now() : x.verrou.signal);
     s.silence = null;
   }
 
@@ -4436,6 +4557,7 @@ export class Coordinateur {
       if (url.pathname.startsWith("/public/")) return routesPubliques(req, this.env, url);
       if (url.pathname === "/tuiles/preparer") return routePreparer(req, this.env, salon);
       if (url.pathname === "/morts") return json({ fini: (await majMorts(this.env, salon, 20000)).fini });
+      if (url.pathname === "/blocs") return blocsDeRegion(this.env, salon, url.searchParams);
       if (url.pathname === "/releves") return json(await releverJours(this.env, salon, url.searchParams.get("jeu"), 15000));
       if (url.pathname === "/menage") {
         const dossier = url.searchParams.get("dossier");   // tel quel : nomSalon le changerait
@@ -4727,6 +4849,7 @@ export class Coordinateur {
         // L'avertissement ne tombe que quand un serveur tourne de nouveau (/signal), à une publication, ou
         // quand l'hôte coupé a rattrapé son monde (/liberer avec « ajour ») : une préparation peut encore
         // échouer.
+        if (s.verrou) finirPartie(s, s.verrou.signal);
         s.verrou = {
           machine, pseudo: texte(corps.pseudo, 40) || "?", jeton: crypto.randomUUID(),
           depuis: t, signal: t, etat: "synchro", joueurs: [], passage: null, pour: but,
@@ -4769,9 +4892,12 @@ export class Coordinateur {
           // Un joueur du réseau de l'hôte ne passe pas par la garde : son pseudo est retenu ici.
           if (s.acces && s.verrou.etat === "enligne") reserverPseudos(s.acces, s.verrou.joueurs, t);
         }
+        if (s.verrou.etat === "enligne") noterPresents(s, s.verrou.joueurs, t);
+        else finirPartie(s, t);
         const rg = corps.reglages;
         s.verrou.reglages = rg && typeof rg === "object" && JSON.stringify(rg).length < 4000 ? rg : null;
         await this.sauver();
+        this.rangerPresences(s, salon);
         // Un réglage changé par un autre PC : donné à l'hôte jusqu'à ce qu'il réponde (reglagesFaits).
         const d = this.demande && this.demande.jeton === s.verrou.jeton ? this.demande : null, faits = corps.reglagesFaits;
         if (d && faits && faits.n === d.n) d.fait = { erreur: faits.erreur ? texte(faits.erreur, 200) : null,
@@ -4857,10 +4983,12 @@ export class Coordinateur {
         if (corps.ajour === true && s.coupure && s.coupure.machine === s.verrou.machine) s.coupure = null;
         // Pourquoi le serveur s'est éteint, pour ceux qui y jouaient (page du site). Une appli d'avant ne le dit pas.
         if (s.verrou.lance && !s.reserve) s.arret = { pseudo: s.verrou.pseudo, quand: t, raison: RAISONS_ARRET.includes(corps.raison) ? corps.raison : s.verrou.raison || null };
+        finirPartie(s, t, corps.raison);
         s.verrou = null;
         finirMods(s);
         if (s.elaguee !== s.generation) this.elaguer(s, salon);
         await this.sauver();
+        this.rangerPresences(s, salon, true);
         await this.finDirect();
         return json({ ok: true, ...this.vue(s) });
       }
@@ -5035,6 +5163,30 @@ export class Coordinateur {
       reponse = json({ ok: true, ...this.vue(s) });
     });
     return reponse;
+  }
+
+  // Les présences finies partent dans R2, par paquets : toutes les 20 min, ou « vite » quand l'hôte s'arrête. Jamais attendu : pendant un
+  // appel à R2, une autre requête peut changer l'hôte.
+  async rangerPresences(s, salon, vite) {
+    const lot = (s.presences || []).slice(), t = Date.now();
+    if (!lot.length || this.range || (!vite && t - (s.presencesLe || 0) < 20 * 60000)) return;
+    this.range = true;
+    s.presencesLe = t;
+    try {
+      for (const mois of new Set(lot.map((x) => jourDeJeu(x.a * 1000).slice(0, 7)))) {
+        const cle = salon + "/presences/" + mois + ".json", f = (await lireJson(this.env.SEAU, cle)) || { v: 1, joueurs: [], hotes: [] };
+        const deja = new Set([...f.joueurs, ...f.hotes].map((x) => JSON.stringify(x)));   // un rangement coupé avant d'être noté recommence
+        for (const { hote, qui, a, d, raison } of lot.filter((x) => jourDeJeu(x.a * 1000).startsWith(mois))) {
+          const x = [qui, a, d, ...(raison ? [raison] : [])];
+          if (!deja.has(JSON.stringify(x))) (hote ? f.hotes : f.joueurs).push(x);
+        }
+        await this.env.SEAU.put(cle, JSON.stringify(f));
+      }
+      const faites = new Set(lot);
+      s.presences = s.presences.filter((x) => !faites.has(x));
+      await this.sauver();
+    } catch (e) { console.error("présences de " + salon + " pas rangées", e && e.message); }
+    this.range = false;
   }
 
   // Le ménage de ce serveur sans attendre la nuit : une partie de quelques heures laisse des Go de versions. À part

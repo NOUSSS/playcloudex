@@ -4,7 +4,7 @@
 // Le faux bucket imite donc les empreintes (etag), l'écriture sous condition et les dates de dépôt.
 // Usage : node --import ./app/src/tests/wasm-loader.mjs app/src/tests/banc-registre.mjs app/src/worker/cloudex-serveurs.js
 import { AsyncLocalStorage } from "node:async_hooks";
-import { gzipSync } from "node:zlib";
+import { deflateSync, gunzipSync, gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -281,7 +281,7 @@ verifie("ménage suivant : l'objet de l'appli que rien ne cite est effacé, les 
   r = await choisir(0);
   const prise = (pour) => appel("/prendre", { methode: "POST", entetes: chez, corps: { machine: "PC-1", pseudo: "Alex", pour } });
   const permise = await prise("sauvegardes");
-  verifie("retours désactivés : rien à proposer, le monde reste, réparer ou reprendre une partie mise de côté se peut encore", r.j.retours === 0 && await vues() === 0 && permise.statut === 200 && permise.j.ok && restes() === 2, [r, permise, restes()]);
+  verifie("retours désactivés : rien à proposer, le monde reste, réparer ou reprendre une partie mise de côté se peut encore", r.j.retours === 0 && await vues() === 0 && permise.statut === 200 && permise.j.ok && restes() === 3, [r, permise, restes()]);
   verifie("retours : la place du serveur est recomptée tout de suite", (await place()).serveurs.find((x) => x.id === id).versions[30] === undefined, (await place()).serveurs);
   await choisir(1);
   await appel("/liberer", { methode: "POST", entetes: chez, corps: { jeton: permise.j.jeton } });
@@ -290,7 +290,7 @@ verifie("ménage suivant : l'objet de l'appli que rien ne cite est effacé, les 
   verifie("retours : un choix inconnu ou sans la permission des réglages ne change rien", r.statut === 400 && sansDroit.statut === 409 && sansDroit.j.refusDroit === "reglages" && registre().serveurs.place.retours === 1, [r, sansDroit]);
   objets.set("place/objets/" + h(999), { v: "x", etag: "n", quand: new Date(), taille: 500 });
   s = (await place({})).serveurs.find((x) => x.id === id);
-  verifie("place : un objet que rien ne cite, trop récent pour partir, est compté en attente", s.attente === 500 && s.monde === 1010, s);
+  verifie("place : un objet que rien ne cite, trop récent pour partir, est compté en attente, comme la veille gardée pour ses blocs", s.attente === 510 && s.monde === 1010, s);
   // Une appli d'avant : le même nombre de jours pour tous les serveurs.
   SEAU.avantListe = async (prefixe) => { if (prefixe === "place/objets/") throw new Error("R2 en panne"); };
   p = await place({ jours: 14 });
@@ -350,6 +350,45 @@ if (env.CALCUL_A_PART) {
   verifie("grosse journée : 1 000 appels à R2 au plus par requête", plusLongue <= 1000, plusLongue);
   verifie("grosse journée : toutes les morts sont lues avant d'effacer", h1.derniere === N && h1.morts.length === 3 * N, [h1.derniere, h1.morts.length]);
   verifie("grosse journée : les vieilles générations et leurs fichiers partent", restes("mondes") < 40 && restes("objets") < 120, [restes("mondes"), restes("objets")]);
+}
+
+// Les blocs changés d'un jour à l'autre survivent au ménage, et une panne au milieu n'en perd ni n'en répète aucun.
+{
+  await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id: "blocs", nom: "Blocs", nouveau: true } });
+  const minuit = Math.floor(Date.now() / 86400000) * 86400000, mot = (t) => { const o = Buffer.from(t), n = Buffer.alloc(2); n.writeUInt16BE(o.length); return Buffer.concat([n, o]); };
+  const e = (type, nom, v) => Buffer.concat([Buffer.from([type]), mot(nom), v]), i32 = (n) => { const b = Buffer.alloc(4); b.writeInt32BE(n); return b; }, i64 = (n) => { const b = Buffer.alloc(8); b.writeBigInt64BE(BigInt(n)); return b; };
+  const fin = Buffer.from([0]), liste = (type, l) => Buffer.concat([Buffer.from([type]), i32(l.length), ...l]);
+  // Une région d'un seul chunk (case 5), une section (Y = 4) : palette de 2 à 16 blocs, « blocs » : { place: rang }.
+  const region = (palette, blocs, temps, statut = "minecraft:full") => {
+    const longs = Array(256).fill(0n);
+    for (const [k, v] of Object.entries(blocs)) longs[k >> 4] |= BigInt(v) << BigInt((k & 15) * 4);
+    const etats = Buffer.concat([e(9, "palette", liste(10, palette.map(([nom, props]) => Buffer.concat([e(8, "Name", mot("minecraft:" + nom)), ...(props ? [e(10, "Properties", Buffer.concat([...Object.entries(props).map(([c, v]) => e(8, c, mot(v))), fin]))] : []), fin])))),
+      e(12, "data", Buffer.concat([i32(256), ...longs.map((x) => i64(BigInt.asIntN(64, x)))])), fin]);
+    const z = deflateSync(Buffer.concat([Buffer.from([10, 0, 0]), e(8, "Status", mot(statut)), e(4, "InhabitedTime", i64(temps)), e(9, "sections", liste(10, [Buffer.concat([e(1, "Y", Buffer.from([4])), e(10, "block_states", etats), fin])])), fin]));
+    const r = Buffer.alloc(8192 + Math.ceil((z.length + 5) / 4096) * 4096);
+    r.writeUInt32BE((2 << 8) | (r.length / 4096 - 2), 20); r.writeUInt32BE(z.length + 1, 8192); r[8196] = 2; z.copy(r, 8197);
+    return r;
+  };
+  const R = "world/dimensions/minecraft/overworld/region/r.0.0.mca", N = "world/dimensions/minecraft/the_nether/region/r.-1.0.mca";
+  const envoyer = async (n, joursAvant, regions) => {
+    const fichiers = { "world/level.dat": { h: "0".repeat(64), t: 1 } };
+    for (const [f, o] of Object.entries(regions)) { const h = createHash("sha256").update(o).digest("hex"); await SEAU.put("blocs/objets/" + h, new Uint8Array(gzipSync(o))); fichiers[f] = { h, t: o.length }; }
+    await SEAU.put("blocs/mondes/" + n + ".json", JSON.stringify({ generation: n, fichiers }));
+    objets.get("blocs/mondes/" + n + ".json").quand = new Date(minuit - joursAvant * 86400000 + 20 * 3600000);
+  };
+  const P = [["air"], ["stone"], ["oak_door", { open: "false", facing: "east" }], ["oak_door", { open: "true", facing: "east" }]];
+  await envoyer(1, 9, { [R]: region(P, { 0: 1, 1: 1, 2: 2 }, 1000), [N]: region(P, {}, 0) });
+  await envoyer(2, 8, { [R]: region(P, { 2: 3, 300: 1 }, 6000), [N]: region(P, { 7: 1 }, 50) });   // porte ouverte : pas un bloc changé
+  await envoyer(3, 7, { [R]: region(P, { 2: 3, 300: 1 }, 6000), [N]: region(P, {}, 60, "minecraft:features") });
+  const casse = async (k) => { if (k.startsWith("blocs/objets/") && casse.apres-- <= 0) throw new Error("R2 en panne"); };
+  casse.apres = 2; SEAU.avantLecture = casse;
+  await menage();
+  SEAU.avantLecture = null;
+  await menage();
+  const lus = [...objets.keys()].filter((k) => k.startsWith("blocs/blocs/")).sort().map((k) => gunzipSync(objets.get(k).v).toString().trim().split("\n").map(JSON.parse)), jour2 = lus[1] || [];
+  verifie("blocs : un fichier par jour, le premier sert de départ", lus.map((l) => l[0].g + ":" + (l[0].avant || "")).join() === "1:,2:1,3:2" && lus[0].length === 1 && lus[2].length === 1, lus);
+  verifie("blocs : cassés, posés, minutes et chunk découvert, sans la porte ouverte", JSON.stringify(jour2.slice(1)) === JSON.stringify([
+    { f: R, t: [5, 5], p: ["stone", "air"], b: { "5,4": [0, 2, 0, 1, 298, 1, 1, 0] } }, { f: N, n: [5], p: ["air", "stone"], b: { "5,4": [7, 1, 0, 1] } }]), jour2);
 }
 
 // Les compteurs de chaque jour survivent au ménage et aux retours à une sauvegarde, dès le premier jour, quel que soit le choix « Retours en arrière ».
