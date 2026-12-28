@@ -29,6 +29,7 @@ touche pas aux serveurs.
 - Une action impossible pour l'instant (PC éteint, Cloudex fermé) garde son bouton : le clic ouvre Cloudex, ou dit pourquoi.
   Sans la permission, elle reste aussi visible et cliquable, avec un cadenas : le clic ou la page le dit
   (`Cloudex.refuser`, `Cloudex.avisRefus`, `droit` d'une page), jamais seulement grisée ou cachée.
+- Une mise en place à étapes qui change déjà le serveur avant sa fin a « Annuler » à chaque étape, qui le remet comme avant (`consoles.html`).
 - Aucun point de couleur devant un état (« En ligne », « En jeu »).
 - La page d'un serveur ne se laisse afficher que dans l'appli (`frame-ancestors
   https://appli.survie`) ; `?appli` adapte sa barre du haut.

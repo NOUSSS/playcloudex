@@ -857,6 +857,41 @@ for (const [id, largeur] of [["survie", 1280], ["survie", 390], ["pal", 1280]]) 
   await c.close();
 }
 
+// ---------- joueurs, vu par l'admin : le jeu et les permissions du compte dans la même fiche ----------
+for (const largeur of [1280, 390]) {
+  if (!tour()) continue;
+  const c = await contexteNeuf({ viewport: { width: largeur, height: 860 }, deviceScaleFactor: captures ? 2 : 1, isMobile: largeur < 500, hasTouch: largeur < 500 }), recus = [], erreurs = [];
+  const CLES = ["heberger", "reglages", "sauvegardes", "joueurs", "console", "mods", "inviter"], tous = { heberger: true, ia: false };
+  // Deux comptes ont pris le pseudo de Kenzo ; Yanis n'est jamais venu en jeu ; Mae (page publique) n'a pas de compte.
+  const gens = [["a", "Tom", true], ["b", "Lina"], ["c", "Kenzo"], ["d", "kenzo"], ["e", "Yanis"]].map(([qui, pseudo, admin]) => ({ qui, pseudo, admin: !!admin, moi: qui === "a", vu: Date.now(), plus: {} }));
+  const vue = () => ({ tous, gens: gens.map(({ plus, ...g }) => ({ ...g, propres: Object.keys(plus), droits: Object.fromEntries(CLES.map((k) => [k, g.admin || (plus[k] ?? !!tous[k])])) })) });
+  const pc = { pc: "a".repeat(16), nom: "PC", pseudo: "Tom", version: "1", ouvert: true, sait: ["joueursLire", "joueurGerer", "droitsLire", "droitsChanger"], serveurs: ["survie"],
+    etat: { mode: "libre", etat: "arrete", pseudo: "Tom", serveur: { id: "survie", nom: "Survie" }, gestion: { admin: true, joueursEteint: true, majMonde: 1 } } };
+  await c.routeWebSocket("**/api/canal", (w) => { w.onMessage((brut) => {
+    if (brut[0] !== "{") return;
+    const m = JSON.parse(brut); if (m.t !== "ordre") return;
+    if (m.nom === "droitsChanger") { recus.push(m.qui + " " + JSON.stringify(m.droits)); Object.assign(gens.find((g) => g.qui === m.qui).plus, m.droits); }
+    if (m.nom === "joueurGerer") recus.push(m.action + " " + m.joueur);
+    w.send(JSON.stringify({ t: "reponse", n: m.n, pc: m.pc, ok: true, ...(/^droits/.test(m.nom) ? vue() : { liste: [{ id: uuid(1), nom: "Tom", op: true }, { id: uuid(2), nom: "Kenzo" }, { id: uuid(4), nom: "Lina", op: m.action === "operateur" }] }) }));
+  }); setTimeout(() => w.send(JSON.stringify({ t: "pcs", pcs: [pc] })), 50); });
+  await c.route("**/*", (r) => { const u = new URL(r.request().url()); return u.origin !== B ? r.abort() : u.pathname === "/api/compte" ? r.fulfill({ json: { relie: true, pseudo: "Tom", serveurs: ["survie"], pcs: [pc] } }) : r.continue(); });
+  await c.route(B + "/api/serveur?**", async (r) => { const rep = await r.fetch(); return r.fulfill({ response: rep, json: { ...await rep.json(), hebergeur: null } }); });
+  const p = suivre(await c.newPage()), ligne = (nom) => p.locator(".jo-ouvre", { hasText: nom }).first(), fiche = p.locator("dialog[open]"), inter = (nom) => fiche.locator(".ge-inter", { hasText: nom }).first();
+  const fermee = async () => { await fiche.locator(".pl-fin button", { hasText: "Fermer" }).click(); await fiche.waitFor({ state: "detached" }); };
+  p.on("pageerror", (e) => erreurs.push(e.message));
+  await p.goto(B + "/survie#/joueurs"); await p.locator(".jo-ouvre .ge-droits").first().waitFor(); await attendre(p);
+  await capture(p, "joueurs-admin-" + largeur);
+  await ligne("Lina").click(); await inter("Utiliser la console").click(); await fiche.locator("button", { hasText: "Comme tout le monde" }).waitFor();
+  await inter("Opérateur").click(); await jusqua(() => recus.some((x) => x.startsWith("operateur")));
+  const lina = await fiche.count() === 1 && await inter("Gérer les joueurs").locator("input").isChecked(); await capture(p, "joueurs-admin-fiche-" + largeur); await fermee();
+  await ligne("Kenzo").click(); const choix = await fiche.locator(".jo-choix button").count(), avant = await fiche.locator(".ge-regler").count(); await fermee();
+  await ligne("Mae").click(); const mae = [await fiche.locator(".ge-regler").count(), /pas encore ouvert Cloudex/.test(await fiche.innerText())]; await fermee();
+  const jamais = await p.locator(".jo section", { hasText: "Pas encore vus en jeu" }).locator("li").allInnerTexts(), deborde = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  verifie("joueurs, vu par l'admin, " + largeur + " px : jeu et permissions dans la même fiche, deux comptes du même pseudo jamais confondus", !erreurs.length && lina && choix === 2 && avant === 0 && mae[0] === 0 && mae[1] && jamais.length === 1 && /Yanis/.test(jamais[0]) && deborde <= 0
+    && recus.join() === 'b {"console":true,"joueurs":true},operateur Lina', { lina, choix, avant, mae, jamais, deborde, recus, erreurs });
+  await c.close();
+}
+
 // PC occupé, puis relancé par sa mise à jour : « Héberger » repart tout seul quand il revient.
 if (tour()) {
   const c = await contexteNeuf({ viewport: { width: 1300, height: 860 } }), recus = [];

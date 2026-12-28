@@ -43,14 +43,9 @@
   .ge-inter small { display: block; color: var(--texte-2); font-size: 13px; line-height: 18px; }
   .ge-relance { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--cle); } .ge-relance .ge-ico { width: 14px; height: 14px; }
   .ge-tete { width: 24px; height: 24px; border-radius: 2px; image-rendering: pixelated; background: var(--survol); flex: none; }
-  /* Permissions : une ligne par personne, ses permissions en images (éteintes : refusées). */
-  .ge-gens { display: grid; margin: 0; padding: 0; }
-  .ge-gens li { list-style: none; } .ge-gens li + li { border-top: 2px solid var(--filet); }
-  .ge-gens li > * { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto 12px; gap: 4px 12px; align-items: center; width: 100%; min-height: 56px; padding: 8px; background: none; border: 0; border-radius: 6px; color: var(--texte); font: 14px/20px var(--police); text-align: left; }
-  .ge-gens button { cursor: pointer; } .ge-gens button:hover { background: var(--survol); } .ge-gens button:disabled { cursor: default; background: none; } .ge-gens button:focus-visible { outline: 2px solid var(--cle); outline-offset: -2px; }
-  .ge-gens .nom { overflow: hidden; text-overflow: ellipsis; } .ge-gens small { display: block; color: var(--texte-2); font-size: 13px; line-height: 18px; } .ge-gens .ge-ico { width: 12px; height: 12px; color: var(--texte-2); }
+  /* Permissions en images (éteintes : refusées). */
   .ge-droits { display: flex; gap: 8px; } .ge-droits img { width: 20px; height: 20px; image-rendering: pixelated; object-fit: contain; } .ge-droits .non { opacity: .22; filter: grayscale(1); }
-  .ge-inters { display: grid; gap: 8px; margin-top: 16px; }
+  .ge-inters { display: grid; gap: 8px; } .ge-regler { display: grid; gap: 12px; } .ge-regler > .pl-bouton { justify-self: start; } .ge-regler > .pl-erreur:empty { display: none; }
   .ge-fin { display: flex; justify-content: flex-end; }
   /* Changements pas encore enregistrés : rien ne part avant « Enregistrer ». */
   .ge-barre { position: sticky; bottom: 0; z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 16px; align-items: center; padding: 12px 12px 12px 16px; background: var(--choisi); border: 2px solid var(--bord); border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, .5); }
@@ -164,7 +159,6 @@
     .ge-trois { grid-auto-flow: row; gap: 8px; } .ge-trois button { grid-template-columns: 56px minmax(0, 1fr); justify-items: start; min-height: 96px; text-align: left; } .ge-trois img { width: 56px; height: 56px; } .ge-deux { grid-template-columns: minmax(0, 1fr); } .ge-sauv { gap: 12px; }
     .ge-champ, .ge-adresse input { font-size: 16px; }
     .ge-tuiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ge-champs, .ge-regles { grid-template-columns: minmax(0, 1fr); } .ge-regles { gap: 12px; }
-    .ge-gens .ge-droits { grid-row: 2; grid-column: 2 / -1; } .ge-gens .ge-ico { grid-row: 1; grid-column: 4; }
   }
   @media (prefers-reduced-motion: no-preference) { .ge-barre.alerte { animation: ge-secoue .35s; } @keyframes ge-secoue { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } } }
 </style>
@@ -383,71 +377,73 @@
     return "Un agent comme Claude, ChatGPT ou Codex, relié à Cloudex par MCP, " + (paper ? "voit le monde en direct et y construit, avec des blocs gratuits." : "lit le monde et les joueurs.") + (paper ? " Sans ce réglage, le tien lit seulement, et ceux de tes potes rien." : " Sans ce réglage, seulement le tien.");
   };
 
-  function tuilePermissions(depart) {
-    let c = depart, lus = null, refus = null, lecture = false, cle = null;
-    const liste = el("ul", { class: "ge-gens" }), note = el("p", { class: "ge-note" }), tuile = el("section", { class: "ge-tuile", hidden: true }, el("h4", { texte: "Permissions" }), note, liste);
-    const erreurIa = el("p", { class: "pl-erreur", role: "alert" }), ia = bascule(surPalworld() ? "/api/objet-palworld?id=Material_Computer" : "Spyglass", "Autoriser l’IA", async (oui) => {
-      ia.champ.disabled = true; erreurIa.textContent = "";
-      try { lus = await c.ordre("droitsChanger", { qui: "tous", droits: { ia: oui } }, 30000); } catch (e) { erreurIa.textContent = "Pas enregistré. " + e.message; }
+  const lireDroits = (c) => c.ordre("droitsLire", {}, 30000), saitDroits = (c) => !!(c.pc && c.pc.ouvert) && !!moment(c).g.admin && c.pc.sait.includes("droitsLire");
+
+  function tuileIa(depart) {
+    let c = depart, lus = null, refus = "", lecture = false, cle = null;
+    const erreur = el("p", { class: "pl-erreur", role: "alert" }), ia = bascule(surPalworld() ? "/api/objet-palworld?id=Material_Computer" : "Spyglass", "Autoriser l’IA", async (oui) => {
+      ia.champ.disabled = true; erreur.textContent = "";
+      try { lus = await c.ordre("droitsChanger", { qui: "tous", droits: { ia: oui } }, 30000); } catch (e) { erreur.textContent = "Pas enregistré. " + e.message; }
       montrer();
-    }, texteIa()), tuileIa = el("section", { class: "ge-tuile", hidden: true }, el("h4", { texte: "Agents IA" }), ia.ligne, erreurIa, el("div", {}, bouton("Relier mon agent", () => C.agentsIa())));
+    }, texteIa()), tuile = el("section", { class: "ge-tuile", hidden: true }, el("h4", { texte: "Agents IA" }), ia.ligne, erreur, el("div", {}, bouton("Relier mon agent", () => C.agentsIa()))), rate = el("p", { class: "ge-note", hidden: true });
     ia.attend.hidden = true;
-    async function lire() {
-      lecture = true; refus = null; montrer();
-      try { lus = await c.ordre("droitsLire", {}, 30000); } catch (e) { refus = e.message; }
-      lecture = false; montrer();
-    }
-    const images = (droits) => el("span", { class: "ge-droits" }, droitsIci().map((d) => { const i = imageMc(d.image); i.classList.toggle("non", !droits[d.k]); i.title = d.nom + (droits[d.k] ? "" : " : non"); return i; }));
-    const autres = (g) => droitsIci().some((d) => g.propres.includes(d.k));
-    // Le pseudo est celui que chacun tape : porté par plusieurs comptes, la liste le dit.
-    const memePseudo = (g) => lus.gens.filter((x) => pourComparer(x.pseudo) === pourComparer(g.pseudo)).length;
-    const avertir = (g, petit) => (g.pseudo && memePseudo(g) > 1 ? petit + ", " + memePseudo(g) + " comptes ont ce pseudo" : petit);
+    async function lire() { lecture = true; refus = ""; try { lus = await lireDroits(c); } catch (e) { refus = e.message; } lecture = false; montrer(); }
     function montrer() {
-      const ouvert = !!(c.pc && c.pc.ouvert), k = JSON.stringify([c.pc && c.pc.pc, ouvert]);
-      tuile.hidden = !(ouvert && moment(c).g.admin && c.pc.sait.includes("droitsLire"));
-      tuileIa.hidden = tuile.hidden || !lus || !("ia" in lus.tous);   // cloud d’avant ce réglage
+      const la = saitDroits(c), k = la ? c.pc.pc : null;
+      if (k !== cle && !lecture) { cle = k; if (la) lire(); }
+      rate.hidden = !(la && refus && !lus);
+      if (!rate.hidden) rate.replaceChildren(refus, bouton("Réessayer", lire));
+      tuile.hidden = !(la && lus && "ia" in lus.tous);   // cloud d’avant ce réglage
       if (tuile.hidden) return;
-      if (k !== cle && !lecture) { cle = k; lire(); return; }
-      const texte = refus || (!lus ? "Chargement…" : lus.gens.some((g) => !g.admin) ? "" : "Tes potes apparaissent ici dès qu’ils ouvrent Cloudex.");
-      note.textContent = texte; note.hidden = !texte;
-      if (refus) note.append(bouton("Réessayer", lire));
-      if (!lus) return;
       ia.champ.checked = lus.tous.ia; ia.champ.disabled = false; ia.ligne.querySelector("small").textContent = texteIa();
-      const ligne = (image, nom, petit, droits, clic) => el("li", {}, el(clic ? "button" : "div", clic ? { type: "button", clic } : {}, image, el("span", { class: "nom" }, nom, petit && el("small", { texte: petit })), images(droits), clic && ico("vers")));
-      liste.replaceChildren(ligne(imageMc(surPalworld() ? objetPal("GuildChest") : "joueursMax"), "Tout le monde", "Ceux que tu ne règles pas à part", lus.tous, () => regler(null)),
-        ...lus.gens.map((g) => ligne(tete(g.pseudo), g.pseudo || "Sans pseudo", avertir(g, g.admin ? "Admin" : autres(g) ? "Réglé à part" : "Comme tout le monde"), g.droits, g.moi && g.admin ? null : () => (g.admin ? retirerAdmin(g) : regler(g.qui)))));
-    }
-    function retirerAdmin(g) {
-      const erreur = el("p", { class: "pl-erreur", role: "alert" });
-      const f = fenetre({ titre: g.pseudo || "Sans pseudo", texte: "Admin de ce serveur, avec toutes les permissions. Un PC qui a encore la clé d’admin le redevient.", contenu: erreur, boutons: [{ texte: "Fermer" }] });
-      const retirer = bouton("Retirer l’admin", async () => {
-        retirer.disabled = true; erreur.textContent = "";
-        try { lus = await c.ordre("droitsChanger", { qui: g.qui, admin: false }, 30000); f.close(); montrer(); } catch (e) { erreur.textContent = "Pas enregistré. " + e.message; retirer.disabled = false; }
-      });
-      f.querySelector(".pl-fin").prepend(retirer);
-    }
-    function regler(qui) {
-      const lu = () => (qui ? lus.gens.find((g) => g.qui === qui) : { droits: lus.tous }), g = lu(), erreur = el("p", { class: "pl-erreur", role: "alert" });
-      let envoi = false;
-      const lignes = droitsIci().map((d) => ({ ...d, ...bascule(d.image, d.nom, (oui) => changer(d.k, oui), d.plus) }));
-      const remettre = qui && bouton("Comme tout le monde", () => envoyer(Object.fromEntries(DROITS.map(([k]) => [k, null]))));
-      const poser = () => { const x = lu(); if (!x) return f.close(); for (const l of lignes) { l.champ.checked = x.droits[l.k]; l.champ.disabled = envoi; l.attend.hidden = true; } if (remettre) { remettre.disabled = envoi; remettre.hidden = !x.propres.length; } };
-      // La console sait aussi bannir et nommer opérateur : elle ne va pas sans « Gérer les joueurs ».
-      const changer = (k, oui) => envoyer({ [k]: oui, ...(k === "console" && oui ? { joueurs: true } : k === "joueurs" && !oui ? { console: false } : {}) });
-      async function envoyer(droits) {
-        envoi = true; erreur.textContent = ""; poser();
-        try { lus = await c.ordre("droitsChanger", { qui: qui || "tous", droits }, 30000); } catch (e) { erreur.textContent = "Pas enregistré. " + e.message; }
-        envoi = false; poser(); montrer();
-      }
-      const f = fenetre({ titre: qui ? g.pseudo || "Sans pseudo" : "Tout le monde", texte: qui ? (memePseudo(g) > 1 && g.pseudo ? memePseudo(g) + " comptes ont ce pseudo, vérifie avec lui que c’est le bon. " : "") + "Vu " + (nomJour(g.vu).charAt(0).toLowerCase() + nomJour(g.vu).slice(1)) + " sur Cloudex. Avec un nouveau compte, on redevient « Tout le monde »." : "Pour ceux que tu ne règles pas à part, et les nouveaux.", contenu: el("div", {}, el("div", { class: "ge-inters" }, lignes.map((l) => l.ligne)), erreur),
-        boutons: [{ texte: "Fermer", style: "principal" }] });
-      if (remettre) f.querySelector(".pl-fin").prepend(remettre);
-      poser();
     }
     c.suivre((x) => { c = x; montrer(); });
     montrer();
-    return [tuileIa, tuile];
+    return [rate, tuile];
   }
+
+  // Les permissions de chacun, montrées par la page Joueurs avec ses gestes en jeu (joueurs.html).
+  C.permissions = (contexte, redessiner) => {
+    let lus = null, refus = "", lecture = false, cle = null;
+    async function lire() {
+      lecture = true; refus = "";
+      try { lus = await lireDroits(contexte()); } catch (e) { refus = e.message; }
+      lecture = false; redessiner();
+    }
+    // Lues à chaque fois que le PC revient ; les dernières restent, une fiche peut être ouverte. Rend null pour qui n'est pas l'admin.
+    // Un PC ouvert sur un autre serveur passe à celui-ci en répondant : c'est là qu'il dit si on en est l'admin.
+    function lues() {
+      const c = contexte(), admin = saitDroits(c), ailleurs = !!c.pc && c.pc.ouvert && !c.etat && !!(c.serveur || {}).hebergeur && c.pc.sait.includes("droitsLire"), k = admin || ailleurs ? c.pc.pc : null;
+      if (k !== cle && !lecture) { cle = k; refus = ""; if (k) lire(); }
+      return admin ? { tous: lus && lus.tous, gens: lus ? lus.gens : [], refus } : null;
+    }
+    const images = (droits) => el("span", { class: "ge-droits" }, droitsIci().map((d) => { const i = imageMc(d.image); i.classList.toggle("non", !droits[d.k]); i.title = d.nom + (droits[d.k] ? "" : " : non"); return i; }));
+    const vu = (g) => "Vu " + nomJour(g.vu).charAt(0).toLowerCase() + nomJour(g.vu).slice(1) + " sur Cloudex";
+    // Les interrupteurs d'un compte, ou de « Tout le monde » (qui à null). Chacun s'enregistre au clic.
+    function regler(qui) {
+      const lu = () => (qui ? lus.gens.find((g) => g.qui === qui) : { droits: lus.tous }), erreur = el("p", { class: "pl-erreur", role: "alert" });
+      let envoi = false;
+      const changer = (k, oui) => envoyer({ droits: { [k]: oui, ...(k === "console" && oui ? { joueurs: true } : k === "joueurs" && !oui ? { console: false } : {}) } });   // la console sait aussi bannir : pas sans « Gérer les joueurs »
+      const lignes = droitsIci().map((d) => ({ ...d, ...bascule(d.image, d.nom, (oui) => changer(d.k, oui), d.plus) }));
+      const remettre = bouton("Comme tout le monde", () => envoyer({ droits: Object.fromEntries(DROITS.map(([k]) => [k, null])) })), retirer = bouton("Retirer l’admin", () => envoyer({ admin: false }));
+      const dit = el("p", { class: "ge-note" }), inters = el("div", { class: "ge-inters" }, lignes.map((l) => l.ligne));
+      const poser = () => {
+        const x = lu(); if (!x) return;
+        inters.hidden = !!x.admin; retirer.hidden = !x.admin || !!x.moi; remettre.hidden = !qui || !!x.admin || !x.propres.length;
+        dit.textContent = x.admin ? "Admin, avec toutes les permissions." + (x.moi ? "" : " Un PC qui a encore la clé d’admin le redevient.") : ""; dit.hidden = !x.admin;
+        for (const l of lignes) { l.champ.checked = x.droits[l.k]; l.champ.disabled = envoi; l.attend.hidden = true; }
+        remettre.disabled = retirer.disabled = envoi;
+      };
+      async function envoyer(quoi) {
+        envoi = true; erreur.textContent = ""; poser();
+        try { lus = await contexte().ordre("droitsChanger", { qui: qui || "tous", ...quoi }, 30000); } catch (e) { erreur.textContent = "Pas enregistré. " + e.message; }
+        envoi = false; poser(); redessiner();
+      }
+      poser();
+      return el("div", { class: "ge-regler" }, dit, inters, erreur, remettre, retirer);
+    }
+    return { lues, pretes: () => !!lus, lire, images, vu, regler, imageTous: () => imageMc(surPalworld() ? objetPal("GuildChest") : "joueursMax") };
+  };
 
   function pageReglages(zone, depart) {
     // Page rechargée : le jeu du serveur arrive juste après.
@@ -495,7 +491,7 @@
     const note = el("p", { class: "ge-note" }), supprimer = el("div", { class: "ge-fin", hidden: true }, bouton("Supprimer le serveur", confirmerSuppression, "discret"));
     const dit = el("p", { role: "status" }), lesPuces = el("div", { class: "ge-puces" }), annuler = bouton("Annuler", () => { voulus = {}; erreur = null; montrer(); }), garder = bouton("Enregistrer", demanderEnregistrer, "principal");
     const barre = el("div", { class: "ge-barre", hidden: true }, lesPuces, dit, el("div", { class: "ge-barre-boutons" }, annuler, garder));
-    const page = el("div", { class: "ge" }, note, mc && blocLigne, tuileServeur, partie, ...tuilePermissions(depart), supprimer, barre);
+    const page = el("div", { class: "ge" }, note, mc && blocLigne, tuileServeur, partie, ...tuileIa(depart), supprimer, barre);
     zone.replaceChildren(page);
     page.addEventListener("click", (ev) => {
       const x = page.classList.contains("pl-sans-droit") && ev.target.closest(".ge-choix, .ge-inter, .ge-mc-boutons, .ge-tete-tuile");

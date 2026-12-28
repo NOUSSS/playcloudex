@@ -25,11 +25,22 @@
   .jo-deux svg { width: 24px; height: 24px; flex: none; color: var(--texte-2); }
   .pl-fen ul.jo-choix { display: grid; gap: 4px; max-height: 50vh; margin: 12px 0 0; padding: 0; overflow-y: auto; list-style: none; }
   .jo-choix button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 6px 8px; background: none; border: 0; border-radius: 4px; color: var(--texte); font: 14px/20px var(--police); text-align: left; cursor: pointer; }
+  .jo-choix button > span:first-child:not(.tete) { flex: 1; min-width: 0; }
   .jo-choix button:hover { background: var(--puits); } .jo-choix .tete { width: 40px; height: 40px; flex: none; } .jo-choix small { display: block; color: var(--texte-2); font-size: 13px; }
   .jo-quand { display: flex; align-items: baseline; gap: 8px; min-width: 0; } .jo-quand small { flex: none; }
   .jo-avis { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; color: var(--texte-2); font-size: 14px; line-height: 20px; }
   .jo-haut { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; } .jo .jo-haut h2 { margin: 0 auto 0 0; }
+  /* L'admin : toute la ligne ouvre la fiche, avec les permissions en images. */
+  .jo-ouvre { display: flex; flex: 1 1 0; align-items: center; gap: 12px; width: calc(100% + 16px); min-width: 0; min-height: 60px; margin: 0 -8px; padding: 8px; background: none; border: 0; border-radius: 6px; color: var(--texte); font: inherit; text-align: left; cursor: pointer; }
+  .jo-ouvre:hover { background: var(--survol); } .jo-ouvre:focus-visible { outline: 2px solid var(--cle); outline-offset: -2px; }
+  .jo-rang:has(> .jo-ouvre) { padding: 0; } .jo-rang:has(> .jo-ouvre) .jo-gestes { margin-left: 16px; }
+  .jo-ouvre > svg { width: 12px; height: 12px; flex: none; color: var(--texte-2); } .jo-ouvre > .ge-img { width: 32px; height: 32px; margin: 4px; flex: none; object-fit: contain; image-rendering: pixelated; }
+  .jo-nom { display: flex; align-items: center; gap: 8px; min-width: 0; } .jo-nom .jo-op { display: block; width: 16px; height: 16px; }
+  .jo-fiche section { display: grid; gap: 12px; margin: 0; padding: 0; } .jo-fiche section + section { padding-top: 16px; border-top: 2px solid var(--filet); }
+  .jo-fiche h3 { margin: 0; color: var(--texte-2); font: 400 14px/20px var(--police); } .jo-fiche p { margin: 0; } .jo-fiche .jo-deuxb { display: flex; gap: 8px; } .jo-deuxb .pl-bouton { flex: 1; }
+  .jo-fiche .ge-regler > .pl-bouton { height: 36px; }
   @media (max-width: 760px) {
+    .jo-ouvre:has(.ge-droits) { display: grid; grid-template-columns: 40px minmax(0, 1fr) 12px; gap: 8px 12px; padding: 12px 8px; } .jo-ouvre .ge-droits { grid-row: 2; grid-column: 2 / -1; gap: 10px; } .jo-ouvre:has(.ge-droits) > svg { grid-row: 1; grid-column: 3; }
     .jo-peut { flex-wrap: wrap; } .jo-peut .pl-bouton, .jo-haut .pl-bouton:not(.po-inviter) { width: 100%; justify-content: center; }
     .jo section { padding: 12px 16px; }
     .jo-rang .jo-gestes:has(+ .jo-gerer) { display: none; } .jo-rang .jo-gerer { display: inline-flex; } .jo-op:has(~ .jo-gerer) { display: block; }
@@ -62,11 +73,15 @@
   const FLECHE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 
   function pageJoueurs(zone, depart) {
-    let transfert = false, c = depart, lus = null, refus = "", lecture = false, lueCle = "", attend = null, dessinee = "", terme = "", fiche = null;
+    let transfert = false, c = depart, lus = null, refus = "", lecture = false, lueCle = "", attend = null, perm = null, dessinee = "", terme = "", fiche = null, derniers = null;
     const occupes = new Set();
     const racine = el("div", { class: "jo" });
     zone.append(racine);
     const inviter = C.inviter.bouton();
+    // Les permissions tiennent au compte Cloudex, le reste au pseudo du jeu : la page les réunit par pseudo. null : pas l'admin.
+    const droits = () => { perm = perm || (C.permissions && C.permissions(() => c, () => montrer())); return perm && perm.lues(); };
+    const lePseudo = (n) => sansPoint(String(n || "")).toLowerCase();
+    const comptes = (j) => { const d = droits(); return d ? d.gens.filter((g) => g.pseudo && lePseudo(g.pseudo) === lePseudo(j.nom)) : []; };
     const enLigne = () => !!c.etat && c.etat.mode === "moi" && c.etat.etat === "enligne" && !c.etat.reglages;
     // Un changement serveur éteint prend la place un instant : la page reste la même.
     const change = () => !!c.etat && c.etat.mode === "moi" && !!c.etat.reglages;
@@ -96,12 +111,12 @@
     }
 
     // Les gestes d'un joueur, dans sa ligne ou, au téléphone, dans sa fenêtre.
-    function gestes(j, fermer = () => {}) {
+    function gestes(j, fermer = () => {}, reste = false) {
       const pris = occupes.has(j.id), moi = !!c.etat && (c.etat.pseudo || "").toLowerCase() === j.nom.toLowerCase();
       const b = (texte, icone, clic) => el("button", { type: "button", class: "pl-bouton", disabled: pris, clic: () => { fermer(); clic(); } }, image(icone), texte);
       if (j.banni) return [b("Débannir", "Oak_Door", () => agir(j, "debannir"))];
       const champ = el("input", { type: "checkbox", disabled: pris }); champ.checked = !!j.op;
-      champ.addEventListener("change", () => { fermer(); agir(j, champ.checked ? "operateur" : "retirer"); });
+      champ.addEventListener("change", () => { if (!reste) fermer(); agir(j, champ.checked ? "operateur" : "retirer"); });
       return [!palworld() && el("label", { class: "ge-inter", title: "Peut taper toutes les commandes du jeu" }, C.image("blocsCommande"), "Opérateur", champ, el("i")),
         j.enJeu && !moi && b("Expulser", "Oak_Door", () => agir(j, "expulser")), !moi && b("Bannir", "Barrier", () => bannir(j))].filter(Boolean);
     }
@@ -156,13 +171,44 @@
     function ouvrirFiche(j) {
       fiche = fenetre({ titre: sansPoint(j.nom), contenu: el("div", { class: "jo-fiche" }, gestes(j, () => fiche.close())), boutons: [{ texte: "Fermer" }] });
     }
+    // L'admin : ce qu'un joueur peut dans le jeu et dans Cloudex, au même endroit.
+    function ouvrirTout(j) {
+      const jeu = el("section", { hidden: !!j.compte }), suite = el("section"), dans = (...quoi) => suite.replaceChildren(el("h3", { texte: "Dans Cloudex" }), ...quoi);
+      const f = fenetre({ titre: sansPoint(j.nom), contenu: el("div", { class: "jo-fiche" }, jeu, suite), boutons: [{ texte: "Fermer", style: "principal" }] });
+      let montre = null;
+      function compte() {
+        const d = droits(), pret = perm.pretes(), siens = j.compte ? [j.compte] : comptes(j), cle = JSON.stringify([pret, pret || !d || d.refus, siens.map((g) => g.qui)]);
+        if (cle === montre || (!d && montre)) return;   // Cloudex fermé entre-temps : la fiche reste, un clic dit que rien n'est enregistré
+        montre = cle;
+        if (!pret) return dans(el("p", { texte: (d && d.refus) || "Lecture des permissions" }));
+        if (!siens.length) return dans(el("p", { texte: "N’a pas encore ouvert Cloudex avec ce pseudo. En attendant, ses permissions sont celles de «\u00a0Tout le monde\u00a0»." }));
+        if (siens.length === 1) return dans(perm.regler(siens[0].qui));
+        // Le pseudo est celui que chacun tape : rien ne dit lequel est le bon.
+        dans(el("p", { texte: siens.length + " comptes ont ce pseudo. Demande-lui quand il a ouvert Cloudex pour trouver le sien." }), el("ul", { class: "jo-choix" }, siens.map((g) => el("li", {}, el("button", { type: "button", clic: () => dans(perm.regler(g.qui)) }, el("span", {}, perm.vu(g)), perm.images(g.droits))))));
+      }
+      f.relire = () => {
+        // Une ligne de la page publique n'a pas l'identifiant que donne le PC.
+        const x = (derniers || []).find((y) => (j.id ? y.id === j.id : j.uuid ? y.uuid === j.uuid : y.nom === j.nom)), g = x ? gestes(x, () => f.close(), true) : [], inter = g.filter((y) => y.matches("label")), boutons = g.filter((y) => !y.matches("label"));
+        jeu.replaceChildren(el("h3", { texte: "Dans le jeu" }), ...inter, ...(boutons.length ? [el("div", { class: "jo-deuxb" }, boutons)] : []), ...(g.length ? [] : [el("p", { texte: pourquoi() })]));
+        compte();
+      };
+      f.relire(); fiche = f;
+    }
+    const pourquoi = () => { const h = c.serveur && c.serveur.hebergeur; return !c.pc || !c.pc.ouvert ? "Cloudex est fermé sur ce PC." : h && !eteint() && !enLigne() && c.etat && c.etat.mode !== "moi" ? "Le serveur tourne chez " + h.pseudo + ". Les joueurs se gèrent depuis ce PC-là." : (enLigne() || gereEteint()) && !lus ? refus || "Lecture des joueurs" : palworld() ? "Sur Palworld, un joueur se bannit quand il est en jeu." : "Possible une fois le serveur en ligne."; };
+    function ouvrirTous() {
+      fiche = fenetre({ titre: "Tout le monde", texte: "Pour ceux que tu ne règles pas à part, et les nouveaux.", contenu: el("div", { class: "jo-fiche" }, perm.regler(null)), boutons: [{ texte: "Fermer", style: "principal" }] });
+    }
+    const vers = () => { const x = el("span"); x.innerHTML = FLECHE; return x.firstChild; };
+    const blocOp = (j) => { const i = C.image("blocsCommande"); i.className = "jo-op"; i.alt = i.title = "Opérateur"; return j.op && !j.banni && i; };
+    const ouvre = (image, nom, petit, lesDroits, clic) => el("button", { type: "button", class: "jo-ouvre", clic }, image, el("span", { class: "jo-qui" }, nom, petit && el("small", { texte: petit })), lesDroits && perm.images(lesDroits), vers());
     function rang(j) {
+      const siens = j.compte ? [j.compte] : comptes(j), chef = siens.length === 1 && siens[0].admin;
       const sous = j.banni ? ["Banni" + (j.quand ? " " + S.ilYa(j.quand) : ""), j.motif].filter(Boolean).join(". ")
-        : [!j.enJeu && j.derniere ? "Vu " + S.ilYa(j.derniere) : "", j.nom.startsWith(".") && "Bedrock"].filter(Boolean).join(", ");
-      const g = gestes(j);
+        : [chef && "Admin", !j.enJeu && j.derniere ? (chef ? "vu " : "Vu ") + S.ilYa(j.derniere) : "", j.nom.startsWith(".") && "Bedrock", droits() && perm.pretes() && !siens.length && "sans Cloudex", siens.length > 1 && siens.length + " comptes ont ce pseudo"].filter(Boolean).join(", ");
+      const g = gestes(j), roue = occupes.has(j.id) && el("span", { class: "ge-roue", role: "status", "aria-label": "Changement en cours" });
+      if (droits() && (!j.banni || siens.length)) return el("li", { class: "jo-rang" }, ouvre(S.tete(j), el("span", { class: "jo-nom" }, el("b", { texte: sansPoint(j.nom) }), blocOp(j)), sous || (j.compte && perm.vu(j.compte)), siens.length === 1 && siens[0].droits, () => ouvrirTout(j)), roue, j.id && j.banni && el("div", { class: "jo-gestes" }, g));
       return el("li", { class: "jo-rang" }, S.tete(j), el("span", { class: "jo-qui" }, el("b", { texte: sansPoint(j.nom) }), sous && el("small", { texte: sous })),
-        j.op && !j.banni && (() => { const i = C.image("blocsCommande"); i.className = "jo-op"; i.alt = "Opérateur"; return i; })(),
-        occupes.has(j.id) && el("span", { class: "ge-roue", role: "status", "aria-label": "Changement en cours" }), el("div", { class: "jo-gestes" }, g), g.length > 1 && el("button", { type: "button", class: "pl-bouton jo-gerer", disabled: occupes.has(j.id), texte: "Gérer", clic: () => ouvrirFiche(j) }));
+        blocOp(j), roue, j.id && [el("div", { class: "jo-gestes" }, g), g.length > 1 && el("button", { type: "button", class: "pl-bouton jo-gerer", disabled: occupes.has(j.id), texte: "Gérer", clic: () => ouvrirFiche(j) })]);
     }
 
     // Ce que dit le PC (en jeu, opérateurs, bannis), complété par la page publique (vu quand, joueurs plus anciens).
@@ -192,7 +238,15 @@
       if (!c.pc || !c.pc.ouvert) return attend || (attend = C.reveil({ la: () => { const p = C.ctx().pc; return !!p && p.ouvert; }, nom: c.pc && c.pc.nom }));
       return eteint() && !gereEteint() ? texte("Allume le serveur pour expulser, bannir ou nommer opérateur.") : texte(el("span", { class: "ge-roue" }), "Lecture des joueurs");
     }
-    const simple = (j) => el("li", { class: "jo-rang" }, S.tete(j), el("span", { class: "jo-qui" }, el("b", { texte: sansPoint(j.nom) }), vuLe(j) && el("small", { texte: vuLe(j) })));
+    // La liste de la page publique : rien à y changer dans le jeu.
+    const simple = (j) => rang({ nom: j.nom, uuid: j.uuid, derniere: j.derniere, bedrock: j.bedrock, meilleurs: j.meilleurs });
+    function tousEtJamais(l) {
+      const d = droits(); if (!d) return [];
+      const venus = new Set([...l, ...S.joueurs()].map((j) => lePseudo(j.nom))), jamais = d.gens.filter((g) => !venus.has(lePseudo(g.pseudo)));
+      return [el("section", {}, el("h2", { texte: "Permissions" }), d.refus ? el("p", { class: "jo-avis" }, d.refus, el("button", { type: "button", class: "pl-bouton", texte: "Réessayer", clic: () => perm.lire() }))
+        : d.tous ? ouvre(perm.imageTous(), "Tout le monde", "Ceux que tu ne règles pas à part, et les nouveaux", d.tous, ouvrirTous) : el("p", { class: "jo-avis" }, el("span", { class: "ge-roue" }), "Lecture des permissions")),
+        jamais.length > 0 && section("Pas encore vus en jeu", jamais.map((g) => ({ nom: g.pseudo || "Sans pseudo", compte: g })))];
+    }
     const cherches = (l) => l.filter((j) => j.nom.toLowerCase().includes(terme.toLowerCase()));
 
     function montrer() {
@@ -203,27 +257,29 @@
       if (!cle) { lueCle = refus = ""; lus = null; }
       else if (cle !== lueCle && !lecture && !change() && !occupes.size) { lueCle = cle; lire(); }
       if (c.pc && c.pc.ouvert) attend = null;
-      const l = gere && lus && reunir(), connus = l ? [] : S.joueurs().slice().sort((a, b) => (b.derniere || 0) - (a.derniere || 0));
-      const k = JSON.stringify([la, gere, l, connus.map((j) => [j.nom, j.derniere]), S.mondeLu(), refus, [...occupes], transfert, terme, c.etat && [c.etat.mode, c.etat.reglages, c.etat.pseudo, entrees()], h && h.pseudo, c.pc && [c.pc.pc, c.pc.ouvert]]);
+      const l = gere && lus && reunir(), d = droits(), connus = l ? [] : S.joueurs().slice().sort((a, b) => (b.derniere || 0) - (a.derniere || 0));
+      const k = JSON.stringify([la, gere, l, d, connus.map((j) => [j.nom, j.derniere]), S.mondeLu(), refus, [...occupes], transfert, terme, c.etat && [c.etat.mode, c.etat.reglages, c.etat.pseudo, entrees()], h && h.pseudo, c.pc && [c.pc.pc, c.pc.ouvert]]);
       if (k === dessinee) return;
-      dessinee = k;
+      dessinee = k; derniers = l;
+      if (fiche && fiche.open && fiche.relire) fiche.relire();
+      const [permis, jamais] = tousEtJamais(l || S.joueurs());
       if (transfert) { racine.replaceChildren(el("p", { class: "ge-attend-pc", role: "status" }, el("span", { class: "ge-roue" }), "Transfert du personnage. Garde Cloudex ouvert.")); return; }
       const tape = document.activeElement === cherche;
       const transferer = eteint() && saitDonner() && parDate().length > 1 && el("button", { type: "button", class: "pl-bouton", clic: aChange }, image("Name_Tag"), "Transférer un personnage");
       if (l) {
         const libres = l.filter((j) => !j.banni), dehors = libres.filter((j) => !j.enJeu);
-        racine.replaceChildren(...[peutEtre(), la && section("En jeu", libres.filter((j) => j.enJeu), "Personne en ce moment.", null, [inviter]), refuses(),
-          la ? !palworld() && dehors.length > 0 && section("Déjà venus", cherches(dehors), "Aucun joueur de ce nom.", dehors.length > 12 && cherche)
+        racine.replaceChildren(...[permis, peutEtre(), la && section("En jeu", libres.filter((j) => j.enJeu), "Personne en ce moment.", null, [inviter]), refuses(),
+          la ? palworld() ? d && venus(S.joueurs().filter((p) => !l.some((j) => j.nom === p.nom)), "Sur Palworld, un joueur se bannit quand il est en jeu.", null, true) : dehors.length > 0 && section("Déjà venus", cherches(dehors), "Aucun joueur de ce nom.", dehors.length > 12 && cherche)
             : palworld() ? venus(S.joueurs(), "Sur Palworld, un joueur se bannit quand il est en jeu.")
             : section("Déjà venus", cherches(dehors), terme ? "Aucun joueur de ce nom." : "Personne pour l’instant.", dehors.length > 12 && cherche, [inviter, transferer]),
-          section("Bannis", l.filter((j) => j.banni))].filter(Boolean));
-      } else racine.replaceChildren(...[avis(), eteint() && peutEtre(), refuses(), (connus.length > 0 || S.mondeLu()) && venus(connus, null, transferer)].filter(Boolean));
+          jamais, section("Bannis", l.filter((j) => j.banni))].filter(Boolean));
+      } else racine.replaceChildren(...[permis, avis(), eteint() && peutEtre(), refuses(), (connus.length > 0 || S.mondeLu()) && venus(connus, null, transferer), jamais].filter(Boolean));
       if (tape) cherche.focus();
     }
     // La liste de la page publique, sans rien à y changer.
-    function venus(l, note, geste) {
+    function venus(l, note, geste, seul) {
       const vus = cherches(l);
-      return el("section", {}, el("div", { class: "jo-haut" }, el("h2", { texte: "Déjà venus" }), inviter, geste), note && el("small", { texte: note }), l.length > 12 && cherche,
+      return el("section", {}, el("div", { class: "jo-haut" }, el("h2", { texte: "Déjà venus" }), !seul && inviter, geste), note && el("small", { texte: note }), l.length > 12 && cherche,
         vus.length ? el("ul", {}, vus.map(simple)) : el("small", { texte: terme ? "Aucun joueur de ce nom." : "Personne pour l’instant." }));
     }
     const cherche = el("input", { class: "jo-cherche", type: "search", "aria-label": "Chercher un joueur", placeholder: "Chercher un joueur", autocomplete: "off" });

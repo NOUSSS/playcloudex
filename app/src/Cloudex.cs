@@ -1412,6 +1412,7 @@ namespace Cloudex
         Dictionary<string, object> consoleConnexion;
         string consoleAlerte;
         bool ouvrirConsoles;                   // la prochaine mise à jour des plugins ajoute l'extension
+        CancellationTokenSource arretConsoles; // pendant cet ajout : l'annuler (OrdreConsolesAnnuler)
 
         // Création d'un serveur (admin seulement, voir Creation.cs)
         bool creationEnCours;
@@ -4748,13 +4749,14 @@ namespace Cloudex
             }
             ouvrirConsoles = consoles;
             majPluginsEnCours = true;
-            try { await MajPluginsEtapes(consoles); }
-            finally { majPluginsEnCours = false; ouvrirConsoles = false; }
+            arretConsoles = consoles ? new CancellationTokenSource() : null;
+            try { await MajPluginsEtapes(consoles, consoles ? arretConsoles.Token : CancellationToken.None); }
+            finally { majPluginsEnCours = false; ouvrirConsoles = false; arretConsoles = null; }
             EnvoyerEtat();
             FinMajPlugins();
         }
 
-        async Task MajPluginsEtapes(bool consoles)
+        async Task MajPluginsEtapes(bool consoles, CancellationToken arret)
         {
             long generation = await Reserver("plugins");
             if (generation < 0) return;
@@ -4789,16 +4791,22 @@ namespace Cloudex
                         if (ext == null) throw new Exception("panne temporaire chez GitHub");
                         retard.Add(ext);
                     }
+                    if (consoles && base_.Empreinte(Consoles.Annule) != null)   // une annulation que l'arrêt n'a pas pu finir
+                    {
+                        nouveaux[Consoles.Annule.Replace('\\', '/')] = null;
+                        noms.Add("MCXboxBroadcast");
+                    }
                     foreach (var p in retard)
                     {
                         string texte = "Téléchargement de " + p.Nom + "…";
                         string chemin = Path.Combine(dossier, Path.GetFileName(p.Fichier));
-                        Web.Fichier(p.Url, chemin, p.Sha256, (fait, total) => Ui(() => Progression(texte, fait, total)), CancellationToken.None);
+                        Web.Fichier(p.Url, chemin, p.Sha256, (fait, total) => Ui(() => Progression(texte, fait, total)), arret);
                         nouveaux[p.Fichier.Replace('\\', '/')] = chemin;
                         noms.Add(p.Nom);
                     }
                     return noms;
                 });
+                arret.ThrowIfCancellationRequested();
                 if (faits.Count > 0 && !perdu && jeton != null)
                 {
                     ChangerEtat(Etat.Envoi, "Envoi des plugins vers le cloud…");
@@ -4817,6 +4825,12 @@ namespace Cloudex
             }
             if (VerrouLache()) return;
             await Liberer(false);
+            if (arret.IsCancellationRequested && publie == null)
+            {
+                Journal("[Appli] Ouverture aux consoles annulée avant l'ajout.");
+                ChangerEtat(Etat.Arrete, DetailRepos);
+                return;
+            }
             if (erreur != null)
             {
                 Journal((consoles ? "[Appli] Consoles pas ouvertes : " : "[Appli] Plugins pas mis à jour : ") + erreur);
@@ -5185,7 +5199,7 @@ namespace Cloudex
                         lu = ManifesteDe(generation, sync, connu);
                         empreinte = lu.Empreinte;
                     }
-                    consoles = empreinte(Consoles.Fichier) != null;
+                    consoles = Consoles.Installee(empreinte);
                     var enRetard = Plugins.EnRetard(empreinte, derniers);
                     // Téléchargées d'avance, pour un démarrage sans attente. Chunky aussi, quand le
                     // serveur a les plugins de Cloudex sans lui (MettreAJour l'ajoute).
@@ -5210,7 +5224,7 @@ namespace Cloudex
                 // Plugins mis à jour pendant la vérification : son résultat est périmé.
                 if (s != actuel || numero != pluginsVerification) return;
                 if (muet) prochainsPlugins = DateTime.Now.AddMinutes(10);
-                consolesInstallees = consoles || (dossierLocal && Consoles.Installee(Ici.Dossier));
+                consolesInstallees = dossierLocal ? Consoles.Installee(Ici.Dossier) : consoles;
                 if (lu != null && lu != sync.Local) pluginsManifeste = lu;
                 var avant = pluginsEnRetard;
                 pluginsEnRetard = retard.Count == 0 ? null : retard.Select(p => p.Nom).ToList();
@@ -5496,6 +5510,7 @@ namespace Cloudex
             synchro.SauverEtat();
             Journal("[Appli] Démarrage du serveur…");
             ChangerEtat(Etat.Demarrage, "Lancement du serveur…");
+            FinirAnnulationConsoles();
             // Réglages Bedrock (NetherNet) remis à chaque lancement, même sur un monde d'avant.
             if (!modde) try { Creation.ReglerGeyser(Ici.Dossier, portBedrock > 0 ? annonceBedrock : null, portBedrock, bedrockReseau); }
             catch (Exception ex) { Journal("[Appli] Réglages de Geyser pas vérifiés : " + ex.Message); }
@@ -6826,6 +6841,12 @@ namespace Cloudex
             if (retourApres != null) await RevenirPuisRelancer();
         }
 
+        void FinirAnnulationConsoles()
+        {
+            try { if (!EstPalworld && Consoles.FinirAnnulation(Ici.Dossier)) Journal("[Appli] MCXboxBroadcast retiré du serveur."); }
+            catch (Exception ex) { Journal("[Appli] MCXboxBroadcast pas encore retiré (nouvel essai au prochain lancement) : " + ex.Message); }
+        }
+
         async Task FinServeur2(Process p)
         {
             bool prevu = etat == Etat.Arret;
@@ -6871,12 +6892,18 @@ namespace Cloudex
             }
             bool coupe = lancementCoupe;
             lancementCoupe = false;
+            bool consolesAnnulees = !EstPalworld && File.Exists(Path.Combine(Ici.Dossier, Consoles.Annule));
             if (coupe && jeton != null && !perdu)
             {
                 await RemettreCommeAvant();
                 await Liberer(false);
                 transfert = passage = false;
                 ChangerEtat(Etat.Arrete, "Lancement arrêté. Rien n'a changé.");
+                if (consolesAnnulees)   // le monde remis est celui d'avant l'annulation
+                {
+                    string rate = extinction ? "le PC s'éteint" : await RetirerConsoles();
+                    if (rate != null) Journal("[Appli] MCXboxBroadcast est resté dans le serveur (" + rate + "). « Annuler », dans « Ouvrir aux consoles », le retire.");
+                }
                 if (extinction) FermerPourExtinction();
                 else if (fermetureDemandee || fermerApresPassage || options.FermerApres) Close();
                 return;
@@ -6895,6 +6922,7 @@ namespace Cloudex
                 else if (fermetureDemandee || fermerApresPassage || options.FermerApres) Close();
                 return;
             }
+            if (consolesAnnulees) FinirAnnulationConsoles();
             if (jeton != null && !perdu)
             {
                 bool passer = transfert;
