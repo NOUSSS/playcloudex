@@ -1316,10 +1316,11 @@ async function noterConsole(env, id, pseudo) {
   return true;
 }
 
-// Le site prouve qui il est par le secret CLE_SITE, et donne l'IP et la session du visiteur ; sans ce secret, rien. Une
+// Le site prouve qui il est par le secret CLE_SITE (PREUVE_SITE s'il a été refait sous ce cloud, Installation.cs), et donne
+// l'IP et la session du visiteur ; sans ce secret, rien. Une
 // connexion reconnue laisse voir un serveur et y jouer, jamais y changer quelque chose : il faut le compte ou le code.
 async function routesSite(req, env, url) {
-  if (!(await cleEgale(req.headers.get("x-site-cle"), env.CLE_SITE))) return json({ erreur: "site" }, 403);
+  if (!(await cleEgale(req.headers.get("x-site-cle"), env.PREUVE_SITE || env.CLE_SITE))) return json({ erreur: "site" }, 403);
   if (url.pathname === "/site/compte/invitation" && req.method === "POST") return invitationPour(req, env);
   if (url.pathname === "/site/canal" || url.pathname.startsWith("/site/compte")) return routesCompte(req, env, url, prefixeIp(req.headers.get("x-ip-visiteur") || ""));
   const ip = req.headers.get("x-ip-visiteur") || "";
