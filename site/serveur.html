@@ -1833,7 +1833,8 @@
     const mois = semaine && new Date(semaine.jour + "T12:00").toLocaleDateString("fr-FR", { month: "long" });
     return [joue("semaine") && ["semaine", "Cette semaine"], joue("mois") && ["mois", mois.replace(/^./, (c) => c.toUpperCase())], ["toujours", "Toujours"]].filter(Boolean);
   }
-  const periode = () => { const p = periodes(); return (p.find(([id]) => id === periodeChoisie) || p[0])[0]; };
+  // Personne cette semaine : « Toujours », le mois seul montrerait surtout des tirets.
+  const periode = () => { const p = periodes(); return (p.find(([id]) => id === periodeChoisie) || p.find(([id]) => id === "semaine") || p[p.length - 1])[0]; };
 
   function remplirTableau(racine, max) {
     const colonnes = d.jeu === "palworld" ? COLONNES_PAL : COLONNES_MC, k = Math.max(0, colonnes.findIndex(([nom]) => nom === colonneChoisie)), p = periode();
