@@ -146,13 +146,13 @@
   .haut.sous-banniere .dymo { opacity: 0; pointer-events: none; }
 
   /* Section atteinte depuis le menu du haut : un éclat bref autour d'elle. */
-  #joueurs, #carte, #progres, #classements, #activite { scroll-margin-top: 84px; border-radius: 8px; }
+  #joueurs, #carte, #progres, #activite { scroll-margin-top: 84px; border-radius: 8px; }
   .eclat { animation: eclat 1.3s var(--sortie); }
   @keyframes eclat { 0%, 25% { box-shadow: 0 0 0 2px var(--cle), 0 0 0 10px color-mix(in srgb, var(--cle) 22%, transparent); background-color: color-mix(in srgb, var(--cle) 7%, transparent); } 100% { box-shadow: 0 0 0 2px transparent, 0 0 0 10px transparent; } }
 
   /* Carte du monde : cartes faites en jeu, zones explorées, joueurs, lits, points d'intérêt */
   .titre .sous-onglets { margin: 0; min-height: 44px; }
-  .colonnes ~ section { margin-top: 40px; }
+  #page > .banniere ~ :is(section, .bas) { margin-top: 40px; }
   .carte-corps { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: stretch; }
   .carte-monde { position: relative; overflow: hidden; height: 560px; padding: 0; background: var(--puits); touch-action: none; cursor: grab; }
   .carte-monde.glisse { cursor: grabbing; }
@@ -245,7 +245,6 @@
   .progres .premier { min-height: 24px; display: flex; align-items: center; gap: 6px; color: var(--texte-2); font-size: 13px; font-weight: 500; flex-wrap: wrap; }
   .progres .premier .mini-tete { width: 18px; height: 18px; }
   .progres .autres { color: var(--texte-3); }
-  #listeProgres li { align-items: start; }
   .progres .desc { color: var(--texte-3); font-size: 13px; font-weight: 500; line-height: 18px; margin: 2px 0 8px; }
   .progres .tetes { display: inline-flex; }
   .progres .tetes a + a { margin-left: -4px; }
@@ -528,8 +527,45 @@
   @keyframes va-et-vient { from { transform: translateX(-100%); } to { transform: translateX(333%); } }
   @media (prefers-reduced-motion: reduce) { .tuile-avance.indefini i { animation: none; width: 100%; opacity: .5; } }
 
-  /* Colonnes */
-  .colonnes { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; margin-top: 28px; align-items: start; }
+  /* La semaine : une colonne par jour, sa hauteur dit le temps joué, les têtes qui était là. */
+  .sem { grid-column: span 2; display: flex; justify-content: space-between; gap: 20px; } body[data-genre="pvp"] .sem, .sem[hidden] { display: none; }
+  body:not([data-genre="pvp"]) .tuiles:has(.sem[hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sem-jours { flex: none; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; width: min(330px, 62%); }
+  .sem-jours li { display: grid; gap: 6px; min-width: 0; } .sem-pile { display: flex; flex-direction: column; justify-content: flex-end; gap: 3px; min-height: 71px; }
+  .sem-jours i { flex: none; display: block; border-radius: 2px; background: var(--bord); } .sem-jours li.auj i { background: var(--cle); }
+  .sem-tetes { display: flex; flex-wrap: wrap-reverse; justify-content: center; gap: 2px; } .sem-tetes .mini-tete { width: 12px; height: 12px; border-radius: 2px; font-size: 0; }
+  .sem small { height: 14px; color: var(--texte-3); font-size: 12px; line-height: 14px; font-weight: 600; text-align: center; } .sem .auj small { color: var(--texte); }
+
+  /* À retenir */
+  .faits { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; }
+  .faits li { display: flex; align-items: center; gap: 14px; min-height: 80px; padding: 12px 16px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; }
+  .faits p { min-width: 0; line-height: 20px; overflow-wrap: anywhere; } .faits b { font-weight: 700; } .faits time { display: block; color: var(--texte-3); font-size: 12px; line-height: 18px; }
+  .faits .illus { width: 48px; height: 48px; }
+  .illus { flex: none; width: 32px; height: 32px; display: grid; place-items: center; } .illus img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; } .illus.pal img { image-rendering: auto; }
+
+  /* Joueurs : un tableau qui se classe par la colonne touchée. Téléphone : une colonne à la fois, avec sa barre. */
+  .jt { overflow: hidden; }
+  .jt-tete, .jt-ligne { display: grid; grid-template-columns: minmax(190px, 1.7fr) repeat(var(--n, 6), minmax(0, 1fr)); align-items: center; padding: 0 10px 0 14px; }
+  body[data-jeu="palworld"] .jt { --n: 5; }
+  .jt-tete { min-height: 48px; } .jt-tete button:first-child { grid-column: 2; }
+  .jt-tete button { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; min-height: 40px; padding: 0 12px 0 6px; border: 0; border-radius: 4px; background: none; color: var(--texte-2); font: 600 13px/16px var(--police); cursor: pointer; }
+  .jt-tete button:hover { color: var(--texte); background: var(--survol); } .jt-tete button[aria-pressed="true"] { color: var(--texte); background: var(--choisi); }
+  .jt-tete img { flex: none; width: 20px; height: 20px; object-fit: contain; image-rendering: pixelated; } .jt-tete .long { display: none; }
+  .jt-ligne { min-height: 60px; border-top: 2px solid var(--filet); color: inherit; text-decoration: none; } a.jt-ligne:hover { background: var(--survol); }
+  .jt-qui { display: flex; align-items: center; gap: 12px; min-width: 0; } .jt-qui .tete { width: 36px; height: 36px; border-radius: 4px; }
+  .jt-rang { width: 18px; font-family: var(--dymo); font-weight: 800; color: var(--texte-3); text-align: center; } .jt-rang.un { color: var(--cle); }
+  .jt-nom { min-width: 0; } .jt-nom b { display: block; font-weight: 700; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .jt-nom small { display: block; min-height: 16px; color: var(--texte-3); font-size: 12px; line-height: 16px; font-weight: 500; } .jt-nom small.vert { color: var(--ok); font-weight: 600; }
+  .jt-n { padding-right: 12px; text-align: right; color: var(--texte-2); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; } .jt-n.choisi { color: var(--texte); font-weight: 700; } .jt-n.meilleur { color: var(--cle); }
+  .jt-barre { display: none; height: 6px; border-radius: 2px; background: var(--filet); } .jt-barre i { display: block; height: 6px; border-radius: 2px; background: var(--texte-3); } .jt-barre i.un { background: var(--cle); }
+  .jt-absent { opacity: .6; }
+
+  /* Sous la carte : l'activité et les progrès */
+  .bas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; } .bas > section { margin: 0; min-width: 0; } body[data-jeu="palworld"] .bas { grid-template-columns: minmax(0, 1fr); gap: 40px; }
+  #listeProgres { padding: 6px 0; } #listeProgres button { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 0 12px; width: 100%; min-height: 56px; padding: 0 16px; border: 0; background: none; color: var(--texte); font: 600 15px/20px var(--police); text-align: left; cursor: pointer; } #listeProgres button:hover { background: var(--survol); }
+  #listeProgres .icone-progres { grid-row: span 2; width: 32px; height: 32px; background: none; align-self: center; } #listeProgres .jt-n { padding: 0; } #listeProgres .jt-barre { display: block; grid-column: 2 / -1; margin-top: 6px; }
+  .tout-progres .sous-onglets { margin: 0 0 14px; } .tout-progres .progres li { align-items: start; }
+
   .titre { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
   .titre h2 { font-size: 18px; line-height: 24px; font-weight: 700; }
   .titre p { color: var(--texte-3); font-size: 13px; font-weight: 500; }
@@ -537,37 +573,12 @@
   .titre h2 .nombre { margin-left: 4px; color: var(--texte-3); font-weight: 600; }
   section + section { margin-top: 32px; }
   .panneau { background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; }
-  .colonne-droite > * + * { margin-top: 16px; }
   .vide { color: var(--texte-3); padding: 16px 0; font-weight: 500; }
 
-  /* Cartes des joueurs */
-  .cartes { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
-  .carte { background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; padding: 14px; transition: border-color .12s; }
-  .carte:hover { border-color: var(--bord); }
-  .carte-tete { display: flex; align-items: center; gap: 12px; }
   .tete { width: 44px; height: 44px; flex: none; border-radius: 6px; background: var(--mur); display: grid; place-items: center; overflow: hidden; font-family: var(--dymo); font-weight: 800; font-size: 20px; color: var(--texte-2); image-rendering: pixelated; }
   .tete img { width: 100%; height: 100%; display: block; }
-  .carte .nom { font-weight: 700; font-size: 15px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .carte .vu { min-height: 16px; color: var(--texte-3); font-size: 12px; line-height: 16px; font-weight: 500; }
-  .carte .vu.vert { color: var(--ok); font-weight: 600; }
-  .mini { display: grid; grid-template-columns: repeat(3, minmax(max-content, 1fr)); gap: 6px; margin-top: 12px; }
-  .mini div { background: var(--puits); border: 2px solid var(--filet); border-radius: 6px; padding: 6px 4px; text-align: center; }
-  .mini dt { font-size: 12px; line-height: 15px; font-weight: 600; color: var(--texte-2); }
-  .mini dd { font-family: var(--dymo); font-weight: 800; font-size: 17px; line-height: 22px; }
-
-  /* Classements */
-  .classements { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
-  .classement { padding: 14px 16px; }
-  .classement h3 { font-size: 13px; font-weight: 700; color: var(--texte-2); margin-bottom: 6px; }
-  .classement li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 0; border-top: 2px solid var(--filet); }
-  .classement li:first-child { border-top: 0; }
-  .classement .rang { font-family: var(--dymo); font-weight: 800; color: var(--texte-3); }
-  .classement li:first-child .rang { color: var(--cle); }
-  .classement .qui { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .classement .qui > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mini-tete { position: relative; width: 22px; height: 22px; flex: none; border-radius: 4px; background: var(--mur); display: grid; place-items: center; overflow: hidden; font-size: 11px; font-weight: 700; color: var(--texte-2); }
   .mini-tete img, .pastille img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; image-rendering: pixelated; }
-  .classement .val { font-weight: 700; }
   a.qui, a.lien-joueur { color: inherit; text-decoration: none; }
   a.qui:hover span:last-child, a.lien-joueur:hover b, a.lien-joueur:hover { text-decoration: underline; text-underline-offset: 2px; }
   a.pastille-lien { display: block; text-decoration: none; }
@@ -609,13 +620,9 @@
   .absence.alerte { border-color: var(--attente); }
   .dans-appli .absence { display: none; }   /* l'appli a déjà ses bandeaux */
   .aide { margin: -8px 0 20px; color: var(--texte-3); font-size: 13px; font-weight: 500; }
-  .voir-plus { width: 100%; margin-top: 10px; }
-  #joueurs .voir-plus, #toutPaldex { width: auto; display: block; margin: 12px auto 0; padding: 0 22px; }
-  .colonne-droite .classement:nth-child(n+4) { display: none; }
-  .cartes > .cache { display: none; }
-  #joueurs + #activite { margin-top: 24px; }
+  .voir-plus { width: auto; display: block; margin: 12px auto 0; padding: 0 22px; }
 
-  /* Fenêtre (tous les classements, tous les joueurs) : la page derrière ne défile pas. */
+  /* Fenêtre (tous les joueurs, tous les progrès…) : la page derrière ne défile pas. */
   html:has(dialog[open]) { overflow: hidden; }
   .fenetre { width: min(1040px, calc(100vw - 48px)); max-height: calc(100vh - 96px); margin: auto; padding: 0; color: var(--texte); background: var(--puits); border: 2px solid var(--filet); border-radius: 10px; display: none; flex-direction: column; }
   .fenetre[open] { display: flex; }
@@ -623,21 +630,17 @@
   .fenetre-tete { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 2px solid var(--filet); }
   .fenetre-tete h2 { font-size: 18px; line-height: 24px; font-weight: 700; }
   .fenetre-corps { overflow-y: auto; padding: 18px; overscroll-behavior: contain; }
-  .fenetre .classements { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
 
   /* Fil d'activité */
-  .fil { padding: 6px 16px 10px; }
-  .fil-tete { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 0 6px; }
-  .fil-tete h2 { font-size: 16px; font-weight: 700; }
+  .fil { padding: 2px 16px; }
   .evenement { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; padding: 10px 0; border-top: 2px solid var(--filet); }
   .pastille { width: 32px; height: 32px; border-radius: 6px; background: var(--mur); display: grid; place-items: center; font-weight: 700; color: var(--texte-2); position: relative; }
-  .evenement p { line-height: 19px; }
+  .evenement:first-child { border-top: 0; } .evenement p { line-height: 19px; }
   .evenement b { font-weight: 700; }
   .evenement time { display: block; color: var(--texte-3); font-size: 12px; line-height: 16px; margin-top: 2px; font-weight: 500; }
 
 
   /* Cartes cliquables : la fiche du joueur */
-  a.carte { display: block; text-decoration: none; color: inherit; }
 
   /* Fiche d'un joueur */
   .retour { display: inline-flex; align-items: center; gap: 6px; color: var(--texte-2); text-decoration: none; font-weight: 600; margin-bottom: 14px; }
@@ -723,7 +726,6 @@
 
   @media (min-width: 1081px) {
     .inv-mc { zoom: 1.5; }   /* inventaire à l'échelle de la page sur un grand écran */
-    .colonne-droite .classements { grid-template-columns: 1fr; gap: 10px; }
   }
   @media (max-width: 640px) {
     .fenetre { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; border: 0; border-radius: 0; }
@@ -731,7 +733,7 @@
   }
   @media (max-width: 900px) { .rejoindre { display: none; } }
   @media (max-width: 1080px) {
-    .colonnes { grid-template-columns: 1fr; }
+    .faits { grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; gap: 10px; } .jt-tete .court { display: none; }
     .carte-corps { grid-template-columns: 1fr; }
     .reperes-cote { height: auto; }
     .reperes { overflow: visible; }
@@ -749,16 +751,20 @@
     .marque span { display: none; }
     .tuile .chiffre { font-size: 26px; line-height: 30px; }
     .tuiles { gap: 10px; }
-    .classements { grid-template-columns: 1fr; }
     .progres { grid-template-columns: 1fr; }
     .morts-fiche .ligne-mort { grid-template-columns: 40px minmax(0, 1fr); }
     .morts-fiche time { grid-column: 2; text-align: left; margin-top: -8px; }
     .carte-monde { height: 360px; }
     .titre:has(.sous-onglets) { flex-wrap: wrap; }
     .sous-onglets { flex-wrap: wrap; }
-    .cartes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-    .mini { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .mini div:nth-child(3) { display: none; }
+    .bas { grid-template-columns: minmax(0, 1fr); gap: 40px; }
+    .sem { padding: 14px 16px; gap: 12px; } .sem-jours { gap: 3px; width: 66%; } .sem-tetes .mini-tete { width: 10px; height: 10px; }
+    #periodes { display: flex; width: 100%; } #periodes button { flex: 1; padding: 6px 4px; }
+    .jt-tete { display: flex; gap: 2px; min-height: 56px; padding: 6px; } .jt-tete button { flex: 1 1 0; justify-content: center; height: 44px; padding: 0; color: var(--texte); font-size: 14px; white-space: nowrap; }
+    .jt-tete button[aria-pressed="true"] { flex: 0 0 auto; padding: 0 12px 0 10px; } .jt-tete img { width: 24px; height: 24px; } .jt-tete .court { display: none; } .jt-tete [aria-pressed="true"] .long { display: inline; }
+    .jt > ol { padding: 2px 0 8px; } .jt-ligne { grid-template-columns: 36px minmax(0, 1fr) auto; gap: 6px 12px; min-height: 0; padding: 9px 14px; border-top: 0; } .jt-qui { display: contents; }
+    .jt-qui .tete { grid-row: span 2; } .jt-rang, .jt-ligne .jt-n:not(.choisi), .jt-nom small:not(.vert) { display: none; } .jt-nom { display: flex; align-items: baseline; gap: 8px; } .jt-nom small { flex: none; }
+    .jt-n { padding: 0; } .jt-ligne .jt-n.meilleur { color: var(--texte); } .jt-barre { display: block; grid-column: 2 / -1; }
     .tuiles.six .tuile:not(.hud) { padding: 12px; }
     .tuiles.six .chiffre { font-size: 24px; line-height: 28px; }
     .fiche-tete { flex-direction: column; align-items: flex-start; }
@@ -777,14 +783,12 @@
   /* Pression : le bouton s'enfonce un peu sous le doigt. */
   .carte-zoom button, .retour { transition: background-color .12s, color .12s, border-color .12s, transform 160ms var(--ease-out); }
   .carte-zoom button:active { transform: scale(.97); }
-  a.carte { transition: border-color .12s, transform 160ms var(--ease-out); }
-  a.carte:active { transform: scale(.985); }
 
   /* Héberger → Ouvrir l'appli : les libellés se croisent (flou bref, léger zoom). */
   .libelles > * { transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out), filter 180ms var(--ease-out), visibility 0s; }
   .libelles > :not(.actif) { opacity: 0; transform: scale(.8); filter: blur(3px); transition-property: opacity, transform, filter, visibility; transition-delay: 0s, 0s, 0s, 180ms; }
 
-  /* Fenêtre (tous les classements, tous les joueurs) : s'ouvre depuis le centre, voile en fondu. */
+  /* Fenêtre (tous les joueurs, tous les progrès…) : s'ouvre depuis le centre, voile en fondu. */
   .fenetre { opacity: 0; transform: scale(.96); transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out), overlay 160ms allow-discrete, display 160ms allow-discrete; }
   .fenetre[open] { opacity: 1; transform: none; transition-duration: 240ms; }
   @starting-style { .fenetre[open] { opacity: 0; transform: scale(.96); } }
@@ -822,7 +826,7 @@
   @media (prefers-reduced-motion: reduce) {
     .bande.prete, .squelette { animation: none; }
     .eclat { animation-duration: .01s; }
-    .carte-zoom button:active, a.carte:active { transform: none; }
+    .carte-zoom button:active { transform: none; }
     .libelles > :not(.actif) { transform: none; filter: none; }
     .fenetre { transform: none; }
     @starting-style { .fenetre[open] { transform: none; } }
@@ -867,7 +871,7 @@
   @media (max-width: 820px) { .ms-oui .onglets { display: none; } .ms-oui .onglets + .bouton { margin-left: auto; } }
 
   /* ---------- PvP ---------- */
-  .pvp-seul { display: none; }
+  .pvp-seul { display: none; } body[data-genre="pvp"] .tuile.pvp-seul { display: block; }
   #pvp, #fichePvp { display: none; }
   body[data-genre="pvp"] .onglets .pvp-seul { display: inline; }
   /* L'Utilitaire d'un visiteur : barre du haut, ou bas de la page quand elle n'a plus la place des rubriques. Sinon il
@@ -875,7 +879,7 @@
   .pl .util, .dans-appli .util, main > .util { display: none; }
   main > .util { width: 100%; margin-top: 28px; }
   @media (max-width: 1020px) { .onglets .util { display: none; } html:not(.pl, .dans-appli) main > .util:not([hidden]) { display: flex; } }
-  body[data-genre="pvp"] .onglets a:not(.pvp-seul), body[data-genre="pvp"] #page > :is(.colonnes, #carte, #progres) { display: none; }
+  body[data-genre="pvp"] .onglets a:not(.pvp-seul), body[data-genre="pvp"] #page > :is(#faits, #joueurs, #carte, .bas) { display: none; }
   body[data-genre="pvp"] #fiche > .partie-fiche, body[data-genre="pvp"] #ficheDate { display: none; }
   .tuile img.fond { position: absolute; right: 10px; bottom: 8px; width: 64px; height: 64px; image-rendering: pixelated; opacity: .3; }
   body[data-genre="pvp"] #pvp { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; margin-top: 28px; align-items: start; }
@@ -1010,7 +1014,6 @@
       <a href="#joueurs">Joueurs</a>
       <a href="#carte">Carte</a>
       <a href="#progres"><span class="mc-seul">Progrès</span><span class="pal-seul">Paldex</span></a>
-      <a href="#classements">Classements</a>
       <a href="#activite">Activité</a>
       <a class="util" href="/utilitaire" hidden>Utilitaire</a>
     </nav>
@@ -1050,11 +1053,12 @@
     <div class="tuile">
       <h2>Connectés</h2><p class="chiffre" id="enLigne">–</p><p class="sous" id="enLigneSous">&nbsp;</p>
     </div>
-    <div class="tuile">
-      <h2 id="tuile3Titre">Jour en jeu</h2><p class="chiffre" id="tuile3">–</p><p class="sous" id="tuile3Sous">&nbsp;</p>
+    <div class="tuile sem" id="semaine"></div>
+    <div class="tuile pvp-seul">
+      <h2 id="tuile3Titre">Combats</h2><p class="chiffre" id="tuile3">–</p><p class="sous" id="tuile3Sous">&nbsp;</p>
     </div>
-    <div class="tuile">
-      <h2 id="tuile4Titre">Temps de jeu</h2><p class="chiffre" id="tuile4">–</p><p class="sous" id="tuile4Sous">&nbsp;</p>
+    <div class="tuile pvp-seul">
+      <h2 id="tuile4Titre">Mode préféré</h2><p class="chiffre" id="tuile4">–</p><p class="sous" id="tuile4Sous">&nbsp;</p>
     </div>
   </div>
 
@@ -1072,28 +1076,17 @@
     </section>
   </div>
 
-  <div class="colonnes">
-    <div>
-      <section id="joueurs" aria-labelledby="titreJoueurs">
-        <div class="titre"><h2 id="titreJoueurs">Joueurs <span class="nombre" id="joueursSous"></span></h2></div>
-        <ul class="cartes" id="cartes"></ul>
-        <p class="vide" id="joueursVide">Lecture du monde…</p>
-        <button type="button" class="bouton voir-plus" id="tousJoueurs" hidden>Voir tous les joueurs</button>
-      </section>
-      <section class="panneau fil" id="activite" aria-labelledby="titreActivite">
-        <div class="fil-tete"><h2 id="titreActivite">Dernière activité</h2></div>
-        <ol id="fil"></ol>
-      </section>
-    </div>
+  <section id="faits" aria-labelledby="titreFaits">
+    <div class="titre"><h2 id="titreFaits">À retenir</h2></div>
+    <ul class="faits" id="listeFaits"></ul>
+  </section>
 
-    <div class="colonne-droite">
-      <section id="classements" aria-labelledby="titreClassements">
-        <div class="titre"><h2 id="titreClassements">Classements</h2><p id="classementsDate"></p></div>
-        <div class="classements" id="listeClassements"></div>
-        <button type="button" class="bouton voir-plus" id="voirPlus" hidden>Tous les classements</button>
-      </section>
-    </div>
-  </div>
+  <section id="joueurs" aria-labelledby="titreJoueurs">
+    <div class="titre"><h2 id="titreJoueurs">Joueurs <span class="nombre" id="joueursSous"></span></h2><div class="sous-onglets" role="tablist" aria-label="Période" id="periodes"></div></div>
+    <div class="panneau jt" id="tableauJoueurs"><div class="jt-tete"></div><ol></ol></div>
+    <p class="vide" id="joueursVide">Lecture du monde…</p>
+    <button type="button" class="bouton voir-plus" id="tousJoueurs" hidden></button>
+  </section>
 
   <section id="carte" aria-labelledby="titreCarte" hidden>
     <div class="titre"><h2 id="titreCarte">Carte</h2><div class="sous-onglets mc-seul" role="tablist" aria-label="Dimension" id="dimensions"></div><div class="sous-onglets pal-seul" role="tablist" aria-label="Carte" id="palCartes"></div></div>
@@ -1138,13 +1131,21 @@
     </div>
   </section>
 
-  <section id="progres" aria-labelledby="titreProgres" hidden>
-    <div class="titre"><h2 id="titreProgres">Progrès</h2><div class="sous-onglets mc-seul" role="tablist" aria-label="Catégorie" id="categoriesProgres"></div><div class="sous-onglets pal-seul" role="tablist" aria-label="Pals" id="filtresPaldex"></div></div>
-    <ol class="progres mc-seul" id="listeProgres"></ol>
-    <div class="pal-seul" id="barrePaldex"></div>
-    <ol class="paldex pal-seul" id="paldex"></ol>
-    <button type="button" class="bouton voir-plus pal-seul" id="toutPaldex" hidden>Tout le Paldex</button>
-  </section>
+  <div class="bas">
+    <section id="activite" aria-labelledby="titreActivite">
+      <div class="titre"><h2 id="titreActivite">Activité</h2></div>
+      <ol class="panneau fil" id="fil"></ol>
+      <button type="button" class="bouton voir-plus" id="toutFil" hidden>Toute l’activité</button>
+    </section>
+
+    <section id="progres" aria-labelledby="titreProgres" hidden>
+      <div class="titre"><h2 id="titreProgres"><span class="mc-seul">Progrès</span><span class="pal-seul">Paldex</span> <span class="nombre mc-seul" id="progresSous"></span></h2><div class="sous-onglets pal-seul" role="tablist" aria-label="Pals" id="filtresPaldex"></div></div>
+      <ul class="panneau jt mc-seul" id="listeProgres"></ul>
+      <div class="pal-seul" id="barrePaldex"></div>
+      <ol class="paldex pal-seul" id="paldex"></ol>
+      <button type="button" class="bouton voir-plus pal-seul" id="toutPaldex" hidden>Tout le Paldex</button>
+    </section>
+  </div>
 
   <a class="bouton util" href="/utilitaire" hidden>Utilitaire</a>
 </main>
@@ -1305,29 +1306,24 @@
   const jeuAttendu = () => { const j = d ? d.jeu : forme.jeu; return j === "palworld" ? j : "minecraft"; };
   const estPal = () => jeuAttendu() === "palworld";
 
-  function carteSquelette() {
-    return el("li", { classe: "squelette", "aria-hidden": "true" }, el("div", { classe: "carte" },
-      el("div", { classe: "carte-tete" }, el("span", { classe: "tete" }),
-        el("div", { style: "min-width:0;flex:1" }, el("p", { classe: "nom" }, barre("62%")), el("p", { classe: "vu" }, barre("38%")))),
-      el("dl", { classe: "mini" }, fois(3, () => el("div", null, el("dt", null, barre("70%")), el("dd", null, barre("45%")))))));
-  }
-  const classementSquelette = (n) => el("div", { classe: "panneau classement squelette", "aria-hidden": "true" }, el("h3", null, barre("45%")),
-    el("ol", null, fois(n, () => el("li", null, el("span", { classe: "rang" }, barre("10px")), el("span", { classe: "qui" }, el("span", { classe: "mini-tete" }), barre("55%")), el("span", { classe: "val" }, barre("34px"))))));
-  const CLASSEMENTS_PAR_DEFAUT = [3, 3, 3, 3, 3];
-
-  // Avant les joueurs : leurs cartes et les classements, en squelette.
+  const JOUEURS_VUS = 5;
+  // Avant les joueurs : la semaine, ce qui est à retenir et le tableau, en squelette.
   function squelettesJoueurs() {
     if (estPvp()) { squelettesPvp(); return; }
-    const n = combien("joueurs", 4), vide = $("joueursVide");
-    $("cartes").replaceChildren(...fois(n, carteSquelette));
+    const n = Math.min(combien("joueurs", 4), JOUEURS_VUS), vide = $("joueursVide"), faits = Array.isArray(forme.faits) ? forme.faits : [84, 84, 84];
+    $("semaine").hidden = forme.semaine === false;
+    $("semaine").replaceChildren(el("div", { classe: "squelette" }, el("h2", { texte: "Cette semaine" }), el("p", { classe: "chiffre" }, barre("70px")), el("p", { classe: "sous" }, barre("90px"))), el("ol", { classe: "sem-jours squelette", "aria-hidden": "true" }, fois(7, () => el("li", null, el("span", { classe: "sem-pile" }), el("small", null, barre("20px"))))));
+    $("faits").hidden = !faits.length;
+    $("listeFaits").replaceChildren(...faits.map((h) => el("li", { classe: "squelette", "aria-hidden": "true", style: "height:" + h + "px" }, el("span", { classe: "illus" }), el("p", { style: "flex:1" }, barre("80%"), el("time", null, barre("40%"))))));
+    $("periodes").replaceChildren(...fois(combien("periodes", 3), (i) => el("button", { type: "button", role: "tab", tabindex: "-1", "aria-selected": String(!i) }, ["Cette semaine", "Ce mois-ci", "Toujours"][i])));
+    $("periodes").hidden = combien("periodes", 3) < 2;
+    $("tableauJoueurs").querySelector("ol").replaceChildren(...fois(n, () => el("li", { classe: "squelette", "aria-hidden": "true" }, el("div", { classe: "jt-ligne" },
+      el("span", { classe: "jt-qui" }, el("span", { classe: "jt-rang" }), el("span", { classe: "tete" }), el("span", { classe: "jt-nom" }, el("b", null, barre("110px")), el("small", null, barre("70px")))), el("span", { classe: "jt-n choisi" }, barre("34px")), el("span", { classe: "jt-barre" })))));
+    $("tableauJoueurs").hidden = !n;
     vide.textContent = "Lecture du monde…";
     vide.hidden = n > 0;
-    const autres = forme.classements || CLASSEMENTS_PAR_DEFAUT, np = combien("classementProgres", 3);
-    const tailles = autres.slice(0, 1).concat(np ? [np] : [], autres.slice(1));  // même ordre que dessinerJoueurs
-    $("listeClassements").replaceChildren(...tailles.map(classementSquelette));
-    $("classements").hidden = !tailles.length;
-    $("voirPlus").hidden = tailles.length <= 3;
-    limiterJoueurs();
+    // Le bouton garde sa place sans se montrer, pour ne rien pousser à l'arrivée des joueurs.
+    $("tousJoueurs").hidden = combien("joueurs", 4) <= JOUEURS_VUS; $("tousJoueurs").textContent = "Voir les " + combien("joueurs", 4) + " joueurs"; $("tousJoueurs").style.visibility = "hidden";
   }
   // La commande vient du plugin Cloudex, que ni Fabric, ni NeoForge, ni un Minecraft d'avant 26.1 ne chargent.
   function commandeRepere() {
@@ -1336,7 +1332,7 @@
     $("repereEnJeu").hidden = !!forme.sansCommande;
   }
   // Avant la carte et les progrès du monde (Minecraft) : leur place, onglets compris. La carte a une
-  // hauteur fixe ; les progrès montrent d'abord leur première catégorie, dont le nombre est connu.
+  // hauteur fixe, les progrès une ligne par catégorie.
   function squelettesMonde() {
     commandeRepere();
     document.body.dataset.jeu = jeuAttendu();
@@ -1359,28 +1355,19 @@
       el("span", { classe: "pastille-poi", style: "--c:var(--survol)" }), el("span", null, el("b", null, barre("55%")), el("span", { classe: "coord" }, barre("70%"))))));
     squelettesProgres();
   }
-  // Les progrès avant leurs données. Ce que la dernière visite a montré (progresFaits, progresDesc) donne aux
-  // cartes grises la hauteur des vraies.
+  // Les progrès avant leurs données : une ligne par catégorie.
   function squelettesProgres() {
-    const mc = jeuAttendu() === "minecraft", faits = forme.progresFaits || {}, descs = forme.progresDesc || {};
-    $("categoriesProgres").replaceChildren(...CATEGORIES.map(([c, nom]) => el("button", { type: "button", role: "tab", tabindex: "-1", "aria-selected": String(c === categorieProgres) }, nom + " ", el("span", { classe: "compte" }, barre("26px")))));
-    const ids = mc ? LISTE_PROGRES.filter(([id, , , cache]) => id.startsWith(categorieProgres + "/") && !id.endsWith("/root") && (!cache || faits[id])).map(([id]) => id) : [];
-    const ligne = (largeur) => el("span", { style: "display:block" }, barre(largeur));
-    $("listeProgres").replaceChildren(...ids.map((id) => {
-      const lignes = Number.isInteger(descs[id]) ? Math.min(descs[id], 4) : 2;
-      const bas = !faits[id] ? el("p", { classe: "premier" }, barre("45%"))
-        : el("p", { classe: "premier" }, el("span", { classe: "tetes", style: "height:24px" + (faits[id] === 2 ? ";flex:1 0 100%" : "") }), el("span", { style: "flex:1 1 40%" }, barre("70%")));
-      return el("li", { classe: "pas-fait squelette", "aria-hidden": "true" }, el("span", { classe: "icone-progres" }),
-        el("div", { style: "min-width:0" }, el("b", null, barre("65%")), el("p", { classe: "desc" }, fois(lignes, (i) => ligne(i === lignes - 1 && i ? "55%" : "90%"))), bas));
-    }));
-    $("progres").hidden = !ids.length;
+    $("listeProgres").replaceChildren(...CATEGORIES.map(([, nom]) => el("li", { classe: "squelette", "aria-hidden": "true" },
+      el("button", { type: "button", tabindex: "-1" }, el("span", { classe: "icone-progres" }), nom, el("span", { classe: "jt-n" }, barre("34px")), el("span", { classe: "jt-barre" })))));
+    $("progres").hidden = false;
   }
-  // Colonne de droite avant l'état du serveur : adresses, texte pour héberger, fil d'activité.
+  // Avant l'état du serveur : adresses, fil d'activité.
   function squelettesEtat() {
     $("adresses").replaceChildren(el("div", { classe: "adresse choisie squelette", "aria-hidden": "true" },
       el("dd", { style: "width:260px" }, barre("100%")), el("span", { classe: "copier" })));
-    $("fil").replaceChildren(...fois(combien("fil", 4), () => el("li", { classe: "evenement squelette", "aria-hidden": "true" },
+    $("fil").replaceChildren(...fois(combien("fil", 5), () => el("li", { classe: "evenement squelette", "aria-hidden": "true" },
       el("span", { classe: "pastille" }), el("p", null, barre("75%"), el("time", null, barre("40%"))))));
+    $("toutFil").hidden = !forme.toutFil; $("toutFil").style.visibility = "hidden";
   }
 
   // Couleur de clé du serveur, comme dans l'appli (couleurCle) : orange pour Survie Lagon.
@@ -1392,7 +1379,7 @@
   const lienAppli = "cloudex://serveur/" + encodeURIComponent(ID) + "{{CHEZ}}";
   // Le site d'une installation guidée ne garde pas l'appli : elle se prend dans les versions de Cloudex.
   if ("{{CHEZ}}".startsWith("@")) $("lienTelecharger").href = "https://github.com/NOUSSS/playcloudex/releases/latest/download/Cloudex.zip";
-  // Fenêtre « tous les classements » / « tous les joueurs » : une copie de la liste, la page ne bouge pas.
+  // Fenêtre « tous les joueurs », « tous les progrès »… : la page ne bouge pas.
   // <dialog> en modal : Échap ferme, le reste de la page est inerte ; un clic sur un joueur ouvre sa fiche.
   function ouvrirFenetre(titre, contenu) {
     $("fenetreTitre").textContent = titre;
@@ -1403,15 +1390,12 @@
   }
   $("fenetreFermer").addEventListener("click", () => $("fenetre").close());
   $("fenetre").addEventListener("click", (e) => { if (e.target === $("fenetre") || e.target.closest("a[href^='#']")) $("fenetre").close(); });
-  $("voirPlus").addEventListener("click", () => {
-    const copie = $("listeClassements").cloneNode(true); copie.removeAttribute("id");
-    ouvrirFenetre("Classements", copie);
-  });
   $("tousJoueurs").addEventListener("click", () => {
-    const copie = $("cartes").cloneNode(true); copie.removeAttribute("id");
-    for (const c of copie.children) c.classList.remove("cache");
-    ouvrirFenetre("Joueurs", copie);
+    const c = el("div", { classe: "panneau jt", id: "tableauEntier" }, el("div", { classe: "jt-tete" }), el("ol"));
+    ouvrirFenetre("Joueurs", c);
+    remplirTableau(c, Infinity);
   });
+  $("toutFil").addEventListener("click", () => ouvrirFenetre("Activité", el("ol", { classe: "panneau fil" }, evenements().slice(0, 40).map(ligneEvenement))));
   // Tant de lignes au plus, le reste derrière « Voir les N … » ; rend les cases de la liste.
   function limiter(liste, lignes, bouton, mot, ouvert) {
     const cases = [...liste.children].filter((c) => c.tagName === "LI");
@@ -1422,14 +1406,6 @@
     bouton.textContent = "Voir les " + cases.length + " " + mot;
     return cases;
   }
-  // Joueurs : deux lignes au plus sur la page, le reste dans la fenêtre.
-  function limiterJoueurs() {
-    const cartes = limiter($("cartes"), 2, $("tousJoueurs"), "joueurs");
-    // Cartes en squelette : le bouton garde sa place sans se montrer, pour ne rien pousser à leur arrivée.
-    $("tousJoueurs").style.visibility = cartes.length && cartes[0].classList.contains("squelette") ? "hidden" : "";
-  }
-  let attenteLargeur = 0;
-  window.addEventListener("resize", () => { cancelAnimationFrame(attenteLargeur); attenteLargeur = requestAnimationFrame(limiterJoueurs); });
   $("hebergerHaut").href = lienAppli;
   $("hebergerHaut").addEventListener("click", () => { $("aideAppli").hidden = false; });
 
@@ -1686,7 +1662,7 @@
     if (d.jeu === "palworld") { banniereLogo(); majBanniereLigne(); return; }
     commandeRepere();
     const monde = joueurs && joueurs.monde;
-    $("banniereLigne").textContent = "Minecraft" + (monde && monde.version ? " " + monde.version : "");
+    $("banniereLigne").textContent = "Minecraft" + (monde && monde.version ? " " + monde.version : "") + (monde && monde.jour ? ", jour " + entier(monde.jour) : "");
     if (!iconeChargee) {
       iconeChargee = true;
       const img = $("iconeServeur"), repli = "/api/icone?nom=Grass_Block";
@@ -1725,19 +1701,7 @@
 
   function dessinerTuilesMonde() {
     if (estPvp()) { tuilesPvp(); return; }
-    const j = joueurs;
-    if (d.jeu === "palworld") {
-      const lu = j && !j.erreur && j.pals;
-      $("tuile3").textContent = j && !j.erreur && j.jour != null ? entier(j.jour) : "–";
-      $("tuile4Titre").textContent = "Pals";
-      $("tuile4").textContent = lu ? entier(j.pals.total) : "–";
-      $("tuile4Sous").textContent = lu ? pluriel(j.pals.especes.length, "espèce") : " ";
-      return;
-    }
-    const monde = j && j.monde;
-    $("tuile3").textContent = monde && monde.jour ? entier(monde.jour) : "–";
-    const total = j && !j.erreur ? j.joueurs.reduce((t, x) => t + (x.secondes || 0), 0) : 0;
-    $("tuile4").textContent = j && !j.erreur ? heures(total) : "–";
+    dessinerSemaine();
   }
 
   // ---------- joueurs ----------
@@ -1768,22 +1732,6 @@
     return el("span", { classe: "tete", "aria-hidden": "true" }, imageSkin("avatar", j, 88));
   }
 
-  function carte(j) {
-    const pal = d.jeu === "palworld", vert = enJeu(j.nom);
-    const vu = vert ? "En jeu" : j.derniere ? "Vu " + ilYa(j.derniere) : "";
-    const mini = pal
-      ? [["Niveau", entier(j.niveau)], ["Pals", entier(j.pals)], ["Paldex", entier((j.paldex || []).length)]]
-      : [["Heures", heures(j.secondes || 0)], ["Morts", entier(j.morts)], ["Créatures", entier(j.creatures)]];
-    if (pal && consolePal(j)) j = { ...j, nom: j.nom + " (" + consolePal(j) + ")" };
-    const contenu = [
-      el("div", { classe: "carte-tete" }, tete(j),
-        el("div", { style: "min-width:0" }, el("p", { classe: "nom", texte: j.nom.replace(/^\./, "") + (j.bedrock ? " (Bedrock)" : "") }), el("p", { classe: "vu" + (vert ? " vert" : ""), texte: vu }))),
-      el("dl", { classe: "mini" }, mini.map(([k, v]) => el("div", null, el("dt", { texte: k }), el("dd", { texte: v }))))];
-    return el("li", null, j.uuid
-      ? el("a", { classe: "carte", href: "#joueur/" + j.uuid, "aria-label": "Fiche de " + j.nom.replace(/^\./, "") }, contenu)
-      : el("div", { classe: "carte" }, contenu));
-  }
-
   // L'ordre des joueurs : en jeu d'abord, puis le niveau (Palworld) ou le temps de jeu (Minecraft).
   function trierJoueurs(liste) {
     const tri = liste.slice();
@@ -1792,50 +1740,143 @@
     return tri;
   }
 
+  // ---------- la semaine ----------
+  // /api/semaine : ce que chacun a fait cette semaine et ce mois-ci, d'après les relevés du cloud. null : pas encore lu ; false : le cloud
+  // ne le dit pas (Worker d'avant, panne), la page s'en passe.
+  let semaine = null, cleSemaine = null, periodeChoisie = null, colonneChoisie = null;
+  async function chargerSemaine() {
+    if (estPvp()) return;
+    const cle = d.generation + " " + new Date(Date.now() - 4 * 36e5).toISOString().slice(0, 10);
+    if (cle === cleSemaine) return;
+    cleSemaine = cle;
+    if (!d.generation) semaine = false;
+    else try {
+      const r = await lire("semaine"), petit = (o) => Object.fromEntries(Object.entries(o).map(([u, v]) => [u.toLowerCase(), v]));
+      semaine = r.depuis ? { ...r, semaine: petit(r.semaine), mois: petit(r.mois), jours: r.jours.map((j) => ({ ...j, qui: petit(j.qui) })), faits: r.faits.map((f) => ({ ...f, u: f.u.toLowerCase() })) } : false;
+    } catch (e) { semaine = semaine || false; if (e.statut !== 404) cleSemaine = null; }
+    dessinerJoueurs(); dessinerSemaine(); dessinerFil();
+  }
+  const parUuidPage = (u) => joueurs && joueurs.joueurs && joueurs.joueurs.find((x) => x.uuid === u);
+  // Un jour de jeu finit à 4 h (UTC), comme dans les relevés.
+  const debutJour = (j) => Date.parse(j) + 4 * 36e5;
+  const nomJour = (j) => { const n = Math.round((Date.parse(semaine.jour) - Date.parse(j)) / 864e5); return n === 0 ? "aujourd’hui" : n === 1 ? "hier" : new Date(j + "T12:00").toLocaleDateString("fr-FR", { weekday: "long" }); };
+  const illustration = (img) => el("span", { classe: "illus" + (d.jeu === "palworld" ? " pal" : ""), "aria-hidden": "true" }, img);
+  const imageWiki = (nom) => reessayer(el("img", { src: "/api/icone?nom=" + nom, alt: "", loading: "lazy" }));
+  const imageUiPal = (q) => reessayer(el("img", { src: "/api/" + q, alt: "", loading: "lazy" }));
+  // Qui a joué ce jour-là, le plus longtemps d'abord : [joueur, secondes ou null].
+  const presentsDu = (j) => Object.entries(j.qui).map(([u, s]) => [parUuidPage(u), s]).filter(([x]) => x).sort((a, b) => (b[1] || 0) - (a[1] || 0));
+
+  function dessinerSemaine() {
+    if (estPvp() || semaine === null || !joueurs || joueurs.erreur) return;
+    const t = $("semaine");
+    t.hidden = $("faits").hidden = !semaine;
+    if (t.hidden) { retenir("semaine", false); retenir("faits", []); return; }
+    retenir("semaine", true);
+    const jours = semaine.jours.map((j) => ({ jour: j.jour, qui: presentsDu(j) })), qui = new Set(jours.flatMap((j) => j.qui.map(([x]) => x.uuid)));
+    // Palworld ne compte pas le temps : le cloud ne le sait que depuis qu'il note les présences. Un jour sans, on compte les joueurs.
+    const mesure = jours.every((j) => j.qui.every(([, s]) => s != null)), total = (j) => (mesure ? j.qui.reduce((n, [, s]) => n + s, 0) : j.qui.length);
+    const max = Math.max(...jours.map(total), 1), nom = (x) => x.nom.replace(/^\./, "");
+    majEnfants(t, [
+      el("div", null, el("h2", { texte: "Cette semaine" }), el("p", { classe: "chiffre", texte: !qui.size ? "–" : mesure ? heures(jours.reduce((n, j) => n + total(j), 0)) : String(qui.size) }),
+        el("p", { classe: "sous", texte: !qui.size ? "personne n’a joué" : mesure ? "à " + pluriel(qui.size, "joueur") : qui.size > 1 ? "joueurs" : "joueur" })),
+      el("ol", { classe: "sem-jours" }, jours.map((j) => el("li", { classe: j.jour === semaine.jour ? "auj" : null, title: j.qui.length ? j.qui.map(([x, s]) => nom(x) + (s != null ? " " + heures(s) : "")).join(", ") : "Personne" },
+        el("span", { classe: "sem-pile" }, el("span", { classe: "sem-tetes" }, j.qui.slice(0, 5).map(([x]) => teteDe(x.nom, "mini-tete"))), el("i", { style: "height:" + (j.qui.length ? Math.max(5, Math.round(total(j) / max * 28)) : 2) + "px" })),
+        el("small", { texte: j.jour === semaine.jour ? "Auj." : new Date(j.jour + "T12:00").toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", "") }))))]);
+    const faits = semaine.faits.filter((f) => parUuidPage(f.u)).slice(0, FAITS_VUS);
+    $("faits").hidden = !faits.length;
+    majEnfants($("listeFaits"), faits.map((f) => { const [img, texte, le] = phraseFait(f); return el("li", null, illustration(img), el("p", null, nomFort(parUuidPage(f.u).nom, nom(parUuidPage(f.u))), " " + texte, el("time", { texte: le }))); }));
+    if ($("page").offsetParent) retenir("faits", [...$("listeFaits").children].map((x) => x.offsetHeight));
+  }
+
+  const FAITS_VUS = 3;
+  const PREMIERS = { ender_dragon: ["dragon_head", "a tué son premier dragon de l’Ender"], wither: ["nether_star", "a tué son premier Wither"], warden: ["sculk_catalyst", "a tué son premier Warden"], elder_guardian: ["sponge", "a tué son premier ancien gardien"] };
+  // Un fait de la semaine : [image, phrase sans le nom, quand].
+  function phraseFait(f) {
+    const n = entier(f.n), le = nomJour(f.jour), cette = "cette semaine", objet = (id) => icone(id, el("span"));
+    const pal = (q) => imageUiPal("objet-palworld?id=" + q);
+    if (f.t === "premier" && PREMIERS[f.quoi]) return [objet(PREMIERS[f.quoi][0]), PREMIERS[f.quoi][1], le];
+    if (f.t === "record") return f.c === "blocs" ? [objet(f.quoi || "diamond_pickaxe"), "a miné " + n + nb + "blocs en un jour, son record", le]
+      : f.c === "creatures" ? [f.quoi ? imageMc("item/" + f.quoi + "_spawn_egg") : objet("diamond_sword"), "a tué " + n + nb + "créatures en un jour, son record", le]
+      : [f.quoi ? imagePal(f.quoi) : pal("PalSphere"), "a capturé " + n + nb + "pals en un jour, son record", le];
+    if (f.t === "debris") return [objet("ancient_debris"), "a miné " + n + nb + "débris antiques", cette];
+    if (f.t === "diamants") return [objet("diamond"), "a miné " + n + nb + "minerais de diamant", cette];
+    if (f.t === "morts") return [imageWiki("Skeleton_Skull"), "est mort " + n + nb + "fois" + (f.quoi ? ", dont " + f.dont + " tué par " + (f.quoi === "player" ? "un joueur" : nomTueur(f.quoi, {})) : ""), cette];
+    if (f.t === "vol") return [objet("elytra"), "a volé " + n + nb + "km en élytres", cette];
+    if (f.t === "echanges") return [objet("emerald"), "a fait " + n + nb + "échanges avec des villageois", cette];
+    if (f.t === "peche") return [objet("fishing_rod"), "a pêché " + n + nb + "fois", cette];
+    if (f.t === "niveau") return [pal("Consume_ExpBoost_01"), "est passé niveau " + n, le];
+    if (f.t === "especes") return [f.quoi ? imagePal(f.quoi) : pal("PalSphere"), "a capturé " + n + nb + "nouvelles espèces", cette];
+    return [imageUiPal("ui-palworld?sorte=ennemi&n=strong"), f.t === "tour" ? (f.n > 1 ? "a vaincu " + n + nb + "boss de tour" : "a vaincu un boss de tour") : "a vaincu " + n + nb + "boss", f.t === "tour" ? le : cette];
+  }
+
+  // Le tableau : [nom, nom court, image, valeur (joueur, gains de la période ; null : depuis toujours), texte].
+  const COLONNES_MC = [
+    ["Temps de jeu", "Temps", () => imageMc("item/clock_00"), (x, g) => (g || x).secondes, heures],
+    ["Progrès", "Progrès", () => imageMc("item/knowledge_book"), (x, g) => faitsDe(x.uuid).filter(([, t]) => !g || t >= debutPeriode()).length, entier],
+    ["Créatures tuées", "Créatures", () => imageMc("item/diamond_sword"), (x, g) => (g || x).creatures, entier],
+    ["Blocs minés", "Blocs", () => imageMc("item/diamond_pickaxe"), (x, g) => (g || x).blocsMines, entier],
+    ["Distance parcourue", "Distance", () => imageMc("item/elytra"), (x, g) => Math.round((g || x).km || 0), (n) => entier(n) + nb + "km"],
+    ["Morts", "Morts", () => imageWiki("Skeleton_Skull"), (x, g) => (g || x).morts, entier],
+  ];
+  const plus = (n, g) => (g ? "+" : "") + entier(n);
+  const COLONNES_PAL = [
+    ["Paldex", "Paldex", () => imageUiPal("objet-palworld?id=Consume_TechnologyBook_G1"), (x, g) => (g ? g.especes : (x.paldex || []).length), plus],
+    ["Pals capturés", "Captures", () => imageUiPal("objet-palworld?id=PalSphere"), (x, g) => (g || x).captures, entier],
+    ["Boss vaincus", "Boss", () => imageUiPal("ui-palworld?sorte=ennemi&n=strong"), (x, g) => (g || x).boss, entier],
+    ["Niveau", "Niveau", () => imageUiPal("objet-palworld?id=Consume_ExpBoost_01"), (x, g) => (g || x).niveau, plus],
+    ["Objets fabriqués", "Fabriqués", () => imageUiPal("ui-palworld?sorte=atelier&n=WorkBench"), (x, g) => (g || x).fabrique, entier],
+  ];
+  const debutPeriode = () => debutJour(periode() === "mois" ? semaine.jour.slice(0, 7) + "-01" : semaine.jours[0].jour);
+  // Une période où personne n'a joué ne se propose pas.
+  function periodes() {
+    const joue = (p) => semaine && joueurs.joueurs.some((x) => Object.values(semaine[p][x.uuid] || {}).some((n) => n > 0));
+    const mois = semaine && new Date(semaine.jour + "T12:00").toLocaleDateString("fr-FR", { month: "long" });
+    return [joue("semaine") && ["semaine", "Cette semaine"], joue("mois") && ["mois", mois.replace(/^./, (c) => c.toUpperCase())], ["toujours", "Toujours"]].filter(Boolean);
+  }
+  const periode = () => { const p = periodes(); return (p.find(([id]) => id === periodeChoisie) || p[0])[0]; };
+
+  function remplirTableau(racine, max) {
+    const colonnes = d.jeu === "palworld" ? COLONNES_PAL : COLONNES_MC, k = Math.max(0, colonnes.findIndex(([nom]) => nom === colonneChoisie)), p = periode();
+    const val = new Map(joueurs.joueurs.map((x) => { const g = p === "toujours" ? null : semaine[p][x.uuid] || {}; return [x, colonnes.map(([, , , f]) => f(x, g) || 0)]; }));
+    // Ceux qui n'ont pas joué sur la période restent, en bas. Au même niveau de Palworld, l'expérience départage.
+    const tri = trierJoueurs(joueurs.joueurs).sort((x, y) => val.get(y)[k] - val.get(x)[k] || (y.niveau - x.niveau || 0) || (y.exp || 0) - (x.exp || 0) || (y.derniere || 0) - (x.derniere || 0));
+    const hauts = colonnes.map((_, i) => Math.max(...tri.map((x) => val.get(x)[i]))), seuls = hauts.map((h, i) => tri.filter((x) => val.get(x)[i] === h).length === 1);
+    majEnfants(racine.querySelector(".jt-tete"), colonnes.map(([nom, court, image], i) => {
+      const b = el("button", { type: "button", "aria-pressed": String(i === k), "aria-label": "Classer par : " + nom, title: nom }, image(), el("span", { classe: "court", texte: court }), el("span", { classe: "long", texte: nom }));
+      b.addEventListener("click", () => { colonneChoisie = nom; dessinerJoueurs(); });
+      return b;
+    }));
+    majEnfants(racine.querySelector("ol"), tri.slice(0, max).map((x, r) => {
+      const v = val.get(x), vert = enJeu(x.nom), sansPoint = x.nom.replace(/^\./, ""), precision = x.bedrock ? "Bedrock" : d.jeu === "palworld" ? consolePal(x) : null;
+      return el("li", null, el("a", { classe: "jt-ligne" + (v.some((n) => n > 0) ? "" : " jt-absent"), href: "#joueur/" + x.uuid, "aria-label": "Fiche de " + sansPoint },
+        el("span", { classe: "jt-qui" }, el("span", { classe: "jt-rang" + (r ? "" : " un"), texte: v[k] > 0 ? String(r + 1) : "" }), tete(x),
+          el("span", { classe: "jt-nom" }, el("b", { texte: sansPoint + (precision ? " (" + precision + ")" : "") }), el("small", { classe: vert ? "vert" : null, texte: vert ? "En jeu" : x.derniere ? "Vu " + ilYa(x.derniere) : "" }))),
+        v.map((n, i) => el("span", { classe: "jt-n" + (i === k ? " choisi" : "") + (n > 0 && n === hauts[i] && seuls[i] ? " meilleur" : ""), texte: n > 0 ? colonnes[i][4](n, p !== "toujours") : "–" })),
+        el("span", { classe: "jt-barre" }, el("i", { classe: r ? null : "un", style: "width:" + (v[k] > 0 ? Math.max(2, Math.round(1000 * v[k] / hauts[k]) / 10) : 0) + "%" }))));
+    }));
+  }
+
   function dessinerJoueurs() {
     if (estPvp()) { dessinerPvp(); return; }
-    const j = joueurs, cartes = $("cartes"), vide = $("joueursVide");
-    if (!j) { squelettesJoueurs(); return; }
-    const cartesSquelette = !!cartes.querySelector(".squelette"), classementsSquelette = !!$("listeClassements").querySelector(".squelette");
-    const rien = (texte) => { cartes.replaceChildren(); $("tousJoueurs").hidden = true; $("listeClassements").replaceChildren(); $("classements").hidden = true; vide.hidden = false; vide.textContent = texte; };
-    // Panne passagère (relue au sondage suivant) : les cartes et les classements attendent en squelette.
-    if (j.erreur === true && essaisJoueurs < ESSAIS_PATIENTS) { if (!cartesSquelette) squelettesJoueurs(); return; }
+    const j = joueurs, table = $("tableauJoueurs"), vide = $("joueursVide");
+    const squelette = !!table.querySelector(".squelette");
+    // Pas encore lus, ou panne passagère (relue au sondage suivant) : le tableau attend en squelette.
+    if (!j || (j.erreur === true && essaisJoueurs < ESSAIS_PATIENTS) || (semaine === null && !j.erreur)) { if (!squelette) squelettesJoueurs(); return; }
+    const rien = (texte) => { table.hidden = $("tousJoueurs").hidden = $("periodes").hidden = $("semaine").hidden = $("faits").hidden = true; table.querySelector("ol").replaceChildren(); $("joueursSous").textContent = ""; vide.hidden = false; vide.textContent = texte; };
     if (j.erreur) { rien((j.erreur === "lecture" ? "Le monde n’a pas pu être lu. Nouvel essai au prochain envoi du monde." : "Les joueurs n’ont pas pu être lus. Nouvel essai dans un moment.")); return; }
     retenir("joueurs", j.joueurs.length);
     if (!j.joueurs.length) { rien(d.generation ? "Personne n’a encore joué ici." : "Ce serveur n’a encore jamais été hébergé."); return; }
-    vide.hidden = true;
-    const tri = trierJoueurs(j.joueurs);
-    $("joueursSous").textContent = entier(tri.length);
-    majEnfants(cartes, tri.map(carte));
-    limiterJoueurs();
-    if (cartesSquelette) arriver(cartes);
-
-    // Les plus parlants d'abord : les trois premiers se voient, le reste derrière « Voir plus ».
-    const listes = d.jeu === "palworld" ? CLASSEMENTS_PAL : [
-      ["Temps de jeu", (x) => x.secondes, (x) => heures(x.secondes)],
-      ["Progrès", (x) => faitsDe(x.uuid).length, (x) => entier(faitsDe(x.uuid).length)],
-      ["Créatures tuées", (x) => x.creatures, (x) => entier(x.creatures)],
-      ["Distance parcourue", (x) => x.km, (x) => entier(x.km) + nb + "km"],
-      ["Blocs minés", (x) => x.blocsMines, (x) => entier(x.blocsMines)],
-      ["Morts", (x) => x.morts, (x) => entier(x.morts)],
-      ["Dragon de l’Ender", (x) => x.dragon, (x) => entier(x.dragon) + nb + "fois"],
-    ];
-    const tailles = [], panneaux = [];
-    for (const [titre, cle, texte] of listes) {
-      // Les progrès arrivent avec le monde, après les joueurs : leur classement garde sa place en attendant.
-      if (titre === "Progrès" && !mondeLu) { const n = combien("classementProgres", 3); if (n) panneaux.push(classementSquelette(n)); continue; }
-      const top = j.joueurs.filter((x) => cle(x) > 0).sort((x, y) => cle(y) - cle(x)).slice(0, 3);
-      if (titre === "Progrès") retenir("classementProgres", top.length); else if (top.length) tailles.push(top.length);
-      if (!top.length) continue;
-      panneaux.push(el("div", { classe: "panneau classement" }, el("h3", { texte: titre }),
-        el("ol", null, top.map((x, i) => el("li", null, el("span", { classe: "rang", texte: String(i + 1) }), el("a", { classe: "qui", href: "#joueur/" + x.uuid }, teteDe(x.nom, "mini-tete"), el("span", { texte: x.nom.replace(/^\./, "") })), el("span", { classe: "val", texte: texte(x) }))))));
-    }
-    majEnfants($("listeClassements"), panneaux);
-    $("classementsDate").textContent = d.majMonde ? jour(d.majMonde) : "";
-    $("classements").hidden = !$("listeClassements").children.length;
-    $("voirPlus").hidden = $("listeClassements").children.length <= 3;
-    if (classementsSquelette) arriver($("listeClassements"));
-    retenir("classements", tailles);
+    vide.hidden = true; table.hidden = false;
+    $("joueursSous").textContent = entier(j.joueurs.length);
+    const p = periodes(), choisie = periode();
+    $("periodes").hidden = p.length < 2;
+    majEnfants($("periodes"), p.map(([id, nom]) => { const b = el("button", { type: "button", role: "tab", "aria-selected": String(id === choisie), texte: nom }); b.addEventListener("click", () => { periodeChoisie = id; dessinerJoueurs(); }); return b; }));
+    retenir("periodes", p.length);
+    remplirTableau(table, JOUEURS_VUS);
+    if ($("tableauEntier")) remplirTableau($("tableauEntier"), Infinity);
+    $("tousJoueurs").hidden = j.joueurs.length <= JOUEURS_VUS; $("tousJoueurs").style.visibility = "";
+    $("tousJoueurs").textContent = "Voir les " + j.joueurs.length + " joueurs";
+    if (squelette) arriver(table.querySelector("ol"));
   }
 
   // ---------- PvP ----------
@@ -2083,27 +2124,45 @@
   }
 
   // ---------- fil d'activité ----------
-  // Ce qui se passe maintenant, puis les derniers relais : générations à la suite envoyées par le même
-  // joueur.
+  // Ce qui se passe maintenant, puis qui a joué chaque jour, les morts et les progrès : { qui: pseudos, texte, image, quand, t }.
+  function evenements() {
+    const h = d.hebergeur, l = [], pal = d.jeu === "palworld", feu = () => (pal ? imageUiPal("objet-palworld?id=PalSphere") : imageWiki("Campfire"));
+    if (h && h.passage && h.passage.candidat) l.push({ qui: [h.passage.candidat], texte: "prend la main après " + h.pseudo, image: feu(), quand: ilYa(h.passage.depuis, d.maintenant), t: Infinity });
+    const la = h && h.etat === "enligne" ? h.joueurs : [];
+    if (la.length) l.push({ qui: la, texte: la.length > 1 ? "jouent ensemble" : "joue", image: feu(), quand: "en ce moment", t: Infinity });
+    for (const j of (semaine && semaine.jours) || []) {
+      const qui = presentsDu(j), total = qui.reduce((n, [, s]) => n + (s || 0), 0);
+      if (!qui.length || (la.length && j.jour === semaine.jour)) continue;
+      l.push({ qui: qui.map(([x]) => x.nom), texte: qui.length > 1 ? "ont joué" : "a joué", image: feu(), quand: nomJour(j.jour) + (total ? ", " + heures(total) + (qui.length > 1 ? " en tout" : "") : ""), t: Math.min(d.maintenant, debutJour(j.jour) + 864e5 - 1) });
+    }
+    if (pal) for (const f of ((semaine && semaine.faits) || []).filter((x) => parUuidPage(x.u)).slice(FAITS_VUS)) {
+      const [image, texte, quand] = phraseFait(f);
+      l.push({ qui: [parUuidPage(f.u).nom], texte, image, quand, t: debutJour(f.jour) + 864e5 - 2 });
+    }
+    // Ce qu'un joueur enchaîne en trois heures ne fait qu'une ligne.
+    const suites = (liste) => { const r = []; for (const x of liste.sort((a, b) => b.t - a.t)) { const m = r.find((y) => y.u === x.u && y.fin - x.t < 3 * 36e5); if (m) { m.n += x.n; m.fin = x.t; } else r.push({ ...x, fin: x.t }); } return r; };
+    if (!pal && morts && !morts.erreur) for (const m of suites(morts.morts.filter((m) => m.quand && nomDeUuid(m.uuid)).map((m) => ({ u: m.uuid, t: m.quand, n: m.n || 1, m }))).slice(0, 40)) {
+      const cause = causesMort(m.m)[0].id;
+      l.push({ qui: [nomDeUuid(m.u)], texte: m.n > 1 ? "est mort " + m.n + nb + "fois" : cause ? "a été tué par " + nomTueur(cause, m.m) : "est mort", image: m.n > 1 || !cause ? imageWiki("Skeleton_Skull") : imageCause(cause, m.m), quand: ilYa(m.t, d.maintenant), t: m.t });
+    }
+    if (!pal && progres) for (const p of suites(progres.joueurs.filter((x) => nomDeUuid(x.uuid)).flatMap((x) => faitsDe(x.uuid).filter(([, t]) => t).map(([id, t]) => ({ u: x.uuid, t, n: 1, id })))).slice(0, 40))
+      l.push({ qui: [nomDeUuid(p.u)], texte: "a obtenu « " + titreProgres(p.id) + " »" + (p.n > 1 ? " et " + pluriel(p.n - 1, "autre") : ""), image: icone(iconesProgres.get(p.id) || "knowledge_book", el("span")), quand: ilYa(p.t, d.maintenant), t: p.t });
+    return l.sort((a, b) => (a.t === b.t ? 0 : b.t - a.t));
+  }
+  function ligneEvenement(e) {
+    const vus = e.qui.length > 3 ? e.qui.slice(0, 2) : e.qui, reste = e.qui.length - vus.length;
+    return el("li", { classe: "evenement" }, illustration(e.image),
+      el("p", null, vus.flatMap((q, i) => [i ? (i === vus.length - 1 && !reste ? " et " : ", ") : "", nomFort(q, q.replace(/^\./, ""))]), (reste ? " et " + reste + " autres" : "") + " " + e.texte, el("time", { texte: e.quand })));
+  }
   function dessinerFil() {
-    const fil = $("fil"), evts = [], h = d.hebergeur, filSquelette = !!fil.querySelector(".squelette");
-    const evt = (qui, ...texte) => evts.push({ qui, texte });
-    if (h && h.passage && h.passage.candidat) evt(h.passage.candidat, nomFort(h.passage.candidat), " prend la main après " + h.pseudo, el("time", { texte: ilYa(h.passage.depuis, d.maintenant) }));
-    const tours = [];
-    for (const g of d.generations || []) {
-      const t = tours[tours.length - 1];
-      if (t && t.par === g.par) { t.debut = g.date; t.envois++; } else tours.push({ par: g.par, debut: g.date, fin: g.date, envois: 1 });
-    }
-    for (const t of tours.slice(0, 8)) {
-      const meme = new Date(t.debut).toDateString() === new Date(t.fin).toDateString();
-      const quand = meme ? jour(t.fin) + ", " + (t.envois > 1 ? heure(t.debut) + " – " + heure(t.fin) : heure(t.fin)) : jour(t.debut) + " – " + jour(t.fin);
-      evt(t.par || "?", (t.par ? nomFort(t.par) : el("b", { texte: "Quelqu’un" })), " a envoyé le monde", el("time", { texte: quand }));
-    }
-    const lignes = evts.map((e) => el("li", { classe: "evenement" },
-      (() => { const p = teteDe(e.qui === "?" ? "" : e.qui, "pastille"), a = versFiche(e.qui, p); if (a !== p) { a.classList.add("pastille-lien"); a.setAttribute("aria-hidden", "true"); a.tabIndex = -1; } return a; })(),
-      el("p", null, e.texte)));
-    majEnfants(fil, lignes.length ? lignes : [el("li", { classe: "vide", texte: "Rien pour l’instant." })]);
-    if (filSquelette) arriver(fil);
+    if (estPvp()) return;
+    // Lu d'un coup : une ligne qui arrive après les autres les pousserait.
+    if (d.generation && (!joueurs || (joueurs.erreur === true && essaisJoueurs < ESSAIS_PATIENTS) || semaine === null || (d.jeu !== "palworld" && !mondeLu && !joueurs.erreur))) return;
+    const fil = $("fil"), squelette = !!fil.querySelector(".squelette"), tous = evenements();
+    majEnfants(fil, tous.length ? tous.slice(0, 5).map(ligneEvenement) : [el("li", { classe: "vide", texte: "Rien pour l’instant." })]);
+    $("toutFil").hidden = tous.length <= 5; $("toutFil").style.visibility = "";
+    retenir("toutFil", tous.length > 5);
+    if (squelette) arriver(fil);
     retenir("fil", fil.children.length);
   }
 
@@ -2163,9 +2222,9 @@
     const t = TEXTURE[id] || id;
     // Un bloc est dessiné en 3D dans l'inventaire : son icône vient du wiki Minecraft (« Invicon_<nom
     // anglais> », relayé par /api/icone), sinon sa texture de bloc.
-    const anglais = langueEn["block.minecraft." + id] || langueEn["item.minecraft." + id];
+    const anglais = langueEn["block.minecraft." + id] || langueEn["item.minecraft." + id] || id.split("_").map((m) => m.charAt(0).toUpperCase() + m.slice(1)).join("_");   // la langue du jeu arrive après
     const sources = [MCASSET + versionMc() + "/assets/minecraft/textures/item/" + t + ".png",
-      ...(anglais ? ["/api/icone?nom=" + encodeURIComponent(anglais.replace(/ /g, "_"))] : []),
+      "/api/icone?nom=" + encodeURIComponent(anglais.replace(/ /g, "_")),
       MCASSET + versionMc() + "/assets/minecraft/textures/block/" + t + ".png"];
     const img = el("img", { alt: "", loading: "lazy", width: "32", height: "32" });
     // mcasset permet la lecture d'une autre origine (le reflet des objets enchantés s'en sert) ; le wiki non.
@@ -2557,6 +2616,11 @@
   const quiAFait = (id) => progres.joueurs.map((p) => [p.uuid, (p.faits.find((f) => f[0] === id) || [])[1]])
     .filter(([u, t]) => t !== undefined && nomDeUuid(u)).sort((a, b) => (a[1] || Infinity) - (b[1] || Infinity));
 
+  // Par catégorie : ce qui est visible (caché seulement si fait) et ce qui est fait.
+  function progresPar(c) {
+    const tous = LISTE_PROGRES.filter(([id]) => id.startsWith(c + "/") && !id.endsWith("/root")).map(([id, , cadre, cache]) => ({ id, cadre, cache, qui: quiAFait(id) })).filter((p) => !p.cache || p.qui.length);
+    return { tous, faits: tous.filter((p) => p.qui.length).length };
+  }
   function dessinerProgres() {
     const liste = $("listeProgres");
     // Joueurs pas encore lus, ou en panne passagère : les progrès attendent en squelette, à leur place.
@@ -2567,24 +2631,24 @@
       return;
     }
     if (!progres || joueurs.erreur) { liste.replaceChildren(); $("progres").hidden = true; return; }
-    liste.replaceChildren();
-    // Par catégorie : ce qui est visible (caché seulement si fait) et ce qui est fait.
-    const parCat = new Map(CATEGORIES.map(([c]) => [c, { tous: [], faits: 0 }]));
-    for (const [id, , cadre, cache] of LISTE_PROGRES) {
-      if (id.endsWith("/root")) continue;
-      const cat = parCat.get(id.split("/")[0]);
-      const qui = quiAFait(id);
-      if (cache && !qui.length) continue;
-      cat.tous.push({ id, cadre, qui });
-      if (qui.length) cat.faits++;
-    }
-    $("categoriesProgres").replaceChildren(...CATEGORIES.map(([c, nom]) => {
-      const n = parCat.get(c);
-      const b = el("button", { type: "button", role: "tab", "aria-selected": String(c === categorieProgres) }, nom + " ", el("span", { classe: "compte", texte: n.faits + "/" + n.tous.length }));
-      b.addEventListener("click", () => { categorieProgres = c; dessinerProgres(); });
-      return b;
+    const par = CATEGORIES.map(([c, nom]) => [c, nom, progresPar(c)]);
+    $("progresSous").textContent = par.reduce((n, [, , p]) => n + p.faits, 0) + "/" + par.reduce((n, [, , p]) => n + p.tous.length, 0);
+    majEnfants(liste, par.map(([c, nom, p]) => {
+      const b = el("button", { type: "button", "aria-label": "Progrès, " + nom + " : " + p.faits + " sur " + p.tous.length }, caseProgres(c + "/root"), nom, el("span", { classe: "jt-n", texte: p.faits + "/" + p.tous.length }),
+        el("span", { classe: "jt-barre" }, el("i", { classe: p.faits === p.tous.length ? "un" : null, style: "width:" + 100 * p.faits / p.tous.length + "%" })));
+      b.addEventListener("click", () => { categorieProgres = c; ouvrirFenetre("Progrès", el("div", { classe: "tout-progres", id: "toutProgres" })); dessinerToutProgres(); });
+      return el("li", null, b);
     }));
-    for (const { id, cadre, qui } of parCat.get(categorieProgres).tous) {
+    $("progres").hidden = false;
+    if ($("toutProgres")) dessinerToutProgres();
+  }
+  function dessinerToutProgres() {
+    const onglets = CATEGORIES.map(([c, nom]) => {
+      const n = progresPar(c), b = el("button", { type: "button", role: "tab", "aria-selected": String(c === categorieProgres) }, nom + " ", el("span", { classe: "compte", texte: n.faits + "/" + n.tous.length }));
+      b.addEventListener("click", () => { categorieProgres = c; dessinerToutProgres(); });
+      return b;
+    });
+    const cartes = progresPar(categorieProgres).tous.map(({ id, cadre, qui }) => {
       const fait = qui.length > 0;
       const bas = fait
         ? el("p", { classe: "premier" },
@@ -2592,27 +2656,12 @@
             qui.length > 6 ? el("span", { classe: "autres", texte: "+" + (qui.length - 6) }) : null,
             el("span", { texte: (qui.length === 1 ? nomDeUuid(qui[0][0]).replace(/^\./, "") : "En premier : " + nomDeUuid(qui[0][0]).replace(/^\./, "")) + (qui[0][1] ? ", " + jour(qui[0][1]) : "") }))
         : el("p", { classe: "premier", texte: "Personne pour l’instant" });
-      liste.append(el("li", { classe: (fait ? "fait" : "pas-fait") + (cadre === 2 ? " defi" : "") }, caseProgres(id),
-        el("div", { style: "min-width:0" }, el("b", { texte: titreProgres(id) }), el("p", { classe: "desc", texte: descriptionProgres(id) }), bas)));
-    }
-    $("progres").hidden = false;
-    retenirFormeProgres(parCat.get(categorieProgres).tous);
-  }
-  // La forme des cartes de la première catégorie, pour la visite suivante : progresFaits = { id: 1 ou 2
-  // lignes de têtes et nom }, progresDesc =
-  // { id: lignes de la description }. Mesuré sur les cartes posées ; liste pas à l'écran : rien n'est mesuré.
-  function retenirFormeProgres(cartes) {
-    if (categorieProgres !== CATEGORIES[0][0]) return;
-    const lis = [...$("listeProgres").children], visible = !!$("listeProgres").offsetParent;
-    if (!visible && forme.progresFaits) return;
-    const faits = {}, descs = {};
-    cartes.forEach(({ id, qui }, i) => {
-      const desc = visible && lis[i].querySelector(".desc"), bas = visible && lis[i].querySelector(".premier");
-      if (qui.length) faits[id] = (bas ? bas.offsetHeight > 36 : qui.length > 1) ? 2 : 1;
-      if (desc) descs[id] = Math.round(desc.offsetHeight / 18);
+      return el("li", { classe: (fait ? "fait" : "pas-fait") + (cadre === 2 ? " defi" : "") }, caseProgres(id),
+        el("div", { style: "min-width:0" }, el("b", { texte: titreProgres(id) }), el("p", { classe: "desc", texte: descriptionProgres(id) }), bas));
     });
-    retenir("progresFaits", faits);
-    if (visible) retenir("progresDesc", descs);
+    const c = $("toutProgres");
+    if (!c.children.length) c.append(el("div", { classe: "sous-onglets", role: "tablist", "aria-label": "Catégorie" }), el("ol", { classe: "progres" }));
+    majEnfants(c.firstChild, onglets); majEnfants(c.lastChild, cartes);
   }
 
   function dessinerProgresFiche(uuid) {
@@ -2641,7 +2690,7 @@
       if (morts && !morts.erreur) return;
       morts = { erreur: true, morts: [] };
     }
-    pointsChanges();
+    pointsChanges(); dessinerFil();
     const m = /^#joueur\/(.+)$/.exec(location.hash);
     const j = m && joueurs && !joueurs.erreur && joueurs.joueurs.find((x) => x.uuid === m[1] || x.nom.replace(/^\./, "").toLowerCase() === m[1].replace(/^\./, "").toLowerCase());
     if (j) dessinerMortsFiche(j);
@@ -3332,12 +3381,12 @@
       // le Paldex s'en vont, au lieu de garder leurs squelettes.
       mondeLu = true;
       $("carte").hidden = $("progres").hidden = !!(joueurs && joueurs.erreur);
-      dessinerCartePal(); dessinerPaldex();
+      dessinerCartePal(); dessinerPaldex(); dessinerFil();
       return;
     }
     if (!d.generation) {
       // Pas de monde à lire : les places gardées pour la carte et les progrès s'en vont.
-      if (!mondeLu) { mondeLu = true; dessinerProgres(); dessinerCarteTout(); if (joueurs && !joueurs.erreur) dessinerJoueurs(); }
+      if (!mondeLu) { mondeLu = true; dessinerProgres(); dessinerCarteTout(); if (joueurs && !joueurs.erreur) dessinerJoueurs(); dessinerFil(); }
       return;
     }
     if (cleMonde === d.generation) {
@@ -3363,6 +3412,7 @@
     dessinerProgres();
     dessinerCarteTout();
     if (joueurs && !joueurs.erreur) dessinerJoueurs();
+    dessinerSemaine(); dessinerFil();
     const cible = cibleDuLien();
     const sans = (t) => String(t).replace(/^\./, "").toLowerCase();
     const j = cible && joueurs && !joueurs.erreur && joueurs.joueurs.find((x) => x.uuid === cible || sans(x.nom) === sans(cible));
@@ -3427,18 +3477,6 @@
     if (document.readyState === "complete") auRepos(); else addEventListener("load", auRepos, { once: true });
   }
   const majBanniereLigne = () => { if (d && d.jeu === "palworld") $("banniereLigne").textContent = "Palworld" + (joueurs && joueurs.jour != null ? ", jour " + entier(joueurs.jour) : ""); };
-
-  const CLASSEMENTS_PAL = [
-    ["Paldex", (x) => (x.paldex || []).length, (x) => entier((x.paldex || []).length) + nb + "/" + nb + NUMEROTES.length],
-    ["Pals capturés", (x) => x.captures, (x) => entier(x.captures)],
-    ["Boss vaincus", (x) => x.boss, (x) => entier(x.boss)],
-    ["Niveau", (x) => x.niveau * 1e9 + (x.exp || 0), (x) => entier(x.niveau)],
-    ["Zones découvertes", (x) => x.zones, (x) => entier(x.zones)],
-    ["Effigies", (x) => x.effigies, (x) => entier(x.effigies)],
-    ["Donjons terminés", (x) => x.donjons, (x) => entier(x.donjons)],
-    ["Poissons pêchés", (x) => x.peche, (x) => entier(x.peche)],
-    ["Objets fabriqués", (x) => x.fabrique, (x) => entier(x.fabrique)],
-  ];
 
   // Cartes de Palpagos et de l'Arbre-Monde (8192 px chez paldb, 512 px par tuile). Les positions du jeu
   // deviennent des fractions de l'image : x vient de l'axe Y du monde, y de l'axe X. L'Arbre-Monde a son
@@ -4022,7 +4060,7 @@
     dessinerEtat();
     dateFiche();
     if (joueurs) dessinerJoueurs();
-    chargerJoueurs();
+    chargerJoueurs(); chargerSemaine();
   }
 
   // Menu du haut. Un clic garde son onglet actif pendant le défilement ; sinon, l'onglet suit la section dont
@@ -4030,7 +4068,7 @@
   // (mobile).
   {
     const liens = [...document.querySelectorAll('.onglets a[href^="#"]')], haut = document.querySelector(".haut");
-    const SECTIONS = ["classementPvp", "combatsPvp", "joueurs", "carte", "progres", "classements", "activite"];
+    const SECTIONS = ["classementPvp", "combatsPvp", "joueurs", "carte", "activite", "progres"];
     let cible = null, attente = 0;
     const marquer = (id) => { for (const a of liens) a.toggleAttribute("aria-current", a.getAttribute("href") === "#" + id); };
     const suivre = () => {

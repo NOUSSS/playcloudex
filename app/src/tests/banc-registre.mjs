@@ -420,6 +420,13 @@ if (env.CALCUL_A_PART) {
   verifie("relevés : un joueur absent du monde où l'on revient n'y a plus rien", releves[2].j[B] === null, releves);
   verifie("relevés : tous les compteurs, pas seulement ceux de la page, et le pseudo", releves[0].j[A]["custom/play_time"] === 30 && releves[0].j[A]["mined/stone"] === 9 && releves[0].j[B]["custom/play_time"] === 7 && totaux[A]["custom/play_time"] === 110 && totaux[A]["mined/stone"] === 0 && tout[0].noms[A] === "Zoe", releves);
   const mondes = (id) => [...objets.keys()].filter((k) => k.startsWith(id + "/mondes/")).map((k) => parseInt(k.split("/").pop())).sort((x, y) => x - y).join();
+  // La semaine de la page : le temps d'avant un retour compte, revenir en arrière n'enlève ni n'ajoute rien, et un vieux serveur ne « gagne » pas ses totaux au premier relevé.
+  const { resumeSemaine } = await import(new URL("semaine.js", new URL(process.argv[2], "file:///"))), jourDe = (d) => new Date(d - 4 * 3600000).toISOString().slice(0, 10);
+  const resume = (ne) => resumeSemaine({ jeu: "minecraft", mois: tout, direct: { d: minuit - 5 * 86400000, j: { [A]: { "custom/play_time": 170 }, [B]: { "custom/play_time": 40, "killed/wither": 1 } } }, ne, maintenant: minuit - 5 * 86400000 + 3600000, jourDe });
+  const page = resume(null), neuf = resume(jourDe(releves[0].d));
+  verifie("semaine : gains de chacun, retour à une sauvegarde compris", page.semaine[A].secondes === 9 && page.semaine[A].blocsMines === 0 && page.semaine[B].secondes === 2 && page.jours.filter((x) => x.qui[A]).length === 2, page);
+  verifie("semaine : né ce mois-ci, son premier jour compte", neuf.semaine[A].secondes === 10.5 && neuf.semaine[A].blocsMines === 9, neuf.semaine);
+  verifie("semaine : une première fois est à retenir", page.faits.length === 1 && page.faits[0].u === B && page.faits[0].quoi === "wither", page.faits);
   verifie("relevés : une fois relevées, les vieilles générations partent", mondes("jours") === "9,10,11", mondes("jours"));
   verifie("relevés : un monde illisible garde une génération par jour en attendant", mondes("lagune") === "1,2,3,5,6,7" && ![...objets.keys()].some((k) => k.startsWith("lagune/releves/")), mondes("lagune"));
   // Illisible depuis plus de 30 jours, puis un relevé qui plante : le ménage continue, sans perdre un jour à relever.

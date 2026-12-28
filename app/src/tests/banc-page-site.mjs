@@ -58,7 +58,7 @@ const fermer = (p) => p.context().close();
 for (const [chemin, jeu] of [["/test", "minecraft"], ["/pal", "palworld"]]) {
   if (!tour()) continue;
   const p = await ouvrir(chemin);
-  const r = await p.evaluate(() => ({ jeu: document.body.dataset.jeu, cartes: document.querySelectorAll("#cartes > li:not(.squelette)").length, squelettes: [...document.querySelectorAll("#page .squelette")].filter((x) => x.offsetParent).length }));
+  const r = await p.evaluate(() => ({ jeu: document.body.dataset.jeu, cartes: document.querySelectorAll("#tableauJoueurs li:not(.squelette)").length, squelettes: [...document.querySelectorAll("#page .squelette")].filter((x) => x.offsetParent).length }));
   verifie(chemin + " : la page s'affiche (" + jeu + ")", r.jeu === jeu && r.cartes > 0 && r.squelettes === 0 && !p.erreurs.length, { ...r, erreurs: p.erreurs });
   await fermer(p);
 }
@@ -75,7 +75,7 @@ for (const appli of [true, false]) {
   p.on("pageerror", (e) => erreurs.push(e.message));
   p.on("console", (m) => { if (/Content Security Policy/.test(m.text())) erreurs.push(m.text().slice(0, 200)); });
   // Rouvrir l'adresse affichée la recharge, donc entière : une page vide entre les deux.
-  const lus = async () => { await p.goto("about:blank"); await p.goto(B + "/pal"); await attendre(p); return p.evaluate(() => ({ dedans: document.querySelectorAll("[data-m]").length, gardes: document.querySelectorAll('script[src^="/m/"], link[href^="/m/"]').length, recus: performance.getEntriesByType("resource").filter((r) => r.name.includes("/m/") && r.transferSize).length, cartes: document.querySelectorAll("#cartes > li:not(.squelette)").length })); };
+  const lus = async () => { await p.goto("about:blank"); await p.goto(B + "/pal"); await attendre(p); return p.evaluate(() => ({ dedans: document.querySelectorAll("[data-m]").length, gardes: document.querySelectorAll('script[src^="/m/"], link[href^="/m/"]').length, recus: performance.getEntriesByType("resource").filter((r) => r.name.includes("/m/") && r.transferSize).length, cartes: document.querySelectorAll("#tableauJoueurs li:not(.squelette)").length })); };
   const avant = await lus();
   if (appli) await p.waitForFunction(() => [...document.querySelectorAll("[data-m]")].every((e) => document.cookie.includes(e.dataset.m)), null, { timeout: 20000 }).catch(() => {});
   else await laisserPasser(p, 4000, "RETENIR (site/worker.js), qui range les morceaux après le chargement");
@@ -127,12 +127,12 @@ for (const chemin of ["/test", "/pal"]) {
   // n'est pas une animation relancée par le sondage.
   if (chemin === "/pal") await p.waitForSelector("#bande.prete", { state: "attached", timeout: 45000 }).catch(() => {});
   await p.evaluate(() => {
-    const zones = { cartes: "#cartes > li", fil: "#fil > li", adresses: "#adresses > *", jeux: "#jeux > *", classements: "#listeClassements > *" };
+    const zones = { cartes: "#tableauJoueurs li", fil: "#fil > li", adresses: "#adresses > *", jeux: "#jeux > *", semaine: "#semaine > *", faits: "#listeFaits > *", progres: "#listeProgres > *", colonnes: "#tableauJoueurs button" };
     window.__avant = Object.fromEntries(Object.entries(zones).map(([k, s]) => [k, [...document.querySelectorAll(s)]]));
     window.__anims = [];
     document.addEventListener("animationstart", (e) => window.__anims.push(e.animationName), true);
   });
-  await p.locator("#cartes a.carte").nth(1).focus();
+  await p.locator("#tableauJoueurs a").nth(1).focus();
   const foyer = await p.evaluate(() => document.activeElement.getAttribute("aria-label"));
   await sonder(p);
   await sonder(p);
@@ -146,12 +146,12 @@ for (const chemin of ["/test", "/pal"]) {
 // Un changement se voit toujours, et seul ce qui a changé est refait.
 if (tour()) {
   const p = await ouvrir("/test");
-  await p.evaluate(() => { window.__cartes = [...document.querySelectorAll("#cartes > li")]; });
-  await p.locator("#cartes a.carte").nth(1).focus();   // Kenzo, en jeu
+  await p.evaluate(() => { window.__cartes = [...document.querySelectorAll("#tableauJoueurs li")]; });
+  await p.locator("#tableauJoueurs a").first().focus();   // Kenzo, en jeu
   etat.enJeu = ["Tom"];                                 // Kenzo quitte la partie
   await sonder(p);
   const r = await p.evaluate(() => ({ gardees: window.__cartes.filter((x) => x.isConnected).length, total: window.__cartes.length,
-    kenzo: [...document.querySelectorAll("#cartes a.carte")].find((a) => a.getAttribute("aria-label") === "Fiche de Kenzo").querySelector(".vu").textContent,
+    kenzo: [...document.querySelectorAll("#tableauJoueurs a")].find((a) => a.getAttribute("aria-label") === "Fiche de Kenzo").querySelector(".jt-nom small").textContent,
     enLigne: document.querySelector("#enLigne").textContent, foyer: document.activeElement.getAttribute("aria-label") }));
   verifie("un joueur quitte la partie : sa carte et le compteur changent", /^Vu /.test(r.kenzo) && r.enLigne === "1", r);
   verifie("un joueur quitte la partie : seule sa carte est refaite", r.gardees === r.total - 1, r);
@@ -245,8 +245,8 @@ if (tour()) {
   await capture(p, "015-serveur-sans-reponse");
   etat.echecs["/api/serveur"] = 0;
   await sonder(p);
-  r = await p.evaluate(() => ({ cartes: document.querySelectorAll("#cartes > li:not(.squelette)").length, sous: document.querySelector("#etatSous").textContent }));
-  verifie("serveur revenu : la page se remplit, le message s'en va", r.cartes === 12 && !/réponse/.test(r.sous), r);
+  r = await p.evaluate(() => ({ cartes: document.querySelectorAll("#tableauJoueurs li:not(.squelette)").length, sous: document.querySelector("#etatSous").textContent }));
+  verifie("serveur revenu : la page se remplit, le message s'en va", r.cartes === 5 && !/réponse/.test(r.sous), r);
   await fermer(p);
 
   // Monde Palworld illisible : un message juste, pas de squelettes qui restent.
@@ -346,13 +346,13 @@ if (tour()) {
   let c, p, r;
 
   if (tour()) {
-  // 1 et 2. Les joueurs échouent une fois : cartes, classements et progrès attendent en squelette.
+  // 1 et 2. Les joueurs échouent une fois : le tableau et les progrès attendent en squelette.
   etat.echecs["/api/joueurs"] = 1;
   p = await ouvrir("/test");
-  r = await p.evaluate(() => ({ squelettes: document.querySelectorAll("#cartes .squelette").length, phrase: !document.querySelector("#joueursVide").hidden,
-    progres: !document.querySelector("#progres").hidden, progresSq: document.querySelectorAll("#listeProgres .squelette").length, comptes: document.querySelector("#categoriesProgres").textContent }));
+  r = await p.evaluate(() => ({ squelettes: document.querySelectorAll("#tableauJoueurs .squelette").length, phrase: !document.querySelector("#joueursVide").hidden,
+    progres: !document.querySelector("#progres").hidden, progresSq: document.querySelectorAll("#listeProgres .squelette").length, comptes: document.querySelector("#listeProgres").textContent }));
   verifie("joueurs en panne : les squelettes des joueurs restent", r.squelettes > 0 && !r.phrase, r);
-  verifie("joueurs en panne : les progrès restent en squelette", r.progres && r.progresSq > 0 && !/ 0\/15/.test(r.comptes), r);
+  verifie("joueurs en panne : les progrès restent en squelette", r.progres && r.progresSq > 0 && !/0\/15/.test(r.comptes), r);
   await fermer(p);
 
   // Les progrès échouent une fois (ils sont relus au sondage suivant) : leur squelette reste aussi.
@@ -369,38 +369,37 @@ if (tour()) {
   etat.echecs["/api/joueurs"] = 1;
   p = await page(c, "/test");
   const place = () => p.evaluate(() => ({ haut: document.documentElement.scrollHeight, titre: Math.round(document.querySelector("#titreProgres").getBoundingClientRect().top + scrollY),
-    cartes: document.querySelectorAll("#cartes > li:not(.squelette)").length, comptes: document.querySelector("#categoriesProgres").textContent }));
+    cartes: document.querySelectorAll("#tableauJoueurs li:not(.squelette)").length, comptes: document.querySelector("#listeProgres").textContent }));
   const avant = await place();
   await capture(p, "036-joueurs-en-panne");
   await sonder(p); await sonder(p);
   const apres = await place();
-  verifie("joueurs revenus : tout se remplit sur place", avant.cartes === 0 && apres.cartes === 12 && /Minecraft 1\/15/.test(apres.comptes) && Math.abs(apres.titre - avant.titre) <= 2 && Math.abs(apres.haut - avant.haut) <= 2, { avant, apres });
+  verifie("joueurs revenus : tout se remplit sur place", avant.cartes === 0 && apres.cartes === 5 && /Minecraft1\/15/.test(apres.comptes) && Math.abs(apres.titre - avant.titre) <= 2 && Math.abs(apres.haut - avant.haut) <= 2, { avant, apres });
   await c.close();
 
   // 4. Trois lectures ratées de suite : la page le dit, les squelettes s'en vont.
   etat.echecs["/api/joueurs"] = 3;
   p = await ouvrir("/test");
   await sonder(p); await sonder(p);
-  r = await p.evaluate(() => ({ phrase: document.querySelector("#joueursVide").hidden ? "" : document.querySelector("#joueursVide").textContent, squelettes: document.querySelectorAll("#cartes .squelette").length,
+  r = await p.evaluate(() => ({ phrase: document.querySelector("#joueursVide").hidden ? "" : document.querySelector("#joueursVide").textContent, squelettes: document.querySelectorAll("#tableauJoueurs .squelette").length,
     progres: !document.querySelector("#progres").hidden, bouton: !document.querySelector("#tousJoueurs").hidden }));
   verifie("joueurs en panne trois fois de suite : la phrase le dit", /Les joueurs n’ont pas pu être lus/.test(r.phrase) && r.squelettes === 0 && !r.progres && !r.bouton, r);
   etat.echecs["/api/joueurs"] = 0;
   await fermer(p);
   }
 
-  // 5. Progrès : à la deuxième visite, les squelettes ont déjà la hauteur des vraies cartes.
+  // 5. À la deuxième visite, les squelettes ont déjà la hauteur de ce qui les remplace.
   if (tour()) {
     c = await contexte(390, 300);
     p = await page(c, "/test");
     await p.close();
     p = await page(c, "/test", false);
-    const mesure = () => p.evaluate(() => ({ haut: document.querySelector("#listeProgres").getBoundingClientRect().height, squelettes: document.querySelectorAll("#listeProgres .squelette").length,
-      faits: document.querySelectorAll("#listeProgres li.fait").length }));
+    const ZONES = ["#semaine", "#faits", "#joueurs", "#listeProgres"], mesure = () => p.evaluate((zones) => ({ hauts: zones.map((z) => Math.round(document.querySelector(z).getBoundingClientRect().height)), squelettes: document.querySelectorAll("#page .squelette").length }), ZONES);
     const vide = await mesure();
     await attendre(p);
     const plein = await mesure();
-    r = { vide, plein, sauts: await sauts(p, "progres") };
-    verifie("progrès : la 2e visite ne bouge pas", vide.squelettes > 0 && plein.squelettes === 0 && plein.faits === 1 && vide.haut === plein.haut && r.sauts === 0, r);
+    r = { vide, plein, sauts: (await Promise.all(["semaine", "faits", "joueurs", "progres"].map((z) => sauts(p, z)))).reduce((x, y) => x + y) };
+    verifie("la 2e visite ne bouge pas", vide.squelettes > 0 && plein.squelettes === 0 && vide.hauts.join() === plein.hauts.join() && r.sauts === 0, r);
     await c.close();
   }
 
@@ -1052,7 +1051,7 @@ for (const largeur of [1920, 1000, 390]) {
   const aller = async (id, max) => { canalDit = {}; await p.goto(B + "/" + id); await jusqua(() => canalDit === true, max); await attendre(p); };
   // Ce qui est là pour de bon dès le premier affichage : le menu, la bannière, la barre. (Les joueurs et le fil arrivent après, dans leurs squelettes.)
   await c.addInitScript(() => {
-    window.sauts = []; const nom = (n) => n && n.nodeType === 1 && n.closest(".pl-menu, .haut, .banniere, .tuiles, #page") && !n.closest(".colonnes, #pvp, #carte, #progres") ? n.id || n.className : null;
+    window.sauts = []; const nom = (n) => n && n.nodeType === 1 && n.closest(".pl-menu, .haut, .banniere, .tuiles, #page") && !n.closest("#faits, #joueurs, .bas, #pvp, #carte, #progres") ? n.id || n.className : null;
     new PerformanceObserver((l) => { for (const e of l.getEntries()) for (const s of e.sources) if (nom(s.node) && (Math.abs(s.previousRect.x - s.currentRect.x) > 1 || Math.abs(s.previousRect.y - s.currentRect.y) > 1)) window.sauts.push(nom(s.node) + " " + [s.previousRect.x, s.previousRect.y, s.currentRect.x, s.currentRect.y].map(Math.round)); }).observe({ type: "layout-shift", buffered: true });
   });
   const p = suivre(await c.newPage()), erreurs = [], sauts = {};
@@ -1239,7 +1238,7 @@ for (const largeur of [1100, 390]) {
 for (const largeur of [1280, 390]) {
   if (!tour()) continue;
   const p = await ouvrir("/pvp", largeur), nom = "PvP, " + largeur + " px : ";
-  const vus = () => p.evaluate(() => ({ survie: ["joueurs", "carte", "progres", "activite", "classements"].filter((x) => document.getElementById(x).offsetParent), mode: document.querySelector("#modesPvp [aria-pressed=true]").dataset.mode,
+  const vus = () => p.evaluate(() => ({ survie: ["semaine", "faits", "joueurs", "carte", "progres", "activite"].filter((x) => document.getElementById(x).offsetParent), mode: document.querySelector("#modesPvp [aria-pressed=true]").dataset.mode,
     combats: document.querySelectorAll("#listeCombats .duel").length, rangs: document.querySelectorAll("#rangsPvp .rangs li:not(.entetes)").length, squelettes: [...document.querySelectorAll("#page .squelette")].filter((x) => x.offsetParent).length, large: document.documentElement.scrollWidth }));
   let r = await vus();
   verifie(nom + "le mode le plus joué, ses combats, rien d'une survie", !r.survie.length && r.mode === "sumo" && r.combats === 8 && r.rangs === 2 && !r.squelettes && r.large <= largeur && !p.erreurs.length, { ...r, erreurs: p.erreurs });

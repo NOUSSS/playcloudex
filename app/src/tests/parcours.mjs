@@ -151,9 +151,9 @@ const PARCOURS = {
     await m.pc("PC-DE-TOM", "Tom", ["survie", "pvp"]); await m.pc("PC-DE-LINA", "Lina", ["pal"], "palworld");
     for (const [ou, taille] of [["", PC], ["téléphone, ", TEL]]) for (const id of ["survie", "pal", "pvp"]) {
       const p = await m.ouvrir(taille, "/" + id, { monde: id });
-      await p.locator(id === "pvp" ? "#listeCombats .duel" : "#cartes > li:not(.squelette)").first().waitFor();
+      await p.locator(id === "pvp" ? "#listeCombats .duel" : "#tableauJoueurs li:not(.squelette)").first().waitFor();
       await m.voir(p, ou + id + ", la page entière", true);
-      await p.locator(id === "pvp" ? "#rangsPvp a" : "#cartes a.carte").first().click(); await attendre(p);
+      await p.locator(id === "pvp" ? "#rangsPvp a" : "#tableauJoueurs a").first().click(); await attendre(p);
       await m.voir(p, ou + id + ", la fiche d’un joueur", true);
     }
   },
