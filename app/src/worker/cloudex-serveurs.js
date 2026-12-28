@@ -2739,8 +2739,9 @@ async function mortsDeGeneration(env, id, h, fichiers, g) {
 }
 
 // ------------------------------------------------------------------ relevés
-// Les compteurs de chaque joueur, une fois par jour et pour toujours (format : AGENTS.md) : le monde n'a que leurs totaux
-// d'aujourd'hui, et ses vieilles générations partent.
+// Les compteurs de chaque joueur, une fois par jour et pour toujours : le monde n'a que leurs totaux d'aujourd'hui, et ses vieilles
+// générations partent. <id>/releves/AAAA-MM.json : un relevé par jour de jeu, plus avant et après un retour (r). j : tous les compteurs au
+// premier relevé du mois, puis ceux qui changent (0 : disparu ; joueur null : absent).
 const HEURE_DU_JOUR = 4;   // UTC : une soirée qui passe minuit reste un seul jour, fini quand vient le ménage de la nuit
 const RELEVE_ATTENTE = 30 * 86400000;   // un monde illisible (jeu mis à jour) est réessayé jusque-là
 const RELEVE_JOUEURS = 250;   // par relevé, deux fichiers chacun, pour les 1 000 appels de l'offre gratuite ; les suivants au relevé d'après
