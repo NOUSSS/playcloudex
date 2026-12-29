@@ -9,6 +9,12 @@ import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 const [, , chemin] = process.argv;
+// Le jour de jeu change à 4 h (UTC) et la dernière version de la veille se garde : lancé dans l'heure qui suit, le banc
+// verrait ses parties à cheval sur deux jours. Il se croit alors une heure plus tard.
+if (new Date().getUTCHours() === 4) {
+  const Vraie = Date;
+  globalThis.Date = class extends Vraie { constructor(...a) { super(...(a.length ? a : [Vraie.now() + 36e5])); } static now() { return Vraie.now() + 36e5; } };
+}
 const mod = await import(pathToFileURL(resolve(chemin)).href);
 const W = mod.default, Coordinateur = mod.Coordinateur;
 
