@@ -42,10 +42,20 @@ export function fauxSite(depot) {
   const semaine = (pal) => {
     const jour = (n) => new Date(T0 - 4 * 3600e3 - n * 864e5).toISOString().slice(0, 10), qui = pal ? [1, 2].map((i) => String(i).repeat(32)) : [2, 1, 4, 7].map(uuid);
     const gains = (k) => Object.fromEntries(qui.map((u, i) => [u, pal ? { especes: 3 - i, captures: 40 * k, boss: 2, niveau: k, fabrique: 90 } : { secondes: (4 - i) * 9000 * k, creatures: 300 * k + i, blocsMines: 2000 * k, km: 12.4 * k, morts: i }]));
-    return { jour: jour(0), depuis: jour(20), semaine: gains(1), mois: gains(3),
+    return { recap: recap(pal).mois, jour: jour(0), depuis: jour(20), semaine: gains(1), mois: gains(3),
       jours: [6, 5, 4, 3, 2, 1, 0].map((n) => ({ jour: jour(n), qui: Object.fromEntries(qui.slice(0, n % 5).map((u, i) => [u, pal ? null : 3600 * (i + n)])) })),
       faits: pal ? [{ u: qui[0], t: "record", c: "captures", n: 41, jour: jour(1), quoi: "Anubis" }, { u: qui[1], t: "niveau", n: 39, jour: jour(2) }]
         : [{ u: qui[2], t: "premier", n: 1, jour: jour(2), quoi: "wither" }, { u: qui[0], t: "record", c: "blocs", n: 6480, jour: jour(1), quoi: "netherrack" }, { u: qui[3], t: "morts", n: 9, jour: jour(1), quoi: "player", dont: 6 }] };
+  };
+  // Comme recap.js : le mois raconté.
+  const recap = (pal) => {
+    const mois = new Date(T0 - 4 * 3600e3).toISOString().slice(0, 7), qui = pal ? [1, 2, 3].map((i) => String(i).repeat(32)) : NOMS.map((_, i) => uuid(i + 1)), jour = (n) => mois + "-" + String(n).padStart(2, "0");
+    const titres = pal ? [["filet", 640], ["marteau", 12], ["hamecon", 118]] : [["pilier", 172800], ["taupe", 64800], ["faucheuse", 20950], ["cible", 52], ["architecte", 17300], ["fusee", 398], ["eponge", 3835], ["fantome", 761]];
+    const jours = Object.fromEntries([2, 5, 6, 9, 12, 13, 19].map((n) => [jour(n), n * 3600])), un = (u, i) => ({ secondes: 172800 - i * 9000, jour: [jour(19), 27600 - i * 600], pote: [qui[i ? 0 : 1], 14], titre: titres[i] || null,
+      ...(pal ? { captures: 640 - i * 90, especes: 40 - i, boss: 12 - i, pal: ["PinkCat", 52] } : { blocs: 64800 - i * 900, poses: 900, creatures: 20950 - i, km: 398 - i, morts: i, bloc: ["netherrack", 40000 - i], creature: ["enderman", 19860 - i], tueur: i ? ["player", 19] : null }) });
+    const groupe = { secondes: 237600, duo: [qui[0], qui[1], 14], unite: "jours", ...(pal ? { captures: 1266, especes: PALS, boss: 31, tours: 2, peche: 118, pal: ["PinkCat", 87, qui[2], 52], chasseur: [qui[1], 12] }
+      : { blocs: 149820, poses: 38150, creatures: 41680, km: 1676, morts: 131, bloc: ["netherrack", 96300], creature: ["enderman", 31200, qui[2], 19860], mort: [qui[3], 52, "player", 19] }) };
+    return { mois, jusqua: jour(19), jours, groupe, joueurs: Object.fromEntries(qui.map((u, i) => [u, un(u, i)])) };
   };
   const palFiche = (p) => ({ espece: p, niveau: 50, surnom: null, genre: "m", etoiles: 4, alpha: true, place: 0, confiance: 5,
     stats: { pv: 12345, attaque: 1234, defense: 1099, travail: 170 }, ames: { pv: 20, attaque: 20, defense: 20, travail: 20 },
@@ -109,6 +119,7 @@ export function fauxSite(depot) {
     if (u.pathname === "/api/serveurs") return json(res, { maintenant: T0, serveurs: etat.serveurs });
     if (u.pathname === "/api/joueurs") return json(res, pal ? joueursPal() : pvp ? joueursPvp(id === "pvp-neuf") : joueursMc());
     if (u.pathname === "/api/semaine") return json(res, semaine(pal));
+    if (u.pathname === "/api/recap") return json(res, recap(pal));
     if (u.pathname === "/api/morts") return json(res, { generation: etat.generation, depuis: T0 - 20 * 864e5, morts: pal ? [] : [{ uuid: uuid(2), n: 1, quand: T0 - 96e5, par: { creeper: 1 }, pos: [10, 64, 20], dim: "overworld" },
       { uuid: uuid(7), n: 4, quand: T0 - 80e6, par: { player: 3 }, tueur: uuid(1) }] });
     if (u.pathname === "/api/joueur") return json(res, pal ? fichePal() : ficheMc());

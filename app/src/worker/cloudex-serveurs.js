@@ -24,6 +24,7 @@ import carteWasm from "./carte.wasm";
 import { appliquer, difference, DIFFERENCE_OUVERTE } from "./regions.js";
 import { comparerRegions, ligne } from "./blocs.js";
 import { jourPlus, resumeSemaine, sansJoueurs, sansDepart, etatFinal } from "./semaine.js";
+import { recapDuMois } from "./recap.js";
 import { canalPc, routesCompte, lireCompte, lireInvitation, noterAdmin, noterPc, lireAdmins, CompteSite, LienJeu, json, hex as hexDe } from "./canal.js";
 import { gzipSync, gunzipSync, deflateRawSync, crc32, constants as ZLIB } from "node:zlib";
 import { createHash } from "node:crypto";
@@ -2723,7 +2724,7 @@ async function semainePublique(env, id, s, masques) {
   if (!v.generation || !["minecraft", "palworld"].includes(jeu) || (s.genre || v.genre) === "pvp") return { jour: auj, depuis: null, semaine: {}, mois: {}, jours: [], faits: [] };
   // Les présences changent sans nouvelle génération : leur nombre est dans la clé.
   const presences = jeu === "palworld" ? (await aLaFois([...new Set([jourPlus(auj, -6).slice(0, 7), auj.slice(0, 7)])], (mm) => lireJson(env.SEAU, id + "/presences/" + mm + ".json"))).filter(Boolean) : [];
-  const r = await parGeneration("semaine/" + auj + "/" + presences.reduce((n, f) => n + f.joueurs.length, 0), id, v.generation, async () => {
+  const r = await parGeneration("semaine/2/" + auj + "/" + presences.reduce((n, f) => n + f.joueurs.length, 0), id, v.generation, async () => {
     const fichiers = (await listerTout(env.SEAU, id + "/releves/")).map((o) => o.key).sort(), avant = fichiers.length > 2;
     const mois = (await aLaFois(fichiers.slice(-2), (cle) => lireJson(env.SEAU, cle))).filter(Boolean), dernier = mois[mois.length - 1], releves = mois.flatMap((m) => m.releves);
     const fin = releves.length ? releves[releves.length - 1].g : 0, noms = Object.assign({}, ...mois.map((m) => m.noms));
@@ -2747,20 +2748,44 @@ async function semainePublique(env, id, s, masques) {
       direct = { d: v.majMonde || t, j };
     }
     // Un habitué revenu après des mois : son dernier état est dans un fichier plus ancien.
-    const departs = {}, cherches = new Set(sansDepart(mois, direct, [auj.slice(0, 7) + "-01", jourPlus(auj, -6)].sort()[0], jourDeJeu));
-    for (const cle of avant ? fichiers.slice(0, -2).reverse() : []) {
-      if (!cherches.size) break;
-      const m = await lireJson(env.SEAU, cle);
-      for (const u of cherches) {
-        const etat = m && etatFinal(m, u);
-        if (etat) departs[u] = etat;
-        if (etat || (m && !m.vus[u])) cherches.delete(u);
-      }
-    }
+    const departs = await etatsAvant(env, fichiers.slice(0, -2), sansDepart(mois, direct, [auj.slice(0, 7) + "-01", jourPlus(auj, -6)].sort()[0], jourDeJeu));
     const valeur = resumeSemaine({ jeu, mois, direct, departs, ne: avant ? null : jourDeJeu(s.cree || 0), presences, noms, maintenant: t, jourDe: jourDeJeu });
     return douteux ? { douteux, valeur } : valeur;
   });
   return sansJoueurs(r, masques);
+}
+
+// Le dernier état de ces joueurs dans des fichiers de relevés, du plus récent au plus ancien.
+async function etatsAvant(env, fichiers, uuids) {
+  const departs = {}, cherches = new Set(uuids);
+  for (const cle of fichiers.slice().reverse()) {
+    if (!cherches.size) break;
+    const m = await lireJson(env.SEAU, cle);
+    for (const u of cherches) {
+      const etat = m && etatFinal(m, u);
+      if (etat) departs[u] = etat;
+      if (etat || (m && !m.vus[u])) cherches.delete(u);
+    }
+  }
+  return departs;
+}
+
+// /public/recap : le mois raconté (recap.js), jusqu'au dernier jour relevé. Un mois fini ne change plus : gardé par l'empreinte de son
+// fichier, et par les joueurs cachés, dont rien ne doit rester dans les sommes.
+let blocsPoses = null;
+async function recapPublic(env, id, s, masques, mois) {
+  const v = await etatDe(env, id), jeu = s.jeu || "minecraft", cle = id + "/releves/" + mois + ".json";
+  if (!/^\d{4}-\d\d$/.test(mois || "") || !["minecraft", "palworld"].includes(jeu) || (s.genre || v.genre) === "pvp") return null;
+  const fichiers = (await listerTout(env.SEAU, id + "/releves/")).sort((a, b) => (a.key < b.key ? -1 : 1)), la = fichiers.find((o) => o.key === cle);
+  if (!la) return null;
+  const presences = ((await lireJson(env.SEAU, id + "/presences/" + mois + ".json")) || {}).joueurs || [];
+  const version = createHash("sha256").update([la.etag, presences.length, ...[...masques].sort()].join()).digest("hex").slice(0, 24);
+  return parGeneration("recap/" + mois, id, version, async () => {
+    const releve = await lireJson(env.SEAU, cle), avant = fichiers.map((o) => o.key).filter((c) => c < cle);
+    if (!releve || !releve.releves.length) return { douteux: true, valeur: null };
+    blocsPoses = blocsPoses || new Set(TABLE_BLOCS.split(",").map((x) => x.split(":")[0]));
+    return recapDuMois({ jeu, mois, releve, departs: await etatsAvant(env, avant, sansDepart([releve], null, "", jourDeJeu)), ne: avant.length ? null : jourDeJeu(s.cree || 0), presences, noms: releve.noms, estBloc: (x) => blocsPoses.has(x), caches: masques, jourDe: jourDeJeu });
+  });
 }
 
 // La page déplie une ligne par mort : 1 000 par entrée, 10 000 en tout, les plus récentes d'abord.
@@ -3268,6 +3293,10 @@ async function routesPubliques(req, env, url) {
   if (url.pathname === "/public/progres") return json(await progresPublics(env, id, s, masques));
   if (url.pathname === "/public/morts") return json(await mortsPubliques(env, id, s, masques));
   if (url.pathname === "/public/semaine") return json(await semainePublique(env, id, s, masques));
+  if (url.pathname === "/public/recap") {
+    const r = await recapPublic(env, id, s, masques, url.searchParams.get("mois"));
+    return r ? json(r) : json({ erreur: "absent" }, 404);
+  }
   if (url.pathname === "/public/tuile") return tuilePublique(env, id, s, url);
   if (url.pathname === "/public/carte") {
     const c = await cartePublique(env, id, s, masques);

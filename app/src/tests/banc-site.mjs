@@ -243,6 +243,13 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
   const f = await site("/api/joueur?id=survie&uuid=" + u3);
   verifie("fiche d'un joueur banni : 404", f.statut === 404, f.statut);
 }
+// Le récap d'un mois passe par le site avec son mois.
+{
+  const d = Date.parse("2026-03-10T20:00:00Z"), j = (t) => ({ "custom/play_time": t * 72000, "mined/stone": t });
+  await SEAU.put("survie/releves/2026-03.json", JSON.stringify({ v: 1, vus: { [u1]: "x" }, noms: { [u1]: "Tom" }, releves: [{ g: 1, d, j: { [u1]: j(20) } }, { g: 2, d: d + 86400000, j: { [u1]: j(23) } }] }));
+  r = await site("/api/recap?id=survie&mois=2026-03");
+  verifie("récap du mois demandé", r.statut === 200 && r.j.mois === "2026-03" && r.j.joueurs[u1].secondes === 3 * 3600, r);
+}
 // Joueurs masqués (registre.serveurs.<id>.joueursMasques) : absents de la liste, fiche en 404.
 {
   const reg = JSON.parse(await (await SEAU.get("registre/serveurs.json")).text());

@@ -407,6 +407,20 @@ if (env.CALCUL_A_PART) {
   const cherches = sansDepart([revenu], null, jourDe(minuit), jourDe), apresAbsence = resumeSemaine({ jeu: "minecraft", mois: [{ releves: [{ g: 3, d: minuit - 40 * 86400000, j: {} }] }, revenu], direct: null, departs: { [B]: etatFinal(vieux, B) }, ne: null, maintenant: minuit, jourDe });
   verifie("semaine : un habitué revenu après des mois ne gagne que ce qu'il vient de faire", cherches.length === 2 && etatFinal(vieux, "c") === null && apresAbsence.semaine[B].secondes === 1800 && apresAbsence.semaine.c.secondes === 10 && !apresAbsence.faits.length, apresAbsence);
   verifie("semaine : une première fois est à retenir", page.faits.length === 1 && page.faits[0].u === B && page.faits[0].quoi === "wither", page.faits);
+  // Le mois raconté : deux mois rangés, A caché sur la page, B parti avant la fin du mois d'avant (son départ est là-bas), C neuf.
+  {
+    await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id: "raconte", nom: "Raconte", nouveau: true } });
+    const C = "aaaaaaaa-0000-4000-8000-000000000003", dir = (j, h) => Date.parse("2026-03-" + String(j).padStart(2, "0") + "T" + h + ":00:00Z"), etat = (heures, blocs, plus) => ({ "custom/play_time": heures * 72000, "mined/stone": blocs, ...plus });
+    const poserMois = (mois, noms, releves) => SEAU.put("raconte/releves/" + mois + ".json", JSON.stringify({ v: 1, vus: Object.fromEntries(Object.keys(noms).map((u) => [u, "x"])), noms, releves }));
+    await poserMois("2026-02", { [A]: "Zoe", [B]: "Max" }, [{ g: 1, d: dir(1, "12") - 5 * 86400000, j: { [A]: etat(100, 90000), [B]: etat(50, 40000) } }]);
+    await poserMois("2026-03", { [A]: "Zoe", [B]: "Max", [C]: "Lou" }, [{ g: 2, d: dir(3, "20"), j: { [A]: etat(110, 99000), [C]: etat(1, 4), [B]: etat(52, 43000, { "used/stone": 700, "used/bow": 5000 }) } }, { g: 3, d: dir(5, "02"), j: { [B]: etat(55, 43100), [C]: etat(2, 10, { "custom/deaths": 9, "killed_by/zombie": 6 }) } }]);
+    const r = registre(); r.serveurs.raconte.joueursMasques = [A]; await SEAU.put("registre/serveurs.json", JSON.stringify(r));
+    await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id: "raconte", nom: "Raconté" } });   // le registre gardé en mémoire est relu
+    const lu = async (mois) => appel("/public/recap?id=raconte&mois=" + mois), m = (await lu("2026-03")).j;
+    verifie("récap : les gains du mois seulement, un joueur caché ne compte nulle part", !m.joueurs[A] && m.joueurs[B].secondes === 5 * 3600 && m.groupe.blocs === 3110 && m.joueurs[C].secondes === 7200 && m.joueurs[C].nom === "Lou" && m.groupe.secondes === 7 * 3600 && m.jours["2026-03-04"] === 4 * 3600 && !JSON.stringify(m).includes(A), m);
+    verifie("récap : blocs posés sans les autres objets, un titre différent chacun", m.joueurs[B].poses === 700 && m.joueurs[C].titre[0] === "cible" && m.joueurs[B].titre[0] !== "cible" && m.groupe.mort.join() === [C, 9, "zombie", 6].join(), m.joueurs);
+    verifie("récap : un mois sans relevé, ou illisible, répond « absent »", (await lu("2026-01")).statut === 404 && (await lu("../2026-03")).statut === 404);
+  }
   verifie("relevés : une fois relevées, les vieilles générations partent", mondes("jours") === "9,10,11", mondes("jours"));
   verifie("relevés : un monde illisible garde une génération par jour en attendant", mondes("lagune") === "1,2,3,5,6,7" && ![...objets.keys()].some((k) => k.startsWith("lagune/releves/")), mondes("lagune"));
   for (const n of [1, 2]) objets.get("lagune/mondes/" + n + ".json").quand = new Date(minuit - (40 - n) * 86400000);

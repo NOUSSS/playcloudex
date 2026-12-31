@@ -1,9 +1,9 @@
 // Seuls des sommes et quelques faits sortent d'ici, jamais une position ni un compteur brut.
 
 const CM = ["walk", "sprint", "crouch", "swim", "walk_on_water", "walk_under_water", "climb", "fly", "aviate", "horse", "boat", "minecart", "pig", "strider", "happy_ghast", "nautilus"];
-const somme = (k, prefixe) => { let t = 0; for (const x in k) if (x.startsWith(prefixe)) t += k[x]; return t; };
+export const somme = (k, prefixe) => { let t = 0; for (const x in k) if (x.startsWith(prefixe)) t += k[x]; return t; };
 const secondes = (k) => (k["custom/play_time"] || k["custom/play_one_minute"] || 0) / 20;
-const COLONNES = {
+export const COLONNES = {
   minecraft: { secondes, creatures: (k) => k["custom/mob_kills"] || 0, blocsMines: (k) => somme(k, "mined/"), km: (k) => CM.reduce((t, x) => t + (k["custom/" + x + "_one_cm"] || 0), 0) / 1e5, morts: (k) => k["custom/deaths"] || 0 },
   palworld: { especes: (k) => k.especes || 0, captures: (k) => k.captures || 0, boss: (k) => k.boss || 0, niveau: (k) => k.niveau || 0, fabrique: (k) => k.fabrique || 0 },
 };
@@ -24,10 +24,11 @@ export function etatFinal(m, u) {
 }
 
 // Ce que chacun a gagné chaque jour : { jour: { uuid: { compteur: gain } } }. mois : les fichiers de relevés à la suite ; direct : l'état
-// d'après le dernier relevé ({ d, j }) ; departs : l'état d'avant ces fichiers ; ne : le jour de création du serveur, si rien n'a été relevé avant.
-export function gainsParJour(mois, direct, ne, jourDe, departs = {}) {
+// d'après le dernier relevé ({ d, j }) ; departs : l'état d'avant ces fichiers ; ne : le jour de création du serveur, si rien n'a été relevé avant ;
+// suite : d'autres fichiers précèdent, un inconnu y est donc un nouveau.
+export function gainsParJour(mois, direct, ne, jourDe, departs = {}, suite = false) {
   const etats = { ...departs }, jours = {};
-  let base = true;
+  let base = !suite;
   for (const x of [...mois.flatMap((m) => m.releves), ...(direct ? [direct] : [])]) {
     if (!x.j || x.illisible) continue;
     const jour = jourDe(x.d), neuf = base && jour === ne;
@@ -57,7 +58,7 @@ function tempsPresents(presences, jourDe) {
   return r;
 }
 
-const plusGros = (g, prefixe) => { let r = null; for (const x in g) if (x.startsWith(prefixe) && (!r || g[x] > g[r])) r = x; return r && r.slice(prefixe.length); };
+export const plusGros = (g, prefixe) => { let r = null; for (const x in g) if (x.startsWith(prefixe) && (!r || g[x] > g[r])) r = x; return r && r.slice(prefixe.length); };
 const PREMIERS = ["ender_dragon", "wither", "warden", "elder_guardian"];
 // Records d'un jour : [nom, compteur, à partir de combien, préfixe de ce qui l'illustre].
 const RECORDS = {
@@ -115,7 +116,7 @@ export function resumeSemaine({ jeu, mois, direct, departs, ne, presences = [], 
     for (const u in total) r[u] = Object.fromEntries(Object.entries(COLONNES[jeu]).map(([nom, f]) => [nom, Math.round(f(total[u]) * 10) / 10]));
     return r;
   };
-  const releves = mois.flatMap((m) => m.releves), premier = releves[0] || direct;
+  const releves = mois.flatMap((m) => m.releves), premier = releves[0] || direct, raconte = moisDuRecap(auj), releve = releves.length ? jourDe(releves[releves.length - 1].d) : "";
   return {
     jour: auj, depuis: premier ? jourDe(premier.d) : null,
     semaine: cumul(semaine), mois: cumul(Object.keys(jours).filter((j) => j.slice(0, 7) === auj.slice(0, 7))),
@@ -127,11 +128,17 @@ export function resumeSemaine({ jeu, mois, direct, departs, ne, presences = [], 
       return { jour, qui };
     }),
     faits: faitsDeLaSemaine(jeu, jours, etats, semaine),
+    // Le mois à raconter (recap.js), et la part de chacun dans ce qu'il faut pour remplir ses écrans : lui non plus ne lit que les jours relevés.
+    recap: { mois: raconte, parts: Object.fromEntries(Object.entries(cumul(Object.keys(jours).filter((j) => j.startsWith(raconte) && j <= releve))).map(([u, x]) => [u, jeu === "palworld" ? x.captures / 20 : x.secondes / 18000])) },
   };
 }
 
-// Sans les joueurs cachés de la page.
+// Le mois en cours à partir du 20, sinon celui d'avant.
+export const moisDuRecap = (auj) => (auj.slice(8) >= "20" ? auj : jourPlus(auj.slice(0, 7) + "-01", -1)).slice(0, 7);
+
+// Sans les joueurs cachés de la page. recap : le mois, si les autres ont de quoi le raconter.
 export function sansJoueurs(r, caches) {
   const garder = (o) => Object.fromEntries(Object.entries(o).filter(([u]) => !caches.has(u.toLowerCase())));
-  return { ...r, semaine: garder(r.semaine), mois: garder(r.mois), jours: r.jours.map((j) => ({ ...j, qui: garder(j.qui) })), faits: r.faits.filter((f) => !caches.has(f.u.toLowerCase())) };
+  const recap = r.recap && Object.values(garder(r.recap.parts)).reduce((a, b) => a + b, 0) >= 1 ? r.recap.mois : null;
+  return { ...r, recap, semaine: garder(r.semaine), mois: garder(r.mois), jours: r.jours.map((j) => ({ ...j, qui: garder(j.qui) })), faits: r.faits.filter((f) => !caches.has(f.u.toLowerCase())) };
 }

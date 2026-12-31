@@ -22,6 +22,7 @@ import morceauGestion from "./gestion.html";
 import morceauMods from "./mods.html";
 import { fairePack, deSonProjet, ajouterAuZip } from "./pack.js";         // pack des potes (.mrpack)
 import morceauConsoles from "./consoles.html"; // jouer depuis une console
+import morceauWrapped from "./wrapped.html"; // le mois raconté
 import morceauPoste from "./poste.html";       // ce PC (box, pare-feu), Mon compte
 import pageUtilitaire from "./utilitaire.html"; // /utilitaire : enchantements, minerais, potions, Nether (même page pour tous)
 import donneesPalworld from "./utilitaire-palworld.json"; // module texte : pals, élevage, recettes (site/outils/releve-paldb.py)
@@ -576,7 +577,7 @@ async function api(req, env, url) {
     return liste ? json(liste) : json({ erreur: "serveurs" }, 502);
   }
   const route = { "/api/serveur": "/public/serveur", "/api/joueurs": "/public/joueurs", "/api/joueur": "/public/joueur", "/api/icone-serveur": "/public/icone",
-    "/api/progres": "/public/progres", "/api/carte": "/public/carte", "/api/pals": "/public/pals", "/api/morts": "/public/morts", "/api/semaine": "/public/semaine" }[url.pathname];
+    "/api/progres": "/public/progres", "/api/carte": "/public/carte", "/api/pals": "/public/pals", "/api/morts": "/public/morts", "/api/semaine": "/public/semaine", "/api/recap": "/public/recap" }[url.pathname];
   const id = url.searchParams.get("id") || "";
   const uuid = (url.searchParams.get("uuid") || "").toLowerCase();
   if (!route) return json({ erreur: "route" }, 404);
@@ -588,6 +589,7 @@ async function api(req, env, url) {
   let suite = "";
   if (route === "/public/joueur") suite = "&uuid=" + uuid;
   if (route === "/public/pals") suite = "&uuid=" + uuid + "&espece=" + espece;
+  if (route === "/public/recap") { const mois = url.searchParams.get("mois") || ""; if (!/^\d{4}-\d\d$/.test(mois)) return json({ erreur: "parametres" }, 400); suite = "&mois=" + mois; }
   try {
     const r = await env.JEU.fetch(new Request("https://cloudex-serveurs" + route + "?id=" + id + suite));
     // L'icône du serveur : une image, gardée 5 minutes par le navigateur.
@@ -611,7 +613,7 @@ function reglee(nom, html, env, url) {
     const domaine = String(env.DOMAINE || site.split(".").slice(-2).join("."));
     const exemple = /^[a-z0-9-]{1,40}$/.test(env.EXEMPLE || "") ? env.EXEMPLE : "";
     const chez = installation(env);
-    r = html.replace("<!-- {{COMMUN}} -->", () => commun).replace("<!-- {{PILOTE}} -->", () => [morceauPilote, morceauJoueurs, morceauGestion, morceauMods, morceauPoste, morceauConsoles].join("\n")).replaceAll("{{SITE}}", site).replaceAll("{{DOMAINE}}", domaine).replaceAll("{{CHEZ}}", chez ? "@" + chez : "");
+    r = html.replace("<!-- {{COMMUN}} -->", () => commun).replace("<!-- {{PILOTE}} -->", () => [morceauPilote, morceauJoueurs, morceauGestion, morceauMods, morceauPoste, morceauConsoles, morceauWrapped].join("\n")).replaceAll("{{SITE}}", site).replaceAll("{{DOMAINE}}", domaine).replaceAll("{{CHEZ}}", chez ? "@" + chez : "");
     r = exemple ? r.replaceAll("{{EXEMPLE}}", exemple) : r.replace(/<div class="exemple">[^\n]*\{\{EXEMPLE\}\}[^\n]*<\/div>\n?/, "");
     pagesReglees.set(cle, r);
   }
