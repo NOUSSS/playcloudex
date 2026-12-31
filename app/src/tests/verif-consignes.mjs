@@ -1,4 +1,4 @@
-// Garde-fou des consignes des agents (AGENTS.md, CLAUDE.md, .claude/rules, DESIGN.md, PRODUCT.md) : taille bornée,
+// Garde-fou des consignes des agents (AGENTS.md, CLAUDE.md, .claude/rules, DESIGN.md) : taille bornée,
 // chemins cités existants, et un CLAUDE.md « @AGENTS.md » à côté de chaque AGENTS.md, sinon Claude Code ne le lit pas.
 // Une partie retirée parle de quelque chose qui n'existe plus, sinon la règle est perdue.
 // Usage : node verif-consignes.mjs <racine du dépôt> [commit de départ, sinon là où la branche quitte origin/main]
@@ -7,14 +7,14 @@ import { join, relative } from "node:path";
 import { execFileSync } from "node:child_process";
 
 const racine = process.argv[2];
-const MAX_RACINE = 6800, MAX_DOSSIER = 6000;   // caractères, au plus près : une règle de plus en remplace une autre
+const MAX_RACINE = 4500, MAX_DOSSIER = 4700;   // caractères, au plus près : une règle de plus en remplace une autre
 const fichiers = [];
 const parcourir = (d, dansClaude) => {
   for (const n of readdirSync(d)) {
     if (n === ".git" || n === "node_modules") continue;
     const p = join(d, n);
     if (statSync(p).isDirectory()) parcourir(p, dansClaude || n === ".claude");
-    else if (n === "AGENTS.md" || n === "CLAUDE.md" || n === "DESIGN.md" || n === "PRODUCT.md" || (dansClaude && n.endsWith(".md"))) fichiers.push(p);
+    else if (n === "AGENTS.md" || n === "CLAUDE.md" || n === "DESIGN.md" || (dansClaude && n.endsWith(".md"))) fichiers.push(p);
   }
 };
 parcourir(racine, false);

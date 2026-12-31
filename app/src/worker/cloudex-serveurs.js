@@ -3010,6 +3010,7 @@ async function tuilePublique(env, id, s, url) {
     rendusActifs.delete(tour);
   }
 }
+// Dessin ou format des PNG changé : monter « v2 » et le numéro au début de l'empreinte des vues.
 const cleTuile = (id, dim, h) => id + "/tuiles/v2/" + dim + "/" + h + ".png";
 async function dessinerTuile(env, id, dim, h, generation, rx, rz) {
   const o = await octetsDuMonde(env, id, h);
@@ -4421,6 +4422,7 @@ export class Coordinateur {
         if (!place || ![place.java, place.bedrock, ...(ip.includes(":") ? [PORT_PC] : [])].includes(corps.port)) return json({ ok: false, erreur: "port" }, 400);
         if (typeof corps.mot !== "string" || !/^[0-9a-f]{32}$/.test(corps.mot)) return json({ ok: false, erreur: "mot" }, 400);
         if (!ipv4Publique(ip) && !ipv6Publique(ip)) return json({ ok: false, erreur: "ip" }, 400);
+        // Seulement l'IP qui appelle : sinon le Worker servirait à sonder n'importe qui.
         const repond = await motRecu(ip, corps.port, corps.mot);
         if (!ip.includes(":")) { s.essai = { ip, port: corps.port, ok: repond, quand: t }; await this.sauver(); }
         return json({ ok: true, joignable: repond, ip, fai: req.headers.get("x-fai") || null });
