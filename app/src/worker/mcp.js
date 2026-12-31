@@ -874,10 +874,10 @@ export default entree(CE_CLOUD, async (chemin, requete, env, o) => {
   return (await objetCalcul(env, (/"jeton":"([^"]+)"/.exec(corps) || [])[1] || "")).fetch("https://calcul/commun/outil", { method: "POST", body: corps });
 });
 
-// Un seul exemplaire (« comptes »). Codes, tickets, jetons et réseaux : par leur empreinte. p:<empreinte phrase> → id ; c:<id> →
-// { id, cree, avant (phrase d'avant), site (absent tant que la phrase n'est pas revenue), applis: { <appli>: { quand, serveurs: { id: code } } },
-// agents, reseaux } ; m:<PC> → { boite, compte, phrase } ; g:<id> → agent { id, compte, client, qui, exclus, cree, vu } ; o:<code>
-// autorisation ; t:<ticket> page en cours ; a:<jeton> accès ; r:<jeton> renouvellement ; e:<réseau> dates de ses phrases fausses.
+// Un seul exemplaire (« comptes »). Phrases, codes, tickets, jetons et réseaux : par leur empreinte ; site : chiffré (fermerBoite).
+// p:<phrase> → id ; c:<id> → { id, cree, avant (phrase), site (absent tant que la phrase n'est pas revenue), applis: { <appli>: { quand,
+// serveurs: { id: code } } }, agents, reseaux } ; m:<PC> → { boite, compte, phrase } ; g:<id> → agent { id, compte, client, qui, exclus, cree,
+// vu } ; o:<code> autorisation ; t:<ticket> page en cours ; a:<jeton> accès ; r:<jeton> renouvellement ; e:<réseau> phrases fausses (dates).
 export class Gardien {
   constructor(etat, env) {
     this.etat = etat;

@@ -33,6 +33,7 @@ lire d'abord soi-même.
 
 - `principal` = Survie Lagon, le vrai monde ; `test` = essais (Paper sans plugins) ; `pvp` = serveur PvP de l'admin ;
   tout le monde peut créer le sien, avec le même plugin.
+- Répondre et écrire en français, code compris.
 - Seul l'admin crée les serveurs et leurs codes. Supprimer un serveur ne l'efface pas
   (`registre.supprimes`, `-Restaurer`).
 - Un clic, même page : ni question, ni étape pour un état que Cloudex règle seul (dire ce qu'un

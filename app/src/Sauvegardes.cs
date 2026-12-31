@@ -305,7 +305,7 @@ namespace Cloudex
 
         const int TailleHash = 64;
 
-        // Absent, le dernier de la liste n'est pas rangé.
+        // Du contenu demandé jusqu'à un contenu entier ; chaîne rompue : le dernier n'est pas sur le disque.
         static List<string> Chaine(string dossier, string h)
         {
             var liste = new List<string>();

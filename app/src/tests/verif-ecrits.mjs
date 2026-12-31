@@ -36,8 +36,8 @@ const FORMES = [
   [/^(arrange|act|assert|given|when|then|préparation|préparer|agir|vérifier|vérification|étape \d+)\s*[:.]?$/i, "étiquette : retire-la"],
   [/\b(TODO|FIXME|XXX|HACK)\b(?!.*https:\/\/)/, "« à faire » sans lien : fais-le, ou mets le lien de l'issue"],
   [/\bPR ?#?\d+|\(#\d+\)/, "numéro de PR : garde la contrainte, l'histoire est dans git"],
-  [/^@(param|returns?|throws|type|typedef)\b\s*(\{[^}]*\})?\s*[\w.[\]]*$/, "balise vide : retire-la"],
-  [/^(?:(?:var|let|const|return|throw|await|public|private|static|import|using|if|for|foreach|while)\b.*[;{]|[\w.]+\(.*\);|[\w.]+ [+-]?= .*;|\})$/, "code en commentaire : retire-le, il est dans git"],
+  [/^@(param|returns?|throws|type|typedef)\b\s*[\w.[\]]*$/, "balise vide : retire-la"],
+  [/^(?:(?:var|let|const|return|throw|await|public|private|static|import|using|if|for|foreach|while)\b(?! ?:).*(?:\S;|\{)|[\w.]+\(.*\);|[\w.]+ [+-]?= .*\S;|\})$/, "code en commentaire : retire-le, il est dans git"],
 ];
 function formes(f, lignes, tous) {
   for (const [du, au] of tous) {

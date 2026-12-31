@@ -990,7 +990,7 @@ namespace Cloudex
         }
 
         public const int Secteur = 4096;
-        const int DifferenceMax = 16 << 20;
+        const int DifferenceMax = 16 << 20;   // DIFFERENCE_MAX du Worker : au-delà, il refuse
         const int Empreinte = 8;   // octets gardés du sha256 de chaque secteur
         static volatile bool differenceAbsente;   // Worker d'avant cette route
         // Deux à la fois, comme le Worker (mémoire).
@@ -1543,6 +1543,8 @@ namespace Cloudex
             lock (verrou)
             {
                 ChargerIndex();
+                // Date demandée fichier par fichier : NTFS ne la met à jour dans la liste du dossier qu'une fois le fichier refermé, et
+                // le jeu tient ses régions ouvertes.
                 var infos = Lister().Select(r => new KeyValuePair<string, FileInfo>(r, new FileInfo(Chemin(r))))
                     .Where(p => p.Value.Exists).ToList();
                 Func<KeyValuePair<string, FileInfo>, bool> aJour = p =>

@@ -107,6 +107,7 @@ const OBJET_MAX = 48 * 1024 * 1024, NBT_MAX = 16 * 1024 * 1024, JSON_MAX = 8 * 1
 const NBT_VALEURS = 1e6;
 const GZIP_VIDE = new Uint8Array([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0x0b, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 
+// Temps constant : une comparaison directe laisserait deviner le secret.
 async function cleEgale(recue, secret) {
   if (!secret || typeof recue !== "string" || !recue) return false;
   const enc = new TextEncoder();
@@ -2849,6 +2850,7 @@ async function imageCarte(action, morceaux, ...options) {
   }
 }
 
+// Aucun repère trouvé tout seul (villages, portails) : seulement ceux des joueurs.
 const REGEX_REGION = /^[^/]+\/(?:dimensions\/minecraft\/([a-z_]+)\/|(DIM-1\/|DIM1\/)?)region\/r\.(-?\d+)\.(-?\d+)\.mca$/;
 async function cartePublique(env, id, s, masques) {
   const v = await etatDe(env, id);
