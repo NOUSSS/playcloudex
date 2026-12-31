@@ -121,8 +121,8 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   `app/serveurs.json`, `app/serveurs/*/playit.toml`, `app/playit/playit.toml`, `app/moi.json`, `app/commun.txt`,
   `site/code-invitation.txt`. Le jeton Cloudflare ne s'écrit jamais ici.
 - Ne jamais effacer ni remplacer : `sauvegardes/principal/original-cloudnord-2026-10-17.zip`, clés playit et relais du
-  registre, Worker (renvoi des anciens PC) et seau R2 (mondes) `survie-gifi`.
-- Ne jamais éditer `Cloudex.exe`, compilé depuis `app/src`.
+  registre, Worker (renvoi) et seau R2 (mondes) d'ancien nom (`app/src/reglages.ps1`).
+- Ne jamais éditer `Cloudex.exe`, fait depuis `app/src`.
 
 ## Travail
 
