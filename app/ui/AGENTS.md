@@ -15,6 +15,3 @@ Règles visuelles, et avant de changer un écran : `DESIGN.md` à la racine. Ess
   `https://<site>`) ; un clic de la page déclenche le vrai bouton de l'appli
   (`ciblesPage`), jamais une copie de sa logique. Essai :
   `app/src/navigateur/relais-site.mjs` + `servir.mjs`, `?origineSite=http://localhost:8138`.
-- `#cadre[data-jeu]` masque ce qui ne vaut que pour un autre jeu (`.mc-seul`).
-- Un bouton qui attend une réponse montre une roue (classe `charge`, ou `occupe` à côté d'un texte
-  qui change).

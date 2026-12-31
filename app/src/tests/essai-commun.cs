@@ -1,4 +1,4 @@
-// Ce que partagent les essai-*.cs, compilé avec chacun par essais-mono.sh.
+// Compilé avec chaque essai-*.cs par essais-mono.sh.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -33,7 +33,6 @@ class EssaiCommun
             return (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(l.ReadToEnd());
     }
 
-    // Vingt tronçons de Minecraft dans un .mca, compressés par l'appli (type Regions) ; la graine change chacun un peu.
     protected static byte[] Region(Type regions, int graine)
     {
         var compresser = regions.GetMethod("Compresser", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
@@ -48,7 +47,6 @@ class EssaiCommun
         return r.ToArray();
     }
 
-    // Un ServeurLocal de l'appli : un PC, son monde, et ce qu'il en sait dans « etat ».
     protected static object ServeurLocal(Assembly appli, string id, string dossier, string sauvegardes, string etat)
     {
         var ici = Activator.CreateInstance(appli.GetType("Cloudex.ServeurLocal", true));

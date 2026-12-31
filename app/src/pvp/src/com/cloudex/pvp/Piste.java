@@ -11,23 +11,18 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 
-// Le parcours d'une carte de Deathrun, en coordonnées de la carte : ses étapes, les portails qui les séparent
-// et ses pièges. La carte le remplit une fois ; ses exemplaires et les parties ne font que le lire.
 final class Piste {
-    // r : où l'on revient, tourné vers la suite. chemin : par où l'on passe jusqu'au portail suivant, pour
-    // classer les coureurs et savoir qui a quitté le parcours. bords : là où l'on ne marche que sur le
-    // chemin, pas sur le muret d'à côté.
+    // r : où l'on revient. chemin : jusqu'au portail suivant.
+    // bords : là où l'on ne marche que sur le chemin, pas sur le muret d'à côté.
     record Etape(Bati r, int[][] chemin, int large, int bas, int haut, List<Bord> bords) {
         boolean ecarte(double x, double z) {
             for (Bord b : bords) {
                 double dx = x - .5 - b.r.x, dz = z - .5 - b.r.z, v = dx * b.r.vx + dz * b.r.vz, u = Math.abs(dx * b.r.ux + dz * b.r.uz);
-                // Plus loin, c'est un autre côté de la même étape.
                 if (v >= b.v0 && v <= b.v1 && u > b.demi + .7 && u < b.demi + 9) return true;
             }
             return false;
         }
 
-        // Distance parcourue le long du chemin.
         double avance(double x, double y, double z) {
             double fait = 0, mieux = 0, pres = Double.MAX_VALUE;
             for (int i = 0; i + 1 < chemin.length; i++) {
@@ -41,7 +36,6 @@ final class Piste {
             return mieux;
         }
 
-        // Tombé trop bas, ou parti ailleurs.
         boolean dehors(double x, double y, double z) {
             int x0 = 9999, y0 = 9999, z0 = 9999, x1 = -9999, y1 = -9999, z1 = -9999;
             for (int[] p : chemin) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); z0 = Math.min(z0, p[2]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); z1 = Math.max(z1, p[2]); }
@@ -51,7 +45,6 @@ final class Piste {
 
     record Bord(Bati r, int demi, int v0, int v1) { }
 
-    // Un portail de u = -demi à demi, haut de « haut » blocs, en travers du chemin.
     record Arche(Bati r, int demi, int haut) {
         boolean passe(double x, double y, double z) {
             int xa = r.wx(-demi, 0), xb = r.wx(demi, 0), za = r.wz(-demi, 0), zb = r.wz(demi, 0);
@@ -60,17 +53,17 @@ final class Piste {
     }
 
     final List<Etape> etapes = new ArrayList<>();
-    final List<Arche> arches = new ArrayList<>();         // arches.get(i) finit l'étape i ; la dernière est l'arrivée
+    final List<Arche> arches = new ArrayList<>();         // la dernière est l'arrivée
     final List<Piege> pieges = new ArrayList<>();
-    final List<long[]> dalles = new ArrayList<>();        // qui cèdent sous les pas
-    final Map<Long, Integer> dalle = new HashMap<>();     // la dalle de chaque bloc
-    final Map<Integer, B> teinte = new HashMap<>();       // les dalles qui ne sont pas du bloc commun
-    final java.util.Set<Long> mines = new java.util.HashSet<>();   // les plaques à ne pas toucher
-    final List<Long> porte = new ArrayList<>();           // la vitre du départ
-    Bati podium; Acte.Style scene;                        // au milieu de la scène de fin (Podium), et de quoi elle est faite
-    final List<java.util.function.Consumer<Chantier>> decors = new ArrayList<>();   // des actes (Acte.java)
+    final List<long[]> dalles = new ArrayList<>();
+    final Map<Long, Integer> dalle = new HashMap<>();
+    final Map<Integer, B> teinte = new HashMap<>();
+    final java.util.Set<Long> mines = new java.util.HashSet<>();
+    final List<Long> porte = new ArrayList<>();
+    Bati podium; Acte.Style scene;
+    final List<java.util.function.Consumer<Chantier>> decors = new ArrayList<>();
 
-    // chemin : points { u, h, v } dans le repère de l'étape. large : écart permis autour ; bas, haut : au-dessous et au-dessus.
+    // chemin : points { u, h, v } dans le repère de l'étape. large, bas, haut : écarts permis autour.
     Piste etape(Bati r, int large, int bas, int haut, int[]... chemin) {
         int[][] c = new int[chemin.length][];
         for (int i = 0; i < c.length; i++) c[i] = new int[] { r.wx(chemin[i][0], chemin[i][2]), r.y + chemin[i][1], r.wz(chemin[i][0], chemin[i][2]) };
@@ -80,7 +73,6 @@ final class Piste {
 
     Piste etape(Bati r, int[]... chemin) { return etape(r, 14, 5, 12, chemin); }
 
-    // Sur l'étape en cours : de v0 à v1, on ne s'écarte pas de plus de « demi » blocs.
     Piste bord(Bati r, int demi, int v0, int v1) { etapes.get(etapes.size() - 1).bords.add(new Bord(r, demi, v0, v1)); return this; }
 
     Piste arche(Bati r, int demi, int haut) { arches.add(new Arche(r, demi, haut)); return this; }
@@ -97,7 +89,6 @@ final class Piste {
 
     Piste dalle(Bati r, int u0, int h, int v0, int u1, int v1, B b) { teinte.put(dalles.size(), b); return dalle(r, u0, h, v0, u1, v1); }
 
-    // Le portail mène-t-il ailleurs ? Alors il y transporte.
     boolean loin(int etape) { Bati a = arches.get(etape).r, b = etapes.get(etape + 1).r; return Math.abs(a.x - b.x) + Math.abs(a.z - b.z) > 30; }
 
     Piste mine(Bati r, int u, int h, int v) { mines.add(Piege.cle(r.wx(u, v), r.y + h, r.wz(u, v))); return this; }
@@ -109,9 +100,7 @@ final class Piste {
         return new Location(w, ox + r.x + u * r.ux + v * r.vx + .5, r.y + 1, oz + r.z + u * r.uz + v * r.vz + .5, (float) Math.toDegrees(Math.atan2(-r.vx, r.vz)), 0);
     }
 
-    // ---------- construction ----------
-
-    // Les voiles des portails, la vitre du départ, les dalles qui cèdent et les mines : à poser après le décor.
+    // À poser après le décor.
     void construire(Chantier c, B dalle, Material plaque) {
         for (java.util.function.Consumer<Chantier> d : decors) d.accept(c);
         for (int i = 0; i < arches.size(); i++) {

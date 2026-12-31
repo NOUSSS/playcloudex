@@ -57,14 +57,9 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.Repairable;
 import org.bukkit.plugin.java.JavaPlugin;
 
-// Les repères du serveur dans le jeu : /reperes les liste, /repere ajouter <nom> note l'endroit où l'on est.
-// Pas de guidage. Le code du serveur arrive par les variables CLOUDEX_*, jamais écrit dans
-// le monde, qui voyage.
-//
-// Qui peut entrer : pour chaque joueur Java, le plugin demande au Worker (/direct/entree) si ce pseudo peut
-// entrer depuis cette IP. Les connexions de ce PC et de la maison passent : elles viennent de chez l'hôte.
+// Le code du serveur arrive par les variables CLOUDEX_*, jamais écrit dans le monde, qui voyage.
 public final class Cloudex extends JavaPlugin implements Listener {
-    // Ordre et icônes des types du Worker (TYPES_REPERE), comme les groupes du site.
+    // Même ordre que TYPES_REPERE du Worker et les groupes du site.
     static final String[] TYPES = { "maison", "base", "portail", "hub", "ferme", "mine", "village", "autre" };
     static final Map<String, String> ICONES = Map.of(
         "maison", "item/oak_door", "base", "block/oak_planks", "portail", "block/obsidian", "hub", "block/crimson_nylium",
@@ -76,10 +71,10 @@ public final class Cloudex extends JavaPlugin implements Listener {
 
     final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
     final Map<UUID, Long> derniereDemande = new HashMap<>();
-    // Pseudo + IP déjà entrés : si le Worker ne répond pas, ils passent quand même (7 jours, comme l'aiguilleur).
+    // Pseudo + IP : ils passent quand le Worker ne répond pas.
     final Map<String, Long> entres = new ConcurrentHashMap<>();
     static final long MEMOIRE_ENTREES = 7L * 24 * 3600 * 1000;
-    // Entrent même si toutes les places sont prises : des robots ne laissent pas les joueurs du serveur dehors.
+    // Entrent même si tout est plein : des robots ne laissent pas les joueurs du serveur dehors.
     final Set<String> habitues = ConcurrentHashMap.newKeySet();
     String worker, serveur, nom, site;
     volatile String code;
@@ -95,15 +90,13 @@ public final class Cloudex extends JavaPlugin implements Listener {
         nom = System.getenv("CLOUDEX_NOM");
         site = System.getenv("CLOUDEX_SITE");
         getServer().getPluginManager().registerEvents(this, this);
-        // Minage fluide avec une pioche à Raccommodage : sans le Worker, sur tous les serveurs.
         getServer().getPluginManager().registerEvents(new Minage(this), this);
-        // Réglages changés dans l'appli pendant que le serveur tourne.
         new Reglages(this).demarrer();
-        // Inventaires en direct : aussi toutes les minutes (objets ramassés sans ouvrir d'inventaire).
+        // Ramasser un objet n'ouvre pas d'inventaire.
         if (pret()) getServer().getScheduler().runTaskTimer(this, () -> { for (Player j : getServer().getOnlinePlayers()) inventaireBientot(j); }, 1200L, 1200L);
         if (pret()) getLogger().info("Repères de « " + nom + " » disponibles en jeu (/reperes).");
         if (pret()) { fermes = new Fermes(this); fermes.demarrer(); ia = new Ia(this); ia.demarrer(); journal = new Journal(this); journal.demarrer(); }
-        // L'appli attend cette ligne avant d'ouvrir le serveur à Internet (connexion directe).
+        // L'appli attend cette ligne avant d'ouvrir le serveur à Internet.
         if (pret()) getLogger().info("Garde de la connexion directe active.");
         else getLogger().info("Lancé sans l'appli Cloudex : /reperes ne sait pas où lire les repères.");
     }
@@ -111,7 +104,6 @@ public final class Cloudex extends JavaPlugin implements Listener {
     @Override
     public void onDisable() { if (ia != null) ia.arreter(); if (journal != null) journal.arreter(); }
 
-    // Une liste de repères à jour (réponse du Worker) : les fermes la suivent.
     void reperesChanges(JsonObject r) {
         if (fermes != null && r != null && r.has("reperes")) getServer().getScheduler().runTask(this, () -> fermes.lire(r));
     }
@@ -132,7 +124,6 @@ public final class Cloudex extends JavaPlugin implements Listener {
             ajouter(joueur, n.length() > 40 ? n.substring(0, 40) : n);
             return true;
         }
-        // « /repere type <id> <type> » : les icônes cliquables qui suivent un ajout.
         if (args[0].equalsIgnoreCase("type") && args.length == 3) { changerType(joueur, args[1], args[2]); return true; }
         return false;
     }
@@ -142,8 +133,6 @@ public final class Cloudex extends JavaPlugin implements Listener {
         if (commande.getName().equals("repere") && args.length == 1 && "ajouter".startsWith(args[0].toLowerCase())) return List.of("ajouter");
         return List.of();
     }
-
-    // ---------- liste ----------
 
     void lister(CommandSender qui) {
         if (tropTot(qui)) return;
@@ -187,11 +176,9 @@ public final class Cloudex extends JavaPlugin implements Listener {
         return l.asComponent().clickEvent(ClickEvent.copyToClipboard(coords)).hoverEvent(HoverEvent.showText(survol.asComponent()));
     }
 
-    // ---------- ajout ----------
-
     void ajouter(Player joueur, String n) {
         if (tropTot(joueur)) return;
-        // Quinze repères d'affilée par connexion, puis un par minute : changer de pseudo n'en donne pas quinze de plus.
+        // Par connexion : changer de pseudo n'en donne pas quinze de plus.
         if (tropDe("repères " + box(joueur.getAddress().getAddress()), 60_000, 15)) { joueur.sendMessage(cloudex().append(gris("Beaucoup de repères d'un coup : réessaie dans une minute."))); return; }
         Location p = joueur.getLocation();
         JsonObject repere = new JsonObject();
@@ -206,7 +193,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
         demander(corps).whenComplete((r, erreur) -> {
             if (erreur != null || r == null || !vrai(r, "ok")) { refus(joueur, "Repère pas noté", r, erreur); return; }
             reperesChanges(r);
-            // Le Worker ajoute à la fin : le dernier de ce nom et de cette place est le nôtre.
+            // Le Worker ajoute à la fin : le dernier de ce nom à cette place est le nôtre.
             JsonObject note = null;
             for (JsonElement e : tableau(r, "reperes"))
                 if (e.isJsonObject() && texte(e.getAsJsonObject(), "nom").equals(n) && texte(e.getAsJsonObject(), "x").equals(String.valueOf(p.getBlockX()))
@@ -231,7 +218,6 @@ public final class Cloudex extends JavaPlugin implements Listener {
             JsonObject trouve = null;
             for (JsonElement e : tableau(r, "reperes")) if (e.isJsonObject() && texte(e.getAsJsonObject(), "id").equals(id)) trouve = e.getAsJsonObject();
             if (trouve == null) return CompletableFuture.completedFuture((JsonObject) null);
-            // Le repère d'un autre se change sur le site.
             if (!texte(trouve, "par").equalsIgnoreCase(joueur.getName()) && !joueur.isOp()) {
                 JsonObject non = new JsonObject();
                 non.addProperty("erreur", "auteur");
@@ -240,7 +226,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
             JsonObject repere = trouve;
             repere.addProperty("type", type);
             JsonObject corps = corps("modifier", joueur);
-            if (!texte(repere, "par").isEmpty()) corps.addProperty("par", texte(repere, "par"));   // « Noté par » reste l'auteur
+            if (!texte(repere, "par").isEmpty()) corps.addProperty("par", texte(repere, "par"));   // l'auteur reste
             corps.add("repere", repere);
             return demander(corps).thenApply(x -> { x.add("_repere", repere); return x; });
         }).whenComplete((r, erreur) -> {
@@ -259,20 +245,13 @@ public final class Cloudex extends JavaPlugin implements Listener {
             : "Repère pas noté pour l'instant, réessaie dans un moment.")));
     }
 
-    // ---------- bascule vers la connexion directe ----------
-    //
-    // L'appli tape « cloudex-direct <ip> <port> » dans la console quand le Worker a vu le serveur joignable à
-    // cette adresse (« cloudex-direct fin » quand il ne l'est plus). Le plugin y transfère (Minecraft
-    // 1.20.5+) les joueurs Java arrivés par le relais : adresse 127.0.0.1 et nom tapé qui n'est pas
-    // localhost. Un joueur qui arrive l'est pendant la configuration, sinon il chargerait le monde deux fois.
-    // Prudence : ce PC doit joindre lui-même l'adresse de la box, sinon l'hôte serait coupé ; un joueur qui
-    // revient par le relais sans être arrivé en direct n'est plus transféré pendant 10 minutes.
+    // L'appli tape « cloudex-direct <ip> <port> » (ou « fin ») : les joueurs Java du relais sont transférés (1.20.5+). Ce PC
+    // doit joindre lui-même la box, sinon l'hôte serait coupé ; revenu par le relais, un joueur attend 10 minutes.
 
     volatile String directIp;
     volatile int directPort;
-    // Une commande plus récente (ou « fin ») l'emporte sur un test de route encore en cours.
+    // Une commande plus récente l'emporte sur un test de route encore en cours.
     final java.util.concurrent.atomic.AtomicInteger generationDirect = new java.util.concurrent.atomic.AtomicInteger();
-    // Pseudo -> heure du dernier transfert pas encore suivi d'une arrivée en direct.
     final Map<String, Long> transferes = new ConcurrentHashMap<>();
     static final long ATTENTE_RETRANSFERT = 10L * 60 * 1000;
 
@@ -293,7 +272,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
             }
             getServer().getScheduler().runTask(this, () -> {
                 if (generation != generationDirect.get()) return;
-                // Le port d'abord : la configuration (autre fil) lit l'IP puis le port.
+                // Le port d'abord : un autre fil lit l'IP puis le port.
                 directPort = port;
                 directIp = ip;
                 int n = 0;
@@ -308,7 +287,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
         });
     }
 
-    // Avant le chargement du monde : un seul écran « Transfert », puis le monde, chargé une fois.
+    // Avant le chargement du monde : il n'est chargé qu'une fois.
     @EventHandler
     public void configuration(io.papermc.paper.event.connection.configuration.AsyncPlayerConnectionConfigureEvent e) {
         var c = e.getConnection();
@@ -317,21 +296,19 @@ public final class Cloudex extends JavaPlugin implements Listener {
         if (pseudo == null) return;
         InetSocketAddress adresse = c.getClientAddress();
         if (!parLeRelais(adresse, c.getVirtualHost())) {
-            // Arrivé en direct (ou de chez l'hôte) : sa route vers la box passe, le prochain passage par
-            // le relais sera de nouveau transféré.
+            // Arrivé en direct : sa route passe, il pourra être de nouveau transféré.
             if (adresse != null && adresse.getAddress() != null && !adresse.getAddress().isLoopbackAddress()) transferes.remove(pseudo.toLowerCase());
             return;
         }
         String ip = directIp;
         int port = directPort;
-        // Joueurs Bedrock (Floodgate : pseudo en « . », UUID sans partie haute) : pas de transfert.
+        // Joueurs Bedrock (Floodgate) : pas de transfert.
         if (ip == null || !getServer().isAcceptingTransfers() || pseudo.startsWith(".")
             || (profil.getId() != null && profil.getId().getMostSignificantBits() == 0) || !aTransferer(pseudo)) return;
         getLogger().info(pseudo + " passe sur la connexion directe.");
         c.transfer(ip, port);
     }
 
-    // Note le transfert ; faux si le dernier n'a pas abouti il y a moins de 10 minutes.
     boolean aTransferer(String pseudo) {
         String cle = pseudo.toLowerCase();
         long maintenant = System.currentTimeMillis();
@@ -348,8 +325,6 @@ public final class Cloudex extends JavaPlugin implements Listener {
         return !(nom.isEmpty() || nom.equals("localhost") || nom.startsWith("127.") || nom.equals("::1") || nom.matches("[0-9.]+"));
     }
 
-    // ---------- qui peut entrer (connexion directe) ----------
-
     @EventHandler(priority = EventPriority.LOWEST)
     public void avantConnexion(AsyncPlayerPreLoginEvent e) {
         if (!pret() || e.getLoginResult() != AsyncPlayerPreLoginEvent.Result.ALLOWED) return;
@@ -361,8 +336,8 @@ public final class Cloudex extends JavaPlugin implements Listener {
         String pseudo = e.getName();
         boolean habitue = habitues.remove(pseudo);
         if (tropDe(box(a), 5000, 20)) { e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, messageGarde("erreur")); return; }
-        // Joueurs Bedrock (Floodgate) : reconnus à l'identifiant tiré du compte Xbox (00000000-0000-0000-…), pas au seul
-        // « . », qu'un client Java peut prendre. Refusés si le Worker le dit, sinon l'appli les vérifie à leur arrivée.
+        // Le « . » de Floodgate ne suffit pas, un client Java peut le prendre : l'identifiant vient du compte Xbox
+        // (00000000-0000-0000-…).
         boolean bedrock = pseudo.startsWith(".") && e.getUniqueId().getMostSignificantBits() == 0;
         String cle = pseudo.toLowerCase(Locale.ROOT) + "|" + ip;
         String raison;
@@ -371,12 +346,12 @@ public final class Cloudex extends JavaPlugin implements Listener {
             JsonObject c = new JsonObject();
             c.addProperty("pseudo", pseudo);
             c.addProperty("ip", ip);
-            // L'adresse tapée par le joueur : un robot vise l'IP nue de la box, le Worker le refuse.
+            // Un robot vise l'IP nue de la box : le Worker le refuse.
             c.addProperty("nom", e.getHostname() == null ? "" : e.getHostname());
             c.addProperty("verifie", getServer().getOnlineMode());
             if (bedrock) c.addProperty("bedrock", true);
             HttpResponse<String> r = appeler("/direct/entree", c, 8).get();
-            // Un refus, ou un code qui n'a plus cours, n'est pas une panne : l'entrée d'avant ne compte plus.
+            // Un refus n'est pas une panne : l'entrée d'avant ne compte plus.
             if (r.statusCode() == 401) entres.clear();
             JsonElement j = JsonParser.parseString(r.body());
             if (r.statusCode() >= 500 || !j.isJsonObject()) throw new IllegalStateException("réponse " + r.statusCode());
@@ -400,13 +375,12 @@ public final class Cloudex extends JavaPlugin implements Listener {
             .append(Component.text("\n\n" + texte(dit, "faire"), NamedTextColor.GREEN)).asComponent());
     }
 
-    // Au double des places, plus personne : ce PC doit tenir.
     @EventHandler
     public void plein(io.papermc.paper.event.player.PlayerServerFullCheckEvent e) {
         if (!e.isAllowed() && habitues.contains(e.getPlayerProfile().getName()) && getServer().getOnlinePlayers().size() < 2 * getServer().getMaxPlayers()) e.allow(true);
     }
 
-    // Expulsé ou banni (l'appli le tape dans la console) : son entrée d'avant ne compte plus.
+    // Expulsé ou banni par la console : son entrée d'avant ne compte plus.
     @EventHandler
     public void console(ServerCommandEvent e) {
         String[] c = e.getCommand().trim().toLowerCase(Locale.ROOT).split("\\s+");
@@ -416,7 +390,6 @@ public final class Cloudex extends JavaPlugin implements Listener {
     // Une box : son adresse, ou son /64 en IPv6 (comme prefixeIp du Worker).
     static String box(InetAddress a) { return a instanceof Inet6Address ? HexFormat.of().formatHex(a.getAddress(), 0, 8) : a.getHostAddress(); }
 
-    // « nombre » fois d'affilée, puis une fois toutes les « ecart » millisecondes.
     final Map<Object, Long> cadences = new HashMap<>();
     boolean tropDe(Object qui, long ecart, int nombre) {
         long t = System.nanoTime() / 1_000_000;
@@ -429,8 +402,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
         }
     }
 
-    // Le code change pendant que le serveur tourne : l'appli range le nouveau dans ce fichier, hors du monde. Vrai : le code
-    // n'est plus celui que le Worker vient de refuser.
+    // Le code change en marche : l'appli range le nouveau dans ce fichier, hors du monde.
     boolean reprendreCode(String refuse) {
         String f = System.getenv("CLOUDEX_CODE_FICHIER");
         if (f == null || f.isBlank()) return false;
@@ -442,7 +414,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
         } catch (IOException e) { return false; }
     }
 
-    // Le Worker rédige les refus (messageEntree) ; ceux-ci servent quand il ne répond pas, ou s'il est plus ancien.
+    // Seulement quand le Worker, qui rédige les refus (messageEntree), ne répond pas ou est plus ancien.
     Component messageGarde(String raison) {
         String n = nom == null ? serveur : nom;
         return switch (raison) {
@@ -460,9 +432,6 @@ public final class Cloudex extends JavaPlugin implements Listener {
         };
     }
 
-    // ---------- inventaire en direct ----------
-    // Pour la fiche d'un joueur et l'enclume de l'Utilitaire : envoyé au Worker (/inventaire) 2 s après la
-    // fermeture d'un inventaire, à l'arrivée, au départ et chaque minute, seulement s'il a changé.
     final Map<UUID, String> dernierInventaire = new ConcurrentHashMap<>();
     final Set<UUID> inventairePrevu = new HashSet<>();
 
@@ -497,22 +466,21 @@ public final class Cloudex extends JavaPlugin implements Listener {
         ajouter(equipement, "legs", inv.getLeggings()); ajouter(equipement, "feet", inv.getBoots());
         ajouter(equipement, "offhand", inv.getItemInOffHand());
         c.add("equipement", equipement);
-        // Le coffre de l'Ender reste privé (comme sur la page du serveur) : jamais envoyé.
+        // Le coffre de l'Ender reste privé : jamais envoyé.
         String texte = new Gson().toJson(c);
         if (texte.equals(dernierInventaire.get(j.getUniqueId()))) return;
         dernierInventaire.put(j.getUniqueId(), texte);
-        // L'heure d'envoi : le Worker garde le plus récent si deux envois se croisent.
+        // Le Worker garde le plus récent si deux envois se croisent.
         c.addProperty("envoi", System.currentTimeMillis());
         appeler("/inventaire", c, 15).whenComplete((r, erreur) -> {
-            // Perdu ou Worker en panne : renvoyé au prochain changement (ou dans la minute). Refusé (4xx) : pas
-            // renvoyé tant que l'inventaire ne change pas.
+            // Perdu ou Worker en panne : renvoyé. Refusé (4xx) : pas avant que l'inventaire change.
             if (erreur != null || r.statusCode() >= 500) dernierInventaire.remove(j.getUniqueId());
         });
     }
 
     static void ajouter(JsonObject equipement, String place, ItemStack p) { JsonObject o = objet(p); if (o != null) equipement.add(place, o); }
 
-    // Une pile comme objetPublic du Worker : id, nombre, nom donné, enchantements, usure, pénalité d'enclume.
+    // Même forme que objetPublic du Worker.
     static JsonObject objet(ItemStack p) {
         if (p == null || p.getType().isAir()) return null;
         JsonObject o = new JsonObject();
@@ -533,8 +501,6 @@ public final class Cloudex extends JavaPlugin implements Listener {
         return o;
     }
 
-    // ---------- Worker ----------
-
     JsonObject corps(String action, Player joueur) {
         JsonObject c = new JsonObject();
         c.addProperty("action", action);
@@ -543,7 +509,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
         return c;
     }
 
-    // Tout appel au Worker passe par ici : un code qui vient de changer est repris, et la demande refaite une fois. corps null : GET.
+    // Tout appel au Worker passe par ici : un code qui vient de changer est repris.
     CompletableFuture<HttpResponse<String>> appeler(String chemin, JsonObject corps, int secondes) {
         String envoye = code;
         return envoyer(chemin, corps, secondes, envoye).thenCompose(r ->
@@ -566,7 +532,6 @@ public final class Cloudex extends JavaPlugin implements Listener {
         });
     }
 
-    // Une demande par seconde et par joueur au plus : le Worker n'est pas un chat.
     boolean tropTot(CommandSender qui) {
         if (!(qui instanceof Player j)) return false;
         long maintenant = System.currentTimeMillis();
@@ -576,10 +541,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
         return false;
     }
 
-    // ---------- outils ----------
-
-    // Joueur Bedrock ou console : les icônes du chat ne s'affichent pas. Sans Floodgate, un UUID de Bedrock
-    // commence par 64 bits à zéro.
+    // Bedrock n'affiche pas les icônes du chat. Sans Floodgate, son UUID commence par 64 bits à zéro.
     static boolean sansIcones(CommandSender qui) {
         if (!(qui instanceof Player j)) return true;
         try {
@@ -600,14 +562,14 @@ public final class Cloudex extends JavaPlugin implements Listener {
         return TYPES.length;
     }
 
-    // Les textures d'objets sont dans l'atlas « items », celles de blocs dans « blocks ».
+    // Atlas « items » pour les objets, « blocks » pour les blocs.
     static Component icone(String type) {
         String sprite = ICONES.getOrDefault(type, ICONES.get("autre"));
         Key atlas = Key.key(sprite.startsWith("item/") ? "items" : "blocks");
         return Component.object(ObjectContents.sprite(atlas, Key.key(sprite)));
     }
 
-    // « asComponent() », jamais « build() », dont la signature change entre Paper 26.1 et 26.2 : la garde ne refuserait plus personne.
+    // Jamais « build() » : sa signature change entre Paper 26.1 et 26.2, et la garde ne refuserait plus personne.
     static Component cloudex() {
         return Component.text().append(Component.text("[Cloudex] ", NamedTextColor.GOLD)).asComponent();
     }

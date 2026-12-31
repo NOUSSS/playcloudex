@@ -15,7 +15,6 @@ type Rvb = [f64; 3];
 #[derive(Clone, Copy, PartialEq)]
 enum Teinte { Aucune, Herbe, Feuillage, Eau, Fixe(Rvb) }
 
-/// Couleurs du jeu, données une fois par le Worker (voir `regler`).
 #[derive(Default)]
 pub struct Couleurs {
     blocs: HashMap<String, (Rvb, Teinte)>,
@@ -67,8 +66,6 @@ impl Couleurs {
         [c[0] * t[0] / 255., c[1] * t[1] / 255., c[2] * t[2] / 255.]
     }
 }
-
-// ---------- NBT : seulement les clés utiles à la carte, le reste est sauté ----------
 
 const CLES: [&[u8]; 14] = [b"Status", b"InhabitedTime", b"sections", b"Heightmaps", b"MOTION_BLOCKING", b"yPos", b"Y",
     b"block_states", b"palette", b"data", b"biomes", b"Name", b"id", b""];
@@ -178,9 +175,6 @@ fn tassee(o: &[u8], bits: usize, i: usize) -> usize {
 }
 fn bits_pour(n: usize) -> usize { (usize::BITS - (n - 1).leading_zeros()) as usize }
 
-// ---------- sections ----------
-
-/// Un bloc de palette, reconnu une fois pour toutes.
 #[derive(Clone, Copy)]
 struct Bloc { rien: bool, eau: bool, dans_eau: bool, couleur: Option<(Rvb, Teinte)> }
 const AIR: Bloc = Bloc { rien: true, eau: false, dans_eau: false, couleur: None };
@@ -241,8 +235,6 @@ impl<'a> Colonne<'a> {
         match self.section(y) { Some(s) if !s.vide => s.bloc(x, (y & 15) as usize, z), _ => AIR }
     }
 }
-
-// ---------- région ----------
 
 fn decompresser(o: &[u8], k: usize, sortie: &mut Vec<u8>) -> Option<()> {
     sortie.clear();
@@ -368,8 +360,6 @@ fn relief(pix: &mut [u8], haut: &[i32], eau: &[bool]) {
     } }
 }
 
-// ---------- images ----------
-
 pub fn png(pix: &[u8]) -> Vec<u8> {
     // Sans filtre (0) : plus petit que « Sub » sur ces aplats de couleur.
     let mut brut = Vec::with_capacity((T * 4 + 1) * T);
@@ -396,7 +386,6 @@ pub fn png(pix: &[u8]) -> Vec<u8> {
     o
 }
 
-/// Relit une image de `png` (et elle seule).
 pub fn relire(o: &[u8]) -> Option<Vec<u8>> {
     let mut i = 8;
     loop {
@@ -432,7 +421,6 @@ pub fn vue<'a>(images: impl Iterator<Item = (usize, usize, &'a [u8])>) -> Vec<u8
     pix
 }
 
-// ---------- appels du Worker ----------
 // Il écrit son entrée dans `alloue(n)`, appelle, puis lit `sortie()` ; l'entrée est libérée par l'appel.
 
 thread_local! {

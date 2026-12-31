@@ -31,23 +31,22 @@ import org.bukkit.entity.Player;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
-// Un joueur qu'on voit comme un bloc, caché aux autres pour de bon. Quand il bouge : un bloc qui tombe, porté
-// par un support d'armure invisible (seul, il subirait la gravité et sauterait sur le meuble d'à côté).
-// Immobile : un vrai bloc du monde, que lui seul ne reçoit pas, sinon il serait poussé dehors.
+// En mouvement : un bloc qui tombe, porté par un support d'armure invisible (seul, la gravité le ferait sauter sur le meuble
+// d'à côté). Immobile : un vrai bloc que lui seul ne reçoit pas, sinon il serait poussé dehors.
 final class Deguisement {
-    static final int SOLIDE = 100;        // tics immobile avant d'être un vrai bloc
-    static final int MONTRE = 6;          // tics immobile avant de se voir soi-même en bloc : en marche, il traînerait derrière
+    static final int SOLIDE = 100;        // tics immobile
+    static final int MONTRE = 6;          // tics immobile : en marche, son propre bloc traînerait derrière
 
     final Player j;
     final WorldServer w;
     IBlockData bloc;
-    BlockPosition pose;                   // la case de son vrai bloc, ou null
-    private IBlockData avant;             // ce qu'il y avait dans cette case
+    BlockPosition pose;
+    private IBlockData avant;
     int immobile;
-    boolean dit;                          // on lui parle de son bloc, en bas de l'écran
-    boolean gene;                         // immobile depuis assez longtemps, mais pas de place pour un bloc
+    boolean dit;
+    boolean gene;
     private Location place;
-    private final Deque<Location> traces = new ArrayDeque<>();   // ses dernières positions : les autres le voient un peu en retard
+    private final Deque<Location> traces = new ArrayDeque<>();
     private final EntityArmorStand support;
     private EntityFallingBlock corps;
     private final Set<UUID> voient = new HashSet<>(), masque = new HashSet<>();   // à qui le bloc mobile est montré ; à qui le joueur est caché
@@ -62,8 +61,6 @@ final class Deguisement {
     }
 
     static void envoyer(Player v, net.minecraft.server.v1_8_R3.Packet<?> p) { ((CraftPlayer) v).getHandle().playerConnection.sendPacket(p); }
-
-    // ---------- à chaque tic ----------
 
     void tic(Collection<Player> presents) {
         Location l = j.getLocation();
@@ -94,15 +91,12 @@ final class Deguisement {
         v.showPlayer(j);
     }
 
-    // ---------- bloc mobile ----------
-
     private Location ici() { return pose == null ? place : new Location(place.getWorld(), pose.getX() + .5, pose.getY(), pose.getZ() + .5); }
 
     private void apparaitre(Player v) {
         Location l = ici();
         support.setPosition(l.getX(), l.getY(), l.getZ());
-        // En apparaissant, un bloc qui tombe efface chez le joueur la case où il est si elle contient le même bloc
-        // (déguisé en chaise, debout sur une chaise) : on le montre au-dessus, son support le ramène au tic suivant.
+        // Un bloc qui tombe efface en apparaissant la case de même bloc : montré au-dessus, son support le ramène au tic suivant.
         double y = l.getY();
         while (y < 255 && w.getType(new BlockPosition(l.getX(), y, l.getZ())).getBlock() == bloc.getBlock()) y++;
         corps.setPosition(l.getX(), y, l.getZ());
@@ -120,9 +114,7 @@ final class Deguisement {
         for (UUID u : voient) { Player v = Bukkit.getPlayer(u); if (v != null) envoyer(v, p); }
     }
 
-    // ---------- vrai bloc ----------
-
-    // Écrit droit dans le tronçon : passer par le monde enverrait aussi le bloc au joueur qui est dedans.
+    // Passer par le monde enverrait aussi le bloc au joueur qui est dedans.
     private void ecrire(BlockPosition p, IBlockData d) {
         ChunkSection[] s = w.getChunkAtWorldCoords(p).getSections();
         if (s[p.getY() >> 4] == null) s[p.getY() >> 4] = new ChunkSection(p.getY() >> 4 << 4, true);
@@ -135,7 +127,7 @@ final class Deguisement {
         BlockPosition p = new BlockPosition(MathHelper.floor(place.getX()), MathHelper.floor(place.getY() + .001), MathHelper.floor(place.getZ()));
         IBlockData ici = w.getType(p);
         int id = Block.getId(ici.getBlock());
-        // Posé sur quelque chose, dans une case vide, un tapis, de l'herbe ou une fleur, sans personne dedans.
+        // Tapis, herbe et fleurs comptent comme une case vide.
         gene = id != 0 && id != 171 && id != 31 && id != 37 && id != 38 || place.getY() - p.getY() > .1 || w.getType(p.down()).getBlock() == net.minecraft.server.v1_8_R3.Blocks.AIR;
         if (gene) return;
         AxisAlignedBB boite = new AxisAlignedBB(p.getX(), p.getY(), p.getZ(), p.getX() + 1, p.getY() + 1, p.getZ() + 1);
@@ -144,7 +136,7 @@ final class Deguisement {
         pose = p;
         ecrire(p, bloc);
         dire(presents, p);
-        if (voient.contains(j.getUniqueId())) { voient.remove(j.getUniqueId()); disparaitre(j); }   // il revient, au milieu de la case
+        if (voient.contains(j.getUniqueId())) { voient.remove(j.getUniqueId()); disparaitre(j); }
     }
 
     void lever(Collection<Player> presents) {
@@ -156,9 +148,6 @@ final class Deguisement {
         if (voient.remove(j.getUniqueId())) disparaitre(j);
     }
 
-    // ---------- pour le jeu ----------
-
-    // Un coup reçu ou un clic : il redevient mobile et doit attendre encore « reste » tics.
     void reveiller(Collection<Player> presents, int reste) { lever(presents); immobile = Math.min(immobile, SOLIDE - reste); }
 
     void changer(IBlockData b, Collection<Player> presents) {
@@ -169,7 +158,7 @@ final class Deguisement {
         corps = new EntityFallingBlock(w, 0, 0, 0, b);
     }
 
-    // Ce qu'un coup peut toucher : le bloc vu par les autres, là où il est ou là où il était il y a un instant.
+    // Là où il est, ou était il y a un instant : ce que les autres voient.
     boolean touche(net.minecraft.server.v1_8_R3.Vec3D a, net.minecraft.server.v1_8_R3.Vec3D b) {
         for (Location l : traces) if (coupe(l, a, b)) return true;
         return false;

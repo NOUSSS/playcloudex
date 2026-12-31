@@ -8,16 +8,14 @@ import com.cloudex.pvp.Chantier.B;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 
-// Deathrun, au pied de la tour : la ville basse. Six étapes par les toits, puis on descend d'auvent en auvent dans
-// les rues, entre les tramways, l'imprimerie et la gare.
 final class Faubourg extends Acte {
     static final int RUE = 57, TOITS = 80, QUAIS = 66;
     static final B BRIQUES = de(Material.BRICK), CUIVRE = argile(1), VERT = de(Material.PRISMARINE, 1), CALCAIRE = de(Material.STONE, 4), NOIR = de(Material.LOG_2, 1), VITRE = de(Material.THIN_GLASS), MURET = de(Material.COBBLE_WALL), CLAIE = de(Material.DARK_OAK_FENCE), RAIL = de(Material.STONE, 6);
     static final Style TOIT = new Style(new B[] { argile(9), argile(9), argile(7), argile(9) }, new B[] { BRIQUES, BRIQUES, argile(14), BRIQUES }, CALCAIRE, CALCAIRE, BARREAU, LUEUR, VERT, Material.BRICK_STAIRS);
     static final Style VILLE = new Style(new B[] { BRIQUE, RAIL, BRIQUE, PAVE }, new B[] { BRIQUES, BRIQUES, CALCAIRE }, CALCAIRE, ACIER, BARREAU, LUEUR, VERT, Material.SMOOTH_STAIRS);
-    // Les toits d'où l'on saute : v0, v1, hauteur, puis la cheminée qui crache.
+    // v0, v1, hauteur.
     static final int[][] PATES = { { 7, 12, 0 }, { 16, 20, 1 }, { 24, 29, 2 }, { 33, 37, 1 }, { 41, 46, 0 } };
-    // Les auvents : u, v du coin (trois sur trois), hauteur, retard.
+    // u, v du coin (3 × 3), hauteur, retard.
     static final int[][] AUVENTS = { { -1, 7, -2, 0 }, { 2, 11, -4, 35 }, { 0, 15, -7, 70 }, { -3, 19, -9, 0 }, { -4, 23, -12, 35 }, { -1, 27, -14, 70 }, { 2, 31, -16, 0 }, { 0, 35, -19, 35 }, { -2, 39, -21, 70 } };
 
     Faubourg(Piste p, int dx) {
@@ -42,7 +40,6 @@ final class Faubourg extends Acte {
         gare(r(0, QUAIS, -52, 2));
     }
 
-    // Une place en haut d'une tour d'escalier carrée, sans boucher la rue qui passe dessous.
     private void pile(int x, int y, int z) {
         Style t = s;
         decor(c -> {
@@ -52,7 +49,6 @@ final class Faubourg extends Acte {
         });
     }
 
-    // Une rangée de maisons sous un chemin de toits : deux arches de rue, des fenêtres, une corniche.
     private void rangee(Chantier c, Bati r, int v0, int v1, int demi, int haut) {
         Bati b = r.sur(c);
         for (int v = v0; v <= v1; v++) for (int u = -demi; u <= demi; u++) {
@@ -68,7 +64,6 @@ final class Faubourg extends Acte {
         }
     }
 
-    // Les toits : d'une maison à l'autre, entre les cheminées qui crachent.
     private void toits(Bati r) {
         droite(r, BOUT, PLAT, 0);
         for (int n = 0; n < 5; n++) { int[] q = PATES[n]; int k = n * 25; p.piege("Un feu de cheminée", r, 78, 1, (i, t) -> { int a = tour(t, k, 78), b = tour(t, k + 39, 78); geyser(i, -3, -1, q[0] + 2, q[0] + 3, q[2], a, FEU); geyser(i, 0, 3, q[0] + 2, q[0] + 3, q[2], b, FEU); }); }
@@ -83,7 +78,6 @@ final class Faubourg extends Acte {
         });
     }
 
-    // Des caisses pendues aux grues se balancent dans l'axe de la planche.
     private void grues(Bati r) {
         droite(r, BOUT, PLAT, 1);
         for (int n = 0; n < 3; n++) {
@@ -109,7 +103,6 @@ final class Faubourg extends Acte {
         });
     }
 
-    // Trois ponts qui pivotent sur leur pile au-dessus du canal : il faut les prendre dans l'axe.
     private void tournants(Bati r) {
         droite(r, BOUT, PLAT, 0);
         for (int n = 0; n < 3; n++) {
@@ -124,7 +117,6 @@ final class Faubourg extends Acte {
         decor(c -> { Bati b = r.sur(c); for (int n = 0; n < 3; n++) { int v = 12 + n * 13; c.disque(b.wx(0, v), b.y, b.wz(0, v), 1.5, (x, z, d) -> d < .5 ? VERT : ACIER); for (int e = -1; b.y + e > RUE - 4; e--) { int h = e; c.disque(b.wx(0, v), b.y + e, b.wz(0, v), h == -1 ? 1.5 : h < -14 ? 3.4 : 2.4, (x, z, d) -> h % 6 == -2 ? CALCAIRE : BRIQUES); } } });
     }
 
-    // Le grand marché couvert : les vitres du toit craquent sous les pas.
     private void verriere(Bati r) {
         droite(r, BOUT, PLAT, 3);
         int n = 0;
@@ -137,7 +129,6 @@ final class Faubourg extends Acte {
         });
     }
 
-    // La grande roue de la fête foraine et ses deux petites sœurs : les nacelles balaient le passage.
     private void roues(Bati r) {
         droite(r, BOUT, PLAT, 1);
         B[] l = { laine(14), laine(4), laine(11), laine(5) };
@@ -160,15 +151,12 @@ final class Faubourg extends Acte {
         });
     }
 
-    // On descend dans la rue par les auvents des boutiques, qui se replient.
     private void auvents(Bati r) {
         p.etape(r, 9, 6, 9, pt(0, 0, 0), pt(0, 0, 5), pt(0, -21, 41), pt(0, -22, 45), pt(0, -22, BOUT)).arche(r.a(0, -22, BOUT), 2, 4);
         for (int k = 0; k < 3; k++) { int k0 = k * 35; int[][] l = java.util.Arrays.stream(AUVENTS).filter(q -> q[3] == k0).toArray(int[][]::new); B b = laine(k == 0 ? 14 : k == 1 ? 4 : 13); p.piege("Dans le canal", r, 105, 1, (i, t) -> { int q = tour(t, k0, 105); if (q < 78) for (int[] a : l) for (int u = a[0]; u < a[0] + 3; u++) i.boite(u, a[2], a[1], u, a[2], a[1] + 2, q > 58 && q / 4 % 2 == 0 ? laine(8) : u == a[0] + 1 ? laine(0) : b); if (q == 78) for (int[] a : l) i.son(a[0], a[2], a[1], Sound.HORSE_ARMOR, .6f, 1.4f); }); }
         decor(c -> {
             Bati b = r.sur(c);
-            // Un canal au fond : tomber d'un auvent, c'est tomber à l'eau.
             b.boite(-6, -23, 5, 6, -23, 43, EAU).boite(-6, -24, 5, 6, -24, 43, PIERRE).boite(-6, -23, 44, 6, -22, 47, CALCAIRE).boite(-6, -22, 45, 6, -22, 47, BRIQUE);
-            // Deux façades de boutiques, de chaque côté.
             for (int q = -1; q <= 1; q += 2) for (int v = 6; v <= 46; v++) for (int e = -23; e <= 3 - v / 9; e++) for (int o = 0; o < 2; o++) { int k = v % 6, f = Math.floorMod(e + 23, 6), u = q * (7 + o); b.bloc(u, e, v, k == 0 ? CALCAIRE : f == 0 ? CALCAIRE : k > 1 && k < 5 && f > 1 && f < 5 ? o == 0 ? VITRE : (v / 6 + (e + 23) / 6) % 3 == 0 ? LUEUR : CHENE_NOIR : (v / 6) % 2 == 0 ? BRIQUES : argile(4)); }
             portail(r.a(0, -22, BOUT).sur(c), VILLE, 2, 4);
             for (int[] a : AUVENTS) { int q = a[0] < -1 ? -1 : 1; for (int u = Math.min(q * 6, a[0] + 1); u <= Math.max(q * 6, a[0] + 1); u++) if (u < a[0] || u > a[0] + 2) b.bloc(u, a[2], a[1] + 1, BARREAU); }
@@ -178,7 +166,6 @@ final class Faubourg extends Acte {
     static final int[][] FARDEAUX = { { -2, 13, 1 }, { -2, 14, 2 }, { -1, 14, 2 }, { 1, 22, 1 }, { 1, 23, 2 }, { 2, 23, 2 }, { -2, 31, 1 }, { -2, 32, 2 }, { -1, 32, 2 }, { 1, 40, 1 }, { 1, 41, 2 }, { 2, 41, 2 } };
     static boolean fardeau(int u, int h, int v) { for (int[] q : FARDEAUX) if (q[0] == u && q[1] == v && h <= q[2]) return true; return false; }
 
-    // Le caniveau : l'écluse lâche son eau, on grimpe sur les ballots.
     private void canal(Bati r) {
         droite(r, BOUT, PLAT, 3);
         p.piege("Emporté par l'écluse", r, 118, 2, (i, t) -> vague(i, -3, 3, 7, 45, t, 72, 112, (u, h, v) -> !fardeau(u, h, v), EAU));
@@ -192,7 +179,6 @@ final class Faubourg extends Acte {
         });
     }
 
-    // L'imprimerie : des plateaux se referment, des rouleaux s'abattent.
     private void presses(Bati r) {
         droite(r, BOUT, PLAT, 2);
         for (int n = 0; n < 7; n++) { int v = 8 + n * 5, k = n * 26; if (n % 2 == 0) p.piege("Imprimé", r, 74, 1, (i, t) -> etau(i, 2, v, v + 2, 0, 3, tour(t, k, 74), NOIR, QUARTZ)); else p.piege("Imprimé", r, 58, 1, (i, t) -> presse(i, -2, 2, v, v + 2, 0, 5, 3, tour(t, k, 58), CHARBON, QUARTZ)); }
@@ -203,7 +189,6 @@ final class Faubourg extends Acte {
         });
     }
 
-    // La grande avenue : les tramways se croisent.
     private void tramways(Bati r) {
         droite(r, BOUT, PLAT, 3);
         B[] l = { laine(14), laine(13), laine(4), laine(11), laine(1) };
@@ -215,7 +200,6 @@ final class Faubourg extends Acte {
         });
     }
 
-    // Les portes à tambour des grands magasins : on tourne avec elles.
     private void tambours(Bati r) {
         droite(r, BOUT, PLAT, 3);
         for (int n = 0; n < 4; n++) {
@@ -230,7 +214,6 @@ final class Faubourg extends Acte {
         });
     }
 
-    // La rue en pente de la brasserie : les tonneaux dévalent les marches.
     private void tonneaux(Bati r) {
         Profil h = pente(8, 42, QUAIS - 58);
         droite(r, BOUT, h, 3);
@@ -242,7 +225,6 @@ final class Faubourg extends Acte {
         });
     }
 
-    // La gare : trois voies, les locomotives les prennent en enfilade.
     private void gare(Bati r) {
         droite(r, BOUT, PLAT, 4);
         Bati g = new Bati(null, r.x, r.y, r.z, r.vx, r.vz, r.ux, r.uz);
@@ -258,7 +240,6 @@ final class Faubourg extends Acte {
         });
     }
 
-    // Une maison de ville : façades percées, toit à deux pans, cheminée.
     private void maison(Chantier c, int x, int z, int l, int p, int haut, int teinte) {
         Bati b = new Bati(c, x, RUE, z, 1, 0, 0, 1);
         B m = teinte == 0 ? BRIQUES : argile(teinte);
@@ -279,7 +260,6 @@ final class Faubourg extends Acte {
         for (int x = -90; x <= 90; x++) for (int z = -90; z <= 90; z++) { if (contour(c, x, z, 90) > .97) continue; if (x > 46 && x < 58 && z < -5 && z > -47) for (int y = RUE - 4; y < RUE; y++) c.bloc(x + dx, y, z, EAU); else c.bloc(x + dx, RUE, z, (Math.floorMod(x + 6, 52) < 12 || Math.floorMod(z + 6, 52) < 12) ? choix(c, VILLE.sol(), x, 0, z) : CALCAIRE); }
         int[] murs = { 0, 4, 0, 12, 0, 9, 0, 1 };
         int n = 0;
-        // Quatre pâtés de maisons entre les rues, puis la ceinture.
         for (int bx = -1; bx <= 0; bx++) for (int bz = -1; bz <= 0; bz++) for (int a = 0; a < 2; a++) for (int o = 0; o < 2; o++) { int x = bx * 52 + 13 + a * 14, z = bz * 52 + 13 + o * 14; maison(c, x + dx, z, 12, 12, 10 + n * 7 % 9, murs[n % 8]); n++; }
         for (int k = 0; k < 9; k++) for (int q = -1; q <= 1; q += 2) { int t = -66 + k * 15, d = q < 0 ? -80 : 69; if (Math.abs(t + 6) < 76) { maison(c, t + dx, d, 12, 11, 11 + n * 5 % 12, murs[n % 8]); n++; maison(c, d + dx, t, 11, 12, 11 + n * 5 % 12, murs[n % 8]); n++; } }
     }

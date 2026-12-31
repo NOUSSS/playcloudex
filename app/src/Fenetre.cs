@@ -1,8 +1,5 @@
-// La fenêtre de Cloudex montre le site (Instance.Site). L'interface locale (app\ui) reste le secours : pas
-// encore de serveur, site muet, trop ancien, ou /api/fenetre à false (retour en arrière de tous les PC sans
-// rien republier). Le site ne parle au PC que par les ordres du canal ; la fenêtre n'écoute de lui que
-// « prete » et « ticket ». Fermée pendant un hébergement, elle se range près de l'horloge et la page est
-// fermée avec ses processus.
+// /api/fenetre à false remet tous les PC sur l'interface locale (app\ui) sans rien republier. Le site ne parle au PC
+// que par les ordres du canal ; la fenêtre n'écoute de lui que « prete » et « ticket ».
 
 using System;
 using System.Collections.Generic;
@@ -26,7 +23,6 @@ namespace Cloudex
         // En https, sauf un site d'essai de ce PC (--site-essai), que le cloud ne peut pas donner (Instance.Propre).
         public static string Racine(string site) { return (site.StartsWith("127.0.0.1:") ? "http://" : "https://") + site + "/"; }
 
-        // Le site sait-il s'afficher dans la fenêtre ? Muet, plus ancien ou « false » : non.
         public static bool Repond(string site, bool admin)
         {
             try
@@ -55,8 +51,6 @@ namespace Cloudex
             catch (InvalidOperationException) { return false; }
         }
 
-        // Page à ouvrir : avec un ticket, le site connecte ce PC sans rien demander.
-        // heberger : demandé sur le site avant l'installation, la page le fait en arrivant (pilote.html, partirDici).
         public static string Adresse(string site, string ticket, string serveur, bool heberger = false, bool creer = false)
         {
             // Forme du ticket : worker/canal.js. Seulement de quoi rester dans l'adresse.
@@ -70,14 +64,12 @@ namespace Cloudex
             return url != null && site != null && url.StartsWith(Racine(site), StringComparison.OrdinalIgnoreCase);
         }
 
-        // Un lien cliqué vers ailleurs : dans le navigateur habituel, en https seulement.
         public static bool Dehors(string url)
         {
             Uri u;
             return Uri.TryCreate(url, UriKind.Absolute, out u) && u.Scheme == "https" && u.UserInfo == "" && u.Host != "appli.survie" && u.Host != "cache.survie";
         }
 
-        // Avant le prochain essai du site, après n échecs de suite.
         public static int MinutesAvantEssai(int echecs)
         {
             return echecs <= 1 ? 1 : echecs == 2 ? 5 : echecs == 3 ? 15 : 60;
@@ -92,12 +84,12 @@ namespace Cloudex
 
     partial class FenetrePrincipale
     {
-        const int SecondesPourSite = 20;          // le site doit dire « prete » d'ici là
-        const int SecondesTicket = 3, SecondesConfirme = 5, SecondesCanal = 5, SecondesCompte = 12;   // compte : créé au premier lancement
-        const int SecondesSansCanal = 60;         // hébergement : le site ne commande plus ce PC, interface locale
-        const int SecondesPremier = 30;           // premier serveur : le compte, le lien et le site d'un cloud tout neuf
-        const int MinutesSansGeste = 10;          // interface locale : jamais remplacée sous les doigts
-        const int MinutesApresHebergement = 10;   // rangée et plus rien à faire : le temps de relancer depuis le site
+        const int SecondesPourSite = 20;
+        const int SecondesTicket = 3, SecondesConfirme = 5, SecondesCanal = 5, SecondesCompte = 12;
+        const int SecondesSansCanal = 60;
+        const int SecondesPremier = 30;
+        const int MinutesSansGeste = 10;
+        const int MinutesApresHebergement = 10;
         const int SecondesAvantSommeil = 30, SecondesTicSommeil = 5;
         const int SecondesAutreCompte = 8, SecondesPourLOnglet = 20, SecondesPageRamenee = 5;   // moins que PATIENCE (poste.html) : la fenêtre est là quand la page le dit
 
@@ -109,15 +101,15 @@ namespace Cloudex
         DateTime attenteSite = DateTime.MaxValue, prochainSite, dernierGeste = DateTime.Now, dernierTicket, canalPerdu;
         DateTime hebergerAvant;       // « Héberger » demandé sur le site avant l'installation : fait d'ici là, ou jamais
         int siteDansSecondes;         // premier serveur sur ce PC : le site prend la suite après ce calme (0 : non)
-        bool dossiersMontres;         // app\ui servi à la vue
+        bool dossiersMontres;
         int essaiPremier;             // augmente à chaque « Créer mon premier serveur » et à « Retour » : l'attente d'avant s'arrête
-        bool siteVide;                // le site s'ouvre sans aucun serveur, pour créer le premier
-        string domainePrefere;        // choisi sur l'accueil : proposé d'abord par le site
-        string ecranVoulu;            // demandé sur le site : l'interface locale s'ouvre sur cet écran (MontrerLocale)
+        bool siteVide;
+        string domainePrefere;
+        string ecranVoulu;
 
         string SiteFenetre { get { return options.SiteEssai ?? Instance.Site; } }
 
-        // Sans compte (Compte.Base), pas de canal : le site ne piloterait rien. Le site d'essai s'en passe.
+        // Sans compte (Compte.Base), pas de canal : le site ne piloterait rien.
         bool AvecCanal { get { return options.SiteEssai != null || Compte.Base != null; } }
         bool SiteJointCePc { get { return options.SiteEssai != null || canalPret; } }
 
@@ -128,18 +120,15 @@ namespace Cloudex
             {
                 return !apercu && !options.InterfaceLocale && (!options.Test || options.InterfaceSite)
                     && Connexion.Prete && SiteFenetre != null && AvecCanal && (MesServeurs.Liste.Count > 0 || siteVide)
-                    && !PhraseRemplacee && cloudPerdu == null;   // le site ne connaît plus aucun serveur non plus
+                    && !PhraseRemplacee && cloudPerdu == null;
             }
         }
-
-        // ---------------------------------------------------------------- site ou interface locale
 
         async Task ChargerVue()
         {
             int n = numeroVue;
             if (rapport == null) await PreparerRapport();
             if (n != numeroVue || IsDisposed) return;
-            // Cloud installé, compte créé, mais toujours aucun serveur : le site le dit (« Ton Cloudex est prêt »).
             if (MesServeurs.Liste.Count == 0 && Admin.Cle != null && Connexion.Installation != null && moi.Phrase != null && !File.Exists(Chemins.Invitation))
             {
                 var lecture = LireSiteVide();
@@ -189,8 +178,7 @@ namespace Cloudex
             dernierTicket = DateTime.Now;
             TicketDuSite(t => ticket.TrySetResult(t));
             bool recu = await Task.WhenAny(ticket.Task, Task.Delay(SecondesTicket * 1000)) == ticket.Task && ticket.Task.Result != null;
-            // Le ticket ne part que vers le site donné par le cloud pendant ce lancement. /etat est demandé en même temps que le
-            // lien : d'ordinaire, il a déjà répondu.
+            // Le ticket ne part que vers le site donné par le cloud pendant ce lancement.
             fin = DateTime.Now.AddSeconds(SecondesConfirme);
             while (recu && options.SiteEssai == null && Instance.SiteConfirme == null && DateTime.Now < fin && n == numeroVue && surSite && !IsDisposed) await Task.Delay(50);
             if (n != numeroVue || !surSite || IsDisposed) return;
@@ -204,7 +192,7 @@ namespace Cloudex
             invitation = false;
             if (siteVide && options.CreerSite)
             {
-                vue.CoreWebView2.PostWebMessageAsJson("{\"type\":\"versSite\"}");   // l'accueil s'efface avant de laisser la place
+                vue.CoreWebView2.PostWebMessageAsJson("{\"type\":\"versSite\"}");
                 await Task.Delay(260);
                 if (n != numeroVue || !surSite || IsDisposed) return;
             }
@@ -212,7 +200,6 @@ namespace Cloudex
             options.CreerSite = false;
         }
 
-        // Sans serveur, aucun /etat ne donne l'adresse du site.
         async Task LireSiteVide()
         {
             if (Instance.SiteConfirme != null || apercu) return;
@@ -222,7 +209,6 @@ namespace Cloudex
             if (site != null && url == Connexion.Url) Instance.Retenir(new Dictionary<string, object> { { "site", site } });
         }
 
-        // Le premier serveur se crée sur le site, comme les suivants. Sans lui, le formulaire de l'interface locale.
         async void CreerPremier(string domaine)
         {
             if (!EstAdmin) return;
@@ -273,8 +259,6 @@ namespace Cloudex
             coeur.Navigate(FenetreSite.Locale + "index.html");
         }
 
-        // Le site ne sait ni relier un domaine ni changer son adresse : l'interface locale s'ouvre sur ce qu'il faut
-        // (index.html, « ecran »). Il revient comme après un secours (SuivreSite).
         void MontrerLocale(string ecran)
         {
             ecranVoulu = ecran;
@@ -282,7 +266,7 @@ namespace Cloudex
             dernierGeste = DateTime.Now;
             bool neuve = vue == null;
             RouvrirFenetre();
-            if (neuve || vue == null || vue.CoreWebView2 == null) return;   // en train de s'ouvrir : ChargerVue
+            if (neuve || vue == null || vue.CoreWebView2 == null) return;
             if (surSite) { numeroVue++; AfficherLocale(); }
             else if (pageprete) PosterEcran();
         }
@@ -359,7 +343,6 @@ namespace Cloudex
             if (panne || a.HttpStatusCode >= 500) Ui(() => Secours("le site répond " + (panne ? erreur : "une erreur " + a.HttpStatusCode)));
         }
 
-        // Chaque seconde.
         async void SuivreSite(DateTime t)
         {
             if (vue == null || vue.CoreWebView2 == null || passageAuSite || vueEndormie) return;
@@ -378,9 +361,8 @@ namespace Cloudex
                 else if ((t - canalPerdu).TotalSeconds > SecondesSansCanal) Secours("le site ne joint plus ce PC");
                 return;
             }
-            // Interface locale : le site revient quand personne ne s'en sert et que rien ne s'y passe. Taper ou
-            // lire ne se voit pas d'ici : fenêtre réduite, ou laissée derrière une autre depuis longtemps.
-            // Sinon, à la prochaine ouverture.
+            // Taper ou lire ne se voit pas d'ici : le site ne reprend que fenêtre réduite ou longtemps derrière une autre,
+            // sinon à la prochaine ouverture.
             if (!SiteVoulu || !pageprete || rapport != null || t < prochainSite || creationEnCours || demarrageEnCours || majEnCours || reparationEnCours || box != null || directEtape != null
                 || arretInstallation != null || entreeEnCours || arretDomaine != null || arretSite != null || majCloudEnCours || lienEnAttente != null || !SiteJointCePc) return;
             var geste = dernierGeste;
@@ -408,18 +390,15 @@ namespace Cloudex
             finally { passageAuSite = false; }
         }
 
-        // ---------------------------------------------------------------- près de l'horloge
-
         NotifyIcon horloge;
         ToolStripMenuItem menuGarder;
-        bool rangee;                  // pas de fenêtre (fermée en hébergeant, ou lancée par un onglet) : l'icône près de l'horloge la rouvre
+        bool rangee;
         string lienOnglet;            // un onglet attend Cloudex, sans fenêtre : une mise à jour relance avec ce lien au lieu de fermer
         bool rangerApresLien;         // fenêtre ouverte par un lien relier/ : rangée dès que l'onglet a la suite
         bool etaitOccupe;
         DateTime finRangee, finBulle;
-        bool garderAllume;            // jusqu'à la fin de cet hébergement : pas d'arrêt tout seul s'il est vide
+        bool garderAllume;
 
-        // Un lien qui laisse la personne dans son navigateur, et ce PC a tout pour suivre : serveur connu, compte.
         bool SuiviDansLOnglet(string lien)
         {
             if (!LienCloudex.SansFenetre(lien) || !Connexion.Prete || !AvecCanal || PhraseRemplacee) return false;
@@ -436,14 +415,14 @@ namespace Cloudex
             ReglerChargeurVue();
             Ui(() =>
             {
-                if (options.Rangee) { Initialiser(); return; }   // mise à jour pendant le sommeil : personne ne regarde
+                if (options.Rangee) { Initialiser(); return; }
                 Program.JournalFichier("[Appli] Lancée par le site, sans fenêtre : tout se suit dans l'onglet.");
                 Initialiser();
                 Bulle("Cloudex travaille ici, près de l'horloge. Continue dans ton navigateur.");
             });
         }
 
-        // guetter : faux quand la page vient d'être rouverte connectée, rien d'autre à réparer.
+        // guetter : faux quand la page vient d'être rouverte connectée.
         void AttendreOnglet(string lien, bool guetter = true)
         {
             rangerApresLien = false;
@@ -452,8 +431,7 @@ namespace Cloudex
             if (guetter) GuetterOnglet(lien);
         }
 
-        // La page qui attend ce PC ne le voit pas. Relié au site sans page qui regarde : elle est sur un autre compte (vu le
-        // 2026-12-27), le navigateur se rouvre sur celui de ce PC. Pas de lien avec le site : la fenêtre s'ouvre.
+        // Relié au site sans page qui regarde : elle est sur un autre compte, le navigateur se rouvre sur celui de ce PC.
         void GuetterOnglet(string lien, bool encore = false, int dans = 0)
         {
             PlusTard(dans > 0 ? dans : encore ? SecondesPourLOnglet - SecondesAutreCompte : SecondesAutreCompte, () =>
@@ -465,7 +443,7 @@ namespace Cloudex
                     // Le site peut avoir à ramener la page au compte de ce PC (canal.js, retrouverCompte) : lui en laisser le temps.
                     var reste = regardDitLe.AddSeconds(SecondesPageRamenee) - DateTime.Now;
                     if (reste > TimeSpan.Zero && !LienCloudex.Relie(lien)) { GuetterOnglet(lien, encore, (int)Math.Ceiling(reste.TotalSeconds)); return; }
-                    if (LienCloudex.Relie(lien)) return;   // RelierNavigateur a déjà ouvert la page
+                    if (LienCloudex.Relie(lien)) return;
                     Journal("[Appli] La page du site est sur un autre compte que ce PC : elle se rouvre sur le bon.");
                     RelierNavigateur(LienCloudex.Lire(lien)[0]);
                     return;
@@ -501,7 +479,7 @@ namespace Cloudex
             if (enSommeil && (!rangee || occupe)) SortirDuSommeil();
             if (rangee && !enSommeil)
             {
-                if (vue != null && !creationEnCours) FermerVue();   // l'interface locale suit sa création
+                if (vue != null && !creationEnCours) FermerVue();
                 if (occupe) finRangee = DateTime.MinValue;
                 else if (finRangee == DateTime.MinValue)
                 {
@@ -519,13 +497,8 @@ namespace Cloudex
             etaitOccupe = occupe;
         }
 
-        // ---------- lancement à distance
-
-        // Réglage de ce PC (Mon compte, sur le site) : fenêtre fermée et rien à héberger, Cloudex ne se ferme plus, il
-        // s'endort. Endormi, il ne garde que le lien avec le site et les mises à jour ; une page ouverte ou un ordre
-        // le réveille. Jamais lancé avec Windows, et rien d'autre ne tourne pendant ce temps.
         bool enSommeil, sommeilDit;
-        bool relanceMaj, relanceGroupe, finDeSession;   // pourquoi Cloudex se ferme (DirePourquoi)
+        bool relanceMaj, relanceGroupe, finDeSession;
         ToolStripMenuItem menuQuitter;
 
         bool ResteEnSommeil { get { return moi.Distance && !apercu && !options.Test && !options.FermerApres && Connexion.Prete && AvecCanal && MesServeurs.Liste.Count > 0; } }
@@ -542,7 +515,6 @@ namespace Cloudex
 
         void EntrerEnSommeil()
         {
-            // Un travail de fond finit d'abord ; une page ouverte sur le site veut un état à jour.
             if (enSommeil || siteRegarde || prechargeEnCours || pluginsEnCours || cacheJavaEnCours || sondageEnCours || (avance != null && !avance.IsCompleted)
                 || (allegement != null && !allegement.IsCompleted)) return;
             enSommeil = true;
@@ -584,7 +556,7 @@ namespace Cloudex
         void Bulle(string texte)
         {
             if (apercu || string.IsNullOrEmpty(texte)) return;
-            finBulle = DateTime.Now.AddSeconds(12);   // sans icône, pas de bulle
+            finBulle = DateTime.Now.AddSeconds(12);
             SuivreHorloge(DateTime.Now);
             horloge.ShowBalloonTip(10000, Chemins.NomAppli, texte.Length <= 250 ? texte : texte.Substring(0, 249) + "…", ToolTipIcon.None);
         }
@@ -594,8 +566,8 @@ namespace Cloudex
             if (rangee) return;
             rangee = true;
             finRangee = DateTime.MinValue;
-            // Cacher puis fermer la page laissent passer les messages de Windows : une extinction reçue là
-            // vient de remontrer la fenêtre (MontrerExtinction), elle ne doit pas rester cachée.
+            // Cacher puis fermer laissent passer les messages de Windows : si une extinction vient de remontrer la fenêtre,
+            // elle ne doit pas rester cachée.
             Hide();
             if (rangee) SuivreHorloge(DateTime.Now);
             if (!rangee) { Show(); return; }
@@ -609,7 +581,6 @@ namespace Cloudex
                 : etat == Etat.EnLigne ? "Le serveur reste allumé. Cloudex est ici, près de l'horloge." : "Cloudex continue ici, près de l'horloge.");
         }
 
-        // La page et tous ses processus : rien ne tourne pour une fenêtre que personne ne regarde.
         void FermerVue()
         {
             numeroVue++;
@@ -629,7 +600,6 @@ namespace Cloudex
             if (!rangee) { DevantTout(); return; }
             rangee = false;
             SortirDuSommeil();
-            // Rouverte pendant l'arrêt : on veut s'en servir, elle ne se ferme plus toute seule après.
             if (!extinction) fermetureDemandee = false;
             Show();
             DevantTout();
@@ -664,15 +634,13 @@ namespace Cloudex
         {
             if (annulCreation != null) annulCreation.Cancel();
             fermetureDemandee = true;
-            if (reglagesEnCours || retourEnCours) { EnvoyerEtat(); return; }   // quelques secondes, puis FinMajPlugins ferme
+            if (reglagesEnCours || retourEnCours) { EnvoyerEtat(); return; }
             if (etat == Etat.Demarrage || etat == Etat.EnLigne) { var t = Arreter(null, true); }
             else if (apercu || etat == Etat.Arrete || etat == Etat.Synchro) { fermetureForcee = true; Close(); }
         }
 
-        // Coché aussi quand les réglages du serveur le gardent allumé sur ce PC (reste-allume.txt).
         bool ResteAllume { get { return garderAllume || actuel != null && File.Exists(Ici.ResteAllume); } }
 
-        // Décoché, il s'éteint vraiment : le réglage du serveur est retiré aussi.
         void BasculerResteAllume()
         {
             if (!ResteAllume) { GarderAllume(true); return; }
@@ -702,16 +670,13 @@ namespace Cloudex
             base.OnFormClosed(e);
         }
 
-        // ---------------------------------------------------------------- PC éteint ou mis en veille
-
         const int WM_POWERBROADCAST = 0x218, PBT_APMSUSPEND = 4, PBT_APMRESUMEAUTOMATIC = 0x12;
         const long ENDSESSION_LOGOFF = 0x80000000;
 
-        // Pourquoi l'hébergement s'arrête, dit au cloud avec /signal et /liberer : « arret » (l'hôte),
-        // « passage », « vide », « extinction », « session », « plantage ». null tant qu'il tourne.
+        // Dit au cloud avec /signal et /liberer : « arret » (l'hôte), « passage », « vide », « extinction », « session »,
+        // « plantage ». null tant qu'il tourne.
         string raisonArret;
 
-        // Lu par ceux qui jouent, au moment d'être déconnectés.
         string MotifPourJoueurs()
         {
             string qui = string.IsNullOrEmpty(PseudoIci) ? "L'hôte" : PseudoIci;
@@ -720,8 +685,7 @@ namespace Cloudex
                 : qui + " a arrêté le serveur. Le monde est enregistré.";
         }
 
-        // Windows ne laisse retenir l'extinction qu'à un programme dont une fenêtre est visible : rangée,
-        // elle revient, avec une phrase à la place de la page.
+        // Windows ne laisse retenir l'extinction qu'à un programme dont une fenêtre est visible.
         Label phraseExtinction;
 
         void MontrerExtinction()
@@ -738,7 +702,6 @@ namespace Cloudex
             DevantTout();
         }
 
-        // « Annuler » sur l'écran de Windows : la page revient à la place de la phrase.
         async void ExtinctionAnnulee()
         {
             if (phraseExtinction == null) return;
@@ -750,8 +713,7 @@ namespace Cloudex
             await OuvrirVue();
         }
 
-        // Windows laisse deux secondes avant de figer les programmes : le monde est écrit sur le disque, et
-        // les joueurs savent pourquoi ils sont déconnectés au lieu d'attendre devant un serveur figé.
+        // Windows ne laisse que deux secondes avant de figer les programmes.
         void MiseEnVeille()
         {
             DirePourquoi("veille", 300);

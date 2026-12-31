@@ -19,19 +19,17 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.FireworkMeta;
 
-// Le podium du Deathrun : une scène dans le ciel, à côté de la dernière île, bâtie à la fin de la course et défaite
-// après. Tout le monde y est réuni, puis les marches sortent de la troisième à la première.
 final class Podium {
     record Place(Combat.Combattant m, String temps, ItemStack tete) { }
 
-    static final int RAYON = 11, HAUT = 16, DEBUT = 30, PAS = 30, FETE = 160;   // tics avant la première marche, entre deux, puis la fête
-    private static final int[] COTE = { 0, -3, 3 }, MARCHE = { 3, 2, 1 };        // du premier au troisième : où, et sur combien de blocs
+    static final int RAYON = 11, HAUT = 16, DEBUT = 30, PAS = 30, FETE = 160;
+    private static final int[] COTE = { 0, -3, 3 }, MARCHE = { 3, 2, 1 };
     private static final String[] RANG = { "§6§l1er", "§f§l2e", "§c§l3e" };
     private static final B[] METAL = { OR, B.de(Material.IRON_BLOCK), argile(1) };
     private static final Material[] TORSE = { Material.GOLD_CHESTPLATE, Material.IRON_CHESTPLATE, Material.LEATHER_CHESTPLATE };
 
     private final Combat c;
-    private final Bati r;                       // au milieu de la scène, h = 0 le sol ; v va vers les marches
+    private final Bati r;
     private final Acte.Style s;
     private final List<Place> places;
     private final Monde.Pinceau pinceau;
@@ -50,7 +48,7 @@ final class Podium {
         int n = 0;
         List<Player> l = c.presents();
         for (Player j : l) {
-            boolean public_ = c.membre(j) == null;   // venu regarder : il reste spectateur
+            boolean public_ = c.membre(j) == null;
             if (!public_) { c.pvp.neuf(j); c.eclairer(j); j.setGameMode(GameMode.ADVENTURE); }
             if (public_) j.setSpectatorTarget(null);
             j.teleport(public_ ? lieu(0, 4, -8, false) : gradin(n++, l.size()));
@@ -68,10 +66,7 @@ final class Podium {
         return new Location(c.terrain.monde, k.ox + r.x + u * r.ux + v * r.vx + .5, r.y + h, k.oz + r.z + u * r.uz + v * r.vz + .5, (float) Math.toDegrees(Math.atan2(-q * r.vx, q * r.vz)), 0);
     }
 
-    // Devant les marches, par rangées de cinq.
     private Location gradin(int n, int total) { int range = n / 5, large = Math.min(5, total - range * 5); return lieu((n % 5 - (large - 1) / 2.0) * 2, 1, -4 - range * 2, false); }
-
-    // ---------- la scène ----------
 
     private void batir() {
         for (int u = -RAYON; u <= RAYON; u++) for (int v = -RAYON; v <= RAYON; v++) {
@@ -84,7 +79,6 @@ final class Podium {
         }
         for (int q = -1; q <= 1; q += 2) for (int v : new int[] { -7, 0 }) { int u = q * (v == 0 ? 10 : 7); r.boite(u, 1, v, u, 3, v, s.pilier()).bloc(u, 4, v, s.lampe()); }
         r.boite(-1, 0, -9, 1, 0, 2, ROUGE).boite(-5, 0, 3, 5, 0, 7, s.bord());
-        // L'arche derrière les marches, ses étendards et la coupe.
         for (int q = -1; q <= 1; q += 2) {
             r.boite(q * 6, 1, 8, q * 7, 9, 8, s.pilier()).boite(q * 6, 1, 7, q * 6, 1, 7, s.lampe()).bloc(q * 7, 10, 8, s.lampe());
             r.marche(q * 5, 9, 8, s.marche(), q < 0 ? Bati.GAUCHE : Bati.DROITE, true);
@@ -97,14 +91,11 @@ final class Podium {
 
     private static final B ROUGE = B.de(Material.WOOL, 14);
 
-    // ---------- la cérémonie ----------
-
     void tic() {
         t++;
         int n = places.size() - 1 - (t - DEBUT) / PAS;
         if (t >= DEBUT && (t - DEBUT) % PAS == 0 && n >= 0) monter(n);
         if (t > DEBUT + PAS * (places.size() - 1) && t % 12 == 0 && t < duree() - 30) fusee();
-        // Tombé de la scène : il y revient.
         if (t % 5 == 0) { int i = 0; for (Player j : c.presents()) { if (j.getGameMode() != GameMode.SPECTATOR && j.getLocation().getY() < r.y - 4) { j.setFallDistance(0); j.teleport(gradin(i % 10, 10)); } i++; } }
     }
 
@@ -115,7 +106,6 @@ final class Podium {
         Location l = lieu(u0, haut + 1, 5, true);
         l.getWorld().spigot().playEffect(l.clone().subtract(0, haut / 2.0, 0), Effect.CLOUD, 0, 0, 1.2f, haut / 2f, 1.2f, .02f, 50, 64);
         Player j = p.m.present ? p.m.joueur() : null;
-        // Quelqu'un se tenait là où sort la marche.
         for (Player x : c.presents()) if (x != j && x.getGameMode() != GameMode.SPECTATOR && x.getLocation().distance(lieu(u0, 1, 5, true)) < 2.6) x.teleport(gradin(2, 5));
         if (j != null) { j.setVelocity(new org.bukkit.util.Vector()); j.teleport(l); } else remplacer(p, n, l);
         ArmorStand a = c.terrain.monde.spawn(lieu(u0, .55 + haut / 2.0, 3.1, true), ArmorStand.class);
@@ -124,7 +114,6 @@ final class Podium {
         for (Player x : c.presents()) { Texte.titre(x, RANG[n], p.m.equipe.couleur + p.m.nom + " §7en §f" + p.temps, 0, n == 0 ? 60 : PAS + 5, 8); Texte.son(x, n == 0 ? Sound.LEVEL_UP : Sound.NOTE_PLING, 1, n == 0 ? 1 : 1.6f - n * .3f); }
     }
 
-    // Parti avant la fin : un mannequin à sa tête tient sa place.
     private void remplacer(Place p, int n, Location l) {
         ArmorStand a = l.getWorld().spawn(l, ArmorStand.class);
         a.setGravity(false); a.setBasePlate(false); a.setArms(true);
@@ -143,7 +132,7 @@ final class Podium {
         poses.add(f);
     }
 
-    // Rien d'autre n'est bâti là : la scène s'enlève en vidant sa place.
+    // Rien d'autre ne doit être bâti là.
     void fermer() {
         for (Entity e : poses) e.remove();
         for (int u = -RAYON; u <= RAYON; u++) for (int v = -RAYON; v <= RAYON; v++) for (int h = -RAYON; h <= HAUT; h++) if (!r.vide(u, h, v)) { r.bloc(u, h, v, Chantier.AIR); prevenir(u, h, v); }

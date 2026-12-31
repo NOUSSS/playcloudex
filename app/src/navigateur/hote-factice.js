@@ -1,5 +1,4 @@
-// Hôte factice : remplace le C# dans un navigateur ordinaire, pour essayer app/ui/index.html sans Windows.
-// Rien n'est lancé. Chargé par servir.mjs avant le script de la page, il fournit window.chrome.webview.
+// Remplace le C# dans un navigateur ordinaire ; servir.mjs le charge avant le script de la page.
 (() => {
   const ecouteurs = [];
   const poster = (m) => setTimeout(() => ecouteurs.forEach((f) => f({ data: JSON.parse(JSON.stringify(m)) })), 0);
@@ -8,11 +7,8 @@
   const historique = [];
   const journal = (l) => { historique.push(l); poster({ type: "console", lignes: [l] }); };
   const params = new URLSearchParams(location.search);
-  // Page du serveur dans l'appli : ?origineSite=http://localhost:8138 (copie du site qui la laisse
-  // entrer dans un iframe, comme le fait le vrai site pour https://appli.survie).
   if (params.get("origineSite")) window.cloudexOrigineSite = params.get("origineSite");
 
-  // Sorti du vrai tri (Plantage.Tri) sur un journal inventé.
   const RAPPORT = [
     "2026-12-24 21:02:11 [Appli] Serveur affiché : Survie ***.",
     "2026-12-24 21:02:14 [Appli] Démarrage du serveur…",
@@ -38,7 +34,6 @@
     { id: "palworld", nom: "Palworld", jeu: "palworld", joignable: true,
       adresses: { palworld: "palworld.exemple.fr:19204" } },
   ];
-  // Ce que le cloud dirait de chaque serveur : hébergé par un autre, ou libre.
   const autres = {
     creatif: { hebergeur: { pseudo: "lucas889", etat: "enligne" }, joueurs: ["lucas889", "Tom"], depuis: maintenant() - 25 * 60000 },
   };
@@ -46,33 +41,31 @@
   // de la liste : ?installer=comptes,carte,mail,erreur ; « retrouvee » : une installation qui a déjà ses serveurs.
   const embuches = (params.get("installer") || "").split(",");
   let neuf = params.has("installer"), guidee = params.has("domaines"), suiteInstall = 0, pageInstall = null;
-  // ?vide&invitation : téléchargé depuis une invitation, le serveur arrive tout seul (« refus » : code qui ne marche plus).
+  // ?vide&invitation : le serveur de l'invitation arrive tout seul (« refus » : code qui ne marche plus).
   let invitation = params.has("invitation");
   let vide = params.has("vide") || neuf;
-  // ?potes : n'a que rejoint, « Créer mon serveur » relance sur ?installer&ailleurs, « Retour » revient ici. ?ailleurs : ce PC a
-  // aussi les serveurs d'un pote, dans un autre cloud (Groupes.cs).
+  // ?potes : n'a que rejoint. ?ailleurs : ce PC a aussi les serveurs d'un pote, dans un autre cloud (Groupes.cs).
   const potes = params.has("potes"), ailleurs = params.has("ailleurs") ? [{ groupe: "cloudex-7f3k2p", id: "bande", nom: "La bande", jeu: "minecraft", aMoi: false }, { groupe: "cloudex-7f3k2p", id: "pals", nom: "Les pals", jeu: "palworld", aMoi: false }] : [];
-  // ?domaines=pret,desec,reconnecter,refus : création d'un serveur sur une installation guidée, avec un domaine déjà
-  // relié, une adresse deSEC, la connexion à Cloudflare expirée, ou une première image deSEC mal recopiée.
+  // ?domaines=pret,desec,reconnecter,refus : domaine déjà relié, adresse deSEC, connexion à Cloudflare expirée, première
+  // image deSEC mal recopiée.
   const casDomaines = (params.get("domaines") || "").split(",");
   const domaines = casDomaines.includes("reconnecter") ? [] : [{ nom: "exemple.fr", chez: "cloudflare", zone: "z1", pret: casDomaines.includes("pret") }, { nom: "kenzo-jeux.com", chez: "cloudflare", zone: "z2", pret: false }];
   if (casDomaines.includes("desec")) domaines.push({ nom: "kenzo.dedyn.io", chez: "desec", zone: null, pret: true });
   let suiteDomaine = 0, reconnecter = casDomaines.includes("reconnecter"), attenteDesec = null, refusCaptcha = casDomaines.includes("refus");
   const posterDomaine = (m) => poster(Object.assign({ type: "domaine" }, m));
   const infosDomaines = () => plusTard(300, () => posterDomaine({ infos: { domaines: JSON.parse(JSON.stringify(domaines)), reconnecter, attenteDesec } }));
-  // Adresse du site (?stockage= ou ?installer) : ?siteCas=aucun (pas de domaine), expire, pris (nom déjà utilisé), pose
-  // (déjà sur un domaine) ou ancien (cloud d'avant cette fonction).
+  // ?siteCas=aucun (pas de domaine), expire, pris (nom déjà utilisé), pose (déjà sur un domaine) ou ancien (cloud d'avant),
+  // avec ?stockage= ou ?installer.
   const casSite = params.get("siteCas") || "", ORIGINE = "cloudex-web.cloudex-7f3k2p.workers.dev";
   let siteChoisi = casSite === "pose" ? "cloudex.exemple.fr" : null, siteExpire = casSite === "expire", suiteSite = 0;
   const posterSite = (m) => poster(Object.assign({ type: "site" }, m));
   const infosSite = () => plusTard(200, () => posterSite({ infos: casSite === "ancien" ? null : { site: siteChoisi, origine: ORIGINE, reconnecter: siteExpire,
     domaines: casSite === "aucun" || siteExpire ? [] : [{ nom: "exemple.fr", zone: "z1" }, { nom: "kenzo-jeux.com", zone: "z2" }] } }));
-  // ?stockage=plein|presque|ok : Mon compte > Stockage (installation guidée) ; expire : connexion à Cloudflare
-  // expirée ; ancien : Worker d'avant cette page ; refus : le changement de jours échoue.
+  // ?stockage=plein|presque|ok, expire (connexion à Cloudflare), ancien (Worker d'avant), refus (changement de jours).
   const sto = params.get("stockage");
   let cacheSto = 1.2e9, stoExpire = sto === "expire";
-  // ?manques=exact|recul|impossible|occupe : des fichiers du monde effacés dans R2, et ce que « Réparer » y trouve.
-  // ?cloudPerdu=registre|seau : la liste des serveurs ou le stockage effacé (&joueur : vu par quelqu'un qui n'est pas l'admin).
+  // ?manques=exact|recul|impossible|occupe : fichiers du monde effacés dans R2.
+  // ?cloudPerdu=registre|seau (&joueur : vu par quelqu'un qui n'est pas l'admin).
   let manques = params.get("manques"), reparation = false, cloudPerdu = params.get("cloudPerdu");
   const PART_STO = { 0: .01, 1: .05, 7: .3, 30: 1 }, ECHELLE_STO = sto === "presque" ? .36 : sto === "ok" ? .1 : 1;
   const placeSto = () => serveurs.concat({ id: "vieux", nom: "Ancien monde", supprime: true }).map((s, i) => ({ id: s.id, nom: s.nom, supprime: !!s.supprime, monde: [3.1e9, 1.9e9, 6e8, 2e8][i % 4] * ECHELLE_STO, retours: [30, 1, 7, 0][i % 4],
@@ -80,9 +73,8 @@
   const totalSto = () => placeSto().reduce((n, s) => n + s.monde + s.versions[s.retours], 0);
   const posterSto = (m) => poster(Object.assign({ type: "stockage" }, m));
   const cloudflareSto = () => { posterSto({ cloudflare: stoExpire ? { erreur: null } : { mondes: totalSto(), envois: 312000, lectures: 1400000, appels: 18400 } }); envoyerEtat(); };
-  // ?direct=actif|parefeu : connexion directe chez l'hôte (parefeu : « Héberger » ouvre la fenêtre d'étapes).
+  // ?direct=actif|parefeu (parefeu : « Héberger » ouvre la fenêtre d'étapes ; ?echec : la box refuse à la dernière).
   let etapeDirect = null;
-  // Étapes simulées de la fenêtre « Ouverture à tes potes » (?echec : la box refuse à la dernière étape).
   const suiteDirect = (etapes) => {
     if (!etapes.length) return;
     const [e, ms] = etapes[0];
@@ -92,8 +84,7 @@
       envoyerEtat(); suiteDirect(etapes.slice(1)); });
   };
   let direct = params.get("direct");
-  // ?box=upnp|port|ferme|ip|mobile|vpn|parefeu|ipv6 (et ?fai=free|orange|bouygues|sfr|free-mobile) :
-  // « Héberger » trouve la box fermée. « Ouvrir » ou « Autoriser » la règle 2,5 s plus tard ; ?box=ok : ouverte.
+  // ?box=upnp|port|ferme|ip|mobile|vpn|parefeu|ipv6|ok (et ?fai=free|orange|bouygues|sfr|free-mobile).
   const casBox = params.get("box");
   let box = null, boxPassee = false;
   const reglerBox = () => plusTard(2500, () => {
@@ -104,28 +95,27 @@
   const passerBox = () => { if (!box) return; box = null; boxPassee = true; actions.demarrer(); };
   const textesDirect = { upnp: "ta box n’ouvre pas de port toute seule" };
   let souci = params.has("souci");
-  // ?s=<id> : ce serveur affiché, ce PC n'héberge pas (sauf ?e=enligne) ; ?e=libre|autre|enligne :
-  // chez personne, chez un autre, chez moi.
+  // ?s=<id> : serveur affiché. ?e=libre|autre|enligne : chez personne, chez un autre, chez moi.
   let actuel = vide ? null : serveurs.find((x) => x.id === params.get("s")) || serveurs[0];
   const pal = () => !!(actuel && actuel.jeu === "palworld");
   if (actuel && params.get("e") === "autre" && !autres[actuel.id])
     autres[actuel.id] = { hebergeur: { pseudo: "Tom", etat: "enligne" }, joueurs: pal() ? ["Tom", "KenzoPD"] : ["Tom"], depuis: maintenant() - 40 * 60000 };
-  let etatLocal = vide || ["libre", "autre"].includes(params.get("e")) || (params.has("s") && params.get("e") !== "enligne") ? "arrete" : "enligne";   // ce PC : arrete, synchro, demarrage, enligne, arret, envoi
+  let etatLocal = vide || ["libre", "autre"].includes(params.get("e")) || (params.has("s") && params.get("e") !== "enligne") ? "arrete" : "enligne";
   let joueurs = pal() ? ["nouss", "KenzoPD"] : ["Kenzo92", ".lucas889"];
   let debut = maintenant() - (72 * 60 + 14) * 1000;
-  const majMonde = maintenant() - 2 * 3600000;   // fixe, comme dans l'appli tant que personne ne publie
+  const majMonde = maintenant() - 2 * 3600000;
   let detail = "Adresse prête, tes potes peuvent se connecter.";
   let progression = null;
-  // ?vide-auto : ce PC héberge un serveur vide, qui s'arrêtera tout seul dans 1:45 (compte à rebours).
+  // ?vide-auto : serveur vide, qui s'arrêtera tout seul dans 1:45.
   let arretAuto = params.has("vide-auto") ? maintenant() + 105000 : null;
   if (arretAuto) joueurs = [];
-  // &arrivee : quelqu'un se connecte 4 s plus tard, l'arrêt automatique est annulé.
+  // &arrivee : quelqu'un se connecte, l'arrêt automatique est annulé.
   if (arretAuto && params.has("arrivee")) setTimeout(() => {
     arretAuto = null; joueurs = ["Tom"];
     journal("[Appli] Tom s'est connecté : arrêt automatique annulé, le serveur reste allumé.");
     envoyerEtat();
   }, 4000);
-  // ?hote-parti : l'hôte quitte la partie (fenêtre « Tu as quitté la partie »), puis revient 3 s plus tard.
+  // ?hote-parti : l'hôte quitte la partie, puis revient 3 s plus tard.
   if (params.has("hote-parti")) {
     setTimeout(() => {
       joueurs = joueurs.filter((j) => j !== "Kenzo92");
@@ -139,7 +129,7 @@
       envoyerEtat();
     }, 4500);
   }
-  let annulable = false, annule = false, debutDemarrage = 0, finAnnulation = 0;   // « Annuler » pendant la préparation d'un démarrage
+  let annulable = false, annule = false, debutDemarrage = 0, finAnnulation = 0;
 
   const mode = () => {
     if (!actuel) return "libre";
@@ -153,7 +143,6 @@
     return a ? { hebergeur: a.hebergeur, joueurs: a.joueurs.length, relais: false } : { hebergeur: null };
   };
 
-  // Qui peut entrer : une demande, un pote d'un nouvel endroit, la liste (comme --apercu).
   const t0 = Date.now();
   const acces = {
     actif: true,
@@ -176,20 +165,17 @@
       maxJoueurs: pal() ? 32 : 20, debut: m === "autre" ? a.depuis : m === "moi" && etatLocal === "enligne" ? debut : 0,
       adresseEtat: m === "moi" ? "ok" : "", sauvegarde: "12/12/2026 à 09:48",
       hebergeur: m === "autre" ? Object.assign({}, a.hebergeur, souci ? { souci: { code: "box", texte: "box fermée" } } : {}, { muet: params.has("muet") }) : null, passage: null, reserve: null, relais: false, precharge: false,
-      // ?coupure : l'hôte d'avant a été coupé sans envoyer son monde (fenêtre de confirmation au clic sur Héberger).
+      // ?coupure : l'hôte d'avant a été coupé sans envoyer son monde.
       coupure: m === "libre" && params.has("coupure") ? { pseudo: "Tom", quand: maintenant() - 12 * 60000, envoi: maintenant() - 26 * 60000 } : null,
-      // ?alerte=… : bandeau d'alerte de l'appli (texte libre).
       alerte: params.get("alerte"),
       arretAuto: mode() === "moi" && etatLocal === "enligne" ? arretAuto : null,
       annulable: annulable && !annule && etatLocal === "synchro" && maintenant() - debutDemarrage >= 1900,   // 2 s : un double clic n'annule pas
       acces: pal() ? null : acces, fermeture: false, pseudo: "Kenzo92",
-      // Réglages de l'installation (Instance, Nuage.cs) : ?site=… pour en essayer un autre.
       site: params.get("site") || (sto || params.has("installer") ? siteChoisi || ORIGINE : "cloudex.exemple.fr"), domaine: "exemple.fr",
-      // Mon compte (Compte.cs) : l'appli sait joindre cloudex-mcp.
       compte: true, stockage: sto ? (stoExpire ? 0 : totalSto()) : null,
       nuage: { pret: !neuf, installable: params.has("installer"), guidee, erreur: null, majMonde, parQui: "Tom" },
       progression, envoiRate: false, maj: false,
-      // ?souci : personne n'entre (ce qui cloche chez l'hôte, sa cause chez les autres).
+      // ?souci : personne n'entre.
       souciAdresse: souci && m === "moi" && etatLocal === "enligne" ? { code: "box", probleme: "Tes potes ne peuvent pas entrer.",
         raison: "Ta box n’ouvre pas de port toute seule.", solution: "Relance le serveur : Cloudex te montre quoi régler sur ta box." } : null,
       box,
@@ -207,12 +193,10 @@
     });
   }
 
-  // Une suite d'étapes, comme le ferait le vrai hébergement (en accéléré).
-  let serie = 0;   // une annulation arrête la suite d'étapes en cours
+  let serie = 0;
   function etapes(liste, fin, n = ++serie) {
     const [premiere, ...reste] = liste;
     if (annule) {
-      // Démarrage annulé : la place est rendue (comme DemarrageAbandonne).
       annule = annulable = false; etatLocal = "arrete"; finAnnulation = maintenant(); detail = "Démarrage annulé. Rien n'a changé."; progression = null;
       journal("[Appli] Démarrage annulé, place rendue : rien n'a été envoyé au cloud.");
       envoyerEtat();
@@ -226,7 +210,6 @@
     plusTard(premiere.ms || 1500, () => { if (n === serie) etapes(reste, fin, n); });
   }
 
-  // Réglages du serveur, comme lus dans le monde ou chez l'hôte. En marche, les comptes attendent un redémarrage.
   const reglages = { logo: "jeux/minecraft.png", redemarrage: [], enDirect: true, plugins: ["Chunky-Bukkit-1.4.40.jar", "Cloudex.jar", "floodgate-spigot.jar", "Geyser-Spigot.jar", "MCXboxBroadcastExtension.jar", "SkinsRestorer.jar", "ViaBackwards-5.5.1.jar", "ViaVersion-5.5.1.jar"],
     valeurs: { description: "Le serveur des potes", verifComptes: false, joueursMax: 20, distanceVue: 10, distanceSimulation: 10, difficulte: "normal", mode: "survival", hardcore: false, sommeil: 100,
       pvp: true, garderInventaire: false, monstres: true, phantoms: true, nether: true, blocsCommande: false } };
@@ -272,14 +255,13 @@
         envoyerEtat();
       });
       envoyerEtat();
-      // ?rapport=appli ou serveur : ouverte après un plantage. « rate » en plus : l'envoi échoue la première fois.
+      // ?rapport=appli|serveur : ouverte après un plantage (« rate » : le premier envoi échoue).
       const plante = params.get("rapport");
       if (plante) poster({ type: "rapport", rapport: { quoi: /serveur/.test(plante) ? "serveur" : "appli", quand: maintenant() - 3600000, version: 151, windows: "Windows 11 25H2 (26200.7462)",
         jeu: /palworld/.test(plante) ? "Palworld" : "Minecraft 26.3", journal: RAPPORT } });
       if (neuf && ailleurs.length) poster({ type: "ecran", nom: "connexion" });
-      // ?lien : comme si un lien cloudex:// venait de proposer un serveur (question « Ajouter … ? »).
+      // ?lien : un lien cloudex:// vient de proposer un serveur.
       if (params.has("lien")) poster({ type: "lienServeur", nom: params.get("lien") || "Le serveur de Tom" });
-      // Palworld : le meilleur pal de chaque joueur (comme ChargerPalsJoueurs d'après la page du serveur).
       if (pal()) poster({ type: "palsJoueurs", serveur: actuel.id, pals: { nouss: "IceHorse_Dark", kenzopd: "FlowerPrince" } });
       poster({ type: "console", lignes: historique.slice() });
       if (!vide && historique.length === 0 && pal()) {
@@ -307,7 +289,7 @@
       envoyerEtat();
     },
     demarrer(m) {
-      if (mode() !== "libre" || maintenant() - finAnnulation < 1900) return;   // double clic sur « Annuler »
+      if (mode() !== "libre" || maintenant() - finAnnulation < 1900) return;
       if (casBox && !boxPassee) {
         if (box) return;
         box = { etat: "essai" }; envoyerEtat();
@@ -343,8 +325,7 @@
       if (mode() !== "moi") return;
       arretAuto = null;
       if (etatLocal === "synchro" && annulable) {
-        if (maintenant() - debutDemarrage < 1900) return;   // double clic sur « Héberger chez moi »
-        // Comme AnnulerDemarrage : la récupération du monde est coupée tout de suite, la place rendue.
+        if (maintenant() - debutDemarrage < 1900) return;
         annule = true; journal("[Appli] Démarrage annulé.");
         etapes([], null);
         return;
@@ -357,7 +338,7 @@
       ], () => { joueurs = []; envoyerEtat(); });
     },
     commande(m) { journal("> " + m.texte); },
-    // Dialogue « Créer un serveur » : comme --apercu (versions, mondes de ce PC). ?sans-monde : aucun.
+    // ?sans-monde : aucun monde sur ce PC.
     infosCreation() {
       if (guidee) infosDomaines();
       poster({ type: "infosCreation", versionConseillee: "26.3", versions: ["26.4.1", "26.4", "26.3", "26.2", "26.1.2", "1.21.11", "1.21.9"], ids: serveurs.map((x) => x.id).filter((x) => x !== "palworld"),
@@ -380,7 +361,7 @@
         infosDomaines();
       };
       const attente = params.has("lent") ? 60000 : 1500;
-      // ?mail : le lien du mail n'est cliqué que sur demande (ouvrirMail, banc-interface.mjs), pas après un délai.
+      // ?mail : le lien du mail n'est cliqué que sur demande (ouvrirMail).
       const mail = (f) => { if (params.has("mail")) window.ouvrirMail = () => etape(0, f); else etape(attente, f); };
       if (m.faire === "cloudflare") {
         posterDomaine({ attend: "travail" });
@@ -417,7 +398,7 @@
         poster({ type: "creation", fini: true, code: "ABCD-EFGH-JKMN", adresse: m.id + "." + (m.domaine || "exemple.fr"), site: "https://cloudex.exemple.fr/" + m.id }); envoyerEtat(); });
     },
     code(m) {
-      // La phrase de compte (4 mots) ramène tous les serveurs ; « faux » dedans : refusée.
+      // Phrase de compte ; « faux » dedans : refusée.
       if ((String(m.texte).match(/\p{L}+/gu) || []).length === 4) {
         plusTard(700, () => {
           if (/faux/i.test(m.texte)) { poster({ type: "codeResultat", ok: false, erreur: "Cette phrase n'ouvre aucun compte." }); return; }
@@ -451,7 +432,6 @@
         poster({ type: "reglagesChanges", erreur: null, enMarche, redemarrage });
       });
     },
-    // Onglet Sauvegardes : comme --apercu (générations du cloud, une sauvegarde de ce PC).
     sauvegardes() {
       const t = maintenant(), qui = ["Kenzo92", "Lea481", "Kenzo92", "Lea481"];
       const liste = [0, 1, 2, 3, 4].map((i) => ({ id: "g:" + (131 - i), date: t - i * 900000, par: qui[i % 4], cloud: true, pc: i === 0, actuelle: i === 0 }));
@@ -474,7 +454,7 @@
     },
     reparerCloud() { plusTard(900, () => { cloudPerdu = null; manques = manques || "exact"; envoyerEtat(); poster({ type: "cloudRepare", erreur: null }); }); },
     revenir(m) { journal("[Appli] Aperçu : retour à la sauvegarde " + m.id + " (rien n'est envoyé)."); poster({ type: "retour", erreur: null }); },
-    // Même filtre que OuvrirLien (Cloudex.cs) : un lien refusé là-bas se voit ici dans la console.
+    // Même filtre que OuvrirLien (Cloudex.cs).
     lien(m) {
       const permis = /^https:\/\/([a-z0-9-]+\.)?exemple\.fr(\/[a-z0-9-]*)?(#joueur\/[A-Za-z0-9_.~%-]{1,120})?$/;
       if (permis.test(m.url || "")) window.open(m.url, "_blank");
@@ -501,8 +481,7 @@
     },
     stockageReconnecter() { plusTard(700, () => { stoExpire = false; actions.stockage(); }); },
     viderCache() { plusTard(500, () => { cacheSto = 0; posterSto({ pc: { disque: "C:", total: 953e9, libre: 443.2e9, mondes: 21e9, sauvegardes: 18.3e9, cache: 0 } }); }); },
-    // Mon compte : comme cloudex-mcp (/compte/synchro, /compte/couper). ?compte=neuf : aucun agent relié.
-    // ?compte=erreur : le compte ne s'ouvre pas tant qu'aucune phrase n'a été tapée. Couper « Mon agent » échoue.
+    // ?compte=neuf : aucun agent relié. ?compte=erreur : ne s'ouvre pas sans phrase tapée.
     compte() { plusTard(300, () => poster(params.get("compte") === "erreur" && !phraseTapee ? { type: "compte", erreur: "Impossible de joindre Cloudex : délai dépassé." } : vueCompte())); },
     compteCouper(m) {
       plusTard(400, () => {
@@ -517,7 +496,6 @@
         else { phraseCompte = mots.join(" "); phraseTapee = true; poster(Object.assign(vueCompte(), { phraseChangee: true })); }
       });
     },
-    // Installation guidée (Installation.cs) : chaque attente se lève 1,5 s après « ouvrir la page ».
     installer() {
       const moi = ++suiteInstall, vue = (m) => poster(Object.assign({ type: "installation", attend: null, erreur: null, fini: false, mail: "kenzo@exemple.fr", site: null, serveurs: 0, comptes: null }, m));
       const etape = (ms, f) => plusTard(ms, () => { if (moi === suiteInstall) f(); });
@@ -543,7 +521,7 @@
       etape(params.has("lent") ? 60000 : 1500, comptes);
     },
     premierAnnuler() {},
-    premierServeur() { plusTard(600, () => poster({ type: "ecran", nom: "creationIci" })); },   // comme quand le site ne répond pas
+    premierServeur() { plusTard(600, () => poster({ type: "ecran", nom: "creationIci" })); },
     installerAnnuler() { suiteInstall++; pageInstall = null; },
     installerPage() { if (pageInstall) pageInstall(); },
     installerCompte() { if (pageInstall) pageInstall(); },
@@ -561,7 +539,7 @@
     exemples: [Object.assign({ nom: "Claude" }, CLAUDE)].map((a) => ({ nom: a.nom, logo: { couleur: a.couleur, d: a.d } })),
     serveurs: serveurs.map((s) => ({ id: s.id, nom: s.nom, jeu: s.jeu })) });
 
-  // Pour les bancs (app/src/tests/banc-interface.mjs) : renvoyer l'état, ou poster un message à la page.
+  // Pour les bancs (app/src/tests/banc-interface.mjs).
   window.hoteFactice = { poster, envoyerEtat, mode };
 
   window.chrome = window.chrome || {};

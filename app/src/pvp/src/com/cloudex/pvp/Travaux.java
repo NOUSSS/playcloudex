@@ -26,27 +26,25 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerTeleportEvent;
 
-// Les salles d'attente et les arènes, bâties une fois le serveur ouvert. Le fil du jeu crée les tronçons, quelques millisecondes
-// par tic ; un autre fil y pose les blocs, une carte à la fois, et plusieurs calculent la lumière, sans jamais appeler le monde.
-// Un lieu pas fini n'est donné à personne. Ce qui échoue ou se bloque là est refait dans le fil du jeu, seul (refaire).
+// Le fil du jeu crée les tronçons ; les autres posent les blocs et calculent la lumière, sans jamais appeler le monde.
+// Ce qui y échoue ou s'y bloque est refait dans le fil du jeu (refaire).
 final class Travaux implements Listener {
-    static final int VUE = 9 * 16;    // d'où un joueur reçoit un tronçon (view-distance de spigot.yml), un de plus
-    // Bâtisseurs : tous les cœurs tant que personne n'est là, puis deux au moins pour le jeu et Java s'il y en a.
+    static final int VUE = 9 * 16;    // view-distance de spigot.yml, un tronçon de plus
+    // Deux cœurs au moins pour le jeu et Java dès que quelqu'un est là.
     static final int COEURS = Runtime.getRuntime().availableProcessors(), SEUL = Math.min(8, COEURS), AVEC = Math.max(1, Math.min(4, COEURS - 2));
-    static final int PATIENCE = 90 * 20;    // tics sans un seul lieu fini avant de ne plus compter sur les autres fils
+    static final int PATIENCE = 90 * 20;    // tics sans un seul lieu fini
 
-    // Une salle ou une arène. « pour » : ce qui l'attend, le mode d'une salle ou le genre d'une arène.
     static final class Lot {
         final String nom;
         final World monde;
         final Set<Object> pour;
-        final List<int[]> zones = new ArrayList<>();    // centre et demi-tailles
-        final List<int[]> places = new ArrayList<>();    // ses tronçons
+        final List<int[]> zones = new ArrayList<>();
+        final List<int[]> places = new ArrayList<>();
         final ArrayDeque<int[]> aCreer = new ArrayDeque<>();
         final Map<Long, Chunk> troncons = new HashMap<>();
         final Consumer<Monde.Pinceau> batir;    // hors du fil du jeu
         final Runnable fini;                    // dans le fil du jeu
-        int rang = Integer.MAX_VALUE;           // premier demandé, premier bâti
+        int rang = Integer.MAX_VALUE;
         Monde.Pinceau p;
         Throwable erreur;
 
@@ -64,10 +62,10 @@ final class Travaux implements Listener {
     private record Suite(Object pour, Runnable action) { }
 
     final Pvp pvp;
-    final List<Lot> lots = new ArrayList<>(), aCreer = new ArrayList<>();    // pas finis, et parmi eux pas encore chez un bâtisseur
+    final List<Lot> lots = new ArrayList<>(), aCreer = new ArrayList<>();
     private final Queue<Lot> rendus = new ConcurrentLinkedQueue<>();
     private final Map<UUID, Suite> suites = new HashMap<>();
-    private ExecutorService poseur, fils;    // les blocs, la lumière
+    private ExecutorService poseur, fils;
     private int partis, demandes, muets;
     private long debut;
     private volatile boolean arret;
@@ -90,7 +88,6 @@ final class Travaux implements Listener {
 
     boolean enCours(Object pour) { for (Lot l : lots) if (l.pour.contains(pour)) return true; return false; }
 
-    // Attendu par quelqu'un : passe devant ceux que personne ne demande. Faux : c'est déjà bâti.
     boolean presser(Object pour) {
         if (!enCours(pour)) return false;
         demandes++;
@@ -99,7 +96,7 @@ final class Travaux implements Listener {
         return true;
     }
 
-    // Vrai : l'arène n'est pas prête, « action » sera refaite dès qu'elle l'est, si le joueur n'a rien choisi d'autre entre-temps.
+    // Vrai : l'arène n'est pas prête, « action » sera refaite dès qu'elle l'est.
     boolean attendre(Carte.Type genre, Player j, Runnable action) {
         if (!presser(genre)) return false;
         suites.put(j.getUniqueId(), new Suite(genre, action));
@@ -118,11 +115,9 @@ final class Travaux implements Listener {
         if (fini) reprendre();
         boolean seul = Bukkit.getOnlinePlayers().isEmpty();
         long fin = System.nanoTime() + (seul ? 40 : 10) * 1_000_000L;
-        // Le suivant a ses tronçons d'avance, et part dès qu'un bâtisseur est libre.
         while (!arret && !aCreer.isEmpty() && System.nanoTime() < fin && (partis < (seul ? SEUL + 1 : AVEC) || !aCreer.get(0).aCreer.isEmpty())) creer(aCreer.get(0));
     }
 
-    // Les autres fils ne rendent plus rien : on les arrête, et le fil du jeu bâtit ce qui reste, un lieu par tic.
     private void abandonner() {
         pvp.getLogger().severe("Construction bloquée : la suite se fait dans le fil du jeu, qui va saccader.");
         arreter();
@@ -165,7 +160,6 @@ final class Travaux implements Listener {
         pvp.getLogger().info(pvp.terrains.size() + " terrains construits en " + (System.nanoTime() - debut) / 1_000_000 / 1000.0 + " s.");
     }
 
-    // Une seconde fois depuis le vide, et sans aucun autre fil : une partie saccade, le jeu garde son arène.
     private void refaire(Lot l) {
         pvp.getLogger().log(Level.WARNING, l.nom + " : construction reprise dans le fil du jeu", l.erreur);
         for (int[] c : l.places) l.troncons.put(Monde.cle(c[0], c[1]), pvp.vider(l.monde, c[0], c[1]));
@@ -174,14 +168,12 @@ final class Travaux implements Listener {
         l.p.finir();
     }
 
-    // Ce qui attendait un lieu maintenant prêt.
     private void reprendre() {
         for (var e : List.copyOf(suites.entrySet())) if (!enCours(e.getValue().pour) && suites.remove(e.getKey(), e.getValue())) essayer(e.getValue().action);
         essayer(pvp.attente::renoncer);
         for (int n = -1; n != pvp.enCours.size(); ) { n = pvp.enCours.size(); essayer(pvp.attente::apparier); }
     }
 
-    // L'un qui échoue ne laisse pas attendre les autres.
     private void essayer(Runnable r) { try { r.run(); } catch (RuntimeException e) { pvp.getLogger().log(Level.SEVERE, "Un combat attendu n'a pas pu commencer", e); } }
 
     // Rien n'y mène avant la fin, sauf un /tp.

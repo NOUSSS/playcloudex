@@ -1,6 +1,5 @@
-// Essai de LienCloudex.SeulLeLien : lancée par un lien cloudex://, l'appli ne garde aucune option glissée à
-// côté, et rien d'un autre cloud n'est cru sur parole.
-// Usage : mcs -codepage:utf8 -out:/tmp/build/essai-lien-cloudex.exe essai-lien-cloudex.cs && mono /tmp/build/essai-lien-cloudex.exe <Cloudex.exe>
+// Usage : mcs -codepage:utf8 -out:/tmp/build/essai-lien-cloudex.exe essai-lien-cloudex.cs
+//     && mono /tmp/build/essai-lien-cloudex.exe <Cloudex.exe>
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -27,7 +26,6 @@ class EssaiLienCloudex : EssaiCommun
         Cas("un lien mal formé reste un lien : pas d'option non plus", lu(new[] { exe, "cloudex:n'importe quoi", "--auto" }) == exe + " | cloudex:n'importe quoi");
         Cas("deux liens : seul le premier est gardé", lu(new[] { exe, lien, "cloudex://serveur/autre?code=ABCD" }) == exe + " | " + lien);
 
-        // Site d'une installation guidée : le lien dit chez qui est le serveur.
         var lire = type.GetMethod("Lire");
         Func<string, string> parts = a => string.Join(" | ", ((string[])lire.Invoke(null, new object[] { a })).Select(x => x ?? "-"));
         Cas("lien d'avant, sans installation", parts(lien) == "lagon | - | -");
@@ -35,25 +33,21 @@ class EssaiLienCloudex : EssaiCommun
         Cas("installation, barre finale et code", parts("cloudex://serveur/lagon@cloudex-7f3k2p/?code=abcd-efgh") == "lagon | ABCD-EFGH | cloudex-7f3k2p");
         Cas("installation mal formée : aucun serveur", parts("cloudex://serveur/lagon@a.b/c") == "- | - | -");
 
-        // « Ouvrir Cloudex » d'un navigateur pas connecté : mêmes morceaux, et lui seul rouvre le site.
         var relie = type.GetMethod("Relie");
         Cas("relier : serveur, installation et code", parts("cloudex://relier/lagon@cloudex-7f3k2p?code=abcd-efgh") == "lagon | ABCD-EFGH | cloudex-7f3k2p");
         Cas("relier ne se confond pas avec serveur", (bool)relie.Invoke(null, new object[] { "cloudex://relier/lagon" }) && !(bool)relie.Invoke(null, new object[] { lien }));
 
-        // Suivi dans l'onglet : pas de fenêtre. Un lien inconnu ou « serveur » en ouvre une.
         var sans = type.GetMethod("SansFenetre");
         Func<string, bool> cachee = l => (bool)sans.Invoke(null, new object[] { l });
         Cas("relier : site d'une installation faite avec les scripts", parts("cloudex://relier/lagon@cloudex.exemple.fr?code=abcd-efgh") == "lagon | ABCD-EFGH | cloudex.exemple.fr");
         Cas("fond et relier : sans fenêtre", cachee("cloudex://fond/lagon@cloudex-7f3k2p") && cachee("cloudex://relier/lagon") && parts("cloudex://fond/lagon") == "lagon | - | -");
         Cas("serveur, lien vide ou mal formé : avec sa fenêtre", !cachee(lien) && !cachee(null) && !cachee("cloudex:") && !cachee("cloudex://fond/a b"));
 
-        // Seule une appli lancée normalement se déclare à Windows pour les liens (Program.Main).
         var options = type.Assembly.GetType("Cloudex.Options");
         Func<string[], bool> essai = a => (bool)options.GetField("Test").GetValue(Activator.CreateInstance(options, new object[] { a }));
         Cas("lancement normal : l'appli prend les liens du site", !essai(new[] { exe }) && !essai(new[] { exe, lien }));
         Cas("lancement d'essai : elle les laisse à l'appli installée", essai(new[] { exe, "--auto" }) && essai(new[] { exe, "--synchro-seule" }));
 
-        // Plusieurs groupes sur ce PC (Groupes.cs) : au départ, celui demandé, celui du lien, sinon le dernier affiché.
         string racine = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "groupes-" + Guid.NewGuid().ToString("N"));
         Action<string, string, string> groupe = (nom, url, serveur) =>
         {
@@ -71,14 +65,12 @@ class EssaiLienCloudex : EssaiCommun
         Cas("groupes : la racine sans rien d'autre", part(new string[0]) == "-");
         Cas("groupes : celui demandé, jamais un dossier inventé", part(new[] { "--groupe=mien" }) == "mien" && part(new[] { "--groupe=../x" }) == "-" && part(new[] { "--groupe=absent" }) == "-");
         Cas("groupes : le lien choisit celui qui a ce serveur", part(new[] { "cloudex://serveur/bande@cloudex-7f3k2p" }) == "cloudex-7f3k2p" && part(new[] { lien }) == "-");
-        // Un site dit par un lien ou noté par un groupe ne choisit pas où va un code (AjouterAilleurs demande au site son cloud).
         System.IO.File.WriteAllText(System.IO.Path.Combine(racine, "groupes", "cloudex-7f3k2p", "app", "instance.txt"), "site=cloudex.exemple.fr");
         Cas("groupes : un site retrouve un serveur déjà là, jamais où envoyer un code", part(new[] { "cloudex://serveur/bande@cloudex.exemple.fr" }) == "cloudex-7f3k2p"
             && part(new[] { "cloudex://serveur/lagon@cloudex.exemple.fr?code=ABCD-EFGH" }) == "-");
         var libre = type.Assembly.GetType("Cloudex.Groupes").GetMethod("NomLibre");
         Func<string, string> dossier = chez => (string)libre.Invoke(null, new object[] { racine, chez });
         Cas("groupes : un cloud nouveau n'a jamais le dossier d'un autre", dossier("cloudex-7f3k2p") == "cloudex-7f3k2p-2" && dossier("mien") == "mien-2" && dossier("a.b") == "a-b");
-        // Le sien : « mien », sauf si ce dossier a déjà un cloud. Celui qui n'en a pas encore ressert.
         var mien = type.Assembly.GetType("Cloudex.Groupes").GetMethod("NomMien");
         Func<string> sien = () => (string)mien.Invoke(null, new object[] { racine });
         string libreMien = sien(), prise = System.IO.Path.Combine(racine, "groupes", "mien", "app", "connexion.txt");
@@ -94,7 +86,6 @@ class EssaiLienCloudex : EssaiCommun
         Cas("groupes : un groupe encore vide ne se rouvre pas tout seul", part(new string[0]) == "-");
         System.IO.Directory.Delete(racine, true);
 
-        // Ce qui vient d'un autre cloud : son site, ses serveurs, leurs fichiers.
         var connexion = type.Assembly.GetType("Cloudex.Connexion");
         Func<string, bool> origine = u => { connexion.GetField("Url").SetValue(null, u); return (bool)connexion.GetProperty("DOrigine").GetValue(null, null); };
         string worker = ((string[])type.Assembly.GetType("Cloudex.Compte").GetField("Workers").GetValue(null))[0];

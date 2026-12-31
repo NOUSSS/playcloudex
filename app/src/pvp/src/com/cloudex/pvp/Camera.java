@@ -17,22 +17,21 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerAnimationEvent;
 
-// Un spectateur suit un joueur, par ses yeux : clic gauche pour le premier puis le suivant, accroupi pour voler. La
-// vue est celle de la 1.8 (setSpectatorTarget), qui ne sait ni changer de joueur ni en rejoindre un hors de vue.
+// setSpectatorTarget en 1.8 ne sait ni changer de joueur ni en rejoindre un hors de vue.
 final class Camera implements Listener {
     static final int PAUSE = 6;          // tics sans clic avant celui qui compte : qui meurt en frappant ne part pas dans les yeux d'un autre
     static final int CALME = 20;         // de même, tics après être devenu spectateur
-    static final int AIDE = 200;         // tics où l'aide reste affichée
-    static final double SAUT = 64;       // blocs en un tic : la vue ne tient pas, il faut le rejoindre
-    static final int RATTRAPE = 60;      // tics pour rejoindre quelqu'un au loin, avant d'abandonner
+    static final int AIDE = 200;
+    static final double SAUT = 64;
+    static final int RATTRAPE = 60;
 
     private static final class Vue {
         final Combat c;
-        UUID cible;                      // qui il suit, ou va suivre
-        boolean dedans;                  // il est dans ses yeux ; sinon il le rejoint
-        Location ou;                     // où était celui qu'il suit, au tic d'avant
-        boolean demande;                 // il vient de cliquer
-        int depuis, clic, aide;          // tics : devenu spectateur ou parti rejoindre, dernier clic, début de l'aide
+        UUID cible;
+        boolean dedans;
+        Location ou;
+        boolean demande;
+        int depuis, clic, aide;
         Vue(Combat c, int tic) { this.c = c; depuis = clic = aide = tic; }
     }
 
@@ -43,10 +42,9 @@ final class Camera implements Listener {
 
     boolean suit(Player j) { Vue v = vues.get(j.getUniqueId()); return v != null && v.cible != null || j.getSpectatorTarget() != null; }
 
-    // Qui va réapparaître attend sa place : dans les yeux d'un adversaire, il en apprendrait trop.
+    // Dans les yeux d'un adversaire, qui va réapparaître en apprendrait trop.
     private static boolean permis(Player j, Combat c) { Combat.Combattant m = c.membre(j); return c.etat != Combat.Etat.FINI && (m == null || m.retour < 0); }
 
-    // Ceux qu'il peut suivre, les siens d'abord. Jamais un joueur qu'on lui cache.
     private static List<Player> cibles(Player j, Combat c) {
         Combat.Combattant m = c.membre(j);
         List<Combat.Combattant> l = new ArrayList<>(c.combattants.values());
@@ -81,7 +79,6 @@ final class Camera implements Listener {
         boolean demande = v.demande;
         v.demande = false;
         if (!permis(j, c)) {
-            // À la fin, il garde la vue qu'il a, sauf celle de quelqu'un qui rentre au lobby.
             if (c.etat != Combat.Etat.FINI || j.getSpectatorTarget() instanceof Player p && pvp.combat(p) != c) lacher(j, c, v);
             return;
         }
@@ -89,14 +86,12 @@ final class Camera implements Listener {
         Player x = v.cible == null ? null : Bukkit.getPlayer(v.cible);
         Entity vu = j.getSpectatorTarget();
         if (vu != null && !(v.dedans && vu.getUniqueId().equals(v.cible))) {
-            // Cliqué droit sur quelqu'un. Un marchand du Bedwars ou une TNT ne se suivent pas.
             if (vu instanceof Player p && l.contains(p)) { v.cible = p.getUniqueId(); v.dedans = true; v.ou = null; dire(j, c, p, l); return; }
             j.setSpectatorTarget(v.dedans ? x : null);
         }
         // Accroupi. En vol, cette touche fait descendre : il part d'un peu plus haut, sinon il finit sous le sol.
         if (v.dedans && x != null && j.getSpectatorTarget() == null) { liberer(v); x = null; j.teleport(j.getLocation().add(0, 2, 0)); }
         if (v.cible != null && !l.contains(x)) {
-            // Il va réapparaître : on l'attend. Sinon, au suivant.
             Combat.Combattant m = c.combattants.get(v.cible);
             if (x == null || m == null || !m.present || m.retour < 0) { suivant(j, c, v, l); return; }
         }
@@ -119,7 +114,7 @@ final class Camera implements Listener {
         boolean saut = v.ou != null && v.ou.distanceSquared(ici) > SAUT * SAUT;
         v.ou = ici;
         if (saut) { Fantomes.suivi(Fantomes.nms(x)).clear(Fantomes.nms(j)); rejoindre(j, v, x); return; }
-        // Le jeu quitte sa vue sans le dire quand on lui retire puis lui remet ce joueur (téléporté, Combat.montrer).
+        // Le jeu quitte sa vue sans le dire quand on lui retire puis lui remet ce joueur.
         if (pvp.tic % 10 == 0) Fantomes.nms(j).playerConnection.sendPacket(new PacketPlayOutCamera(Fantomes.nms(x)));
         if (pvp.tic % 40 == 0) dire(j, c, x, l);
     }
@@ -154,10 +149,8 @@ final class Camera implements Listener {
     }
 
 
-    // Le jeu de j a reçu ce joueur.
     private static boolean affiche(Player j, Player x) { EntityTrackerEntry t = Fantomes.suivi(Fantomes.nms(x)); return t != null && t.trackedPlayers.contains(Fantomes.nms(j)); }
 
-    // Rôles cachés : pas de nom, comme au-dessus des têtes.
     private void dire(Player j, Combat c, Player x, List<Player> l) {
         Texte.barre(j, (c.mode.secret ? "" : pvp.affichage.couleur(j, c, x) + x.getName() + " §8· ") + (l.size() > 1 ? "§7clic gauche : suivant §8· " : "") + "§7accroupi : voler");
     }

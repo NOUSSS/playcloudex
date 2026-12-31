@@ -18,17 +18,14 @@ $coeurs = [Environment]::ProcessorCount
 function Arrondi($x, $n = 1) { [Math]::Round([double]$x, $n) }
 function Mo($o) { Arrondi ($o / 1MB) }
 
-# Tous les processus en une requête (compteurs cumulés : temps processeur en 100 ns, E/S en octets).
 function Releve {
     $p = @{}
     foreach ($x in Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name, CommandLine, ExecutablePath, KernelModeTime, UserModeTime, ReadTransferCount, WriteTransferCount, OtherTransferCount, WorkingSetSize, PrivatePageCount, ThreadCount, HandleCount) {
         $p[[int]$x.ProcessId] = $x
     }
-    # Mémoire privée réellement en RAM (« Working Set - Private »), par processus.
     $prive = @{}
     try { foreach ($x in Get-CimInstance Win32_PerfRawData_PerfProc_Process -Property IDProcess, WorkingSetPrivate) { $prive[[int]$x.IDProcess] = [double]$x.WorkingSetPrivate } } catch { }
-    # Processeur graphique : moteur le plus chargé de chaque processus (comme le Gestionnaire des
-    # tâches : par type de moteur, 3D, copie, vidéo…, puis le plus haut), et sa mémoire dédiée.
+    # Le plus haut des types de moteur, comme le Gestionnaire des tâches.
     $gpu = @{}; $vram = @{}
     try {
         $moteurs = @{}
@@ -47,7 +44,6 @@ function Appli($r) {
     @($r.Proc.Values | Where-Object { $noms -contains $_.Name -and $_.ExecutablePath -and $_.ExecutablePath.StartsWith($Racine, 'OrdinalIgnoreCase') })
 }
 
-# L'appli et tous ses descendants, chacun rangé dans une sorte.
 function Arbre($r, $appli) {
     $enfants = @{}
     foreach ($x in $r.Proc.Values) { $pp = [int]$x.ParentProcessId; if (-not $enfants[$pp]) { $enfants[$pp] = New-Object System.Collections.ArrayList }; [void]$enfants[$pp].Add($x) }
@@ -75,7 +71,6 @@ function Sorte($x, $appli) {
     return 'autre : ' + $x.Name
 }
 
-# ------------------------------------------------------------------ trouver (ou lancer) l'appli
 $r = Releve
 $appli = Appli $r | Select-Object -First 1
 $demarrage = $null
@@ -97,12 +92,11 @@ if (-not $appli) {
         if (-not $appli) { break }
         $tous = Arbre $r $appli
         if (-not $pages -and ($tous | Where-Object { $_.CommandLine -match '--type=renderer' })) { $pages = $chrono.ElapsedMilliseconds }
-        # Temps processeur par pid : un processus fermé entre deux relevés ne fait pas croire au calme.
+        # Par pid : un processus fermé entre deux relevés ne fait pas croire au calme.
         $cpuPid = @{}; foreach ($x in $tous) { $cpuPid[[int]$x.ProcessId] = [double]($x.KernelModeTime + $x.UserModeTime) }
         $cpu = 0.0; foreach ($id in $cpuPid.Keys) { if ($avant -ne $null -and $avant.ContainsKey($id)) { $cpu += $cpuPid[$id] - $avant[$id] } }
         $ram = ($tous | ForEach-Object { $r.Prive[[int]$_.ProcessId] } | Measure-Object -Sum).Sum
         if ($ram -gt $pic) { $pic = $ram }
-        # Calme : trois relevés de suite sous 3 % d'un cœur, une fois les pages là.
         $t = $chrono.Elapsed.TotalSeconds
         if ($avant -ne $null -and $pages) {
             $pct = $cpu / 1e7 / ($t - $tAvant) * 100
@@ -118,7 +112,6 @@ if (-not $appli) {
 if (-not $appli) { Write-Host "Cloudex introuvable."; exit 1 }
 Write-Host ("Mesure de {0} (pid {1}) pendant {2} s…" -f $appli.Name, $appli.ProcessId, $Duree)
 
-# ------------------------------------------------------------------ relevés
 $releves = New-Object System.Collections.ArrayList
 [void]$releves.Add($r)
 $fin = [DateTime]::Now.AddSeconds($Duree)
@@ -131,8 +124,6 @@ while ([DateTime]::Now -lt $fin) {
     }
 }
 
-# Par sorte : moyenne et pic de chaque grandeur sur les intervalles. Un processus qui n'existait
-# pas au relevé d'avant ne compte pas pour le processeur ni les E/S de cet intervalle.
 $sortes = [ordered]@{}
 for ($i = 1; $i -lt $releves.Count; $i++) {
     $a = $releves[$i - 1]; $b = $releves[$i]
@@ -173,7 +164,6 @@ foreach ($s in $sortes.Keys) {
     }
 }
 
-# ------------------------------------------------------------------ disque et réseau
 function Taille($chemin) {
     if (-not (Test-Path -LiteralPath $chemin)) { return $null }
     $i = Get-Item -LiteralPath $chemin
@@ -198,7 +188,6 @@ $resultat = [ordered]@{
     heberge = [bool]($resume.Contains('serveur de jeu'))
 }
 
-# ------------------------------------------------------------------ rapport
 $dossier = Join-Path $Racine 'app\mesures'
 New-Item -ItemType Directory -Force -Path $dossier | Out-Null
 $precedent = Get-ChildItem -LiteralPath $dossier -Filter 'appli-*.json' -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1

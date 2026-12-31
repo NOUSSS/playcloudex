@@ -1,9 +1,9 @@
-// Ce qu'on écrit reste court et ne raconte pas d'où ça vient. Partout : ni qui l'a demandé, ni date, dans les commentaires et les
-// consignes ; pas d'ancien nom du projet. Dans ce que la branche ajoute : commentaires et textes affichés courts.
+// La forme de ce qu'on écrit : commentaires courts, sans étiquette, récit, date ni demandeur ; textes affichés courts dans ce que la
+// branche ajoute. Ce qu'un commentaire doit dire : .claude/rules/consignes.md.
 // Usage : node verif-ecrits.mjs <dépôt> [commit de départ, sinon là où la branche quitte origin/main]
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-const depot = process.argv[2], LIGNES = 3, ENTETE = 12, TEXTE = 150;
+const depot = process.argv[2], LIGNES = 4, ENTETE = 30, TEXTE = 150;
 const git = (...a) => execFileSync("git", ["-C", depot, ...a], { maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }).toString();
 let fautes = 0;
 const dire = (f, n, quoi) => { console.log("ECHEC " + f + ":" + n + " : " + quoi); fautes++; };
@@ -28,11 +28,36 @@ for (const f of git("ls-files", "-z").split("\0")) {
   });
 }
 
+// Ce qui ne dit rien de plus que le code, dans un commentaire seul sur sa ligne.
+const VIDES = new Set("le la les l un une des du de d au aux et ou en à a ce cet cette ces son sa ses pour par sur dans est sont qui que the of and to is".split(" "));
+const mots = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").replace(/([a-z\d])([A-Z])/g, "$1 $2").toLowerCase().match(/[a-z]+|\d+/g) || [];
+const FORMES = [
+  [/^\W*([-=*_─═~#])\1{3,}|([-=*_─═~#])\2{5,}/, "séparateur : retire-le"],
+  [/^(arrange|act|assert|given|when|then|préparation|préparer|agir|vérifier|vérification|étape \d+)\s*[:.]?$/i, "étiquette : retire-la"],
+  [/\b(TODO|FIXME|XXX|HACK)\b(?!.*https:\/\/)/, "« à faire » sans lien : fais-le, ou mets le lien de l'issue"],
+  [/\bPR ?#?\d+|\(#\d+\)/, "numéro de PR : garde la contrainte, l'histoire est dans git"],
+  [/^@(param|returns?|throws|type|typedef)\b\s*(\{[^}]*\})?\s*[\w.[\]]*$/, "balise vide : retire-la"],
+  [/^(?:(?:var|let|const|return|throw|await|public|private|static|import|using|if|for|foreach|while)\b.*[;{]|[\w.]+\(.*\);|[\w.]+ [+-]?= .*;|\})$/, "code en commentaire : retire-le, il est dans git"],
+];
+function formes(f, lignes, tous) {
+  for (const [du, au] of tous) {
+    if (au - du + 1 > (du <= 2 ? ENTETE : LIGNES)) dire(f, du, "commentaire de " + (au - du + 1) + " lignes, " + LIGNES + " au plus : garde la contrainte et sa raison");
+    const textes = lignes.slice(du - 1, au).map((l) => l.replace(/^\uFEFF?\s*(?:\/\/+|\/\*+|\*+(?!\/)|<!--|<#|#+)?\s?/, "").replace(/\s*(?:\*\/|-->|#>)\s*$/, "").trim());
+    textes.forEach((t, i) => { for (const [forme, quoi] of FORMES) if (forme.test(t)) dire(f, du + i, quoi); });
+    const dit = mots(textes.join(" ")).filter((m) => !VIDES.has(m)), suivant = new Set(mots(lignes[au] || ""));
+    if (dit.length && dit.length <= 6 && dit.every((m) => suivant.has(m))) dire(f, du, "répète la ligne suivante : retire-le");
+  }
+}
+for (const f of git("ls-files", "-z").split("\0")) {
+  if (f === moi || !debut(f) || /palworld-donnees\.js$/.test(f)) continue;
+  let lignes; try { lignes = readFileSync(depot + "/" + f, "utf8").split(/\r?\n/); } catch { continue; }
+  formes(f, lignes, blocs(f, lignes));
+}
+
 const ECRANS = /^(site\/[^/]+\.html|site\/worker\.js|app\/ui\/index\.html)$/;
 const LITTERAUX = /"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|`((?:[^`\\]|\\.)*)`|(?:^|>)([^<>{}"`]+)(?=<|$)/g;
 const longueurs = (l) => /^\s*(\/\/|\/\*|\*|<!--)/.test(l) ? [] : [...l.matchAll(LITTERAUX)].map((m) => (m[1] ?? m[2] ?? m[3] ?? m[4]).trim())
   .filter((t) => /(\p{L}{2,}[\s,.’']+){6}/u.test(t) && !/[{};<>]|=/.test(t)).map((t) => t.length);
-// Blocs de commentaires d'un fichier : [première ligne, dernière], de 1 à n.
 function blocs(f, lignes) {
   const signe = debut(f), tous = [];
   let fin = "", du = 0;
@@ -45,19 +70,10 @@ function blocs(f, lignes) {
   });
   return tous;
 }
-// Les endroits changés d'un fichier : n, la première ligne ajoutée. Une ligne seulement déplacée ne compte pas.
 function voir(f, endroits, deplacees) {
-  let lignes; try { lignes = readFileSync(depot + "/" + f, "utf8").split(/\r?\n/); } catch { return; }
-  const tous = blocs(f, lignes), signe = debut(f);
-  for (const [du, au] of tous) {
-    let plus = 0;
-    for (const { n, ajouts, retraits } of endroits) {
-      const ici = ajouts.filter((l, i) => n + i >= du && n + i <= au && !deplacees.has(l.trim())).length;
-      if (ici) plus += ici - retraits.filter((l) => signe.test(l)).length;
-    }
-    if (plus > 0 && au - du + 1 > (du <= 2 ? ENTETE : LIGNES)) dire(f, du, "commentaire de " + (au - du + 1) + " lignes, " + LIGNES + " au plus : seulement ce que le code ne dit pas");
-  }
   if (!ECRANS.test(f)) return;
+  let lignes; try { lignes = readFileSync(depot + "/" + f, "utf8").split(/\r?\n/); } catch { return; }
+  const tous = blocs(f, lignes);
   for (const { n, ajouts, retraits } of endroits) {
     const deja = Math.max(TEXTE, ...retraits.flatMap(longueurs));
     ajouts.forEach((l, i) => {

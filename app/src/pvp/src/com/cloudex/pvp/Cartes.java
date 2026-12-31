@@ -10,11 +10,9 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 
-// Les cartes, avec leurs mesures de jeu. Le décor (Decors.java) reçoit un chantier et construit autour :
-// il ne doit rien poser dans l'espace de jeu au-dessus du sol.
+// Le décor (Decors.java) ne doit rien poser dans l'espace de jeu au-dessus du sol.
 final class Cartes {
     static final int SOL = Chantier.SOL;
-    // Demi-taille des grandes arènes : 100 blocs sur 140 ; RING, celle des rings de boxe.
     static final int AX = 50, AZ = 70, RING = 24;
     static final List<Carte> TOUTES = new ArrayList<>();
 
@@ -27,8 +25,6 @@ final class Cartes {
             Carte k = carte(c[0], c[1], Type.BOXE, ch -> Decors.boxe(ch, c[0]));
             k.departZ = 10; k.cercleX = k.cercleZ = RING - 7; k.zoneX = k.zoneZ = RING; k.borneX = RING + 46; k.borneZ = RING + 67; k.dedans = (x, z) -> Math.abs(x) < RING && Math.abs(z) < RING;
         }
-        // Deux tailles de ring : 15 blocs de large, et 11, seulement à un contre un
-        // (Pvp.chercher).
         for (String[] c : new String[][] { { "ponton", "Le Ponton", "7" }, { "fosse", "Fosse Ardente", "7" }, { "mangrove", "La Mangrove", "5" }, { "aiguilles", "Les Aiguilles", "5" } }) {
             int r = Integer.parseInt(c[2]);
             Carte k = carte(c[0], c[1], Type.SUMO, ch -> Decors.sumo(ch, c[0], r));
@@ -37,12 +33,11 @@ final class Cartes {
         for (String[] c : new String[][] { { "albatre", "Pont d’Albâtre" }, { "canaux", "Les Canaux" }, { "marches", "Les Cent Marches" } }) {
             Carte k = carte(c[0], c[1], Type.PONT, ch -> DecorsPont.construire(ch, c[0]));
             k.departZ = 37; k.parRang = 9; k.departY = SOL + 1 + DecorsPont.TERRASSE; k.zoneX = 20; k.zoneZ = 42; k.borneX = 96; k.borneZ = 80; k.yMort = SOL - 8; k.yMin = SOL - 8; k.yMax = SOL + 8;
-            // Un bloc de plus que le trou, d'un côté comme de l'autre : le miroir se fait autour de 0, les blocs autour de 0,5.
+            // Un bloc de plus que le trou : le miroir se fait autour de 0, les blocs autour de 0,5.
             k.but = new Zone(-3, SOL - 12, -31, 3, SOL - .2, -25);
             k.dedans = (x, z) -> Math.abs(x) <= 19 && Math.abs(z) <= 40;
             k.fragile = (x, y, z) -> x == 0 && Math.abs(z) <= DecorsPont.PONT_DEMI;
             if (c[0].equals("marches")) {
-                // Le but en haut de la pyramide, loin derrière ; on part devant lui, face à l'escalier.
                 int h = DecorsPont.SOMMET, r = DecorsPont.RECUL_BUT;
                 k.but = new Zone(-3, SOL + h - 12, -31 - r, 3, SOL + h - .2, -25 - r);
                 k.departZ = 40; k.departY = SOL + 1 + h; k.zoneZ = 56; k.yMax = SOL + h + 6;
@@ -53,21 +48,18 @@ final class Cartes {
             Carte k = carte(c[0], c[1], Type.LITS, ch -> DecorsLits.construire(ch, c[0]));
             k.departZ = 26; k.parRang = 9; k.zoneX = 26; k.zoneZ = 46; k.borneX = 96; k.borneZ = 80; k.yMort = SOL - 8; k.yMin = SOL - 8; k.yMax = SOL + 14; k.litZ = 34;
             k.dedans = (x, z) -> Math.abs(x) <= 25 && Math.abs(z) <= 45;
-            // Le lit et sa protection, et l'allée de bois.
             k.fragile = (x, y, z) -> Math.abs(x) <= 2 && (y > SOL ? Math.abs(z) >= 31 && Math.abs(z) <= 36 : Math.abs(z) <= 18);
         }
         Carte s = carte("lacgele", "Lac Gelé", Type.SPLEEF, DecorsPetites::lacGele);
         s.departZ = 18; s.cercleX = s.cercleZ = 21; s.zoneX = s.zoneZ = 28; s.borneX = 88; s.borneZ = 88; s.yMort = SOL - 5;
         Carte b = carte("boismort", "Bois Mort", Type.BATON, Decors::baton);
-        // Un pont d'un bloc de large, profond de sept : on tombe à côté, on pose contre le flanc et on remonte.
         b.departZ = 12; b.ecart = 1.2; b.parRang = 3; b.cercleX = .1; b.cercleZ = 9; b.zoneX = 14; b.zoneZ = 20; b.borneX = 80; b.borneZ = 80; b.yMort = SOL - 12; b.yMin = SOL - 11; b.yMax = SOL + 6;
         b.dedans = (x, z) -> Math.abs(x) <= 13 && Math.abs(z) <= 19;
         b.departs = (w, ox, oz, equipe, equipes, rang, combien) -> equipes == 2 ? b.depart(w, ox, oz, equipe, rang, combien) : enLigne(w, ox, oz, equipe * combien + rang, equipes * combien, 12);
         Carte e = carte("falaise", "Falaise Rouge", Type.PERLES, Decors::perles);
         e.departZ = 14; e.parRang = 9; e.cercleX = e.cercleZ = 14; e.zoneX = e.zoneZ = 28; e.borneX = 88; e.borneZ = 88; e.yMort = SOL - 12; e.yMax = SOL + 8;
         e.dedans = (x, z) -> Math.abs(x) <= 27 && Math.abs(z) <= 27;
-        // Hikabrain, aux mesures de Funcraft : 39 blocs entre les lits à deux, 47 à quatre ; pont à 64, rien
-        // au-delà de 69, mort à 52. On pose jusque contre les murs, à quatre aussi.
+        // Distances relevées sur Funcraft.
         for (String[] c : new String[][] { { "detroit", "Le Détroit Noir", "21" }, { "fort", "Fort Obsidienne", "25" } }) {
             int lit = Integer.parseInt(c[2]);
             Carte k = carte(c[0], c[1], Type.HIKA, ch -> Decors.hika(ch, c[0], lit));
@@ -86,7 +78,6 @@ final class Cartes {
         n.dedans = (x, z) -> Math.abs(x) <= 46.5 && Math.abs(z) <= 46.5;
         Carte h = carte("manoir", "Le Manoir", Type.MANOIR, Manoir::construire);
         h.zoneX = Manoir.JX + 1; h.zoneZ = Manoir.JZ + 1; h.borneX = h.borneZ = 66; h.yMort = Manoir.CAVE - 6; h.yMax = Manoir.TOIT + 12; h.vue = 9; h.grande = true; h.cachette = Manoir.CACHETTE;
-        // Trois petites, pour jouer à quelques-uns sans se perdre ; le manoir ne sort qu'à neuf (Pvp.chercher).
         h.exemplaires = 1;
         cachette("galion", "Le Galion Fantôme", Galion.CACHETTE, Galion::construire).vue = 11;
         cachette("rio", "Rio Perdu", Rio.CACHETTE, Rio::construire);
@@ -95,13 +86,11 @@ final class Cartes {
         d.zoneX = d.zoneZ = 6; d.borneX = 88; d.borneZ = 80; d.yMort = SOL - 8; d.yMax = DeACoudre.planche(DeACoudre.ETAGES - 1) + 4; d.vue = 14;
         Carte p = carte("poudriere", "La Poudrière", Type.TAG, Poudriere::construire);
         p.cercleX = p.cercleZ = 5.5; p.departZ = 5.5; p.zoneX = p.zoneZ = 34; p.borneX = p.borneZ = 78; p.yMort = SOL - 3; p.yMax = SOL + 14; p.vue = 26;
-        // Dropper : les neuf puits sur la même carte, chaque partie en tire cinq.
         Carte g = carte("gouffres", "Les Neuf Gouffres", Type.DROPPER, Puits::construire);
         g.exemplaires = 1; g.zoneX = g.zoneZ = 1; g.borneX = g.borneZ = Puits.ECART + 30; g.yMort = g.yVue = 2; g.yMax = 250; g.vue = 100; g.grande = true; g.fin = true;
         Carte x = carte("bal", "Le Bal des Corsaires", Type.BAL, DecorsBal::construire);
         x.cercleX = x.cercleZ = 9; x.zoneX = x.zoneZ = 41; x.borneX = 92; x.borneZ = 92; x.yMort = SOL - 9; x.yMax = SOL + 16; x.vue = 15;
-        x.dedans = (dx, dz) -> Math.max(Math.abs(dx - .5), Math.abs(dz - .5)) < PixelParty.GALERIE;   // une perle ne mène pas sur la galerie
-        // Deathrun : la carte garde son parcours, que lisent la construction et la partie.
+        x.dedans = (dx, dz) -> Math.max(Math.abs(dx - .5), Math.abs(dz - .5)) < PixelParty.GALERIE;
         deathrun("idole", "Temple de l’Idole", Idole.piste(), Idole::construire);
         deathrun("cimes", "Les Cimes Gelées", Cimes.piste(), Cimes::construire).zoneZ = 72;   // les boules de neige partent de haut
         deathrun("horloge", "La Tour de l’Horloge", Horloge.piste(), Horloge::construire).yMax = 175;
@@ -119,7 +108,6 @@ final class Cartes {
         return k;
     }
 
-    // À plus de deux camps sur un pont : répartis d'un bout à l'autre, tournés vers le milieu.
     static Location enLigne(World w, int ox, int oz, int n, int total, double bout) {
         double z = -bout + 2 * bout * n / (total - 1);
         return new Location(w, ox + .5, SOL + 1, oz + z + .5, z > 0 ? 180 : 0, 0);
@@ -134,7 +122,6 @@ final class Cartes {
         k.dedans = (x, z) -> Decors.forme(x, z) < 1.0;
     }
 
-    // Lits et leur protection : du jeu, pas du décor. Tête au fond, deux couches (planches, laine).
     static void lit(Chantier c, int camp, int litZ, boolean protege) {
         int s = camp == 0 ? -1 : 1, y = SOL + 1, laine = camp == 0 ? 14 : 11;
         if (protege) for (int x = -2; x <= 2; x++) for (int h = 0; h <= 2; h++) for (int z = litZ - 3; z <= litZ + 2; z++) {

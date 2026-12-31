@@ -7,10 +7,9 @@ import org.bukkit.Sound;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 
-// Les portes cachées de la carte, dans une partie : un clic droit dessus, d'un côté ou de l'autre, les ouvre un
-// instant. Pour tous les modes qui s'y jouent : appeler clic() et tic(), rien d'autre.
+// Un mode qui s'en sert appelle clic() et tic(), rien d'autre.
 final class Passages {
-    static final int DUREE = 60;   // tics d'ouverture
+    static final int DUREE = 60;
 
     private static final class Porte { final int[] id = new int[2]; final byte[] data = new byte[2]; int reste; }
 
@@ -21,7 +20,6 @@ final class Passages {
 
     private Block bloc(Cachette.Passage p, int h) { return c.terrain.monde.getBlockAt(c.terrain.ox + p.x(), p.y() + h, c.terrain.oz + p.z()); }
 
-    // Vrai si ce bloc était une porte cachée.
     boolean clic(Block b) {
         if (b == null) return false;
         for (Cachette.Passage p : c.terrain.carte.cachette.passages) {
@@ -37,7 +35,6 @@ final class Passages {
         return false;
     }
 
-    // Une porte ne se referme jamais sur quelqu'un.
     void tic() {
         ouvertes.entrySet().removeIf(e -> {
             Cachette.Passage p = e.getKey();

@@ -9,13 +9,11 @@ import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Material;
 
-// La carte du Skywars : un galion brisé au milieu, huit îlots autour. L'îlot n est à n huitièmes de tour
-// depuis z négatif. À deux ou à quatre, on n'apparaît que sur les îlots pairs, tous pareils.
+// L'îlot n est à n huitièmes de tour depuis z négatif ; à deux ou à quatre, on n'apparaît que sur les pairs, tous pareils.
 final class Naufrage {
     static final int ILES = 8, RAYON = 38;
-    // La cage du départ est au-dessus de l'îlot : son plancher à CAGE.
     static final int CAGE = SOL + 13;
-    static final int[] TEINTES = { 14, 11, 5, 4, 3, 2, 1, 0 };   // la couleur de chaque îlot (laine, argile)
+    static final int[] TEINTES = { 14, 11, 5, 4, 3, 2, 1, 0 };
 
     // ile : 0 à 7, ou -1 pour le galion, mieux garni. face : la donnée du bloc (2 à 5).
     record Coffre(int x, int y, int z, int face, int ile) { }
@@ -29,7 +27,7 @@ final class Naufrage {
     static int ix(int n, int u, int v) { return cx(n) + switch (n / 2) { case 0 -> u; case 1 -> -v; case 2 -> -u; default -> v; }; }
     static int iz(int n, int u, int v) { return cz(n) + switch (n / 2) { case 0 -> v; case 1 -> u; case 2 -> -v; default -> -u; }; }
 
-    // Façade d'un coffre tourné vers le milieu, dans ce repère : sud, ouest, nord, est.
+    // Sud, ouest, nord, est.
     private static final int[] FACES = { 3, 4, 2, 5 };
 
     static {
@@ -48,8 +46,6 @@ final class Naufrage {
         loin(c);
     }
 
-    // ---------- les îlots ----------
-
     static void ilot(Chantier c, int n) {
         int x0 = cx(n), z0 = cz(n);
         c.racine(x0, SOL - 1, z0, 5.6, 13, TERRE, PIERRE);
@@ -58,7 +54,6 @@ final class Naufrage {
         lianes(c, x0, z0, 6);
         B voile = laine(TEINTES[n]);
         if (n % 2 == 0) {
-            // Le campement : une voile tendue en tente, un palmier, un feu éteint.
             for (int v = -5; v <= -1; v++) for (int k = 0; k < 3; k++) { B b = v % 2 == 0 ? laine(0) : voile; pose(c, n, 2 + k, SOL + 1 + k, v, b); pose(c, n, 6 - k, SOL + 1 + k, v, b); }
             for (int v = -5; v <= -1; v++) pose(c, n, 4, SOL + 4, v, SAPIN);
             for (int k = 1; k < 4; k++) pose(c, n, 4, SOL + k, -5, k == 3 ? voile : laine(0));
@@ -67,7 +62,6 @@ final class Naufrage {
             pose(c, n, 3, SOL, 3, de(Material.NETHERRACK)); pose(c, n, 3, SOL + 1, 3, de(Material.FENCE)); pose(c, n, 3, SOL + 2, 3, LUEUR);
             pose(c, n, -5, SOL + 1, 1, de(Material.LOG, 1)); pose(c, n, -5, SOL + 1, 0, PAILLE); pose(c, n, -5, SOL + 2, 1, de(Material.LOG, 1));
         } else {
-            // La chaloupe échouée, sa voile en travers.
             for (int u = -5; u <= 5; u++) { int l = Math.abs(u) == 5 ? 0 : Math.abs(u) == 4 ? 1 : 2;
                 for (int j = -l; j <= l; j++) { boolean bord = Math.abs(j) == l || Math.abs(u) == 5; pose(c, n, u, SOL + 1, -3 + j, SAPIN); if (bord && !(j == l && (u == 0 || u == 1))) pose(c, n, u, SOL + 2, -3 + j, u % 2 == 0 ? CHENE_NOIR : SAPIN); } }
             for (int k = 2; k < 11; k++) pose(c, n, -1, SOL + k, -3, de(Material.LOG, 1));
@@ -81,19 +75,15 @@ final class Naufrage {
 
     private static void pose(Chantier c, int n, int u, int y, int v, B b) { c.bloc(ix(n, u, v), y, iz(n, u, v), b); }
 
-    // Un caillou à mi-chemin du milieu, pour souffler en traversant.
     static void rocher(Chantier c, int n) {
         int x = (int) Math.round(cx(n) * .64), z = (int) Math.round(cz(n) * .64);
         c.disque(x, SOL, z, 2.3, (a, b, d) -> d > 1.5 ? de(Material.MOSSY_COBBLESTONE) : HERBE);
         c.racine(x, SOL - 1, z, 1.7, 6, PAVE, PIERRE);
     }
 
-    // Des feuillages qui pendent sous le bord.
     private static void lianes(Chantier c, int x0, int z0, double r) {
         for (int k = 0; k < 14; k++) { double a = k * Math.PI / 7 + c.hasard.nextDouble() * .3; int x = x0 + (int) Math.round(Math.cos(a) * r), z = z0 + (int) Math.round(Math.sin(a) * r); if (c.vide(x, SOL, z)) continue; for (int i = 1; i <= 1 + c.hasard.nextInt(5); i++) if (c.vide(x, SOL - i, z)) c.bloc(x, SOL - i, z, Material.LEAVES, 3 | 4); }
     }
-
-    // ---------- l'île du milieu ----------
 
     static void milieu(Chantier c) {
         c.racine(0, SOL - 1, 0, 14.5, 24, TERRE, PIERRE);
@@ -104,8 +94,6 @@ final class Naufrage {
         for (int k = 0; k < 50; k++) { int x = c.hasard.nextInt(27) - 13, z = c.hasard.nextInt(27) - 13; if (c.vide(x, SOL + 1, z) && c.id(x, SOL, z) == Material.GRASS.getId()) c.bloc(x, SOL + 1, z, Material.LONG_GRASS, k % 4 == 0 ? 2 : 1); }
     }
 
-    // Le galion, le long de x : la poupe d'un côté, la proue cabrée de l'autre, et la brèche entre les deux, par
-    // où l'on entre dans les cales.
     static void galion(Chantier c) {
         for (int i = -18; i <= 19; i++) {
             boolean poupe = i <= -3, proue = i >= 5;
@@ -120,7 +108,6 @@ final class Naufrage {
                     boolean flanc = Math.abs(j) == l || i == -18 || h == 0, pont = h == haut || cabine && h == 6 || h == 1, garde = h == haut + 1;
                     if (garde && !(Math.abs(j) == l || i == -18)) continue;
                     if (!flanc && !pont && !(i == -10 && h > 6)) continue;
-                    // Bois arraché près de la brèche, planches manquantes ailleurs.
                     double u = Chantier.alea(77, i * 31 + h, j * 17 + h * 5);
                     if (h > 1 && u < (bordure == 0 ? .65 : bordure == 1 ? .35 : bordure == 2 ? .15 : flanc && !garde && i != -18 ? .05 : 0)) continue;
                     B b = garde ? de(Material.DARK_OAK_FENCE) : pont && !flanc ? (h == 1 ? SAPIN : PLANCHE) : h == haut || h == 6 ? CHENE_NOIR : h == 4 ? ACACIA : h < 2 ? CHENE_NOIR : SAPIN;
@@ -130,24 +117,18 @@ final class Naufrage {
                 }
             }
         }
-        // La porte de la cabine, l'escalier de la cale, l'échelle du gaillard.
         for (int h = 7; h < 10; h++) for (int j = -1; j <= 1; j++) c.bloc(-10, SOL + h, j, Chantier.AIR);
         for (int k = 0; k < 5; k++) { for (int h = 2 + k; h < 7; h++) c.bloc(-4 - k, SOL + h, 3, Chantier.AIR); c.bloc(-4 - k, SOL + 2 + k, 3, de(Material.DARK_OAK_STAIRS, 1)); for (int h = 2; h < 2 + k; h++) c.bloc(-4 - k, SOL + h, 3, CHENE_NOIR); }
         for (int h = 7; h <= 11; h++) { c.bloc(-10, SOL + h, -3, CHENE_NOIR); c.bloc(-9, SOL + h, -3, Material.LADDER, 5); }
         c.bloc(-10, SOL + 12, -3, Chantier.AIR);
-        // Dans la proue relevée, un plancher en pente douce mène au coffre.
         for (int i = 3; i <= 5; i++) for (int j = -2; j <= 2; j++) if (Chantier.alea(5, i, j) > .2) c.bloc(i, SOL + 1, j, SAPIN);
-        // Les membrures restées debout dans la brèche.
         for (int i : new int[] { -1, 2 }) for (int s = -1; s <= 1; s += 2) for (int h = 0; h < (i + s) % 3 + 6; h++) c.bloc(i, SOL + h, s * (h < 2 ? 4 : 5), Material.LOG_2, 1);
         for (int i = -2; i <= 4; i++) c.bloc(i, SOL, 0, Material.LOG_2, 5);
-        // Le trésor répandu.
         for (int[] o : new int[][] { { -12, 2, 2 }, { -13, 2, 2 }, { -13, 3, 2 }, { -13, 2, 3 }, { -15, 2, -2 }, { 9, 4, 1 }, { 9, 4, 2 }, { 0, 1, -2 }, { 1, 1, 2 } }) c.bloc(o[0], SOL + o[1], o[2], OR);
         for (int[] o : new int[][] { { -7, 5, -3 }, { -15, 9, -3 }, { -15, 9, 3 }, { 8, 6, -2 } }) c.bloc(o[0], SOL + o[1], o[2], LUEUR);
         for (int s = -1; s <= 1; s += 2) { c.bloc(-18, SOL + 13, s * 4, LUEUR); c.bloc(-18, SOL + 14, s * 4, CHENE_NOIR); }
-        // Le grand mât, cassé, est tombé vers la plage ; sa voile traîne avec lui.
         for (int h = 6; h < 15; h++) c.bloc(-6, SOL + h, 0, Material.LOG, 1);
         for (int k = 0; k <= 16; k++) { int x = -6 + k * 2 / 5, y = SOL + 13 - k * 12 / 16, z = -1 - k; c.bloc(x, y, z, Material.LOG, 9); if (k > 4 && k < 14) for (int j = -4; j <= 4; j++) if (Math.abs(j) > 0 && Chantier.alea(9, k, j) > .18) c.bloc(x + j, Math.max(SOL + 1, y - Math.abs(j) / 2), z, laine(Math.floorMod(k, 4) < 2 ? 0 : 14)); }
-        // Le mât de misaine tient encore, avec sa hune et ce qui reste de voile.
         for (int h = 8; h < 30; h++) c.bloc(9, SOL + h, 0, Material.LOG, 1);
         for (int j = -8; j <= 8; j++) { c.bloc(9, SOL + 23, j, SAPIN); if (Math.abs(j) < 7) c.bloc(9, SOL + 13, j, SAPIN); }
         for (int h = 13; h < 23; h++) for (int j = -7; j <= 7; j++) {
@@ -158,15 +139,11 @@ final class Naufrage {
         c.disque(9, SOL + 26, 0, 2.4, SAPIN); c.anneau(9, SOL + 27, 0, 1.8, 2.6, CHENE_NOIR);
         for (int i = 1; i <= 6; i++) for (int k = 0; k < 3; k++) c.bloc(9 - i, SOL + 30 - k - (i % 4 < 2 ? 0 : 1), 0, laine((i / 2 + k) % 2 == 0 ? 15 : 0));
         c.bloc(9, SOL + 30, 0, Material.LOG, 1);
-        // Le beaupré.
         for (int k = 0; k < 10; k++) c.bloc(18 + k, SOL + 11 + k / 2, 0, Material.LOG, k % 2 == 0 ? 5 : 1);
-        // L'ancre pend au bout de sa chaîne, sous le bord de l'île.
         for (int h = 6; h > -16; h--) c.bloc(16, SOL + h, 6, Material.IRON_FENCE);
         for (int h = -22; h <= -16; h++) c.bloc(16, SOL + h, 6, CHARBON);
         for (int u = -3; u <= 3; u++) { c.bloc(16, SOL - 22 + (Math.abs(u) + 1) / 2, 6 + u, CHARBON); if (Math.abs(u) < 3) c.bloc(16, SOL - 17, 6 + u, CHENE_NOIR); }
     }
-
-    // ---------- le lointain, hors de portée ----------
 
     static void nuages(Chantier c) {
         for (int k = 0; k < 46; k++) {

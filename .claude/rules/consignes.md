@@ -7,33 +7,24 @@ paths:
   - ".claude/**/*.md"
 ---
 
-# Écrire une consigne
+# Écrire une consigne ou un commentaire
 
-Tout ce qui est chargé à chaque session coûte un peu d'attention sur chaque tâche. N'écrire que ce
-que l'agent ne trouverait pas en lisant le code, ou mettrait du temps à retrouver :
+Un texte reste s'il empêche une erreur qu'un agent ferait en lisant le code :
 
-- un piège (service externe, plateforme, code qui semble mort mais ne l'est pas) ;
-- une décision qui n'est pas dans le dépôt (un choix, ce qui a été essayé et écarté, avec la
-  raison en une demi-phrase) ;
-- les commandes, et comment vérifier son travail ;
-- ce qu'il ne faut jamais faire, et pourquoi.
+- un piège : service externe, plateforme, ordre obligatoire, code qui semble mort ou faux mais ne l'est pas ;
+- une protection des données, de la production ou de la sécurité, et ce qui exige l'accord de l'admin ;
+- une commande ou une vérification introuvable dans le dépôt.
 
-Ne pas écrire :
+Le reste ne s'écrit pas : ce que le code, un nom, un test ou un script `verif-*` dit déjà, ce qu'un agent fait de
+lui-même, un récit, une date, une PR, qui l'a demandé, un goût, un doublon, de l'insistance. Un interdit grave (secrets, monde,
+publication) garde sa phrase même s'il est vérifié.
 
-- ce que fait le code, ni la liste de ses fichiers, champs, constantes ou délais : le code fait foi,
-  un chemin suffit ;
-- qui a demandé quoi ni quand, une citation, une ligne par remarque reçue : écrire la règle générale ;
-- le récit d'un incident ou d'une PR : garder la règle qu'il a laissée, l'historique est dans git ;
-- un « depuis le … » ajouté à la suite d'un passage : réécrire le passage quand la décision change ;
-- la même règle dans deux fichiers : un seul l'écrit, l'autre y renvoie ;
-- une règle qu'un banc ou un script vérifie déjà : au plus son nom en renvoi. Exception : un interdit
-  grave (secrets, monde, publication) garde une phrase simple ;
-- une suite d'étapes que l'agent trouverait seul, ou une consigne de ton générale ;
-- de l'insistance (majuscules, gras, IMPORTANT).
+Forme : la contrainte, au présent, avec sa raison en une demi-phrase, 4 lignes au plus. Une règle change : réécrire le passage, ne pas
+empiler.
 
-Où la mettre : `AGENTS.md` racine pour ce qui vaut partout ; `AGENTS.md`
-d'un dossier, avec un `CLAUDE.md` voisin qui ne contient que `@AGENTS.md`, pour ce qui ne vaut que
-là (il se charge aussi pour ses sous-dossiers) ; une règle d'ici, avec `paths:`, pour des fichiers épars, citée dans le
-tableau de la racine. Avant tout ça, si la règle peut se vérifier : un script de `app/src/tests/`, lancé par
-`verifier.sh`, donc par la CI. `verif-consignes.mjs` vérifie la taille de ces fichiers, leur
-`CLAUDE.md` voisin et que les chemins cités existent.
+Où :
+
+- vérifiable : un script de `app/src/tests/`, lancé par `verifier.sh`, donc par la CI ;
+- partout : `AGENTS.md` racine ;
+- un dossier : son `AGENTS.md`, avec un `CLAUDE.md` voisin (`@AGENTS.md`) ;
+- fichiers épars : une règle d'ici avec `paths:`, citée dans le tableau de la racine.

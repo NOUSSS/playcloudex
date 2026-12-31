@@ -35,8 +35,6 @@ l'état écrit par le neuf : on revient en arrière en pleine partie.
 - `morts.json` se met à jour avant chaque ménage. Les morts d'une partie abandonnée par un retour restent.
 - `<id>/releves` (compteurs des joueurs, un par jour de jeu), `blocs`, `presences`, `journal` : jamais effacés ni servis tels quels (`semaine.js` : des sommes). Formats :
   `releverJours`, `blocs.js`, `noterPresents`, `Journal.java`.
-- Carte : un chunk pré-généré que personne n'a vu n'est pas dessiné (`filtrePregen`) ; ni villages
-  ni portails trouvés tout seuls, seulement les repères ajoutés.
 - `carte.wasm` (dessin de la carte) vient de `carte/construire.sh` : le commiter dans la même PR. Il ne relit que ses propres PNG : si leur format ou le dessin change, changer aussi `tuiles/v2` (`cleTuile`)
   et le numéro au début de l'empreinte des vues, puis redemander les images une fois en ligne.
 - Le coffre de l'Ender n'est jamais lu.
@@ -53,8 +51,7 @@ l'état écrit par le neuf : on revient en arrière en pleine partie.
 
 # Worker `cloudex-mcp` (MCP de Cloudex)
 
-- À part de `cloudex-serveurs` (`mcp.js`, `deployer-mcp.ps1`) : il lit le R2 et le
-  Coordinateur sans y écrire. Outils dans `mcp-outils.js`.
+- À part de `cloudex-serveurs` (`mcp.js`) : il lit le R2 et le Coordinateur sans jamais y écrire.
 - Direct et construction : `/ia` du Coordinateur vérifie « Autoriser l'IA » (l'admin lit sans), parle à `Ia.java`.
 - Comptes : phrase de 4 mots (`mcp-mots.js`), rangée en empreinte HMAC avec le secret `POIVRE`, comme
   les codes des serveurs. Ne jamais changer `POIVRE` ni retirer un mot de `mcp-mots.js` : toutes les

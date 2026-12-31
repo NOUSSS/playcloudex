@@ -30,15 +30,9 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.util.CachedServerIcon;
 
-// Réglages changés pendant que le serveur tourne. L'appli tape « cloudex-reglages <numéro> <JSON en base64> »
-// dans la console ; le plugin applique et écrit plugins/Cloudex/reglages.json : { numero, refuses, valeurs },
-// réécrit aussi quand un réglage change en jeu.
-//
-// Paper garde des règles de jeu par dimension, et /gamerule ne change que celle d'où elle est tapée : un
-// réglage de l'appli est mis dans les trois.
-//
-// Mode de jeu : Minecraft laisse le sien à qui est déjà venu. Ici, chacun passe au nouveau mode du serveur
-// s'il était encore à l'ancien ; un mode donné à la main (/gamemode) reste.
+// L'appli tape « cloudex-reglages <numéro> <JSON en base64> » ; le plugin écrit plugins/Cloudex/reglages.json :
+// { numero, refuses, valeurs }. /gamerule ne change que la dimension d'où elle est tapée : un réglage va dans les trois.
+// Mode de jeu : qui était encore à l'ancien passe au nouveau ; un mode donné à la main (/gamemode) reste.
 final class Reglages implements CommandExecutor, Listener {
     static final Map<String, GameRule<Boolean>> REGLES = Map.of(
         "pvp", GameRules.PVP, "garderInventaire", GameRules.KEEP_INVENTORY, "monstres", GameRules.SPAWN_MONSTERS,
@@ -50,7 +44,7 @@ final class Reglages implements CommandExecutor, Listener {
     long numero;
     JsonArray refuses = new JsonArray();
     String ecrit;
-    CachedServerIcon logo;      // logo changé depuis le démarrage ; Paper ne relit pas server-icon.png
+    CachedServerIcon logo;      // Paper ne relit pas server-icon.png
     boolean logoChange;
     final NamespacedKey modeVu;
 
@@ -63,7 +57,7 @@ final class Reglages implements CommandExecutor, Listener {
     void demarrer() {
         plugin.getCommand("cloudex-reglages").setExecutor(this);
         serveur.getPluginManager().registerEvents(this, plugin);
-        fichier().toFile().delete();   // celui de la partie d'avant
+        fichier().toFile().delete();
         var monde = serveur.getWorlds().get(0).getPersistentDataContainer();
         if (!monde.has(modeVu)) monde.set(modeVu, PersistentDataType.STRING, serveur.getDefaultGameMode().name());
         serveur.getScheduler().runTaskTimer(plugin, this::ecrire, 1L, 100L);
@@ -105,7 +99,6 @@ final class Reglages implements CommandExecutor, Listener {
             case "distanceVue" -> { for (World m : serveur.getWorlds()) m.setViewDistance(v.getAsInt()); }
             case "distanceSimulation" -> { for (World m : serveur.getWorlds()) m.setSimulationDistance(v.getAsInt()); }
             case "sommeil" -> { for (World m : serveur.getWorlds()) m.setGameRule(GameRules.PLAYERS_SLEEPING_PERCENTAGE, v.getAsInt()); }
-            // L'appli vient d'écrire (ou de retirer) server-icon.png dans le dossier du serveur.
             case "logo" -> {
                 File f = new File("server-icon.png");
                 logo = f.exists() ? serveur.loadServerIcon(f) : null;
@@ -135,7 +128,7 @@ final class Reglages implements CommandExecutor, Listener {
 
     void ecrire() {
         World m = serveur.getWorlds().get(0);
-        serveur.getOnlinePlayers().forEach(this::suivreMode);   // changé dans l'appli ou par /defaultgamemode
+        serveur.getOnlinePlayers().forEach(this::suivreMode);
         JsonObject v = new JsonObject();
         v.addProperty("description", serveur.getMotd());
         v.addProperty("difficulte", m.getDifficulty().name().toLowerCase(Locale.ROOT));

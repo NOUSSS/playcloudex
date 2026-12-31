@@ -1,6 +1,3 @@
-// Ordres du site pour les joueurs d'un serveur (voir Canal.cs) : la liste, expulser, bannir, nommer opérateur. Il tourne ici :
-// par sa console, vérifié dans ses fichiers avant de dire que c'est fait. Éteint : dans les listes du monde gardé au cloud.
-
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -12,10 +9,9 @@ using System.Threading.Tasks;
 
 namespace Cloudex
 {
-    // Ce que Minecraft note de ses joueurs, dans le dossier du serveur. Même forme de la 1.8 à la 26.
     static class ListesMinecraft
     {
-        // Un nom que la console prend pour un seul joueur : ni sélecteur (@a), ni espace, ni guillemet.
+        // Ni sélecteur (@a), ni espace, ni guillemet : un seul joueur pour la console.
         public static readonly Regex NomPossible = new Regex(@"^[^\s@""'\\\x00-\x1f\x7f]{1,32}\z");
         // La console prend un UUID pour un joueur : bannir par UUID bannirait quelqu'un qui n'existe pas.
         static readonly Regex Uuid = new Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", RegexOptions.IgnoreCase);
@@ -60,7 +56,7 @@ namespace Cloudex
 
         static readonly Regex NiveauOp = new Regex(@"^\s*op-permission-level\s*=\s*([1-4])\s*$", RegexOptions.Multiline);
 
-        // Ce que la commande du jeu écrirait, serveur éteint : { fichier, contenu }. Vide : c'était déjà fait.
+        // Vide : c'était déjà fait.
         public static Dictionary<string, byte[]> Changer(Func<string, byte[]> lire, string action, string nom, string id, string motif)
         {
             bool ban = action == "bannir" || action == "debannir", ajouter = action == "bannir" || action == "operateur";
@@ -278,8 +274,7 @@ namespace Cloudex
             throw new OrdreRefuse("Le serveur n'a pas pris ce changement. La console dit pourquoi.");
         }
 
-        // La garde à l'entrée (Worker) tient sa propre liste : elle suit le bannissement. Rend les pseudos de ceux qui jouent sur
-        // la même connexion que le banni (elle reste ouverte pour eux), ou null.
+        // Rend les pseudos de ceux qui jouent sur la même connexion que le banni (elle reste ouverte pour eux), ou null.
         async Task<object> PrevenirGarde(string nom, string decision)
         {
             var s = actuel;
@@ -334,7 +329,6 @@ namespace Cloudex
             if (!await SanctionPalworld(verbe, id, nom, motif)) throw new OrdreRefuse("Le serveur a refusé. Réessaie dans un instant.");
         }
 
-        // Expulser, bannir ou débannir, depuis le site ou la console. Un bannissement est noté dans le monde.
         async Task<bool> SanctionPalworld(string verbe, string id, string nom, string motif)
         {
             var api = apiPalworld;
@@ -360,8 +354,7 @@ namespace Cloudex
         }
     }
 
-    // Le serveur dédié garde ses bannis sur le PC de l'hôte (SaveGames\banlist.txt, une ligne « identifiant,UID »), pour tous ses
-    // mondes. Cette liste-ci voyage avec le monde et la remplace à chaque lancement.
+    // Le serveur dédié garde ses bannis sur le PC de l'hôte ; cette liste, avec le monde, les remplace à chaque lancement.
     static class BannisPalworld
     {
         public const string Fichier = "cloudex-bannis.json";
@@ -378,7 +371,6 @@ namespace Cloudex
                 : Json.Dicos(Json.Serialiseur.DeserializeObject(Encoding.UTF8.GetString(contenu).TrimStart('\uFEFF')) as Dictionary<string, object>, "bannis").Where(b => !string.IsNullOrEmpty(Json.Texte(b, "id"))).ToList();
         }
 
-        // Serveur éteint : { fichier, contenu } sans lui. Vide : il n'était pas banni.
         public static Dictionary<string, byte[]> Debannir(byte[] contenu, string id, string temp)
         {
             var faits = new Dictionary<string, byte[]>();
@@ -415,7 +407,6 @@ namespace Cloudex
             return File.Exists(f) ? Json.Textes(Json.Lire(f), "debannis") : new List<string>();
         }
 
-        // nom null : débanni.
         public static void Noter(string dossier, string id, string nom, string motif)
         {
             var debannis = Debannis(dossier).Where(x => x != id).ToList();
@@ -430,8 +421,8 @@ namespace Cloudex
             Json.Ecrire(Path.Combine(dossier, Fichier), new Dictionary<string, object> { { "bannis", bannis }, { "debannis", debannis } });
         }
 
-        // Avant de lancer le serveur. Chaque hôte ajoute au monde les bannis que son PC avait d'avant, une seule fois : verse le note
-        // sur ce PC (hors du monde, qui voyage). dejaHeberge : ce monde a déjà tourné ici, sa liste fait foi. Rend combien sont nouveaux.
+        // Chaque hôte ajoute au monde les bannis que son PC avait d'avant, une seule fois (noté hors du monde, qui voyage).
+        // dejaHeberge : ce monde a déjà tourné ici, sa liste fait foi.
         public static int Poser(string dossier, string verse, bool dejaHeberge)
         {
             var bannis = Lire(dossier);

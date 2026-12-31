@@ -12,7 +12,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 
-// La fin d'un combat : bilans, ELO, résumé dans le chat, inventaires à regarder et de quoi rejouer.
 final class Resultats {
     final Pvp pvp;
     final Map<Integer, Combat> gardes = new LinkedHashMap<>() {
@@ -53,7 +52,6 @@ final class Resultats {
             }
             Combat.Combattant m = c.membre(j);
             if (c.classe && g != null) {
-                // À deux, les deux ELO ; à plus, le sien.
                 if (c.combattants.size() == 2) { Combat.Combattant x = g.membres.get(0), y = c.equipes.get(1 - g.n).membres.get(0); j.sendMessage("  §7ELO §8» §a" + x.nom + " " + elo(x) + " §8· §c" + y.nom + " " + elo(y)); }
                 else if (m != null) j.sendMessage("  §7Ton ELO §8» " + (m.equipe == g ? "§a" : "§c") + elo(m));
                 if (m != null) j.sendMessage("  §7Ton ELO global §8» " + (m.equipe == g ? "§a" : "§c") + ecart(m.globalAvant, m.globalApres));
@@ -77,7 +75,6 @@ final class Resultats {
         }
     }
 
-    // Combat libre : tués et morts comptent, pas de victoire.
     void quitterLibre(Combat c, Combat.Combattant m, String fin) {
         if (m.tues == 0 && m.morts == 0 && m.coups == 0) return;
         Fiche f = pvp.fiche(m.id, m.nom);
@@ -113,7 +110,6 @@ final class Resultats {
 
     static String ecart(int avant, int apres) { return apres + " (" + (apres < avant ? "" : "+") + (apres - avant) + ")"; }
 
-    // L'inventaire d'un combattant à la fin du combat, dans un coffre.
     void montrer(Player j, int id, String nom) {
         Combat c = gardes.get(id);
         Combat.Combattant m = c == null ? null : c.combattants.values().stream().filter(x -> x.nom.equalsIgnoreCase(nom)).findFirst().orElse(null);

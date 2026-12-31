@@ -43,13 +43,11 @@ def section(s, titre, fin="card mt-3"):
     return s[i: j if j > 0 else i + 20000]
 
 def valeurs(s):
-    # Blocs « clé / valeur » des cartes Stats, Movement et Others.
     r = {}
     for m in re.finditer(r'border-bottom">\s*<div>(.*?)</div>(.*?)<div>([^<]*)</div>\s*</div>', s, re.S):
         r.setdefault(texte(m.group(1)), texte(m.group(3)))   # la 1re valeur : stats de base (pas celles du niveau 80)
     return r
 
-# ---------- pals
 liste = page("Pals")
 pals_ids = []
 noms_pals = {}
@@ -84,7 +82,6 @@ for pid, href in pals_ids:
         "passifs": [texte(x) for x in re.findall(r'>([^<>]+)</div>\s*<img class="pe-2 py-1 passive_img_rank"', s)],
     }
 
-# ---------- élevage
 ferme = page("Breeding_Farm")
 # Les titres « Breed Combi » et « Breed Unique » sont aussi dans le sommaire en haut : prendre les derniers.
 def tableau(titre, fin):
@@ -96,7 +93,6 @@ for tr in re.findall(r"<tr>(.*?)</tr>", tableau("Breed Unique /", "</table>"), r
     ids = re.findall(r'data-pal-id="([^"]+)"', tr)
     if len(ids) == 3: uniques.append(ids)
 
-# ---------- comment obtenir un objet (sections de sa page)
 def carte_section(s, titre):
     """Lignes du tableau d'une carte « titre » de la page (pas les menus, qui ont les mêmes mots)."""
     m = re.search(r'card-title[^>]*>\s*' + re.escape(titre), s)
@@ -117,7 +113,6 @@ def categorie_boutique(nom):
         if k in nom: return c
     return "Marchand (" + nom + ")" if not re.search(r"[_0-9]", nom) else "Marchand"
 
-# ---------- objets
 items = page("Items")
 objets_liens, fiches = [], {}
 for m in re.finditer(r'<a data-hover="[^"]*" href="([^"]+)"><img[^>]*src="[^"]*/([A-Za-z0-9_]+)\.webp"[^>]*bg_rarity(\d)[^>]*/></a></div><div class="flex-grow-1 mx-2"><a class="itemname"[^>]*>(.*?)</a><div>(.*?)</div>', items, re.S):
@@ -151,9 +146,7 @@ for href in objets_liens:
         t = re.search(r"Technologies Lv\. (\d+)", premiere)
         if t: o["tech"] = int(t.group(1))
     if not o.get("materiaux"): o.pop("materiaux", None); o.pop("ateliers", None); o.pop("atIc", None); o.pop("fait", None); o.pop("tech", None)
-    # Description du jeu sans la phrase « Fabrication possible à : … » (la fiche le dit déjà).
     o["desc"] = re.sub(r"\s*Fabrication possible à\s*:.*$", "", o.get("desc", "")).strip()
-    # Comment l'obtenir : pals qui le lâchent (Alpha, tours, raids compris), coffres, marchands, carte.
     ob = {}
     pals_d, raids = [], []
     for row in carte_section(s, "Dropped By"):

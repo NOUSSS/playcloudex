@@ -16,35 +16,33 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Vector;
 
-// Deathrun d'après celui de The Hive, mais sans personne pour déclencher les pièges : ils partent tout seuls,
-// au même moment pour tous. Un mort repart de sa dernière étape ; qui arrive vole en fantôme jusqu'au podium.
 final class Deathrun extends Jeu {
-    static final int REPOS = 40;                    // tics entre la dernière arrivée et le podium
-    static final int CEDE = 9, REVIENT = 70;        // tics : une dalle tient sous les pas, puis manque
-    static final int BOND = 15 * 20;                // tics entre deux bonds
-    static final double SOUFFLE = 2.6;              // rayon d'une mine
-    static final int PRES = 60;                     // au-delà, un piège que personne ne voit ne bouge pas
+    static final int REPOS = 40;
+    static final int CEDE = 9, REVIENT = 70;
+    static final int BOND = 15 * 20;
+    static final double SOUFFLE = 2.6;
+    static final int PRES = 60;
 
     static final class Coureur {
-        int etape; double avance;                   // étape en cours, distance faite depuis son portail
-        long arrive = -1;                           // temps de course, en ms
-        int bond, message;                          // tics de la course : prochain bond, fin du mot affiché
+        int etape; double avance;
+        long arrive = -1;
+        int bond, message;
         String mot;
-        ItemStack tete;                             // pour le podium, s'il est parti
+        ItemStack tete;
     }
 
     final Piste p;
     final Map<UUID, Coureur> coureurs = new HashMap<>();
     private final Piege.Image[] images;
-    private final Map<Long, B> dessous = new HashMap<>();   // la carte sous les blocs des pièges
-    private final Map<Long, Integer> pris = new HashMap<>();   // combien de pièges occupent un bloc
+    private final Map<Long, B> dessous = new HashMap<>();
+    private final Map<Long, Integer> pris = new HashMap<>();
     private final int[] cedees;                             // tic où chaque dalle cède, puis revient (négatif) ; 0 : intacte
-    private final Map<Long, Integer> sautees = new HashMap<>();   // mines à remettre
+    private final Map<Long, Integer> sautees = new HashMap<>();
     private final Monde.Pinceau pinceau;
     private final List<Combat.Equipe> arrives = new ArrayList<>();
-    int t;                                          // tics depuis le départ
+    int t;
     private long depart;
-    private int fin = -1;                           // tic où l'on passe au podium
+    private int fin = -1;
     private final Fantomes fantomes = new Fantomes();
     private Podium podium;
 
@@ -60,9 +58,7 @@ final class Deathrun extends Jeu {
 
     Coureur de(Combat.Combattant m) { return coureurs.get(m.id); }
 
-    // ---------- blocs ----------
-
-    // Sans physique ni lumière à recalculer : les joueurs refont la lumière chez eux.
+    // Les joueurs refont la lumière chez eux.
     @SuppressWarnings("deprecation")
     private void poser(long k, B b) {
         int x = c.terrain.ox + Piege.x(k), y = Piege.y(k), z = c.terrain.oz + Piege.z(k);
@@ -91,10 +87,7 @@ final class Deathrun extends Jeu {
         if (effets) for (Piege.Effet x : i.effets.values()) x.jouer(c.terrain.monde, c.terrain.ox, c.terrain.oz);
     }
 
-    // Le bloc d'un piège qui en croisait un autre : il reste visible quand l'autre s'en va.
     private B autre(long k) { for (Piege.Image i : images) if (i != null && i.blocs.containsKey(k)) return i.blocs.get(k); return dessous.get(k); }
-
-    // ---------- course ----------
 
     @Override
     void commencer() {
@@ -103,7 +96,7 @@ final class Deathrun extends Jeu {
         for (Player j : c.presents()) Texte.son(j, Sound.GLASS, 1, .8f);
     }
 
-    // Le terrain ne remet à neuf que l'île du départ (Carte.zoneX) : les autres se rangent ici.
+    // Le terrain ne remet à neuf que l'île du départ (Carte.zoneX).
     @Override void fermer() { fantomes.fermer(); if (podium != null) podium.fermer(); for (Map.Entry<Long, B> e : dessous.entrySet()) poser(e.getKey(), e.getValue()); }
 
     @Override Location depart(Combat.Combattant m) {
@@ -141,7 +134,6 @@ final class Deathrun extends Jeu {
         if (fin >= 0 && t >= fin) c.finir(arrives.get(0));
     }
 
-    // Ceux qui sont arrivés, vus par ceux qui courent encore.
     private void voler() {
         if (!fantomes()) return;
         for (Combat.Combattant f : c.combattants.values()) {
@@ -160,8 +152,7 @@ final class Deathrun extends Jeu {
         boolean piege = dessous.containsKey(Piege.cle((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z)));   // l'eau et la lave d'un piège : jugées plus bas, avec le retard
         if (!piege && (pieds == Material.STATIONARY_WATER || pieds == Material.WATER)) { mourir(m, k, j, "L'eau est empoisonnée"); return; }
         if (!piege && (pieds == Material.STATIONARY_LAVA || pieds == Material.LAVA) && y - Math.floor(y) < .85) { mourir(m, k, j, "Dans la lave"); return; }
-        // Il voit les pièges avec un aller de retard et sa position en met un autre à venir : il est jugé sur
-        // ce qu'il avait à l'écran.
+        // Jugé sur ce qu'il avait à l'écran : un aller de retard pour les pièges, un autre pour sa position.
         int retard = 1 + Math.min(8, (Affichage.ping(j) + 25) / 50);
         for (Piege q : p.pieges) if (q.en(t - retard).tue(x, y, z)) { mourir(m, k, j, q.nom); return; }
         if (marcher(j, x, y, z)) return;
@@ -173,7 +164,6 @@ final class Deathrun extends Jeu {
 
     private long temps() { return (System.nanoTime() - depart) / 1_000_000; }
 
-    // Ce qu'il a sous les pieds : une dalle qui va céder, ou une mine. Vrai s'il en est mort.
     private boolean marcher(Player j, double x, double y, double z) {
         boolean sol = y - Math.floor(y) < .1;
         for (int a = -1; a <= 1; a += 2) for (int b = -1; b <= 1; b += 2) {
@@ -208,8 +198,6 @@ final class Deathrun extends Jeu {
         l.getWorld().spigot().playEffect(l, Effect.EXPLOSION_LARGE, 0, 0, .8f, .5f, .8f, 0, 6, 64);
         for (Combat.Combattant m : c.combattants.values()) { Player j = m.joueur(); if (j != null && c.actif(j) != null && j.getLocation().distance(l) < SOUFFLE) mourir(m, de(m), j, "Une mine"); }
     }
-
-    // ---------- morts, étapes, arrivée ----------
 
     void mourir(Combat.Combattant m, Coureur k, Player j, String quoi) {
         m.morts++;
@@ -268,19 +256,17 @@ final class Deathrun extends Jeu {
         return l;
     }
 
-    // Le premier arrivé, même si c'est un autre qui reste seul en course.
+    // Même si un autre reste seul en course.
     @Override Combat.Equipe gagnante(Combat.Equipe e) { return arrives.isEmpty() ? e : arrives.get(0); }
 
     // Un arrivé peut s'en aller sans couper la course des autres : tic() la finit.
     @Override boolean partir(Combat.Combattant m, Player j) { fantomes.cacher(j); fantomes.partir(m.id); return fantomes(); }
 
-    // Quelqu'un s'en va : les autres courent encore.
     @Override void parti(Combat.Combattant m) { if (arrives.isEmpty()) super.parti(m); }
 
-    // Personne n'est arrivé à temps : pas de gagnant.
     @Override void tempsEcoule() { c.finir(arrives.isEmpty() ? null : arrives.get(0)); }
 
-    // « tenu » est ici le temps d'arrivée : parti ou encore en course, on n'en a pas.
+    // « tenu » est ici le temps d'arrivée : sans arrivée, aucun.
     @Override void finir() { int n = 0; for (Combat.Combattant m : tries()) { n++; if (de(m).arrive < 0) { m.equipe.rang = n; m.tenu = -1; } } }
 
     @Override
@@ -301,8 +287,6 @@ final class Deathrun extends Jeu {
 
     @Override String place(Combat.Combattant m) { Coureur k = de(m); return m.equipe.rang == 0 ? null : "Ta place §f" + m.equipe.rang + (m.equipe.rang == 1 ? "re" : "e") + " §7sur " + c.equipes.size() + " §8· " + (k.arrive >= 0 ? "§f" + Parkour.temps(k.arrive) : "§7étape §f" + (k.etape + 1) + "§7/" + p.etapes.size()) + " §8· §f" + m.morts + " §7mort" + Texte.s(m.morts); }
 
-    // ---------- objets, tableau ----------
-
     @Override
     boolean clic(PlayerInteractEvent e, Combat.Combattant m) {
         if (e.getAction() != Action.RIGHT_CLICK_AIR && e.getAction() != Action.RIGHT_CLICK_BLOCK || e.getItem() == null) return false;
@@ -319,7 +303,6 @@ final class Deathrun extends Jeu {
         return true;
     }
 
-    // Tout le monde, dans l'ordre de la course, avec l'étape où il en est.
     @Override
     List<String> lignes(Combat.Combattant m) {
         List<String> l = new ArrayList<>();
@@ -330,7 +313,6 @@ final class Deathrun extends Jeu {
         return l;
     }
 
-    // Et au-dessus de chaque coureur : « 12 /34 ».
     @Override String sousNom() { return "§7/" + p.etapes.size(); }
     @Override int sousNom(Combat.Combattant m) { return m == null ? 0 : de(m).etape + 1; }
 }

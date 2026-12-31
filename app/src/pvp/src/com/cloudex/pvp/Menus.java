@@ -22,7 +22,6 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
-// Les menus, dans des coffres.
 final class Menus implements Listener {
     static final class Menu implements InventoryHolder {
         final Inventory inv;
@@ -46,7 +45,7 @@ final class Menus implements Listener {
             if (!clics.passe(j.getUniqueId())) return;
             if (m.edition != null) { m.edition.clic(j, e); return; }
             var a = e.getRawSlot() >= 0 && e.getRawSlot() < m.inv.getSize() ? m.actions.get(e.getRawSlot()) : null;
-            // Deux clics rapides en envoient trois : le « double clic » en plus ne compte pas.
+            // Deux clics rapides en envoient un troisième, « double clic ».
             if (a != null && e.getClick() != ClickType.DOUBLE_CLICK) { Texte.son(j, Sound.CLICK, .5f, 1.4f); a.accept(j, e.getClick()); }
             return;
         }
@@ -61,7 +60,6 @@ final class Menus implements Listener {
         if (e.getInventory().getHolder() instanceof Menu || fixe(j)) e.setCancelled(true);
     }
 
-    // Icônes centrées, 7 par ligne, avec une marge.
     static int place(int n) { return 10 + n / 7 * 9 + n % 7; }
     static int lignes(int n) { return Math.min(6, (n + 6) / 7 + 2); }
 
@@ -74,12 +72,10 @@ final class Menus implements Listener {
 
     interface Choix { void fait(Player j, Mode m, ClickType c); }
 
-    // Une case de menu : un jeu, une façon d'y jouer.
     record Case(ItemStack objet, BiConsumer<Player, ClickType> faire) { }
 
     void modes(Player j, String titre, java.util.function.Predicate<Mode> filtre, java.util.function.Function<Mode, ItemStack> icone, Choix choix) { rayons(j, titre, filtre, icone, choix, Map.of()); }
 
-    // Un rayon par famille, qui commence à la ligne : sa vitre, puis huit cases par ligne, les jeux et ce qu'on ajoute au bout.
     void rayons(Player j, String titre, java.util.function.Predicate<Mode> filtre, java.util.function.Function<Mode, ItemStack> icone, Choix choix, Map<Mode.Famille, Case> plus) {
         Map<Mode.Famille, List<Case>> rayons = new java.util.EnumMap<>(Mode.Famille.class);
         for (Mode x : Mode.TOUS) if (filtre.test(x)) rayons.computeIfAbsent(x.famille(), f -> new ArrayList<>()).add(new Case(icone.apply(x), (p, c) -> choix.fait(p, x, c)));
@@ -98,9 +94,6 @@ final class Menus implements Listener {
         j.openInventory(m.inv);
     }
 
-    // ---------- jouer ----------
-
-    // Tous les jeux au même endroit : on choisit le jeu, puis comment y jouer s'il y a le choix.
     void jouer(Player j) {
         Attente.Place p = pvp.attente.de(j);
         boolean hasard = p != null && p.modes == null;
@@ -128,10 +121,8 @@ final class Menus implements Listener {
     }
 
     void feuille(Player j, String titre, List<Case> l) {
-        // Un seul choix : pas d'étape de plus.
         if (l.size() == 1) { l.get(0).faire.accept(j, ClickType.LEFT); return; }
         Menu m = new Menu("§8" + titre, 3);
-        // Centrées, une case vide entre deux.
         for (int i = 0; i < l.size(); i++) m.bouton(14 - l.size() + 2 * i, l.get(i).objet, l.get(i).faire);
         m.bouton(18, Texte.nomme(new ItemStack(Material.ARROW), "§7Retour"), (q, c) -> jouer(q));
         j.openInventory(m.inv);
@@ -160,7 +151,6 @@ final class Menus implements Listener {
             if (camps) {
                 l.add(new Case(Texte.nomme(new ItemStack(Material.CAKE), "§d§lEntre nous" + (x.roles == null ? " §7· §f" + Math.max(a, n - a) + "v" + Math.min(a, n - a) : ""), "§7Ton groupe en deux camps", "", "§aClic : lancer"), (q, k) -> { q.closeInventory(); pvp.groupes.equipes(q, x); }));
             }
-            // À deux, un contre un est déjà proposé.
             if (x.seul() && !(camps && n == 2 && a == 1) && (!x.partie() || n <= x.max && (!x.secret || n >= x.min))) l.add(new Case(Texte.nomme(new ItemStack(Material.GOLD_SWORD), "§d§lEntre nous §7· §fchacun pour soi", "§7Ton groupe, à " + n, "", "§aClic : lancer"), (q, k) -> { q.closeInventory(); pvp.groupes.chacunPourSoi(q, x); }));
         }
         return l;
@@ -172,7 +162,7 @@ final class Menus implements Listener {
         return l;
     }
 
-    // x à null : n'importe quel jeu. La file, qui accepte plusieurs jeux à la fois : un second clic l'en retire.
+    // x à null : n'importe quel jeu.
     Case file(Player j, Mode x, int taille) {
         Attente.Place p = pvp.attente.de(j);
         boolean pris = p != null && p.taille == taille && (x == null ? p.modes == null : p.modes != null && p.modes.contains(x));
@@ -187,7 +177,6 @@ final class Menus implements Listener {
         });
     }
 
-    // Un clic entre dans la salle d'attente, un second en sort.
     Case salle(Player j, Mode x) {
         Attente.Place p = pvp.attente.de(j);
         boolean pris = p != null && p.salle(x);
@@ -217,8 +206,6 @@ final class Menus implements Listener {
         j.openInventory(m.inv);
     }
 
-    // ---------- défi ----------
-
     void defi(Player j, Player a) {
         if (a == null) return;
         String nom = a.getName();
@@ -238,8 +225,6 @@ final class Menus implements Listener {
         }
         j.openInventory(m.inv);
     }
-
-    // ---------- groupe ----------
 
     void groupe(Player j) {
         Groupes.Groupe g = pvp.groupes.de(j);
@@ -291,8 +276,6 @@ final class Menus implements Listener {
         j.openInventory(m.inv);
     }
 
-    // ---------- profil ----------
-
     void profil(Player j, Fiche f, String nom) {
         Menu m = new Menu("§8" + nom, 6);
         int v = f.total(b -> b.victoires), d = f.total(b -> b.defaites), t = f.total(b -> b.tues), x = f.total(b -> b.morts);
@@ -322,9 +305,6 @@ final class Menus implements Listener {
         return i;
     }
 
-    // ---------- disposition d'un kit ----------
-
-    // Un clic prend une case, un second l'échange avec une autre ; les touches 1 à 9 envoient dans la barre.
     static final class Edition {
         final Pvp pvp; final Mode mode; final Menu menu; final ItemStack[] kit; int[] ordre; int prise = -1;
         Edition(Pvp pvp, Mode mode, Menu menu, int[] garde) { this.pvp = pvp; this.mode = mode; this.menu = menu; kit = mode.kit.pour(DyeColor.RED); ordre = garde != null && garde.length == 36 ? garde.clone() : neuf(kit); }

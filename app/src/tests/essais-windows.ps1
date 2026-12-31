@@ -1,5 +1,5 @@
 # Les essai-*.cs qui touchent au disque comme seul Windows le fait (compression de NTFS, chemins en « \ », gzip de .NET),
-# sur l'appli qui va sortir. Les mêmes tournent sous mono (essais-mono.sh), sans ces cas-là. Lancé par version.yml.
+# sur l'appli qui va sortir. Lancé par version.yml.
 #   pwsh -File essais-windows.ps1 -Zip <Cloudex.zip> -Travail <dossier>
 param([Parameter(Mandatory = $true)][string]$Zip, [Parameter(Mandatory = $true)][string]$Travail)
 $ErrorActionPreference = 'Stop'
@@ -37,7 +37,6 @@ try {
     }
 }
 finally { $faux | Stop-Process -Force -ErrorAction SilentlyContinue }
-# Cloudex.exe ouvert dans son zip, comme l'Explorateur le fait : lui seul est sorti, il s'installe et s'ouvre.
 Write-Host '== Cloudex.exe ouvert sans dézipper (Windows)'
 $recus = "$env:USERPROFILE\Downloads"; $sorti = "$env:TEMP\Temp1_Cloudex.zip\Cloudex"; $installe = "$env:USERPROFILE\Cloudex\Cloudex.exe"
 New-Item $recus, $sorti -ItemType Directory -Force | Out-Null

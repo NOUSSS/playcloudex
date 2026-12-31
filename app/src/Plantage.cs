@@ -1,5 +1,4 @@
-// Rapport de plantage : noté sur ce PC quand Cloudex ou le serveur de jeu plante, montré au lancement suivant, envoyé
-// seulement si la personne clique. Reçu par worker/rapports.js, chez l'auteur de Cloudex quel que soit le cloud du groupe.
+// Envoyé seulement si la personne clique, à l'auteur de Cloudex quel que soit le cloud (worker/rapports.js).
 
 using System;
 using System.Collections.Generic;
@@ -23,13 +22,12 @@ namespace Cloudex
         public static string Adresse = "https://rapports.playcloudex.com/";
         const int LignesMax = 100, LigneMax = 600, JournalMax = 24000;
 
-        // Témoin : là tant que Cloudex tourne. Resté au lancement suivant, il s'est arrêté d'un coup.
         static string Temoin { get { return Path.Combine(Chemins.App, "ouvert.json"); } }
         static string Fichier { get { return Path.Combine(Chemins.App, "plantage.json"); } }
 
         static bool suivi;
         static string jeu;
-        public static Func<IEnumerable<string>> Joueurs;   // posée par la fenêtre : ceux qui jouent, à cacher
+        public static Func<IEnumerable<string>> Joueurs;
 
         [DllImport("kernel32.dll")]
         static extern ulong GetTickCount64();
@@ -37,7 +35,7 @@ namespace Cloudex
         static long Epoque(DateTime utc) { return (long)(utc - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds; }
         static long Allumage() { return Epoque(DateTime.UtcNow) - (long)GetTickCount64(); }
 
-        // Le PC n'a pas été rallumé depuis : sinon, une coupure de courant passerait pour un plantage.
+        // Sinon, une coupure de courant passerait pour un plantage.
         public static bool MemeAllumage(long avant, long ici) { return Math.Abs(avant - ici) < 5 * 60000; }
 
         public static void Ouvrir()
@@ -68,7 +66,6 @@ namespace Cloudex
             catch (Exception ex) { Program.JournalFichier("[Appli] Suivi des plantages pas à jour : " + ex.Message); }
         }
 
-        // Le jeu qui tourne sur ce PC, null sinon.
         public static void Jeu(string nom) { jeu = nom; EcrireTemoin(); }
 
         public static void Fermer()
@@ -82,7 +79,7 @@ namespace Cloudex
 
         public static void Appli() { if (suivi) Noter("appli", MajAppli.VersionLocale()); }
 
-        // Un « /stop » tapé en jeu finit avec le code 0, comme certains plantages de Minecraft, qui laissent alors un rapport.
+        // Certains plantages de Minecraft finissent aussi avec le code 0, mais laissent un rapport.
         // 0x40010004 et 0xC000013A : Windows l'a fermé avec la session.
         public static bool EstUn(int code, string dossier, DateTime depuis)
         {
@@ -95,13 +92,13 @@ namespace Cloudex
 
         public static void Serveur(string[] presents) { if (suivi) Noter("serveur", MajAppli.VersionLocale(), presents); }
 
-        // Appelé pendant un plantage : le moins possible ici, le tri se fait au lancement suivant.
+        // Appelé pendant un plantage : le moins possible ici.
         static void Noter(string quoi, long version, string[] noms = null)
         {
             try
             {
                 try { if (noms == null && Joueurs != null) noms = Joueurs().ToArray(); }
-                catch (InvalidOperationException) { }   // liste changée pendant la lecture
+                catch (InvalidOperationException) { }
                 Json.Ecrire(Fichier, new Dictionary<string, object>
                 {
                     { "quoi", quoi }, { "quand", Epoque(DateTime.UtcNow) }, { "version", version }, { "jeu", jeu }, { "noms", noms ?? new string[0] }, { "lignes", FinDuJournal(Chemins.JournalAppli) }
@@ -127,7 +124,6 @@ namespace Cloudex
 
         public static bool Attend { get { return File.Exists(Fichier); } }
 
-        // Le rapport tel qu'il partira, et rien d'autre. null : illisible, il est jeté.
         public static Dictionary<string, object> Lire(IEnumerable<string> noms)
         {
             try
@@ -153,7 +149,7 @@ namespace Cloudex
             }
         }
 
-        // montre : le rapport auquel on vient de répondre. Un plantage arrivé pendant qu'il était affiché reste à montrer.
+        // Un plantage arrivé pendant que celui-ci était affiché reste à montrer.
         public static void Oublier(Dictionary<string, object> montre)
         {
             try
@@ -196,8 +192,8 @@ namespace Cloudex
             catch (Exception) { return ""; }
         }
 
-        // Cache tout ce que Cloudex n'a pas écrit lui-même : un mot ne reste que s'il est dans les textes du programme ou dans
-        // les messages d'erreur de Windows et de .NET. Un pseudo, un nom de serveur ou un code y est donc caché sans être connu.
+        // Cache tout mot absent des textes du programme et des messages de Windows et de .NET : un pseudo, un serveur ou un code
+        // est donc caché sans être connu.
         public class Tri
         {
             const string Cache = "***";
@@ -209,7 +205,7 @@ namespace Cloudex
             static readonly Regex Heures = new Regex(@"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d ");
             static readonly Regex Hote = new Regex(@"(?<![\w.-])[\w-]+(?:\.[\w-]+)*\.(\p{L}{2,})(?![\w.-]*\w)");
             static readonly string[] Extensions = { "jar", "json", "txt", "exe", "dll", "yml", "properties", "zip", "dat", "mca", "log", "sav", "toml", "html", "js", "ini", "tmp" };
-            // Ce que le journal dit de quelqu'un : son nom est alors caché partout, même s'il est aussi un mot courant.
+            // Un nom est caché partout, même s'il est aussi un mot courant.
             static readonly Regex Personne = new Regex(@"\[(?:Appli|Palworld)\] (.{1,40}?) (?:a rejoint|a quitté|arrive pour|joue sans|est refusé|peut entrer|est retiré|se connecte|prend la main|ne prend plus|n'a pas fini|change les réglages|a repris le personnage)\b");
             static readonly Regex Guillemets = new Regex("«[\\s\u00a0]*([^»]*?)[\\s\u00a0]*»");
 
@@ -222,7 +218,7 @@ namespace Cloudex
                 var litteraux = Litteraux(typeof(Plantage).Module);
                 textes = string.Join("\n", litteraux);
                 mots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                // Une chaîne sans aucun mot en minuscules est souvent un nom : pseudos et serveurs inventés de l'aperçu.
+                // Une chaîne sans mot en minuscules est souvent un pseudo ou un serveur de l'aperçu.
                 foreach (string t in litteraux.Where(t => Regex.IsMatch(t, @"(?<![\p{L}\p{N}_])\p{Ll}[\p{L}_]*(?![\p{L}\p{N}_])")).Concat(Messages())) foreach (Match m in Mot.Matches(t)) mots.Add(m.Value);
                 var tous = noms.Concat(lignes.Select(l => Personne.Match(l)).Where(m => m.Success).Select(m => m.Groups[1].Value))
                     .Where(n => n != null).Select(n => n.Trim()).Where(n => n.Length >= 2).Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(n => n.Length).Select(Regex.Escape).ToArray();
@@ -248,7 +244,7 @@ namespace Cloudex
                 return h.Value + Regex.Replace(reste, @"\*\*\*(?:[ ._-]?\*\*\*)+", Cache);
             }
 
-            // Toutes les chaînes écrites dans le code du programme (tas #US de l'exe).
+            // Tas #US de l'exe.
             static List<string> Litteraux(Module module)
             {
                 var l = new List<string>();
@@ -262,18 +258,17 @@ namespace Cloudex
                         ou += octets + (octets < 0x80 ? 1 : octets < 0x4000 ? 2 : 4);
                     }
                 }
-                catch (ArgumentException) { }   // fin du tas
+                catch (ArgumentException) { }
                 return l;
             }
 
-            // Messages d'erreur de .NET et de Windows, dans la langue de ce PC.
             static List<string> Messages()
             {
                 var l = new List<string>();
                 foreach (var a in new[] { typeof(object).Assembly, typeof(Uri).Assembly, typeof(System.Windows.Forms.Form).Assembly })
                     try
                     {
-                        if (!a.GetManifestResourceNames().Contains(a.GetName().Name + ".resources")) continue;   // mscorlib sans les siens : .NET fermerait l'appli
+                        if (!a.GetManifestResourceNames().Contains(a.GetName().Name + ".resources")) continue;   // sans ce test, .NET fermerait l'appli (mscorlib)
                         using (var r = new ResourceManager(a.GetName().Name, a).GetResourceSet(CultureInfo.CurrentUICulture, true, true))
                             foreach (System.Collections.DictionaryEntry e in r) if (e.Value is string) l.Add((string)e.Value);
                     }
@@ -287,11 +282,10 @@ namespace Cloudex
 
     partial class FenetrePrincipale
     {
-        Dictionary<string, object> rapport;   // montré, en attente d'une réponse
+        Dictionary<string, object> rapport;
         bool rapportParti;
         DateTime debutServeur;
 
-        // Pas quand un lien ou une mise à jour a une suite à donner : au lancement d'après.
         async Task PreparerRapport()
         {
             if (apercu || options.Test || rangee || rangerApresLien || options.Ecran != null || options.Lien != null || DateTime.Now < hebergerAvant || !Plantage.Attend) return;
@@ -334,7 +328,7 @@ namespace Cloudex
                 {
                     await Task.Run(() => Plantage.Envoyer(r));
                     Program.JournalFichier("[Appli] Rapport de plantage envoyé.");
-                    Plantage.Oublier(r);   // avant l'attente : fermée tout de suite, l'appli le proposerait de nouveau
+                    Plantage.Oublier(r);   // avant l'attente : fermée tout de suite, l'appli le proposerait encore
                     Poster(new Dictionary<string, object> { { "type", "rapport" }, { "envoye", true } });
                     await Task.Delay(1200);
                 }

@@ -2,9 +2,6 @@
 // cloudex-serveurs.js a ses propres lecteurs, réduits à ce que montre le site ; ceux-ci gardent tout.
 import { inflateSync } from "node:zlib";
 
-// ------------------------------------------------------------------ heures
-
-// Heure de Paris lisible (« 2026-12-21 17:05:12 ») : les potes et l'admin vivent à cette heure.
 const FORMAT_HEURE = new Intl.DateTimeFormat("fr-FR", {
   timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
 });
@@ -13,7 +10,6 @@ export function heure(ms) {
   const p = Object.fromEntries(FORMAT_HEURE.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
   return p.year + "-" + p.month + "-" + p.day + " " + (p.hour === "24" ? "00" : p.hour) + ":" + p.minute + ":" + p.second;
 }
-// « il y a 3 min », « il y a 2 h 05 », « il y a 4 j »
 export function ilYa(ms, maintenant = Date.now()) {
   if (!Number.isFinite(ms) || ms <= 0) return null;
   const s = Math.max(0, Math.round((maintenant - ms) / 1000));
@@ -30,14 +26,10 @@ export const duree = (secondes) => {
   return h ? h + " h " + String(m % 60).padStart(2, "0") : m + " min";
 };
 
-// ------------------------------------------------------------------ fichiers de R2
-
-// Un fichier du monde : gzippé dans R2 sous son sha256 (<id>/objets/<h>). Décompressé, plus de « max » octets sont
-// refusés : les plus grosses régions en font 20 Mo, un fichier NBT ou un chunk quelques-uns.
+// Les plus grosses régions font 20 Mo décompressées, un fichier NBT ou un chunk quelques-uns.
 export const TEXTE_MAX = 16 * 1024 * 1024;
 const OBJET_MAX = 48 * 1024 * 1024, NBT_MAX = 16 * 1024 * 1024, JSON_MAX = 8 * 1024 * 1024;
-const NBT_VALEURS = 1e6;   // valeurs lues dans un fichier NBT
-// Tout un flux, ou null s'il dépasse max octets (lu par morceaux, jamais en entier).
+const NBT_VALEURS = 1e6;
 export async function lireBorne(flux, max) {
   const lecteur = flux.getReader(), morceaux = [];
   let n = 0;
@@ -68,9 +60,8 @@ export async function octetsObjet(env, id, h, max = OBJET_MAX) {
 export const gunzip = (octets, max = NBT_MAX) => decompresser(new Response(octets).body, max);
 const estGzip = (o) => o && o.length > 2 && o[0] === 0x1f && o[1] === 0x8b;
 
-// Quelques fichiers gardés par instance : une conversation relit souvent la même région.
 const MEMOIRE_MAX = 48 * 1024 * 1024;
-const enMemoire = new Map();   // id/h -> octets
+const enMemoire = new Map();
 let octetsEnMemoire = 0;
 export async function octetsGardes(env, id, h) {
   const cle = id + "/" + h;
@@ -95,7 +86,7 @@ export async function jsonObjet(env, id, h) {
 }
 
 // Manifeste d'une génération : { generation, date, par, base, fichiers: { chemin: { h, t } } }.
-const manifestes = new Map();   // <id>/<generation> -> { m, t (octets) }
+const manifestes = new Map();
 const MANIFESTE_MAX = 20 * 1024 * 1024;   // comme cloudex-serveurs.js
 export async function manifeste(env, id, generation) {
   const cle = id + "/" + generation;
@@ -111,28 +102,21 @@ export async function manifeste(env, id, generation) {
   return m;
 }
 
-// Le dossier du monde (« world » d'ordinaire) : celui qui a level.dat.
 export function dossierMonde(fichiers) {
   if (fichiers["world/level.dat"]) return "world";
   const c = Object.keys(fichiers).find((x) => /^[^/]+\/level\.dat$/.test(x));
   return c ? c.split("/")[0] : null;
 }
 
-// ------------------------------------------------------------------ NBT
-
-// Tableau de longs gardé tel quel (octets grand-boutistes) : états des blocs, carte des hauteurs.
 export class Longs {
   constructor(octets) { this.octets = octets; this.length = octets.length / 8; }
   toJSON() { return "[" + this.length + " longs]"; }
 }
 const DECODEUR = new TextDecoder();
-// Lecteur NBT complet : objets sans prototype (une clé « __proto__ » reste une clé), longs en texte au-delà
-// de 2^53, tableaux de longs en Longs. « EnderItems » n'est jamais rendu : le coffre de l'Ender est privé,
-// comme sur le site.
+// Objets sans prototype (clé « __proto__ ») ; « EnderItems » n'est jamais rendu : le coffre de l'Ender est privé.
 export function lireNbt(octets, valeursMax = NBT_VALEURS) {
   const d = new DataView(octets.buffer, octets.byteOffset, octets.byteLength);
   let i = 0, valeurs = 0;
-  // Longueur d'un tableau : négative, ou plus longue que le fichier, elle est refusée.
   const longueur = (octet) => { const n = d.getInt32(i); i += 4; if (n < 0 || n * octet > octets.length - i) throw new Error("nbt : longueur " + n); return n; };
   const chaine = () => { const n = d.getUint16(i); i += 2; const t = DECODEUR.decode(octets.subarray(i, i + n)); i += n; return t; };
   const valeur = (type, profondeur) => {
@@ -174,7 +158,6 @@ export async function nbtFichier(octets, max = NBT_MAX, valeursMax = NBT_VALEURS
   return lireNbt(estGzip(octets) ? await gunzip(octets, max) : octets, valeursMax);
 }
 
-// NBT → JSON lisible et borné : tableaux longs résumés, profondeur et longueur limitées.
 export function nbtEnJson(v, profondeur = 0, max = { reste: 20000 }) {
   if (--max.reste < 0) return "…";
   if (v == null || typeof v !== "object") return v;
@@ -199,9 +182,6 @@ export const uuidDe = (a) => {
 };
 export const court = (id) => String(id == null ? "" : id).replace(/^minecraft:/, "");
 
-// ------------------------------------------------------------------ régions
-
-// Un chunk d'un fichier de région (.mca), décompressé : k = (cz & 31) * 32 + (cx & 31).
 export function morceau(region, k) {
   if (!region || region.length < 8192) return null;
   const d = new DataView(region.buffer, region.byteOffset, region.byteLength);
@@ -215,7 +195,6 @@ export function morceau(region, k) {
   } catch (e) { return null; }
   return null;
 }
-// Date d'écriture de chaque chunk (en-tête de la région, secondes) : utile pour « quand a-t-on touché ici ».
 export function dateMorceau(region, k) {
   if (!region || region.length < 8192) return null;
   const s = new DataView(region.buffer, region.byteOffset, region.byteLength).getUint32(4096 + 4 * k);
@@ -299,7 +278,7 @@ export function lireSnbt(t) {
   return valeur();
 }
 
-// Valeur n° i d'un tableau de longs tassés (sans chevauchement, depuis 1.16).
+// Sans chevauchement entre deux longs, depuis 1.16.
 function valeurTassee(o, bits, i) {
   const parLong = Math.floor(64 / bits), l = Math.floor(i / parLong), dec = (i - l * parLong) * bits, masque = (1 << bits) - 1;
   const p = l * 8;
@@ -311,7 +290,6 @@ function valeurTassee(o, bits, i) {
   return ((lo >>> dec) | (hi << (32 - dec))) & masque;
 }
 
-// Les sections lisibles d'un chunk : Y → { etats (palette), indice(x, y, z), biome(x, y, z) }.
 export function sectionsDe(chunk) {
   const r = new Map();
   for (const s of (chunk && chunk.sections) || []) {
@@ -336,13 +314,10 @@ export function sectionsDe(chunk) {
 
 export const AIRS = new Set(["air", "cave_air", "void_air"]);
 
-// ------------------------------------------------------------------ objets
-
 export const nombre = (v, defaut = 0) => (Number.isFinite(v) ? v : defaut);
 
 // Un texte écrit par un joueur tient sur une ligne : ni retour à la ligne, ni caractère invisible.
 export const uneLigne = (t) => String(t == null ? "" : t).replace(/[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]+/g, " ");
-// Texte d'un composant de texte Minecraft (chaîne, JSON ou composé), sans mise en forme.
 export const texteMc = (v) => uneLigne(texteBrutMc(v));
 function texteBrutMc(v, profondeur = 0) {
   if (v == null || profondeur > 5) return "";
@@ -358,7 +333,6 @@ function texteBrutMc(v, profondeur = 0) {
   return String(v);
 }
 
-// Les piles contenues dans un objet (boîte de Shulker, sac) : format 1.20.5+ ou ancien.
 export function contenuObjet(p) {
   const c = (p && p.components) || {};
   const r = [];
@@ -369,7 +343,6 @@ export function contenuObjet(p) {
   return r;
 }
 
-// Une pile en une ligne : « diamond_pickaxe ×1 [efficiency 5, mending 1] « Pioche » (usure 12/1561) ».
 export function objetTexte(p) {
   if (!p || typeof p.id !== "string" || /(^|:)air$/.test(p.id)) return null;
   const c = p.components || {};
@@ -393,7 +366,6 @@ export function objetTexte(p) {
   return t;
 }
 
-// Une liste de piles résumée : mêmes objets additionnés (« cobblestone ×320, iron_ingot ×12 »).
 export function resumeObjets(liste, max = 40) {
   const simples = new Map(), autres = [];
   for (const p of Array.isArray(liste) ? liste : []) {
@@ -407,7 +379,6 @@ export function resumeObjets(liste, max = 40) {
   return tout.length > max ? tout.slice(0, max).join(", ") + ", … " + (tout.length - max) + " de plus" : tout.join(", ") || "vide";
 }
 
-// Le même objet est-il dans cette pile (ou dans ce qu'elle contient) ? Renvoie le nombre trouvé.
 export function compterObjet(p, motif) {
   if (!p || typeof p.id !== "string") return 0;
   let n = motif.test(court(p.id)) ? nombre(p.count, nombre(p.Count, 1)) : 0;
@@ -415,8 +386,7 @@ export function compterObjet(p, motif) {
   return n;
 }
 
-// « * » vaut n'importe quelle suite de caractères. Les bouts se cherchent dans l'ordre, sans revenir en
-// arrière.
+// Les bouts se cherchent dans l'ordre, sans revenir en arrière.
 export function motifEtoiles(motif) {
   const bouts = motif.split("*"), debut = bouts.shift(), fin = bouts.pop(), milieu = bouts.filter(Boolean);
   return { test: (t) => {
@@ -431,7 +401,6 @@ export function motifEtoiles(motif) {
     return i <= t.length - fin.length;
   } };
 }
-// Un id tapé par Claude (« spawner », « minecraft:chest », « *_bed ») en motif.
 export function motifId(id) {
   const t = court(String(id || "").trim().toLowerCase());
   if (!t || !/^[a-z0-9_*.\/-]+$/.test(t)) return null;

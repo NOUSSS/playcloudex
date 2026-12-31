@@ -10,7 +10,6 @@ for nom in sorted(os.listdir(dossier)):
     if not nom.endswith(".cs"):
         continue
     t = open(os.path.join(dossier, nom), encoding="utf-8-sig").read()
-    # Chaînes et commentaires remplacés par des espaces (positions gardées).
     propre = re.sub(r'@"(?:[^"]|"")*"|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])\'|//[^\n]*|/\*.*?\*/', lambda m: re.sub(r"[^\n]", " ", m.group(0)), t, flags=re.S)
     ligne = lambda i: t.count("\n", 0, i) + 1
     for m in re.finditer(r"\b(catch|finally)\b\s*(\([^)]*\))?\s*(when\s*\([^)]*\))?\s*\{", propre):

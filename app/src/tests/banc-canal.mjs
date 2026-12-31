@@ -60,11 +60,9 @@ verifie("adresse : montrée à un membre connecté, pas celle d'un autre serveur
 verifie("le PC ne peut pas se faire passer pour le site", (await dire(tom, { t: "ordre", n: "12345678", pc: A, nom: "arreter", id: "survie" }), tom.recus.filter((m) => m.t === "ordre").length === 2));
 await dire(tom, { t: "ticket" });
 const ticket = tom.recus.find((m) => m.t === "ticket").ticket;
-// PC sorti de veille : nouveau lien, l'ancien traîne encore.
 const tom2 = await relier(TOM, CODES.survie); await dire(tom2, bonjour(A, [CODES.survie]));
 const muet = await ordre(page, A, "arreter", "survie");
 verifie("PC reconnecté après une coupure nette : l'ordre part par le nouveau lien", !muet && tom2.recus.at(-1).nom === "arreter", muet);
-// Le PC dit pourquoi il part ; de retour, on n'en parle plus.
 const lePc = async () => (await (await site("/site/compte", { headers: { "x-session": e.session } })).json()).pcs.find((p) => p.pc === A);
 await dire(tom2, { ...bonjour(A, [CODES.survie]), distance: true }); const present = await lePc();
 await dire(tom2, { t: "parti", raison: "veille" }); const absent = await lePc(), tard = await ordre(page, A, "arreter", "survie");
@@ -75,10 +73,8 @@ verifie("les routes du compte ne se joignent pas de l'extérieur", (await appel(
   && [401, 403, 404].includes((await appel("/site/compte/entrer", { method: "POST", corps: { phrase: TOM } })).status));
 const sansCode = async (cle) => (await appel("/canal", { headers: { upgrade: "websocket", "x-admin": cle, "x-compte": createHash("sha256").update("cloudex-site:premier").digest("hex") } }));
 verifie("avant le premier serveur : la clé d'admin relie ce PC, une autre non", !!(await sansCode("admin")).webSocket && (await sansCode("autre")).status === 401);
-// Un deuxième PC passe dans un autre compte : l'ancien ne le voit plus.
 const C = "c".repeat(32), trois = await relier(TOM, CODES.survie); await dire(trois, bonjour(C, [CODES.survie])); await dire(trois, { t: "quitter" });
 verifie("PC passé dans un autre compte : plus dans l'ancien, plus d'ordre", (await ordre(page, C, "arreter", "survie")).erreur === "pc" && trois.ferme === 1000);
-// Registre effacé de R2 : le PC qui redit bonjour ne fait pas oublier au compte les codes qu'il y a rangés.
 {
   const la = registre, quatre = await relier(TOM, CODES.survie), lire = async () => (await site("/site/compte", { headers: { "x-session": e.session } })).json();
   registre = null;
@@ -91,12 +87,11 @@ verifie("PC passé dans un autre compte : plus dans l'ancien, plus d'ordre", (aw
 {
   const de = (ip, phrase) => site("/site/compte/entrer", { method: "POST", headers: { "x-ip-visiteur": ip }, corps: { phrase } }).then((r) => r.status);
   const mot = (i) => String.fromCharCode(97 + i), vus = [];
-  for (let i = 0; i < 25; i++) vus.push(await de("2001:db8:1:2::" + i, "loup lune sable nuit"));   // un PC pas encore dans le compte : la page redonne sa phrase
+  for (let i = 0; i < 25; i++) vus.push(await de("2001:db8:1:2::" + i, "loup lune sable nuit"));
   for (let i = 0; i < 19; i++) vus.push(await de("2001:db8:1:2::" + i, "loup lune sable " + mot(i)));
   const trop = await de("2001:db8:1:2:9::1", TOM), voisin = await de("2001:db8:1:3::1", TOM);
   verifie("20 phrases fausses d'un même réseau : même la bonne attend, ailleurs elle ouvre", vus.every((x) => x === 403) && trop === 429 && voisin === 200, [vus, trop, voisin]);
 }
-// Connexions au site : nommées d'après leur appareil, coupées une par une ; la fenêtre Cloudex garde la sienne à chaque ticket.
 {
   const lire = (session) => site("/site/compte/securite", { headers: { "x-session": session } }).then((r) => r.json());
   const avec = async (ua, corps, session = "") => (await (await site("/site/compte/entrer", { method: "POST", headers: { "x-appareil": ua, "x-session": session }, corps })).json()).session;
@@ -113,7 +108,7 @@ verifie("PC passé dans un autre compte : plus dans l'ancien, plus d'ordre", (aw
   await site("/site/compte/couper", { method: "POST", headers: { "x-session": tel }, corps: { id: "autres" } });
   verifie("tout couper sauf ici", (await lire(tel)).connexions.length === 1 && page.ferme === 4001, page.ferme);
 }
-// La phrase : jamais dans une réponse que personne n'a acceptée sur le PC, et seulement à la page qui l'a demandée.
+// La phrase : jamais sans accord donné sur le PC, et seulement à la page qui l'a demandée.
 {
   const VIEUX = "vent sable lune loup", NEUF = "bois nuit rose chat", D = "d".repeat(32), E2 = "e".repeat(32);
   const pc = await relier(VIEUX, CODES.survie), autre = await relier(VIEUX, CODES.survie);
@@ -129,11 +124,10 @@ verifie("PC passé dans un autre compte : plus dans l'ancien, plus d'ordre", (aw
   verifie("phrase : la page qui l'a demandée la reçoit même reconnectée entre-temps", retour.recus.some((m) => m.phrase === VIEUX) && !p2.recus.some((m) => m.phrase), retour.recus);
   const neuf = await relier(NEUF, CODES.survie); await dire(neuf, bonjour(D, [CODES.survie]));
   await dire(pc, { t: "quitter", phraseChangee: true });
-  await dire(autre, bonjour(E2, [CODES.survie]));   // l'autre PC reparle avant d'avoir vu la fermeture
+  await dire(autre, bonjour(E2, [CODES.survie]));
   verifie("phrase changée : l'ancienne n'ouvre plus ni page ni PC, la nouvelle marche", pc.ferme === 1000 && autre.ferme === 4005 && retour.ferme === 4001 && p2.ferme === 4001 && (await relier(VIEUX, CODES.survie)) === 410
     && (await entrer({ phrase: VIEUX })).erreur === "inconnu" && (await entrer({ phrase: NEUF })).ok, [pc.ferme, autre.ferme, retour.ferme, p2.ferme]);
 }
-// Inviter, tous les PC éteints : le site donne le lien à qui en a la permission, et à personne d'autre.
 {
   const inviter = async (session, id = "survie") => { const r = await site("/site/compte/invitation", { method: "POST", headers: { "x-session": session }, corps: { id } }); return { statut: r.status, ...(await r.json()) }; };
   const regler = (corps) => appel("/admin/droits", { method: "POST", headers: { "x-admin": "admin" }, corps: { id: "survie", ...corps } });
@@ -153,7 +147,6 @@ verifie("PC passé dans un autre compte : plus dans l'ancien, plus d'ordre", (aw
   const poser = async (session, id = "survie") => (await site("/site/reperes", { method: "POST", headers: { "x-session": session, "x-ip-visiteur": "203.0.113.7" }, corps: { id, action: "ajouter", repere: { nom: "Maison", type: "maison", dim: "overworld", x: 1, y: 64, z: 2 } } })).status;
   const poses = [await poser(t), await poser(""), await poser(t, "autre")], vus = (await (await site("/site/mes-serveurs", { headers: { "x-ip-visiteur": "203.0.113.7" } })).json()).serveurs.map((x) => x.id);
   verifie("même connexion, sans compte ni code : voit le serveur, ne change pas les repères", poses.join() === "200,403,403" && vus.join() === "survie", [poses, vus]);
-  // « Laisser entrer » : un pseudo pris, d'une autre connexion.
   const avecCode = (chemin, corps) => appel(chemin, { method: "POST", headers: { "x-code": CODES.survie, "cf-connecting-ip": "203.0.113.7" }, corps }).then((x) => x.json());
   const jouer = (pseudo, ip) => avecCode("/direct/entree", { pseudo, ip, nom: "survie.exemple.fr", verifie: false });
   const moi = async (corps, session = "", id = "survie", ip = "198.51.100.9") => { const x = await site("/site/cestmoi", { method: "POST", headers: { "x-session": session, "x-ip-visiteur": ip }, corps: { id, ...corps } }); return { statut: x.status, ...(await x.json()) }; };
@@ -172,14 +165,12 @@ verifie("PC passé dans un autre compte : plus dans l'ancien, plus d'ordre", (aw
   verifie("laisser entrer : deux connexions ont tapé ce pseudo, seule celle de la page s'ouvre", deux.plusieurs && force.erreur === "plusieurs" && sien.ici && ouvre.ok && (await jouer("Malo", "198.51.100.5")).entre && !(await jouer("Malo", "198.51.100.6")).entre, [deux, force, sien, ouvre]);
   await jouer("Hote", "198.51.100.4"); const q = (await moi({}, t)).essais.find((x) => x.pseudo === "Hote").quand, vole = await moi({ code: CODES.survie, pseudo: "Hote", quand: q }), lui = await moi({ pseudo: "Hote", quand: q }, chef);
   verifie("laisser entrer : le pseudo de l'hôte ne s'ouvre pas avec le lien, seulement par l'admin", vole.erreur === "garde" && lui.ok, [vole, lui]);
-  // Agents IA, « Autoriser l'IA » éteint.
   const ia = async (mots, quoi) => (await env.COORD.get("survie").fetch(new Request("https://coordinateur/ia", { method: "POST", headers: { "x-salon": "survie", "x-compte": sha(mots) }, body: JSON.stringify({ quoi }) }))).json();
   const lit = [await ia(CHEF, "etat"), await ia(TOM, "etat"), await ia(CHEF, "blocs"), await ia(CHEF, "construire"), await ia(CHEF, "annuler"), await ia(TOM, "blocs")];
   verifie("agent IA pas autorisé : celui de l'admin lit sans construire, celui d'un pote rien", lit[0].ia && lit[0].construit === false && !lit[1].ia && lit.slice(2).map((x) => x.erreur).join() === "direct,ia,ia,ia", lit);
   const range = JSON.stringify([...objets].filter(([k]) => k.startsWith("#compte:")).map(([, o]) => o.compte.c));
   verifie("compte : l'empreinte de la phrase n'est jamais rangée en clair", range.includes("sceau") && !range.includes(sha(TOM)), null);
 }
-// CLE_SITE renouvelée : un navigateur connecté avant retrouve son compte sans rien voir ; un compte qui a seulement le même PC, jamais.
 {
   const MOI = "lac brume sapin loutre", AUTRE = "quai voile phare ancre", P = "9".repeat(32), sha = (m) => createHash("sha256").update("cloudex-site:" + m).digest("hex");
   const passer = async (mots) => { const w = await relier(mots, CODES.survie); await dire(w, bonjour(P, [CODES.survie])); await dire(w, { t: "parti", raison: "quitte" }); return (await entrer({ phrase: mots })).session; };
@@ -211,9 +202,7 @@ verifie("PC passé dans un autre compte : plus dans l'ancien, plus d'ordre", (aw
   await site("/site/compte/couper", { method: "POST", headers: { "x-session": mien }, corps: { id: "autres" } });
   verifie("clé du site renouvelée : une connexion coupée l'est aussi sous l'ancien nom", (await lire(mien)).relie && !(await lire(clique)).relie);
 }
-// L'admin change le code : ce compte perd le serveur tout de suite.
 Object.assign(e, await entrer({ phrase: TOM })); page = await ouvrir(e.session);
-// Site refait sous un cloud en place : il entre par PREUVE_SITE, et le navigateur connecté avant garde son compte.
 {
   env.PREUVE_SITE = "neuve";
   const tour = await relier(TOM, CODES.survie); await dire(tour, bonjour(A, [CODES.survie]));

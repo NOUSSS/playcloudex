@@ -1,6 +1,5 @@
-// Mon compte : la phrase qui laisse un agent IA lire les serveurs du compte (Worker « cloudex-mcp »,
-// worker/mcp.js). Créée à la première ouverture, gardée dans app\moi.json, jamais affichée ailleurs. L'appli
-// y range les codes de ses serveurs ; tapée à la place d'un code sur un PC réinstallé, elle les ramène tous. Sur le même PC, pas besoin de la taper (BoitePc).
+// Phrase de compte : laisse un agent IA lire les serveurs du compte (worker/mcp.js). Secrète : gardée dans app\moi.json,
+// jamais affichée ailleurs.
 
 using System;
 using System.Collections.Generic;
@@ -22,9 +21,6 @@ namespace Cloudex
     {
         public static readonly string[] Workers = { "cloudex-serveurs.", "survie-gifi." };   // survie-gifi : anciennes installations
 
-        // cloudex-mcp est déployé à côté de cloudex-serveurs : cloudex-serveurs.<compte>.workers.dev donne
-        // cloudex-mcp.<compte>.workers.dev ; installation guidée (worker/installation.json) : cloudex-agents
-        // à côté de cloudex. null pour une autre adresse (pas de Mon compte).
         public static string Base { get { return BaseDe(Connexion.Url); } }
 
         static string BaseDe(string url)
@@ -38,9 +34,8 @@ namespace Cloudex
             return null;
         }
 
-        // L'adresse MCP de tous les Cloudex (worker/commun.js) : ce PC lui dit quels comptes sont à la même personne, pour qu'un agent y
-        // lise tous ses serveurs. Chaque phrase ne va qu'à son cloud, qui rend un jeton en lecture seule. Seule la phrase
-        // d'un cloud à elle (ChezMoi) ouvrira aussi les autres. Rend ce qui a raté, ou null.
+        // Chaque phrase ne va qu'à son cloud, qui rend un jeton en lecture seule ; seule celle d'un cloud à soi (ChezMoi)
+        // ouvrira aussi les autres.
         public static string Commune = "https://mcp.playcloudex.com";
         public static string Relier(string appli, List<CompteDeGroupe> comptes)
         {
@@ -51,7 +46,6 @@ namespace Cloudex
                 string cloud = BaseDe(c.Url);
                 if (cloud == null) continue;
                 var r = Envoyer(cloud + "/compte/commun", new Dictionary<string, object> { { "phrase", c.Phrase } });
-                // Cloud pas à jour, ou hors de l'adresse commune : les autres se relient sans lui.
                 if (r.Ok && Json.Texte(r.Donnees, "chez") != null) jetons.Add(new Dictionary<string, object> { { "chez", Json.Texte(r.Donnees, "chez") }, { "jeton", Json.Texte(r.Donnees, "jeton") }, { "racine", c.ChezMoi } });
                 else if (r.Code == 0 || r.Code >= 429)
                 {
@@ -63,26 +57,24 @@ namespace Cloudex
             return fin.Ok ? rate : Json.Texte(fin.Donnees, "erreur");
         }
 
-        // Identifiant de cette appli pour le compte : tiré de celui du PC, sans le donner (le Worker
-        // cloudex-serveurs s'en sert pour savoir qui héberge).
+        // Tiré de l'identifiant du PC sans le donner : cloudex-serveurs s'en sert pour savoir qui héberge.
         public static string Appli(Moi moi)
         {
             return Nuage.Sha("mcp:" + moi.Machine).Substring(0, 32);
         }
 
-        // Codes des serveurs de cette appli : le compte lit ceux dont le code est toujours le bon.
         public static object[] Codes()
         {
             return MesServeurs.Liste.Where(s => !string.IsNullOrEmpty(s.Code)).Select(s => (object)s.Code).Distinct().ToArray();
         }
 
-        // Cette session Windows, pour ce cloud seulement : le même après une réinstallation de Cloudex, un autre après celle de Windows. Le cloud
-        // reçoit l'identifiant et la phrase chiffrée, jamais de quoi la lire. null : Windows ne dit pas le sien.
+        // Stable à la réinstallation de Cloudex, pas à celle de Windows. Le cloud ne reçoit que l'identifiant et la phrase
+        // chiffrée, jamais de quoi la lire.
         static byte[] SecretPc(string usage)
         {
             string guid = null, qui = null;
             try { using (var w = System.Security.Principal.WindowsIdentity.GetCurrent()) qui = w.User == null ? null : w.User.Value; }
-            catch (Exception) { }   // sans elle, ce PC n'est pas reconnu, et rien d'autre ne change
+            catch (Exception) { }
             try { guid = Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Cryptography", "MachineGuid", null) as string; }
             catch (System.Security.SecurityException) { }
             catch (System.IO.IOException) { }
@@ -92,7 +84,6 @@ namespace Cloudex
 
         public static string IdPc() { var s = SecretPc("id"); return s == null ? null : BitConverter.ToString(s).Replace("-", "").ToLowerInvariant(); }
 
-        // Le champ « pc » d'une synchro.
         public static Dictionary<string, object> BoitePc(string phrase)
         {
             byte[] cle = SecretPc("cle");
@@ -106,7 +97,6 @@ namespace Cloudex
             }
         }
 
-        // La phrase d'une boîte de ce PC, ou null.
         public static string OuvrirBoite(string boite)
         {
             byte[] cle = SecretPc("cle");
@@ -130,14 +120,11 @@ namespace Cloudex
             catch (CryptographicException) { return null; }
         }
 
-        // Une phrase de compte (4 mots, jamais de chiffre) plutôt qu'un code d'accès (3 groupes de 4).
         public static bool EstPhrase(string texte)
         {
             return !(texte ?? "").Any(char.IsDigit) && Regex.Matches(texte ?? "", @"\p{L}+").Count == 4;
         }
 
-        // POST /compte/<action> : la réponse JSON, quel que soit son code (Code 0 : cloud injoignable,
-        // la raison dans « erreur »). admin : clé de ce cloud, pour un compte créé avant le premier serveur.
         public static ReponseNuage Appeler(string action, Dictionary<string, object> corps, string admin = null)
         {
             return Envoyer(Base + "/compte/" + action, corps, admin);

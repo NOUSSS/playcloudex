@@ -1,11 +1,5 @@
-﻿// Mods et plugins d'un serveur Minecraft, pris chez Modrinth, et son logiciel (Paper, Fabric ou NeoForge).
-//
-// La liste voulue, cloudex-mods.json, voyage avec le monde et décide seule de ce qui est lancé ; le registre
-// du cloud ne sert qu'à prévenir les applis et le site. Sans ce fichier : un Paper d'avant, rien ne change
-// pour lui.
-//
-// Le site ne donne que des identifiants : l'appli relit chaque version chez Modrinth (adresse, empreinte,
-// dépendances).
+﻿// cloudex-mods.json, qui voyage avec le monde, décide seul de ce qui est lancé. Sans ce fichier : un Paper d'avant.
+// Le site ne donne que des identifiants : tout est relu chez Modrinth.
 
 using System;
 using System.Collections.Generic;
@@ -24,14 +18,13 @@ namespace Cloudex
     {
         public string Projet, Version, Numero, Titre, Fichier, Url, Sha1, Sha512;
         public long Taille;
-        // Ce que les joueurs doivent avoir : « requis » (sinon ils n'entrent pas), « envie » (n'agit que chez
-        // celui qui l'installe), « option » (le serveur suffit) ou « non ». Serveur faux : mod seulement dans
-        // le pack des joueurs.
+        // « requis » (sinon ils n'entrent pas), « envie » (n'agit que chez celui qui l'installe), « option » (le serveur suffit)
+        // ou « non ».
         public string Joueurs;
         public bool Serveur = true;
-        public bool DuPack;                                    // vient du modpack : ni retiré ni changé seul
-        public bool Demande;                                   // choisi par quelqu'un ; sinon là parce qu'un autre en a besoin
-        public List<string> Besoins = new List<string>();      // projets dont il a besoin
+        public bool DuPack;
+        public bool Demande;
+        public List<string> Besoins = new List<string>();
 
         public static ModServeur Depuis(Dictionary<string, object> d)
         {
@@ -61,15 +54,13 @@ namespace Cloudex
 
         public string Logiciel = "paper", Minecraft, Chargeur;
         public List<ModServeur> Mods = new List<ModServeur>();
-        public Modpack Modpack;                                // celui d'où viennent les mods DuPack (Modpacks.cs), ou null
-        // Jars que l'appli a mis elle-même (« mods/x.jar » : sha512) : les seuls qu'elle remplace ou retire.
+        public Modpack Modpack;
+        // « mods/x.jar » : sha512. Les seuls jars que l'appli remplace ou retire.
         public Dictionary<string, string> Poses = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        // Fichiers mis à la main que quelqu'un a retirés pendant que le serveur tournait.
         public List<string> ARetirer = new List<string>();
-        // Mods choisis avec un autre logiciel : repris si le serveur y revient.
         public Dictionary<string, List<string>> Ranges = new Dictionary<string, List<string>>();
-        public bool MondeCommun;                               // le monde a tourné en dernier avec Fabric ou NeoForge (PreparerMonde)
-        public string LogicielPose;                            // « fabric 26.3 0.20.1 » : le jar du serveur mis en place
+        public bool MondeCommun;                               // dernier lancement avec Fabric ou NeoForge
+        public string LogicielPose;
 
         public string Dossier { get { return Logiciel == "paper" ? "plugins" : "mods"; } }
         public bool Modde { get { return Logiciel != "paper"; } }
@@ -82,7 +73,7 @@ namespace Cloudex
             var d = Json.Serialiseur.DeserializeObject(Encoding.UTF8.GetString(octets)) as Dictionary<string, object>;
             if (d == null) throw new Exception(Fichier + " illisible");
             string logiciel = Json.Texte(d, "logiciel");
-            // Un logiciel d'une appli plus récente : lancer Paper à la place abîmerait le monde.
+            // Lancer Paper à la place d'un logiciel inconnu abîmerait le monde.
             if (!Logiciels.Noms.ContainsKey(logiciel ?? "")) throw new Exception("ce serveur demande une version plus récente de Cloudex");
             l.Logiciel = logiciel;
             l.Minecraft = Json.Texte(d, "minecraft");
@@ -125,7 +116,6 @@ namespace Cloudex
 
         public ListeMods Copie() { return Lire(Ecrire()); }
 
-        // Les jars que le dossier du serveur doit avoir : « mods/x.jar » : le mod.
         public Dictionary<string, ModServeur> Voulus()
         {
             var v = new Dictionary<string, ModServeur>(StringComparer.OrdinalIgnoreCase);
@@ -133,8 +123,7 @@ namespace Cloudex
             return v;
         }
 
-        // Ce qui n'est plus voulu parmi nos jars, dans le dossier de ce logiciel : les plugins d'un serveur
-        // passé à Fabric restent là, sans être lus, pour un retour à Paper.
+        // Dans le dossier de ce logiciel seulement : les plugins restent pour un retour à Paper.
         public List<string> EnTrop()
         {
             var v = Voulus();
@@ -142,21 +131,17 @@ namespace Cloudex
                 .Concat(ARetirer.Select(f => Dossier + "/" + f).Where(f => !v.ContainsKey(f))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
-        // Un changement attend-il le prochain démarrage ?
         public bool EnAttente
         {
             get { string h; return EnTrop().Count > 0 || Voulus().Any(v => !Poses.TryGetValue(v.Key, out h) || h != v.Value.Sha512); }
         }
 
-        // Le pack des potes : tout ce qui sert aux joueurs, aux versions du serveur. Sans les mods du modpack, qu'ils lisent
-        // eux-mêmes dans le sien.
         public List<ModServeur> Pack()
         {
             if (!Modde || !Mods.Any(m => m.Joueurs == "requis" || m.Joueurs == "envie")) return new List<ModServeur>();
             return Mods.Where(m => m.Joueurs != "non" && !m.DuPack).ToList();
         }
 
-        // Dépendances que plus personne ne demande.
         public void Nettoyer()
         {
             var utiles = new HashSet<string>();
@@ -171,7 +156,6 @@ namespace Cloudex
         }
     }
 
-    // Un mode fun de la création (MODES_FUN, site/gestion.html).
     class ModeFun { public string Projet, Version, Sha512; }
 
     // Modrinth en panne : à ne pas prendre pour un mod qui n'existe pas.
@@ -184,16 +168,13 @@ namespace Cloudex
         static readonly Regex Identifiant = new Regex("^[A-Za-z0-9]{8}$");
         const int ModsMax = 300;
 
-        // Plugins que Cloudex installe et tient à jour lui-même sur un serveur Paper (Plugins) : leur projet
-        // chez Modrinth, pour ne pas en mettre un second à côté.
         public static readonly Dictionary<string, string> Geres = new Dictionary<string, string>
         {
             { "wKkoqHrH", "Geyser-Spigot.jar" }, { "bWrNNfkb", "floodgate-spigot.jar" }, { "P1OZGk5p", "ViaVersion.jar" },
             { "NpvuJQoq", "ViaBackwards.jar" }, { "fALzjamp", "Chunky.jar" }
         };
 
-        // Fabric API : presque tous les mods Fabric en ont besoin, et beaucoup ne le disent pas à Modrinth
-        // (LuckPerms). Sans elle, le serveur refuse de démarrer.
+        // Fabric API : beaucoup de mods en ont besoin sans le dire à Modrinth (LuckPerms), et le serveur refuse de démarrer.
         const string FabricApi = "P7dR8mSH";
 
         public static bool NomSur(string nom)
@@ -201,12 +182,11 @@ namespace Cloudex
             return nom != null && Regex.IsMatch(nom, "^[^\\\\/:*?\"<>|\\x00-\\x1f.][^\\\\/:*?\"<>|\\x00-\\x1f]{0,140}\\.jar$", RegexOptions.IgnoreCase);
         }
 
-        // L'empreinte nomme aussi le fichier de la réserve.
+        // L'empreinte nomme aussi un fichier : jamais sans ce contrôle.
         public static bool EmpreinteSure(string sha512) { return Regex.IsMatch(sha512 ?? "", @"\A[0-9a-f]{128}\z"); }
 
         public static bool IdentifiantSur(string id) { return Identifiant.IsMatch(id ?? ""); }
 
-        // corps : POST, où un 404 est une panne.
         public static object Appel(string chemin, object corps = null)
         {
             for (int essai = 1; ; essai++)
@@ -231,7 +211,6 @@ namespace Cloudex
 
         static string Tableau(IEnumerable<string> valeurs) { return Uri.EscapeDataString(Json.Serialiseur.Serialize(valeurs.ToArray())); }
 
-        // La meilleure version d'un projet pour ce serveur (stable d'abord, la plus récente), ou null.
         static Dictionary<string, object> Derniere(string projet, ListeMods l)
         {
             var versions = Val.Liste(Appel("v2/project/" + projet + "/version?include_changelog=false&loaders=" + Tableau(Chargeurs(l.Logiciel))
@@ -239,8 +218,7 @@ namespace Cloudex
             return versions.FirstOrDefault(v => Json.Texte(v, "version_type") == "release") ?? versions.FirstOrDefault();
         }
 
-        // « environment » (API v3) dit de quel côté va une version ; client_side, plus ancien, se trompe
-        // souvent (Create : « optional », alors qu'il est obligatoire).
+        // client_side se trompe souvent (Create : « optional », alors qu'il est obligatoire) : « environment » (API v3) d'abord.
         static void Cote(ModServeur m, Dictionary<string, object> projet)
         {
             string cote = Json.Texte(Appel("v3/version/" + m.Version) as Dictionary<string, object>, "environment");
@@ -256,7 +234,7 @@ namespace Cloudex
                     string client = Json.Texte(projet, "client_side");
                     m.Joueurs = client == "required" ? "requis" : client == "unsupported" ? "non" : "option";
                     m.Serveur = Json.Texte(projet, "server_side") != "unsupported";
-                    if (!m.Serveur && m.Joueurs != "non") m.Joueurs = "envie";   // absent du serveur : il ne peut pas l'exiger
+                    if (!m.Serveur && m.Joueurs != "non") m.Joueurs = "envie";
                     break;
             }
         }
@@ -278,13 +256,11 @@ namespace Cloudex
             if (!NomSur(m.Fichier) || m.Url == null || !m.Url.StartsWith(Cdn) || !Regex.IsMatch(m.Sha512, "^[0-9a-f]{128}$") || !Regex.IsMatch(m.Sha1, "^[0-9a-f]{40}$"))
                 throw new Exception(titre + " n'a pas de fichier utilisable");
             if (l.Modde) Cote(m, projet);
-            else m.Joueurs = "option";                         // plugin Paper : les joueurs n'ont rien à installer
+            else m.Joueurs = "option";
             dependances = Json.Dicos(version, "dependencies");
             return m;
         }
 
-        // La liste après un changement, dépendances comprises. « presents » : les jars déjà dans le dossier du
-        // serveur (noms seuls). Rien n'est écrit ici. Une erreur, et rien ne change.
         public static ListeMods Changer(ListeMods avant, IEnumerable<KeyValuePair<string, string>> ajouter, IEnumerable<string> retirer, ICollection<string> presents)
         {
             var l = avant.Copie();
@@ -329,7 +305,7 @@ namespace Cloudex
                 }
                 var v = d.Version != null ? Appel("v2/version/" + d.Version) as Dictionary<string, object> : null;
                 if (v != null && Json.Texte(v, "project_id") != d.Projet) throw new Exception("mod inconnu");
-                // Une dépendance qui nomme une version d'un autre logiciel ou d'un autre Minecraft : la bonne à la place.
+                // Une dépendance nomme parfois une version d'un autre logiciel ou d'un autre Minecraft.
                 if (v == null || (d.Pour != null && !Va(v, l))) v = Derniere(d.Projet, l);
                 if (v == null || !Va(v, l))
                 {
@@ -380,11 +356,10 @@ namespace Cloudex
             return l;
         }
 
-        // Le datapack d'un mode fun, dans world/datapacks : ce début de nom dit que Cloudex l'a mis à la création.
+        // Ce début de nom dit que Cloudex a mis le datapack à la création.
         public const string DebutMode = "world/datapacks/cloudex-";
 
-        // Les modes fun d'un serveur neuf, avant son premier lancement : datapacks dans le monde, plugins dans la liste des
-        // mods. La version et l'empreinte sont celles que le site nomme, essayées : jamais une autre, même plus récente.
+        // Seulement la version et l'empreinte que le site nomme, essayées : jamais une plus récente.
         public static void PoserModes(string dossier, string minecraft, List<ModeFun> modes, Action<string, long, long> progression, CancellationToken annulation)
         {
             var plugins = new List<KeyValuePair<string, string>>();
@@ -412,7 +387,7 @@ namespace Cloudex
             var l = Changer(new ListeMods { Minecraft = minecraft }, plugins, new string[0], presents);
             foreach (var mode in modes)
                 foreach (var m in l.Mods.Where(m => m.Projet == mode.Projet)) Verifier(mode, m);
-            // Avec des empreintes, seuls les plugins nommés dans l'ordre se posent : une dépendance s'y nomme aussi.
+            // Avec des empreintes, une dépendance doit être nommée dans l'ordre aussi.
             var autre = modes.Any(x => x.Sha512 != null) ? l.Mods.FirstOrDefault(m => modes.All(x => x.Projet != m.Projet)) : null;
             if (autre != null) throw new Exception("ce mode de jeu demande " + autre.Titre + ", qui n'a pas été essayé");
             Poser(dossier, l, progression, annulation);
@@ -432,14 +407,12 @@ namespace Cloudex
             return Json.Texte(Appel("v2/project/" + projet) as Dictionary<string, object>, "title") ?? "ce mod";
         }
 
-        // Le jar de Cloudex et ceux qu'il tient à jour ne se retirent pas d'ici.
         public static bool Reserve(ListeMods l, string fichier)
         {
             return !l.Modde && (string.Equals(fichier, "Cloudex.jar", StringComparison.OrdinalIgnoreCase) || Geres.Values.Contains(fichier, StringComparer.OrdinalIgnoreCase));
         }
 
-        // Le même plugin déjà mis à la main (« EssentialsX-2.21.jar ») : deux exemplaires empêcheraient l'un
-        // des deux de se charger, ou le serveur de démarrer. Le nouveau prend sa place.
+        // Deux exemplaires d'un plugin empêchent l'un de se charger, ou le serveur de démarrer.
         static void Doublon(ListeMods l, ModServeur m, IEnumerable<string> presents)
         {
             string racine = Racine(m.Fichier);
@@ -450,8 +423,6 @@ namespace Cloudex
 
         static string Racine(string fichier) { return Regex.Replace(Path.GetFileNameWithoutExtension(fichier), @"[-_+ .]*v?\d.*$", "").ToLowerInvariant(); }
 
-        // Le même choix de mods avec un autre logiciel ou une autre version du jeu. « perdus » : ceux qui n'y
-        // existent pas.
         public static ListeMods Convertir(ListeMods avant, string logiciel, string minecraft, string chargeur, ICollection<string> presents, List<string> perdus)
         {
             var l = avant.Copie();
@@ -470,14 +441,13 @@ namespace Cloudex
             l.Mods.Clear();
             foreach (var p in projets)
             {
-                // Un par un : un mod qui n'existe pas là n'emporte pas les autres.
+                // Un par un : un mod absent n'emporte pas les autres.
                 if (Derniere(p, l) == null) { perdus.Add(Titre(p)); continue; }
                 l = AjouterSiPossible(l, p, presents, perdus);
             }
             return l;
         }
 
-        // Un mod qui n'existe pas là va dans « perdus ».
         public static ListeMods AjouterSiPossible(ListeMods l, string projet, ICollection<string> presents, List<string> perdus)
         {
             try { return Changer(l, new[] { new KeyValuePair<string, string>(projet, null) }, new string[0], presents); }
@@ -489,15 +459,12 @@ namespace Cloudex
             }
         }
 
-        // Les versions Modrinth de ces jars, d'un seul appel : sha512 → version (API v3). Un jar inconnu n'y est pas.
         public static Dictionary<string, Dictionary<string, object>> ParEmpreinte(IEnumerable<string> sha512)
         {
             var corps = new Dictionary<string, object> { { "hashes", sha512.ToArray() }, { "algorithm", "sha512" } };
             return ((Dictionary<string, object>)Appel("v3/version_files", corps)).Where(v => v.Value is Dictionary<string, object>)
                 .ToDictionary(v => v.Key.ToLowerInvariant(), v => (Dictionary<string, object>)v.Value);
         }
-
-        // ---------- fichiers ----------
 
         static string Reserve_ { get { return Path.Combine(Chemins.Cache, "mods"); } }
 
@@ -509,7 +476,6 @@ namespace Cloudex
 
         public static bool EnReserve(string sha512) { return File.Exists(DansReserve(sha512)); }
 
-        // Un jar apporté par un modpack, sans adresse à lui ; rend son empreinte.
         public static string Ranger(byte[] jar)
         {
             string sha512;
@@ -519,7 +485,6 @@ namespace Cloudex
             return sha512;
         }
 
-        // Le jar d'un mod, téléchargé dans la réserve de ce PC s'il n'y est pas (une par empreinte).
         public static string Telecharger(ModServeur m, Action<long, long> progression, CancellationToken annulation)
         {
             string f = DansReserve(m.Sha512);
@@ -544,7 +509,6 @@ namespace Cloudex
             using (var flux = File.OpenRead(fichier)) return Nuage.Hex(sha.ComputeHash(flux)).ToLowerInvariant();
         }
 
-        // La réserve ne garde pas plus de 30 jours un jar qui ne sert plus.
         public static void Menage()
         {
             if (!Directory.Exists(Reserve_)) return;
@@ -553,7 +517,6 @@ namespace Cloudex
                     try { File.Delete(f); } catch { }
         }
 
-        // Tous les jars de la liste dans la réserve : après, les poser ne demande plus le réseau.
         public static void Precharger(ListeMods l, Action<string, long, long> progression, CancellationToken annulation)
         {
             string h;
@@ -566,7 +529,6 @@ namespace Cloudex
             }
         }
 
-        // Met les jars du dossier d'accord avec la liste, juste avant de lancer. Renvoie ce qui a changé.
         public static List<string> Poser(string dossier, ListeMods l, Action<string, long, long> progression, CancellationToken annulation)
         {
             var faits = new List<string>();
@@ -593,17 +555,16 @@ namespace Cloudex
         }
     }
 
-    // Les logiciels de serveur : où les prendre, comment les installer et les lancer.
     static class Logiciels
     {
         public static readonly Dictionary<string, string> Noms = new Dictionary<string, string> { { "paper", "Paper" }, { "fabric", "Fabric" }, { "neoforge", "NeoForge" } };
         const string Fabric = "https://meta.fabricmc.net/v2/versions/";
         const string Neo = "https://maven.neoforged.net/";
-        // NeoForge s'installe sur chaque PC : son installateur voyage avec le monde, pas ce qu'il installe.
+        // Seul l'installateur voyage avec le monde : NeoForge s'installe sur chaque PC.
         public const string InstalleurNeo = "neoforge-installer.jar";
         public const string Garde = "libraries/cloudex-garde.jar";
 
-        // Version du jeu d'une version de NeoForge : « 21.1.268 » est pour la 1.21.1, « 26.3.0.119 » pour la 26.3.
+        // « 21.1.268 » est pour la 1.21.1, « 26.3.0.119 » pour la 26.3.
         public static string MinecraftDeNeo(string v)
         {
             var c = v.Split('.');
@@ -616,7 +577,6 @@ namespace Cloudex
             return Json.Textes(Web.LireJson(Neo + "api/maven/versions/releases/net/neoforged/neoforge"), "versions").Where(v => Regex.IsMatch(v, @"^\d+(\.\d+){2,3}$")).ToList();
         }
 
-        // Versions de Minecraft que ce logiciel sait faire tourner, la plus récente d'abord.
         public static List<string> Versions(string logiciel)
         {
             List<string> l;
@@ -630,7 +590,6 @@ namespace Cloudex
             return l;
         }
 
-        // Dernière version stable du chargeur pour cette version du jeu (null pour Paper).
         public static string Chargeur(string logiciel, string minecraft)
         {
             string c = null;
@@ -645,8 +604,7 @@ namespace Cloudex
             return c;
         }
 
-        // Le jar du serveur, téléchargé dans « dossier ». Renvoie les fichiers du serveur qui changent
-        // (null : à retirer), pour PublierRemplacements.
+        // null : fichier à retirer (PublierRemplacements).
         public static Dictionary<string, string> Telecharger(ListeMods l, string dossier, Action<long, long> progression, CancellationToken annulation)
         {
             var f = new Dictionary<string, string>();
@@ -660,8 +618,7 @@ namespace Cloudex
             else if (l.Logiciel == "fabric")
             {
                 var i = Val.Liste(Json.Serialiseur.DeserializeObject(Web.Texte(Fabric + "installer"))).OfType<Dictionary<string, object>>().First(v => Json.Vrai(v, "stable"));
-                // Fabric ne publie pas d'empreinte pour ce petit lanceur, fait à la demande. Il vérifie
-                // lui-même ce qu'il télécharge.
+                // Fabric ne publie pas d'empreinte pour ce lanceur, fait à la demande.
                 Web.Copier(Fabric + "loader/" + l.Minecraft + "/" + l.Chargeur + "/" + Json.Texte(i, "version") + "/server/jar", jar, progression, annulation);
             }
             else
@@ -689,11 +646,10 @@ namespace Cloudex
             return l.Logiciel == "neoforge" && !(File.Exists(MarqueNeo(dossier, l)) && File.Exists(Path.Combine(dossier, ArgumentsNeo(l).Replace('/', Path.DirectorySeparatorChar))));
         }
 
-        // Une fois par PC et par version (10 à 60 s) : NeoForge télécharge le jeu et le prépare.
         public static void Installer(string dossier, ListeMods l, CancellationToken annulation)
         {
             LancerInstalleur(dossier, "--installServer .", annulation);
-            // Scripts de lancement de l'installateur : l'appli lance le serveur elle-même.
+            // Inutiles : l'appli lance le serveur elle-même.
             foreach (var f in new[] { "run.bat", "run.sh", "user_jvm_args.txt" })
                 try { File.Delete(Path.Combine(dossier, f)); } catch { }
             File.WriteAllText(MarqueNeo(dossier, l), "ok");
@@ -728,10 +684,9 @@ namespace Cloudex
             }
         }
 
-        // Après les réglages de mémoire, à la place de « -jar server.jar ».
         public static string Arguments(ListeMods l) { return l.Logiciel == "neoforge" ? "@" + ArgumentsNeo(l) : "-jar server.jar"; }
 
-        // La garde à l'entrée (garde/Garde.java) écoute le port du serveur, qui passe au suivant sur 127.0.0.1.
+        // La garde (garde/Garde.java) prend le port du serveur, qui passe au suivant sur 127.0.0.1.
         public static bool PoserGarde(string dossier)
         {
             byte[] jar = Ressources.Lire("Garde.jar");
@@ -747,10 +702,8 @@ namespace Cloudex
 
         public static string ArgumentsGardeSeule(int port) { return "-Xmx64M -cp " + Garde + " Garde 0.0.0.0:" + port + ":" + (port + 1); }
 
-        // ---------- un monde de Paper pour Fabric et NeoForge ----------
-
-        // Paper garde ces fichiers par dimension et ne relit pas ceux du monde s'il a déjà les siens : ce qui a
-        // changé sous Fabric (règles du jeu, heure…) lui est rendu. Jamais passé par Paper : il convertit seul.
+        // Paper ne relit pas les fichiers du monde s'il a déjà les siens par dimension : ce qui a changé sous Fabric (règles,
+        // heure…) lui est rendu. Jamais passé par Paper : il convertit seul.
         static void RendreAPaper(string dossier, List<string> faits)
         {
             string commun = Path.Combine(dossier, "world", "data", "minecraft");
@@ -767,12 +720,9 @@ namespace Cloudex
 
         static readonly string[][] Voisins = { new[] { "world_nether", "DIM-1" }, new[] { "world_the_end", "DIM1" } };
 
-        // Paper range le monde autrement que le jeu. Avant chaque lancement, car un retour à une sauvegarde
-        // peut ramener un monde de Paper. L'autre sens, Paper le fait seul.
-        // Depuis la 26.1 : réglages du monde recopiés là où le jeu les cherche, sinon il refuse de démarrer
-        // (« Overworld settings missing »). Avant : Nether et End remis dans le monde, sinon le jeu en crée
-        // de neufs ; et ressortis pour un Paper de ces versions, qui ne le fait pas si les dossiers d'à côté
-        // existent encore.
+        // Avant chaque lancement : une sauvegarde peut ramener un monde de Paper. Depuis la 26.1, le jeu refuse de démarrer sans
+        // les réglages du monde à leur place. Avant, il recrée Nether et End s'ils ne sont pas dans le monde, et Paper ne les
+        // ressort pas si les dossiers d'à côté existent encore.
         public static List<string> PreparerMonde(string dossier, ListeMods l)
         {
             var faits = new List<string>();
@@ -795,7 +745,7 @@ namespace Cloudex
             }
             string monde = Path.Combine(dossier, "world");
             string de = Path.Combine(monde, "dimensions", "minecraft", "overworld", "data", "minecraft"), vers = Path.Combine(monde, "data", "minecraft");
-            // Déjà passé par Fabric avant ce Paper : les règles, l'heure et la météo de Paper sont les plus récentes.
+            // Déjà passé par Fabric avant ce Paper : les fichiers de Paper sont les plus récents.
             foreach (var nom in new[] { "world_gen_settings.dat", "game_rules.dat", "world_clocks.dat", "weather.dat", "scheduled_events.dat" })
             {
                 string f = Path.Combine(de, nom), g = Path.Combine(vers, nom);
@@ -808,7 +758,7 @@ namespace Cloudex
             {
                 string f = Path.Combine(dossier, d[0], d[1]), g = Path.Combine(monde, d[1]);
                 if (!Directory.Exists(f) || Directory.Exists(Path.Combine(g, "region"))) continue;
-                if (Directory.Exists(g)) Directory.Delete(g, true);   // dossier sans terrain
+                if (Directory.Exists(g)) Directory.Delete(g, true);
                 Directory.Move(f, g);
                 faits.Add(d[0]);
             }

@@ -38,7 +38,6 @@ lire d'abord soi-même.
 - Un clic, même page : ni question, ni étape pour un état que Cloudex règle seul (dire ce qu'un
   changement entraîne reste dû). Ne gêner un joueur normal que contre un abus vu ou une perte sans retour ;
   faille prouvée : corrigée.
-- Répondre et écrire en français, code compris (noms, commentaires, journaux, messages).
 
 ## Prudence
 
@@ -90,4 +89,4 @@ lire d'abord soi-même.
   seulement : d'abord une conception qui rend l'erreur impossible, sinon une vérification rapide qui échoue
   sur l'ancien code et dit quoi faire (`app/src/tests/`), sinon une règle générale en une ligne.
   Chercher aussi le même défaut ailleurs.
-- Consignes : règles dans `.claude/rules/consignes.md`, à lire avant d'en écrire une.
+- Avant d'écrire une consigne ou un commentaire : `.claude/rules/consignes.md`.

@@ -1,6 +1,6 @@
 # Appli et Worker
 
-Commentaires, partout : ce que le code ne dit pas, sans récit (`verif-ecrits.mjs`). Pour le C# et les plugins Java, lire aussi
+Commentaires, partout : `.claude/rules/consignes.md`, et leur forme dans `verif-ecrits.mjs`. Pour le C# et les plugins Java, lire aussi
 `.claude/rules/appli.md`.
 
 ## Installation guidée

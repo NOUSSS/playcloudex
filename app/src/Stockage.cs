@@ -1,7 +1,3 @@
-// Mon compte > Stockage. Stockage : ce que les serveurs prennent chez Cloudflare, pour l'admin d'une installation guidée
-// (la place de chaque serveur est comptée par le Worker, /admin/stockage ; la part gratuite et les prix sont dans
-// app/ui/index.html). Place : ce qu'ils prennent sur ce PC, pour tout le monde.
-
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -9,10 +5,9 @@ using System.Linq;
 
 namespace Cloudex
 {
-    // La place des serveurs sur ce PC, et de quoi la rendre : le monde revient du cloud au prochain « Héberger ».
     static class Place
     {
-        public const string JeuPalworld = "jeu:palworld", Cache = "cache:";   // jamais l'identifiant d'un serveur (Creation.IdValide)
+        public const string JeuPalworld = "jeu:palworld", Cache = "cache:";   // jamais l'identifiant d'un serveur
         public const int JoursSansHeberger = 14;
 
         public static List<Dictionary<string, object>> SurCePc()
@@ -36,7 +31,7 @@ namespace Cloudex
             return liste.Where(l => Json.Nombre(l, "monde") + Json.Nombre(l, "sauvegardes") >= 1 << 20).ToList();
         }
 
-        // Pourquoi le monde de ce PC ne peut pas partir, ou null : le cloud doit l'avoir, entier.
+        // Le cloud doit avoir le monde, entier.
         public static string Refus(SynchroServeur sync, string code)
         {
             if (sync.EnvoiEnAttente) return "ta dernière partie n'est pas encore dans le cloud. Laisse Cloudex ouvert, il l'envoie";
@@ -47,22 +42,21 @@ namespace Cloudex
             if (!r.Ok) return "le cloud ne répond pas. Réessaie dans un instant";
             long ici = sync.Local == null ? 0 : sync.Local.Generation, cloud = Json.Nombre(r.Donnees, "generation");
             bool abime = cloud <= 0 || cloud < ici || Json.Nombre(r.Donnees, "manques") > 0;
-            // Compté chaque nuit seulement : recompté ici, ce PC a peut-être la dernière copie.
+            // Le compte de la nuit peut être vieux : ce PC a peut-être la dernière copie.
             if (!abime) try { abime = Reparation.Compter(Reparation.Demander(null, code)) > 0; } catch (ReparationAbsenteException) { }
             return abime ? "il manque des fichiers à ce monde dans le cloud, et celui de ce PC peut servir à le réparer" : null;
         }
 
-        // Posées à la main dans le dossier du monde : ni comptées, ni effacées.
+        // Posées à la main : ni comptées, ni effacées.
         static IEnumerable<FileInfo> Archives(string dossier)
         {
             return Directory.Exists(dossier) ? new DirectoryInfo(dossier).GetFiles().Where(f => SynchroServeur.EstArchive(f.Name)) : new FileInfo[0];
         }
 
-        // Le monde de ce PC, et les parties mises de côté si « tout ».
         public static void Effacer(SynchroServeur sync, bool tout)
         {
             var ici = sync.Ici;
-            sync.Oublier();   // d'abord : coupé au milieu, ce qui reste du monde ne partirait pas au cloud
+            sync.Oublier();   // d'abord : coupé au milieu, le reste du monde ne partirait pas au cloud
             foreach (var d in Directory.GetDirectories(ici.Dossier)) Directory.Delete(d, true);
             foreach (var f in Directory.GetFiles(ici.Dossier).Where(f => !SynchroServeur.EstArchive(Path.GetFileName(f)))) File.Delete(f);
             var restes = new List<string> { ici.Envoi, ici.Envoi + "-reception", Path.Combine(Path.GetDirectoryName(ici.EtatLocal), "aot") };
@@ -79,8 +73,7 @@ namespace Cloudex
             catch (UnauthorizedAccessException) { }
         }
 
-        // Ce PC n'héberge plus ce serveur : ni monde reçu d'avance, ni monde gardé (LibererInutile). Sans marque (appli
-        // d'avant), les jours se comptent à partir d'aujourd'hui.
+        // Sans marque (appli d'avant), les jours comptent à partir d'aujourd'hui.
         public static bool Delaisse(ServeurLocal ici)
         {
             string marque = Marque(ici);
@@ -91,14 +84,11 @@ namespace Cloudex
 
     static class Stockage
     {
-        // Octets gardés chez Cloudflare, tous seaux du compte confondus : c'est là-dessus que porte la part
-        // gratuite. Null tant que pas lu.
+        // Tous seaux confondus : la part gratuite porte dessus.
         public static long? Octets;
 
         const long Gratuit = 10000000000;   // GRATUIT dans app/ui/index.html
 
-        // Avertit une fois quand la part gratuite est atteinte, puis de nouveau si la place est redescendue
-        // nettement entre-temps. La marque (un fichier) survit à un redémarrage.
         public static bool DoitAvertir(long octets, string marque)
         {
             if (octets < Gratuit * 8 / 10) File.Delete(marque);
@@ -131,8 +121,6 @@ namespace Cloudex
             return total;
         }
 
-        // Compteurs du compte : mondes (octets), envois et lectures depuis le début du mois, appels des Workers
-        // depuis minuit UTC (l'heure où Cloudflare les remet à zéro). Sans les statistiques, les mondes seuls.
         public static Dictionary<string, object> Compteurs()
         {
             var r = new Dictionary<string, object> { { "mondes", LireOctets() } };
@@ -162,11 +150,11 @@ namespace Cloudex
             return r;
         }
 
-        // Place de chaque serveur dans le cloud. Null si le Worker de l'installation est d'avant cette page.
+        // null : Worker d'avant cette page.
         public static Dictionary<string, object> Serveurs()
         {
             var r = Demander("GET", null);
-            // Jamais compté : le ménage de la nuit n'est pas encore passé.
+            // Le ménage de la nuit n'est pas encore passé.
             if (r != null && Json.Nombre(r, "date") == 0) r = Demander("POST", new Dictionary<string, object>());
             return r;
         }
@@ -179,7 +167,6 @@ namespace Cloudex
             return r.Donnees;
         }
 
-        // Octets sur le disque de ce PC.
         public static Dictionary<string, object> Disque()
         {
             var disque = new DriveInfo(Path.GetPathRoot(Chemins.Racine));
@@ -190,7 +177,6 @@ namespace Cloudex
             };
         }
 
-        // Fichier par fichier : un dossier illisible ou effacé entre-temps ne fait pas tout perdre.
         public static long Taille(string dossier)
         {
             long total = 0;
@@ -206,7 +192,6 @@ namespace Cloudex
             return total;
         }
 
-        // Tout s'y retélécharge. Un fichier dont l'appli se sert reste.
         public static void ViderCache()
         {
             var d = new DirectoryInfo(Chemins.Cache);

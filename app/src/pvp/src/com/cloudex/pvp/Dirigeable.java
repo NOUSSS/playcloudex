@@ -8,21 +8,18 @@ import com.cloudex.pvp.Chantier.B;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 
-// Deathrun, au-dessus de la tour : le dirigeable. On longe la coursive de gauche, on passe sous la poupe, on revient
-// par celle de droite, on traverse le ballon par l'intérieur et on finit en courant sur son dos.
 final class Dirigeable extends Acte {
     static final int COURSIVE = 70, PONT = 92, DOS = 109;
     static final B CUIVRE = argile(1), VERT = de(Material.PRISMARINE, 1), NOIR = de(Material.LOG_2, 1), CLAIE = de(Material.DARK_OAK_FENCE), TOILE = laine(0), OCRE = argile(4), ECLAIR = verre(3), RIVET = de(Material.STONE, 6);
     static final Style BORD = new Style(new B[] { SAPIN, SAPIN, CHENE_NOIR, SAPIN }, new B[] { CUIVRE, CUIVRE, ACIER, argile(12) }, CHENE_NOIR, NOIR, BARREAU, LUEUR, OR, Material.DARK_OAK_STAIRS);
     static final Style SOUTE = new Style(new B[] { RIVET, ACIER, RIVET, RIVET }, new B[] { CUIVRE, argile(12), CUIVRE, VERT }, ACIER, VERT, BARREAU, LUEUR, OR, Material.SMOOTH_STAIRS);
     static final Style TOITURE = new Style(new B[] { CHENE_NOIR, SAPIN }, new B[] { TOILE }, NOIR, NOIR, CLAIE, LUEUR, OR, Material.DARK_OAK_STAIRS);
-    // Les caisses à crochet : u0, v0, u1, v1, retard.
+    // u0, v0, u1, v1, retard.
     static final int[][] CROCHETS = { { 0, 7, 1, 8, 0 }, { 2, 10, 3, 11, 38 }, { 1, 14, 2, 15, 76 }, { -1, 17, 0, 18, 0 }, { -3, 20, -2, 21, 38 }, { -1, 27, 0, 28, 76 }, { 1, 30, 2, 31, 0 }, { 2, 34, 3, 35, 38 }, { 0, 37, 1, 38, 76 }, { -2, 40, -1, 41, 0 } };
-    // Les pistons du sol : u, v du coin (deux sur deux), retard.
+    // u, v du coin (2 × 2), retard.
     static final int[][] PISTONS = { { -3, 8, 0 }, { -1, 8, 33 }, { 1, 8, 0 }, { -3, 13, 33 }, { -1, 13, 0 }, { 1, 13, 33 }, { -3, 18, 16 }, { -1, 18, 49 }, { 1, 18, 16 }, { -3, 23, 49 }, { -1, 23, 16 }, { 1, 23, 49 }, { -3, 28, 0 }, { -1, 28, 33 }, { 1, 28, 0 }, { -3, 33, 33 }, { -1, 33, 0 }, { 1, 33, 33 }, { -3, 38, 16 }, { -1, 38, 49 }, { 1, 38, 16 } };
     static final int[][] LESTS = { { -2, 11, 0 }, { 1, 11, 24 }, { 0, 15, 44 }, { -2, 19, 30 }, { 1, 19, 8 }, { -1, 23, 52 }, { 1, 27, 16 }, { -2, 27, 40 }, { 0, 31, 4 }, { -2, 35, 26 }, { 1, 35, 50 }, { -1, 39, 14 } };
 
-    // Le rayon du ballon à la distance x du milieu.
     static double galbe(double x) { double k = Math.abs(x) / 86; return k >= 1 ? -1 : 16.5 * Math.pow(1 - k * k, .42); }
 
     Dirigeable(Piste p, int dx) {
@@ -50,7 +47,6 @@ final class Dirigeable extends Acte {
         dos(r(-58, DOS, 0, 0));
     }
 
-    // Une plateforme ronde pendue au ballon, un dôme de cuivre dessous.
     private void nacelle(int x, int y, int z) {
         Style t = s;
         decor(c -> {
@@ -63,7 +59,6 @@ final class Dirigeable extends Acte {
         });
     }
 
-    // La coursive : son garde-corps, ses étais, et les câbles qui la tiennent au ballon.
     private void coursive(Chantier c, Bati r, int demi, int cables, int l) {
         sol(c, r, PLAT, demi, 5, l - 1, 0, false);
         Bati b = r.sur(c);
@@ -74,7 +69,6 @@ final class Dirigeable extends Acte {
         }
     }
 
-    // Le tapis roulant : trois files de caisses arrivent en face, on change de file dans les creux.
     private void caisses(Bati r) {
         droite(r, BOUT, PLAT, 3);
         B[] l = { SAPIN, PAILLE, ACIER };
@@ -102,14 +96,12 @@ final class Dirigeable extends Acte {
         decor(c -> { coursive(c, r, 2, 1, BOUT); Bati b = r.sur(c); for (int[] q : PISTONS) b.boite(Math.max(-2, q[0]), 0, q[1], Math.min(2, q[0] + 1), 0, q[1] + 1, ACIER).boite(Math.max(-2, q[0]), -4, q[1], Math.min(2, q[0] + 1), -2, q[1] + 1, CUIVRE); for (int v = 8; v <= 38; v += 5) for (int q = -1; q <= 1; q += 2) b.boite(q * 3, 1, v, q * 3, 3, v + 1, CUIVRE).bloc(q * 3, 4, v, LUEUR); });
     }
 
-    // Les quatre moteurs : l'hélice couvre toute la passerelle, on passe entre deux pales.
     private void helices(Bati r) {
         droite(r, BOUT, PLAT, 1);
         for (int n = 0; n < 4; n++) { int v = 11 + n * 9, sens = n % 2 == 0 ? 1 : -1, periode = 112 - n * 8, pales = n % 2 == 0 ? 2 : 3; double a = n * .8; p.piege("Une hélice", r, periode, 2, (i, t) -> { helice(i, 0, v, 6, 7.4, a + sens * t / (double) periode * 2 * Math.PI, pales, NOIR, OR); if (t % 14 == 0) i.son(0, 6, v, Sound.ENDERDRAGON_WINGS, .4f, 1.6f); }); }
         decor(c -> { coursive(c, r, 1, 0, BOUT); Bati b = r.sur(c); for (int n = 0; n < 4; n++) { int v = 11 + n * 9; b.boite(-1, 0, v, 1, 0, v, argile(14)); for (int a = 0; a < 40; a++) { double q = a * Math.PI / 20; int u = (int) Math.round(Math.cos(q) * 9), h = 6 + (int) Math.round(Math.sin(q) * 9); b.bloc(u, h, v, a % 5 == 0 ? OR : CUIVRE); } b.boite(0, 6, v + 1, 0, 6, v + 4, CUIVRE).boite(-1, 5, v + 2, 1, 7, v + 3, CUIVRE).boite(1, 8, v + 3, 1, 14, v + 3, ACIER).boite(0, 7, v + 3, 0, 16, v + 3, ACIER); } });
     }
 
-    // Sous la poupe, entre les bobines : les arcs s'allument une rangée sur deux.
     private void arcs(Bati r) {
         droite(r, 55, PLAT, 2);
         for (int f = 0; f < 3; f++) { int k = f * 22, f0 = f; p.piege("Électrocuté", r, 66, 2, (i, t) -> {
@@ -126,7 +118,6 @@ final class Dirigeable extends Acte {
 
     private static boolean froid(int u, int v) { return Math.floorMod(u + (v - 8) / 4 * 3, 6) < 2 && v % 4 < 2; }
 
-    // La chaufferie : les plaques rougissent, seuls les hublots restent froids.
     private void plaques(Bati r) {
         droite(r, BOUT, PLAT, 3);
         for (int n = 0; n < 3; n++) { int v = 8 + n * 13, k = n * 40; p.piege("Les plaques brûlantes", r, 120, 1, (i, t) -> four(i, -3, 3, v, v + 10, tour(t, k, 120), 66, 104, Dirigeable::froid)); }
@@ -138,7 +129,6 @@ final class Dirigeable extends Acte {
         });
     }
 
-    // Une bordée de canons, depuis les sabords du ballon.
     private void canons(Bati r) {
         droite(r, BOUT, PLAT, 2);
         for (int n = 0; n < 8; n++) {
@@ -153,7 +143,6 @@ final class Dirigeable extends Acte {
         decor(c -> { coursive(c, r, 2, -1, BOUT); Bati b = r.sur(c); for (int n = 0; n < 8; n++) { int v = 9 + n * 5, q = n % 3 == 2 ? 1 : -1; b.boite(q * 5, 0, v - 1, q * 11, 0, v + 2, SAPIN).boite(q * 4, 0, v, q * 4, 0, v + 1, NOIR).boite(q * 8, 1, v, q * 11, 2, v + 1, CUIVRE).boite(q * 8, 1, v, q * 8, 2, v + 1, OR).boite(q * 7, 1, v, q * 7, 2, v + 1, AIR).boite(q * 11, 1, v - 1, q * 11, 1, v + 2, NOIR).boite(q * 5, -1, v, q * 9, -1, v + 1, NOIR); } for (int v = 7; v < 46; v += 5) for (int q = -1; q <= 1; q += 2) b.bloc(q * 3, 1, v, LUEUR); });
     }
 
-    // La grue de chargement : des caisses passent, on saute de l'une à l'autre.
     private void crochets(Bati r) {
         droite(r, BOUT, PLAT, 0);
         for (int f = 0; f < 3; f++) { int k = f * 38; int[][] l = java.util.Arrays.stream(CROCHETS).filter(q -> q[4] == k).map(q -> new int[] { q[0], q[1], q[2], q[3], 0 }).toArray(int[][]::new); B b = f == 0 ? CUIVRE : f == 1 ? SAPIN : VERT; p.piege("Dans le vide", r, 114, 2, (i, t) -> { int q = tour(t, k, 114); pierres(i, l, 0, 114, 78, q, b, REDSTONE); if (q < 78) for (int[] w : l) i.boite(w[0], 6, w[1], w[0], 10, w[1], BARREAU); if (q == 0) i.son(0, 3, 24, Sound.ANVIL_USE, .6f, 1 + k / 100f); }); }
@@ -161,7 +150,6 @@ final class Dirigeable extends Acte {
     }
 
 
-    // L'escalier de service : des pilons frappent les marches.
     private void pilons(Bati r) {
         Profil h = pente(5, 25, PONT - COURSIVE);
         droite(r, 26, h, 2);
@@ -172,7 +160,6 @@ final class Dirigeable extends Acte {
         });
     }
 
-    // La soute : des cloisons percées avancent vers nous.
     private void cloisons(Bati r) {
         droite(r, BOUT, PLAT, 3);
         for (int n = 0; n < 3; n++) { int k = n * 52, u = new int[] { -3, 2, -1 }[n], h = 1; p.piege("Une cloison", r, 156, 2, (i, t) -> { int q = tour(t, k, 156) / 4, v = 45 - q; if (v < 7) return; pan(i, 3, v, 0, 5, u, h, v % 2 == 0 ? CUIVRE : argile(12), OR); if (q % 6 == 0) i.son(0, 2, v, Sound.PISTON_RETRACT, .7f, .5f); }); }
@@ -182,13 +169,11 @@ final class Dirigeable extends Acte {
 
     private static boolean n2(int v) { return v % 2 == 0; }
 
-    // Les parois de la coursive intérieure, et les cerceaux du ballon au-dessus.
     private void interieur(Chantier c, Bati r, int demi, int v0, int v1) {
         Bati b = r.sur(c);
         for (int v = v0; v <= v1; v++) for (int q = -1; q <= 1; q += 2) { boolean p1 = v % 6 == 0; b.bloc(q * (demi + 1), 1, v, p1 ? VERT : CUIVRE).bloc(q * (demi + 1), 2, v, p1 ? VERT : BARREAU); if (p1) b.boite(q * (demi + 1), 3, v, q * (demi + 1), 6, v, VERT).bloc(q * (demi + 1), 5, v, LUEUR); }
     }
 
-    // L'atelier : de grosses bobines de câble roulent d'un bord à l'autre.
     private void bobines(Bati r) {
         droite(r, BOUT, PLAT, 3);
         for (int n = 0; n < 6; n++) {
@@ -198,7 +183,6 @@ final class Dirigeable extends Acte {
         decor(c -> { sol(c, r, PLAT, 3, 5, 46, 0, false); Bati b = r.sur(c); for (int n = 0; n < 6; n++) { int v = 9 + n * 6; b.boite(-9, 0, v, 9, 0, v + 2, SAPIN).boite(-9, -1, v, 9, -1, v + 2, NOIR).boite(-3, 0, v, 3, 0, v + 2, argile(n % 2 == 0 ? 14 : 1)).boite(-9, 1, v, -9, 3, v + 2, CUIVRE).boite(9, 1, v, 9, 3, v + 2, CUIVRE); } for (int v = 8; v < 46; v += 6) for (int q = -1; q <= 1; q += 2) b.boite(q * 4, 1, v - (v == 8 ? 1 : 0), q * 4, 2, v - (v == 8 ? 1 : 0), VERT); });
     }
 
-    // On monte vers le dos du ballon ; l'équipage lâche du lest.
     private void lest(Bati r) {
         Profil h = pente(9, 41, DOS - PONT);
         droite(r, BOUT, h, 2);
@@ -206,7 +190,6 @@ final class Dirigeable extends Acte {
         decor(c -> { Bati b = r.sur(c); for (int v = 6; v <= 46; v++) for (int u = -2; u <= 2; u++) b.boite(u, h.en(v) + 1, v, u, h.en(v) + 9, v, AIR); sol(c, r, h, 2, 5, 46, 0, true); });
     }
 
-    // Le dos du ballon : le portail nous dépose à la poupe, la vigie est au bout.
     private void dos(Bati r) {
         droite(r, 60, PLAT, 0);
         p.bord(r, 2, 5, 14); p.bord(r, 6, 15, 27); p.bord(r, 2, 28, 56);
@@ -221,13 +204,11 @@ final class Dirigeable extends Acte {
             for (int v = 5; v < 62; v++) if (v % 4 == 0) for (int u = -2; u <= 2; u += 4) for (int e = -1; e > -18 && b.vide(u, e, v); e--) b.bloc(u, e, v, NOIR);
             for (int v : new int[] { 8, 12 }) b.boite(-2, 0, v, 2, 0, v, CUIVRE);
             for (int a = 0; a < 40; a++) { double q = a * Math.PI / 20; b.bloc((int) Math.round(Math.cos(q) * 8.6), 6 + (int) Math.round(Math.sin(q) * 8.6), 46, a % 5 == 0 ? OR : CUIVRE); }
-            // La vigie, et son drapeau.
             c.disque(b.wx(0, 63), b.y, b.wz(0, 63), 4.4, (x, z, d) -> d > 3.5 ? OR : SAPIN); for (int e = -1; e > -4; e--) c.disque(b.wx(0, 63), b.y + e, b.wz(0, 63), 4.4 + e, CUIVRE);
             b.boite(0, 1, 66, 0, 16, 66, NOIR); for (int k = 0; k < 9; k++) b.boite(0, 11 + (k > 3 && k < 7 ? 1 : 0), 67 + k, 0, 15 + (k > 3 && k < 7 ? 1 : 0), 67 + k, laine(k / 3 % 2 == 0 ? 14 : 4));
         });
     }
 
-    // Le ballon : la toile, ses côtes, ses sabords, l'empennage, et l'équateur ouvert par où l'on y entre.
     private void ballon(Chantier c) {
         int y0 = 97;
         for (int x = -86; x <= 86; x++) {
@@ -244,14 +225,10 @@ final class Dirigeable extends Acte {
                 c.bloc(x + dx, y0 + y, z, cote ? NOIR : bande ? OR : k % 2 == 0 ? laine(14) : TOILE);
             }
         }
-        // Le passage au bout de l'escalier de service.
         c.boite(dx - 82, PONT + 1, -5, dx - 74, PONT + 5, 6, AIR);
-        // L'empennage.
         for (int x = -90; x <= -66; x++) { int l = Math.min(14, (-62 - x) * 2 / 3 + 3); for (int e = 0; e < l; e++) { B b = e == l - 1 ? NOIR : (x + e) % 7 == 0 ? OR : laine(14); int o = (int) Math.max(4, galbe(x)); c.bloc(x + dx, y0 + o + e, 0, b); if (e < l - 2) c.bloc(x + dx, y0 - o - e, 0, b); } }
-        // La cabine de pilotage, sous le ventre.
         for (int x = -16; x <= 22; x++) for (int z = -6; z <= 6; z++) for (int y = 76; y <= 85; y++) { boolean bord = Math.abs(z) == 6 || x == -16 || x == 22 || y == 76 || y == 85; if (bord) c.bloc(x + dx, y, z, y == 76 || y == 85 || Math.floorMod(x, 6) == 0 && Math.abs(z) == 6 ? NOIR : y > 78 && y < 83 ? verre(3) : SAPIN); else if (y == 77 && (x + z & 7) == 0) c.bloc(x + dx, y, z, LUEUR); }
         for (int x : new int[] { -26, 26 }) for (int q = -1; q <= 1; q += 2) for (int k = 0; k <= 14; k++) c.boite(x + dx - 1, 74 + k, q * (26 - k), x + dx + 1, 74 + k, q * (26 - k), k % 4 == 0 ? OR : CUIVRE);
-        // Des nuages autour.
         for (int k = 0; k < 16; k++) { double a = k * 2.4; int x = (int) Math.round(Math.cos(a) * 66), z = (int) Math.round(Math.sin(a) * 78); if (Math.abs(z) < 52) continue; for (int o = 0; o < 4; o++) { int xx = x + o * 5 - 7, r0 = 3 + (k + o) % 3; for (int e = 0; e < 2; e++) c.disque(xx + dx, 60 + k % 5 * 6 + e, z, r0 - e * 1.4, laine(0)); } }
     }
 }

@@ -1,15 +1,6 @@
-// Worker « cloudex-commun » (mcp.playcloudex.com) : une seule adresse MCP pour tous les Cloudex. La page demande la phrase
-// d'un compte, et l'agent lit ses serveurs dans tous ses clouds, le sien et ceux de ses potes.
-//
-// Rien des mondes n'est gardé ici : chaque appel est transmis au cloudex-mcp du bon cloud (ses routes /commun/). La phrase
-// ne fait que passer ; reste, par compte, un jeton que changer la phrase annule. Les comptes d'une même
-// personne sont liés par son PC (POST /ranger, Compte.cs), le seul à les connaître tous : un compte ne se lie qu'avec son jeton.
-//
-// Un cloud connaît la phrase et le jeton des comptes qu'il porte : seule la phrase d'un compte de son propre cloud (« racine »)
-// ouvre aussi les autres. Sinon l'admin du cloud d'un pote lirait ceux de tout le monde.
-//
-// OAuth, page et protocole : mcp.js. Liaisons (deployer-commun.ps1) : GARDIEN (classe Commun), MAISON (le cloudex-mcp de ce
-// compte Cloudflare, sous le nom CHEZ_MAISON), LIMITE, LIMITE_OUTILS, secret POIVRE.
+// Rien des mondes n'est gardé ici, la phrase ne fait que passer ; un compte ne se lie à une personne qu'avec son jeton.
+// Seule la phrase d'un compte de son propre cloud (« racine ») ouvre les autres : sinon l'admin du cloud d'un pote,
+// qui connaît les phrases et jetons qu'il porte, lirait ceux de tout le monde.
 import { entree, Gardien, gardien, json, limite, ipDe, sha256, texteBorne, lirePhrase } from "./mcp.js";
 import { ErreurOutil, simplifier, listeOutils, NOMS_JEU } from "./mcp-outils.js";
 
@@ -17,8 +8,8 @@ const CHEZ_MAISON = "playcloudex.com";   // un point : jamais le nom d'une insta
 const INSTALLATION = /^[a-z0-9-]{1,63}$/;
 const REPONSE_MAX = 8 * 1024 * 1024;   // une image du monde, en base64
 const OUBLI = 180 * 86400000;          // ms, PC plus revenu : ses comptes ne sont plus liés
-const COMPTES_MAX = 20;                // par personne
-const ECHECS_RESEAU = 20;              // phrases fausses d'un réseau en une heure
+const COMPTES_MAX = 20;
+const ECHECS_RESEAU = 20;              // en une heure
 const NOMS_OUTILS = new Set(listeOutils().map((o) => o.name));
 
 // { statut, j } : j est null si ce cloud n'a pas répondu, ou pas en JSON (Cloudex y est plus ancien, ou n'y est plus).
@@ -43,7 +34,6 @@ const serveursDe = (id, j) => (Array.isArray(j && j.serveurs) ? j.serveurs : [])
   .filter((s) => s && typeof s.id === "string" && /^[a-z0-9_-]{1,64}$/i.test(s.id))
   .map((s) => ({ id: s.id + "@" + chezDe(id), nom: String(s.nom || s.id).slice(0, 80), jeu: NOMS_JEU[s.jeu] ? s.jeu : "minecraft" }));
 
-// Tous les serveurs de la personne ; muets : les clouds qui n'ont pas répondu.
 async function tousLesServeurs(env, groupe) {
   const serveurs = new Map(), muets = [];
   await Promise.all(groupe.map(async (c) => {
@@ -68,7 +58,6 @@ async function transmettre(env, compte, nom, args, exclus, agent) {
     : "Le cloud de ce serveur (" + chezDe(compte.id) + ") ne répond pas. Réessaie dans un instant.", true);
 }
 
-// Le serveur demandé : identifiant complet, sinon identifiant ou nom, sinon un début de mot s'il n'en désigne qu'un.
 function choisir(serveurs, demande) {
   const liste = serveurs.map((s) => s.id + " (" + s.nom + ")").join(", ") || "aucun";
   if (demande == null || demande === "") {
@@ -105,7 +94,6 @@ const TOUS = {
   },
   async session(env, r) {
     const exclus = new Set(r.agent.exclus || []);
-    // Lus une fois par session (30 s).
     let lus = null;
     const lire = async () => {
       if (lus) return lus;
@@ -142,10 +130,7 @@ const TOUS = {
   },
 };
 
-// ------------------------------------------------------------------ routes de l'appli et des clouds
-
-// POST /ranger { appli, comptes: [{ chez, jeton, racine }] } : tous les comptes de la personne devant ce PC, chacun prouvé par son
-// jeton. « appli » est le secret de ce PC (Moi.AppliCommune) : il suffit à garder les liens d'avant. Sans jeton, son cloud n'a pas répondu au PC : ce qui était lié le reste.
+// « appli » (secret de ce PC) suffit à garder les liens d'avant ; un compte sans jeton (cloud muet) reste lié.
 async function ranger(env, d) {
   if (typeof d.appli !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(d.appli)) return json({ erreur: "Identifiant d'appli manquant." }, 400);
   const donnes = (Array.isArray(d.comptes) ? d.comptes : []).slice(0, COMPTES_MAX).filter((c) => c && typeof c.chez === "string");
@@ -171,10 +156,8 @@ export default entree(TOUS, async (chemin, requete, env) => {
   return json(await gardien(env, chemin.slice(1), { id, jeton: d.jeton, agent: String(d.agent || "") }));
 });
 
-// ------------------------------------------------------------------ Commun (Durable Object)
-
-// Le Gardien de mcp.js, dont un compte est ici « <cloud>/<compte de ce cloud> » : c:<id> → { id, cree, agents, jeton, pcs }.
-// s:<PC> → { comptes: [{ id, jeton, racine }], expire } : les comptes que ce PC a liés. x:<passe> → { chez, reseau, expire }.
+// Compte : « <cloud>/<compte> ». s:<PC> → { comptes: [{ id, jeton, racine }], expire } ;
+// x:<passe> → { chez, reseau, expire }.
 export class Commun extends Gardien {
   // Un jeton neuf vient d'une phrase neuve : les agents reliés avec l'ancienne n'entrent plus.
   async poser(id, jeton) {
@@ -187,7 +170,6 @@ export class Commun extends Gardien {
     return c;
   }
 
-  // Ce compte, et ceux qu'il ouvre s'il est chez la personne. Un lien fait avec un ancien jeton ne compte plus.
   async groupeDe(id) {
     const c = await this.st.get("c:" + id), vus = new Map();
     if (!c || !c.jeton) return [];
@@ -253,7 +235,6 @@ export class Commun extends Gardien {
     }
   }
 
-  // En plus du ménage de mcp.js : PC oubliés, et comptes sans agent ni PC.
   async alarm() {
     const maintenant = Date.now(), pcs = new Set();
     for await (const page of this.pages("s:")) for (const [k, s] of page) { if (s.expire > maintenant) pcs.add(k.slice(2)); else await this.st.delete(k); }

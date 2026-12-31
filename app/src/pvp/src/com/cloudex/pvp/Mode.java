@@ -10,19 +10,16 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
-// Un mode de jeu : ses règles et son équipement.
 final class Mode {
-    // Comment on gagne une manche (ou un point).
     enum But { ELIMINATION, COUPS, PONT, LITS, LIT_SAUT, VIES }
 
-    // Les rayons du menu « Jouer », dans l'ordre, et la couleur de leur vitre.
     enum Famille {
         COMBAT("Combat", "§c", 14), ILES("Îles et lits", "§b", 3), FUN("Fun", "§e", 4);
         final String nom, couleur; final int vitre;
         Famille(String nom, String couleur, int vitre) { this.nom = nom; this.couleur = couleur; this.vitre = vitre; }
     }
 
-    // Équipement pour une couleur d'équipe : 0-8 la barre, 9-35 le sac, 36-39 bottes, jambes, plastron, casque.
+    // 0-8 la barre, 9-35 le sac, 36-39 bottes, jambes, plastron, casque.
     interface Kit { ItemStack[] pour(DyeColor d); }
 
     final String id, nom, resume;
@@ -31,25 +28,23 @@ final class Mode {
     final ItemStack icone;
     final Kit kit;
     String recul = "normal";
-    int points = 1;                 // manches ou points pour gagner
-    int coups;                      // COUPS : coups à donner, par joueur de l'équipe
+    int points = 1;
+    int coups;                      // par joueur de l'équipe
     int vies;
     int invulnerable = 20;          // la moitié, en tics, entre deux coups
-    boolean degats = true, chute = true, faim, regen = true, construire, figer, voirSante, remettre, recharge, jeter, fixe;   // recharge : la flèche revient ; jeter : même ses armes ; fixe : l'inventaire ne se range pas et ne se jette pas
-    int reapparition;               // tics avant de revenir
-    double perle = 16;              // secondes entre deux perles
-    // Partie à plusieurs, par une salle d'attente et sans ELO : de min à max joueurs (max à 0 : pas une
-    // partie), en « equipes » équipes au plus de parEquipe au plus (1 : chacun pour soi).
+    boolean degats = true, chute = true, faim, regen = true, construire, figer, voirSante, remettre, recharge, jeter, fixe;   // jeter : même ses armes ; fixe : l'inventaire ne se range pas et ne se jette pas
+    int reapparition;
+    double perle = 16;              // secondes
+    // max à 0 : pas une partie à plusieurs. parEquipe 1 : chacun pour soi.
     int min = 2, max, parEquipe = 1, equipes = Integer.MAX_VALUE;
-    Mode duo;                       // le même jeu par équipes de deux : dans le menu « Jouer », une façon d'y jouer et pas un jeu de plus
-    boolean camarades;              // partie à plusieurs qu'un groupe peut aussi jouer en deux camps de n'importe quelle taille
-    boolean clair;                  // vision nocturne pour tous, spectateurs compris : la lumière de la 1.8 n'entre pas sous un toit
-    boolean frapper = true;         // faux : on ne peut pas se toucher
-    long heure = -1;                // l'heure du ciel pendant la partie (18000 : minuit) ; -1 : celle du serveur
+    Mode duo;
+    boolean camarades;              // un groupe peut aussi y jouer en deux camps de n'importe quelle taille
+    boolean clair;                  // vision nocturne : la lumière de la 1.8 n'entre pas sous un toit
+    boolean frapper = true;
+    long heure = -1;                // -1 : celle du serveur
     boolean secret;                 // rôles cachés : pas de pseudo sur les têtes, les morts ne parlent qu'entre eux
-    boolean sansBleu;               // pas de joueur bleu : ses blocs se confondraient avec l'eau
-    int limite = 15;                // minutes avant l'égalité
-    // Deux camps qui n'ont pas le même rôle : leurs noms, et comment les tirer au sort avec tous les joueurs.
+    boolean sansBleu;               // ses blocs se confondraient avec l'eau
+    int limite = 15;                // minutes
     String[] camps;
     java.util.function.BiFunction<List<List<org.bukkit.entity.Player>>, java.util.Random, List<List<org.bukkit.entity.Player>>> roles;
     java.util.function.Function<Combat, Jeu> jeu = Jeu::new;
@@ -62,15 +57,12 @@ final class Mode {
 
     Mode effet(PotionEffectType t, int niveau) { effets.add(new PotionEffect(t, Integer.MAX_VALUE, niveau - 1, true, false)); return this; }
 
-    // Se joue à chacun pour soi : pas les modes à deux camps (buts, lits).
     boolean seul() { return partie() ? parEquipe == 1 : but == But.ELIMINATION || but == But.COUPS || but == But.VIES; }
 
     boolean partie() { return max > 0; }
 
-    // Se joue-t-il en combat libre ?
     boolean libre() { return carte == Carte.Type.ARENE || carte == Carte.Type.SUMO; }
 
-    // Son rayon, d'après sa carte : un nouveau jeu sur une carte à lui va dans « Fun ».
     Famille famille() {
         return switch (carte) {
             case ARENE, BUILD, BOXE, SUMO -> Famille.COMBAT;
@@ -79,20 +71,16 @@ final class Mode {
         };
     }
 
-    // On peut en jouer plusieurs manches (Menus.manches) : pas une course.
     boolean manches() { return !respawn() && but != But.COUPS && carte != Carte.Type.DEATHRUN && carte != Carte.Type.DROPPER; }
 
-    static final int GROUPE = 16;   // joueurs au plus dans une partie « camarades »
+    static final int GROUPE = 16;
 
-    // Ces camps peuvent-ils y jouer ? Un défi ou un groupe ne passe pas par la salle d'attente.
     boolean accepte(List<? extends List<?>> camps) {
         return !partie() || camarades && camps.size() == 2 && camps.stream().mapToInt(List::size).sum() <= GROUPE || (!secret || camps.stream().mapToInt(List::size).sum() >= min) && camps.size() <= equipes && camps.stream().allMatch(c -> c.size() <= parEquipe) && camps.stream().mapToInt(List::size).sum() <= max;
     }
 
-    // Se joue-t-il à deux camps de n'importe quelle taille, égaux ou non ?
     boolean camps() { return !partie() || camarades; }
 
-    // Le rang de la couleur de l'équipe n, dans Combat.TEINTURES.
     int teinte(int n) { return sansBleu && n > 0 ? n + 1 : n; }
 
     boolean respawn() { return but == But.PONT || but == But.LITS || but == But.LIT_SAUT || but == But.VIES; }
@@ -103,8 +91,6 @@ final class Mode {
 
     static Mode ajouter(Mode m) { TOUS.add(m); return m; }
 
-    // ---------- équipement ----------
-
     static final Enchantment TRANCHANT = Enchantment.DAMAGE_ALL, PROT = Enchantment.PROTECTION_ENVIRONMENTAL, SOLIDE = Enchantment.DURABILITY,
         FEU = Enchantment.FIRE_ASPECT, EFFICACE = Enchantment.DIG_SPEED, PROJ = Enchantment.PROTECTION_PROJECTILE, PUISSANCE = Enchantment.ARROW_DAMAGE,
         INFINI = Enchantment.ARROW_INFINITE, RECUL = Enchantment.KNOCKBACK;
@@ -112,7 +98,6 @@ final class Mode {
     static ItemStack o(Material m) { return Texte.objet(m); }
     static ItemStack o(Material m, int n) { return Texte.objet(m, n, 0); }
     static ItemStack o(Material m, int n, int d) { return Texte.objet(m, n, d); }
-    // e(objet, enchantement, niveau, …) : au-delà des niveaux normaux aussi.
     static ItemStack e(ItemStack i, Object... p) { for (int k = 0; k < p.length; k += 2) i.addUnsafeEnchantment((Enchantment) p[k], (Integer) p[k + 1]); return i; }
     static ItemStack inc(ItemStack i) { return Texte.incassable(i); }
 
@@ -201,8 +186,7 @@ final class Mode {
             ItemStack[] k = litsBase(d); k[5] = o(Material.FIREBALL, 6); k[6] = o(Material.TNT, 4); k[7] = o(Material.LADDER, 8); k[8] = o(Material.ENDER_STONE, 16); return k;
         }));
         boules.construire = true; boules.figer = true; boules.recul = "pont"; boules.reapparition = 60; boules.voirSante = true; boules.cassables.addAll(lits.cassables); boules.chute = false;
-        // Le Hikabrain de Funcraft : barre, pommes et blocs vus dans des parties de 2017 ; les niveaux d'enchantement,
-        // jamais publiés, sont ceux d'un autre serveur français.
+        // Relevé sur Funcraft (2017) ; ses niveaux d'enchantement n'ont jamais été publiés : pris d'un autre serveur.
         Mode hika = ajouter(new Mode("hikabrain", "Hikabrain", Carte.Type.HIKA, But.LIT_SAUT, o(Material.SANDSTONE, 1, 2), "Saute dans le lit adverse, 5 points", d -> {
             ItemStack[] k = vide(); cuir(k, d); for (int i : new int[] { 36, 37, 39 }) e(k[i], PROT, 2); armureSolide(k);
             k[0] = inc(e(o(Material.IRON_SWORD), TRANCHANT, 1)); k[1] = inc(e(o(Material.IRON_PICKAXE), EFFICACE, 1)); k[2] = o(Material.GOLDEN_APPLE, 64); for (int i = 3; i < 10; i++) k[i] = o(Material.SANDSTONE, 64, 2); return k;

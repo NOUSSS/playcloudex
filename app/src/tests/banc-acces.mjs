@@ -1,5 +1,3 @@
-// Banc « qui peut entrer » et connexion directe : Worker cloudex-serveurs en mémoire, faux DNS de Cloudflare,
-// fausse prise du Worker vers le PC de l'hôte.
 import http from "node:http";
 import { readFileSync } from "node:fs";
 const [, , cheminWorker] = process.argv;
@@ -21,7 +19,6 @@ const env = { SEAU, ADMIN: "admin-test", DOMAINE: "exemple.fr", ZONE_DNS: "zone-
 env.COORD = { idFromName: (n) => n, get: (id) => { if (!instances.has(id)) { const st = new Map();
   instances.set(id, new Coordinateur({ storage: { get: async k => st.get(k), put: async (k, v) => { st.set(k, structuredClone(v)); }, setAlarm: async () => {} }, blockConcurrencyWhile: (f) => f() }, env)); }
   const o = instances.get(id); return { fetch: (r) => o.fetch(r) }; } };
-// Registre : petit-bois sur e2 (25602), monde avec usercache (Ami, Copain, .Xboxeur, Intrus banni).
 // Il garde les restes du temps du relais, qui ne doivent plus servir à rien.
 objets.set("registre/serveurs.json", JSON.stringify({
   serveurs: { "petit-bois": { nom: "Petit Bois", code: "CODEPAL99", relais: "e2", dns: "petit-bois.exemple.fr", playit: "cle-playit-gardee" },
@@ -33,7 +30,6 @@ const h1 = "a".repeat(64), h2 = "b".repeat(64);
 objets.set("petit-bois/objets/" + h1, await gz([{ name: "Ami", uuid: "1" }, { name: "Copain", uuid: "2" }, { name: ".Xboxeur", uuid: "3" }, { name: "Intrus", uuid: "4" }]));
 objets.set("petit-bois/objets/" + h2, await gz([{ name: "Intrus", uuid: "4" }]));
 objets.set("petit-bois/mondes/3.json", JSON.stringify({ fichiers: { "usercache.json": { h: h1 }, "banned-players.json": { h: h2 } } }));
-// génération 3 : on la pose dans le Coordinateur
 env.COORD.get("petit-bois");
 await instances.get("petit-bois").charger(); instances.get("petit-bois").s.generation = 3;
 
@@ -49,7 +45,6 @@ const appel = (chemin, corps) => demander(chemin, corps, code);
 const sansCode = (chemin, corps) => demander(chemin, corps, {});
 const admin = (chemin, corps) => demander(chemin, corps, { "x-admin": "admin-test" });
 const depuis = (ip, chemin, corps, cle = code) => demander(chemin, corps, { ...cle, "cf-connecting-ip": ip });
-// La question que pose le plugin de l'hôte à chaque connexion Java.
 const NOM = "petit-bois.exemple.fr";
 const entrer = async (pseudo, { ip = "5.6.7.1", nom = NOM } = {}) => (await appel("/direct/entree", { pseudo, ip, nom })).j;
 let ok = 0, ko = 0;
@@ -70,7 +65,6 @@ t = await entrer("Ami");
 verifie("pseudo d'un ami connu depuis une IP inconnue : refusé", !t.entre && t.raison === "pris", t);
 r = await appel("/acces/decider", { pseudo: "Ami", decision: "accepter", par: "Kenzo92" });
 verifie("accepter (liste des refusés) marche encore", r.statut === 200, r.j);
-// L'ami arrive depuis la connexion où son appli Cloudex s'est signalée : il entre.
 r = await depuis("5.6.7.1", "/acces/jeton", { pseudo: "Ami" });
 verifie("l'appli se signale", r.statut === 200 && r.j.ok === true, r);
 t = await entrer("Ami");
@@ -81,13 +75,11 @@ t = await entrer("NouveauPote");
 verifie("appli vue sur cette connexion : un nouveau pseudo entre", t.entre === true, t);
 r = await appel("/etat");
 verifie("et il est ajouté à la liste (par appli)", r.j.acces.joueurs.some((j) => j.pseudo === "NouveauPote" && j.appli), r.j.acces.joueurs);
-// L'IPv6 d'un PC change, son /64 reste.
 await depuis("2a01:cb00:1:2::aaaa", "/acces/jeton", { pseudo: "Ami" });
 t = await entrer("Ami", { ip: "2a01:cb00:1:2:1111:2222:3333:4444" });
 verifie("même connexion IPv6, autre adresse : entre", t.entre === true, t);
 t = await entrer("Ami", { ip: "2a01:cb00:1:3::1" });
 verifie("autre connexion IPv6 : pseudo pris", !t.entre && t.raison === "pris", t);
-// Refus
 r = await appel("/acces/decider", { pseudo: "NouveauPote", decision: "retirer" });
 verifie("retirer : il passe dans les refusés", !r.j.acces.joueurs.some((j) => j.pseudo === "NouveauPote") && r.j.acces.refuses.some((j) => j.pseudo === "NouveauPote"), r.j.acces);
 await entrer("Geneur", { ip: "5.6.7.6" });
@@ -99,7 +91,6 @@ verifie("ni sous un autre pseudo depuis sa connexion", !t.entre && t.raison === 
 await appel("/acces/decider", { pseudo: "Geneur", decision: "accepter", par: "Kenzo92" });
 t = await entrer("Geneur", { ip: "5.6.7.6" });
 verifie("repris : rentre depuis sa connexion", t.entre === true, t);
-// Page Joueurs : bannir et débannir passent aussi par la garde.
 await appel("/acces/decider", { pseudo: "geneur", decision: "bannir" });
 t = [await entrer("GENEUR", { ip: "5.6.7.6" }), await entrer("Geneur2", { ip: "5.6.7.6" })];
 verifie("banni : ni lui ni un autre pseudo de sa connexion", t.every((x) => !x.entre && x.raison === "refuse"), t);
@@ -116,7 +107,6 @@ t = [await entrer("JamaisVu", { ip: "5.6.7.5" })];
 await appel("/acces/decider", { pseudo: "JamaisVu", decision: "debannir" });
 t.push(await entrer("JamaisVu", { ip: "5.6.7.5" }));
 verifie("banni sans connexion notée, puis débanni", !t[0].entre && t[1].entre === true, t);
-// Une garde récente dit si les comptes sont vérifiés (« verifie ») ; sans eux, le pseudo fait le joueur, majuscules comprises.
 const recent = async (pseudo, ip, verifie = false, nom = NOM) => (await appel("/direct/entree", { pseudo, ip, nom, verifie })).j;
 const dit = (x, ...mots) => !!x.message && ["titre", "texte", "faire"].every((k) => x.message[k]) && mots.every((m) => JSON.stringify(x.message).includes(m));
 await recent("Malo", "7.0.0.1");
@@ -152,7 +142,6 @@ verifie("les refus sont montrés à l'hôte, sans IP", r.j.acces.essais.some((e)
 const dix = []; for (let i = 1; i <= 10; i++) dix.push((await entrer("Flot" + i, { ip: "5.6.7.7" })).entre);
 t = await entrer("Flot11", { ip: "5.6.7.7" });
 verifie("10 nouveaux pseudos de la même IP dans la journée, pas 11", dix.every(Boolean) && !t.entre && t.raison === "plein", t);
-// Bedrock par l'appli qui héberge
 r = await appel("/acces/demande", { pseudo: ".Inconnu360" });
 verifie("Bedrock jamais vu : noté tout seul", r.j.accepte === true && r.j.acces.joueurs.some(j => j.pseudo === ".Inconnu360") && r.j.acces.demandes.length === 0, r.j);
 r = await appel("/acces/demande", { pseudo: ".Xboxeur" });
@@ -175,7 +164,6 @@ verifie("Bedrock avec un accent : noté", r.j.accepte === true && r.j.acces.joue
   verifie("un point sans Bedrock, ou l'inverse : refusé", t.join() === "400,400", t);
   await appel("/acces/decider", { pseudo: "Banni360", decision: "debannir" });
 }
-// Robots : l'IP nue de la box.
 t = await entrer("Robot", { nom: "82.66.1.2:25565", ip: "5.6.7.2" });
 verifie("IP nue de la box : refusé", !t.entre && t.raison === "adresse", t);
 t = await entrer("Robot", { nom: null, ip: "5.6.7.2" });
@@ -186,8 +174,7 @@ t = await entrer("Ami", { nom: "82.66.1.2" });
 verifie("IP nue : un ami connu passe quand même", t.entre === true, t);
 t = await entrer("Humain", { nom: "j-" + NOM + ".:25602", ip: "5.6.7.4" });
 verifie("par l'adresse IPv6 du serveur (j-) : entre", t.entre === true, t);
-// Pseudos et identifiants qui sont aussi des propriétés de tout objet JavaScript (constructor,
-// __proto__) : ils ne doivent ni passer pour connus, ni casser l'état, ni désigner un serveur.
+// Aussi des propriétés de tout objet JavaScript (constructor, __proto__).
 r = await appel("/direct/entree", { pseudo: "__proto__", ip: "5.6.7.8", nom: NOM });
 verifie("entrée « __proto__ » : refusée", r.statut === 400 && r.j.erreur === "pseudo", r);
 r = await appel("/acces/demande", { pseudo: "constructor" });
@@ -200,7 +187,6 @@ verifie("/public/serveur?id=constructor : 404", r.statut === 404, r);
 r = await sansCode("/public/tuile?id=petit-bois&dim=constructor&rx=0&rz=0");
 verifie("/public/tuile dim=constructor : 400", r.statut === 400, r);
 
-// ------------------------------------------------------------------ connexion directe
 const entrees = []; let n = 0;
 const api = http.createServer(async (req, res) => {
   const morceaux = []; for await (const m of req) morceaux.push(m);
@@ -211,7 +197,7 @@ const api = http.createServer(async (req, res) => {
   else if (req.method === "PATCH") { const e = entrees.find((x) => x.id === id); Object.assign(e, JSON.parse(Buffer.concat(morceaux))); result = e; }
   else if (req.method === "DELETE") entrees.splice(entrees.findIndex((x) => x.id === id), 1);
   res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ success: true, result }));
-}).listen(0);   // port libre : deux bancs peuvent tourner sur la même machine
+}).listen(0);
 await new Promise((ok) => api.once("listening", ok));
 env.API_CF = "http://127.0.0.1:" + api.address().port; env.CF_DNS = "jeton"; env.CLE_SITE = "cle-site";
 const ouverts = new Set(["82.66.1.2:25602", "82.66.1.2:25610"]);
@@ -221,7 +207,6 @@ globalThis.connecterFactice = ({ hostname, port }) => {
   let recu = null;
   return { opened, close: async () => {},
     writable: new WritableStream({ write(c) { recu = c; } }),
-    // Statut Minecraft, ou réponse HTTP de la signalisation de Geyser (port Bedrock).
     readable: new ReadableStream({ async pull(c) { await new Promise((r) => setTimeout(r, 10));
       const http = recu && new TextDecoder().decode(recu.slice(0, 13)) === "GET /v1/join ";
       c.enqueue(http ? new TextEncoder().encode("HTTP/1.1 200 OK\r\n\r\n{}") : recu && recu[recu.length - 2] === 1 ? new TextEncoder().encode("\x40\x00\x3e{\"version\":{}}") : new Uint8Array()); } }) };
@@ -262,7 +247,6 @@ verifie("supprimé : son emplacement est rendu, et noté", !registre().supprimes
 r = await admin("/admin/restaurer", { id: "neuf" });
 verifie("restauré : il le reprend", r.j.ok && r.j.relais === "e1", r.j);
 verifie("les clés d'avant restent dans le registre", registre().serveurs["petit-bois"].playit === "cle-playit-gardee" && registre().relais.cle === "x", registre());
-// Essai de la box avant d'héberger : l'appli écoute et donne son mot, vers l'IP qui appelle seulement.
 const mot = "0123456789abcdef0123456789abcdef", ecoutes = new Map(), prise = globalThis.connecterFactice, visees = [];
 globalThis.connecterFactice = (a) => { visees.push(a.hostname + ":" + a.port); const m = ecoutes.get(a.hostname + ":" + a.port); if (m === undefined) return prise(a);
   return { opened: Promise.resolve(), close: async () => {}, writable: new WritableStream(), readable: new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(m)); } }) }; };
@@ -280,7 +264,6 @@ r = await depuis("2a01:cb00::5", "/direct/essai", { port: 25005, mot });
 verifie("essai en IPv6 : au port de Paper sur le PC, aucune box ne le traduit", r.j.joignable === true, r.j);
 r = await depuis("82.66.1.7", "/direct/essai", { port: 25005, mot });
 verifie("essai en IPv4 au port du PC : refusé", r.statut === 400, r.j);
-// Héberger.
 ouverts.add("82.66.1.2:25602"); ouverts.add("82.66.1.2:19202");
 let p = await appel("/prendre", { machine: "pc-hote", pseudo: "Ami" });
 r = await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.2", portBedrock: 19202 });
@@ -295,7 +278,6 @@ r = await appel("/etat");
 verifie("port rouvert : plus d'avertissement", r.j.direct && !r.j.direct.injoignable, r.j.direct);
 r = await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.4" });
 verifie("nouvelle IP pas encore joignable : le DNS la vise quand même, et le dit", r.j.direct && r.j.joignable === false && de(NOM)[0].content === "82.66.1.4", [r.j, de(NOM)]);
-// IPv6 seulement (4G, IPv4 partagée).
 ecoutes.clear();
 ouverts.add("[2a01:cb00::5]:25005");
 r = await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.4", ip6: "2a01:cb00::5" });
@@ -321,7 +303,6 @@ coord.s.verrou.signal = Date.now() - 2 * 60 * 1000;
 await coord.alarm();
 verifie("hôte muet : adresse garée", garee() && coord.s.direct === null, [de(NOM), coord.s.direct]);
 await appel("/liberer", { jeton: p.j.jeton });
-// Commandes op, ban et pardon tapées dans la console : suivies au monde envoyé. L'hôte a son pseudo réservé.
 {
   const h = await appel("/prendre", { machine: "pc-hote", pseudo: "Hote" }), poser = async (n, o) => { const c = n.repeat(64); objets.set("petit-bois/objets/" + c, await gz(o)); return { h: c, t: 1 }; };
   let base = coord.s.generation;
@@ -332,7 +313,6 @@ await appel("/liberer", { jeton: p.j.jeton });
     { name: "Fini", uuid: "7", expires: fin(Date.now() - 60000) }, { name: "Bientot", uuid: "8", expires: fin(Date.now() + 1500) }]) });
   t = [await recent("Hote", "7.0.1.9"), await recent("Chef", "7.0.1.9"), await recent("Tricheur", "7.0.1.1"), await recent("Tricheur2", "7.0.1.1"), await recent("Fini", "7.0.1.2"), await recent("Bientot", "7.0.1.3")];
   verifie("hôte et opérateur jamais venus : pseudos gardés", e.statut === 200 && t[0].raison === "pris" && dit(t[1], "est réservé"), [e, t]);
-  // La majuscule d'un joueur d'avant vient du monde ; revenu au bon pseudo, il est de nouveau prévenu.
   coord.s.acces.joueurs.zoe = { pseudo: "zoe", ips: { "7.0.2.1": Date.now() }, par: "déjà venu", quand: 1 };
   delete coord.s.acces.listes["usercache.json"];
   await envoyer({ "ops.json": { h: "c".repeat(64), t: 1 }, "banned-players.json": { h: "d".repeat(64), t: 1 }, "usercache.json": await poser("f", [{ name: "Zoe", uuid: "9" }]) });
@@ -352,8 +332,6 @@ await appel("/liberer", { jeton: p.j.jeton });
   verifie("pardon dans la console : il revient", t.every((x) => x.entre === true), t);
   await appel("/liberer", { jeton: h.j.jeton });
 }
-// Liste pas encore faite (monde illisible) : qui entre est reconnu ensuite, sans rien prendre à un joueur connu. Puis un hôte
-// muet : ceux qui entrent sont notés quand même.
 {
   const h = await appel("/prendre", { machine: "pc-hote", pseudo: "Hote" }), signaler = (...joueurs) => appel("/signal", { jeton: h.j.jeton, etat: "enligne", joueurs });
   const cle = "petit-bois/mondes/" + coord.s.generation + ".json", monde = objets.get(cle), avant = coord.s.acces;
@@ -379,7 +357,7 @@ await appel("/liberer", { jeton: p.j.jeton });
   await admin("/admin/droits", { id: "petit-bois", qui: "tous", droits: { joueurs: true } });
   await appel("/liberer", { jeton: h.j.jeton });
 }
-// Palworld : l'essai TCP fait foi pour le port UDP ; pas de SRV.
+// L'essai TCP fait foi pour le port UDP.
 ecoutes.set("82.66.1.9:19205", mot);
 let q = await depuis("82.66.1.9", "/prendre", { machine: "pc-pal", pseudo: "Ami" }, codePal);
 const jp = q.j.jeton;
@@ -394,7 +372,6 @@ q = await depuis("82.66.1.10", "/direct", { jeton: jp, port: 19205, udp: true },
 verifie("Palworld, une heure plus tard et nouvelle IP de la box : toujours joignable", q.j.joignable === true && de("monde-pal.exemple.fr")[0].content === "82.66.1.10", q.j);
 await depuis("82.66.1.10", "/liberer", { jeton: jp }, codePal);
 r = await depuis("82.66.1.10", "/prendre", { machine: "pc-pal", pseudo: "Ami" }, codePal);
-// Code changé en pleine partie : le mot de passe du jeu change au lancement suivant, partout à la fois.
 const motPal = async (c) => [(await demander("/serveur", null, { "x-code": c })).j.palworld.motDePasse, (await demander("/site/adresses", { id: "monde-pal", code: c }, { "x-site-cle": "cle-site" })).j.motDePasse];
 await admin("/admin/serveur", { id: "monde-pal", palworld: { motDePasse: "mot-du-debut" } });
 let change = (await admin("/admin/serveur", { id: "monde-pal", nouveauCode: true })).j;
@@ -408,7 +385,6 @@ verifie("Palworld, port d'un autre emplacement : refusé", q.j.direct === false 
 await depuis("82.66.1.10", "/liberer", { jeton: r.j.jeton }, codePal);
 t = await motPal(change.code);
 verifie("... et le nouveau ensuite", t.every((m) => m === change.palworld.motDePasse), t);
-// Ce que /direct refuse, et ce que voient les autres.
 p = await appel("/prendre", { machine: "pc-hote", pseudo: "Ami" });
 r = await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "192.168.1.20" });
 verifie("IP privée : pas de direct", r.j.direct === false && r.j.raison === "ip" && garee(), r.j);
@@ -429,7 +405,6 @@ await appel("/liberer", { jeton: p.j.jeton });
 r = await appel("/etat");
 verifie("arrêt : plus de direct dans /etat", r.j.direct === null && garee(), r.j.direct);
 
-// Permissions : refusées par le Worker lui-même, au compte et non au pseudo ou au PC.
 const malo = { ...code, "x-compte": "a".repeat(64) }, lina = { ...code, "x-compte": "b".repeat(64) }, chef = { ...code, "x-compte": "c".repeat(64), "x-admin": "admin-test" };
 const place = async (qui, pour, machine = "pc-essai") => { const x = await demander("/prendre", { machine, pseudo: "Malo", pour }, qui); if (x.j.ok) await demander("/liberer", { jeton: x.j.jeton }, qui); return x.j.ok ? "ok" : x.j.refusDroit; };
 const places = async (qui) => { const l = []; for (const pour of ["heberger", "reglages", "sauvegardes", "mods", "plugins", "rattrapage"]) l.push(await place(qui, pour)); return l.join(); };
@@ -489,7 +464,7 @@ await admin("/admin/droits", { id: "petit-bois", qui: quiChef, admin: false });
 verifie("l'admin retiré redevient tout le monde", await place(ancienPc, "mods") === "mods");
 r = await demander("/prendre", { machine: "pc-malo", pseudo: "Malo" }, malo);
 verifie("une appli d'avant les permissions reçoit un refus lisible", !r.j.ok && !!r.j.reserve && !!r.j.reserve.pseudo, r.j);
-// Un entretien n'ouvre pas le serveur à qui ne peut pas héberger, mais se finit toujours.
+// Un entretien se finit toujours, même par qui ne peut pas héberger.
 await demander("/liberer", { jeton: p.j.jeton }, lina);
 p = await demander("/prendre", { machine: "pc-malo", pseudo: "Malo", pour: "rattrapage" }, malo);
 const signaler = async (etat) => (await demander("/signal", { jeton: p.j.jeton, etat }, malo)).j;
@@ -536,9 +511,8 @@ await depuis("5.6.8.1", "/acces/jeton", { pseudo: "Copain" }, neuf);
 verifie("l'appli qui a le nouveau code l'est de nouveau", await connue("5.6.8.1"));
 Date.now = vrai;
 
-// Les routes du Worker, lues dans son source : une nouvelle est donc essayée d'office, sans clé, puis par un membre sans aucune
-// permission pendant qu'un autre héberge et passe la main. Il est refusé, sauf ici : lire, dire qui il est, ou ce que l'appli et
-// le plugin envoient sans tenir la place.
+// Routes lues dans le source du Worker : une nouvelle est essayée d'office, sans clé puis par un membre sans permission.
+// Ici, celles permises : lire, dire qui il est, ou ce que l'appli et le plugin envoient sans tenir la place.
 const POUR_TOUS = new Set(("/serveur /etat /droits /pack /personnages /mondes /monde/manques /tuiles/preparer /reperes /inventaire /renoncer "
   + "/dns /direct/entree /direct/essai /acces/reconnu /acces/cestmoi /acces/mien /acces/jeton /acces/demande").split(" "));
 await admin("/admin/droits", { id: "petit-bois", qui: "tous", droits: { ...rien, mods: false } });
@@ -551,7 +525,7 @@ const routes = [...new Set([...readFileSync(cheminWorker, "utf8").matchAll(/(?:u
 const essayer = async (cle, corps) => { const l = []; for (const c of routes) l.push([c, await demander(c, corps, cle)]); return l; };
 const libres = [...await essayer({}), ...await essayer({}, exemple)].filter(([, x]) => x.statut < 400).map(([c]) => c);
 verifie("aucune route ne répond sans clé (" + routes.length + " essayées)", passe.j.ok && routes.length > 40 && !libres.length, libres);
-// Refusé pour de bon : la clé, la permission ou le jeton de la place. Un autre refus (rien à faire maintenant…) ne prouve rien.
+// Un autre refus (rien à faire maintenant…) ne prouve rien.
 const refuse = ({ statut, j }) => [401, 403, 426].includes(statut) || (statut === 404 && j.erreur === "route") || (statut === 409 && !!(j.refusDroit || j.raison === "droit" || j.perdu));
 const sansDroit = { ...neuf, "x-compte": "e".repeat(64) }, reserves = (await essayer(sansDroit)).filter(([c, x]) => x.statut < 400 && /^\/(admin|site|compte)\//.test(c)).map(([c]) => c);
 const ouvertes = (await essayer(sansDroit, exemple)).filter(([c, x]) => !POUR_TOUS.has(c) && !refuse(x)).map(([c, x]) => [c, x.statut, x.j.raison || x.j.erreur]);
@@ -559,7 +533,6 @@ verifie("... ni à un membre sans permission : exige-en une (droits), la clé d'
 r = await demander("/dns", { bedrock: "voleur.wdn.gg", console: "Voleur" }, sansDroit);
 verifie("... et l'adresse Bedrock ne se note que de qui peut héberger", r.statut === 200 && r.j.bedrockNote === false && r.j.consoleNote === false, r.j);
 
-// Des robots prennent toutes les places et toute la liste : un habitué et un nouveau entrent quand même.
 {
   const venir = async (pseudo, ip) => (await demander("/direct/entree", { pseudo, ip, nom: NOM, verifie: false }, neuf)).j;
   const premier = await venir("Fidele", "9.0.0.1"), bande = async () => { const l = []; for (let i = 0; i < 8; i++) l.push(await venir("Bande" + i, "9.0.3.1")); return l; };

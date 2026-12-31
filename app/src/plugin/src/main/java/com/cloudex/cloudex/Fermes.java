@@ -15,21 +15,14 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
-// Les fermes tournent tant qu'un joueur est connecté, où qu'il soit. Une ferme = un repère de type
-// « ferme » : ses 3 × 3 tronçons restent chargés et simulés (ticket de plugin). Les villageois et animaux y
-// sont actifs parce que l'appli met leur entity-activation-range à 0 (Performances.Regler).
-//
-// Les cultures y poussent seules. Les monstres n'apparaissent qu'autour des joueurs : une ferme dont le
-// repère nomme le sien (« Ferme à creepers ») est servie par Monstres.
-//
-// Personne de connecté : tout est relâché.
+// Les villageois et animaux n'y sont actifs que parce que l'appli met leur entity-activation-range à 0
+// (Performances.Regler).
 final class Fermes implements Listener {
-    static final int RAYON = 1;                 // tronçons autour de celui du repère : 3 × 3 = 48 blocs de côté
+    static final int RAYON = 1;                 // en tronçons : 3 × 3 = 48 blocs de côté
     static final int MAX_FERMES = 20;
-    static final long RELECTURE = 5L * 60 * 20; // repères relus toutes les 5 min (ticks)
+    static final long RELECTURE = 5L * 60 * 20;
 
     final Cloudex plugin;
-    // Tronçons voulus (repères « ferme ») et tenus (ticket posé), par monde. Clé : Chunk.getChunkKey.
     final Map<World, Set<Long>> voulus = new HashMap<>();
     final Map<World, Set<Long>> tenus = new HashMap<>();
     int nbFermes;
@@ -48,17 +41,14 @@ final class Fermes implements Listener {
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::relire, 40L, RELECTURE);
     }
 
-    // ---------- quelles fermes ----------
-
     void relire() {
         int version = versionListe;
         plugin.demander(null).whenComplete((r, erreur) -> {
-            if (erreur != null || r == null || !r.has("reperes")) return;   // on garde les fermes déjà connues
+            if (erreur != null || r == null || !r.has("reperes")) return;
             plugin.getServer().getScheduler().runTask(plugin, () -> { if (version == versionListe) lire(r); });
         });
     }
 
-    // Aussi appelé après un ajout ou un changement d'icône en jeu, avec la liste que rend le Worker.
     void lire(JsonObject r) {
         versionListe++;
         Map<World, Set<Long>> nouveaux = new HashMap<>();
@@ -94,8 +84,6 @@ final class Fermes implements Listener {
         return null;
     }
 
-    // ---------- tickets ----------
-
     void appliquer() {
         boolean quelquun = !plugin.getServer().getOnlinePlayers().isEmpty();
         for (World w : plugin.getServer().getWorlds()) {
@@ -106,8 +94,7 @@ final class Fermes implements Listener {
             for (Long cle : veut) {
                 if (tient.contains(cle)) continue;
                 tient.add(cle);
-                // Chargé sans bloquer le serveur, et seulement s'il existe déjà : un repère ne crée pas de terrain. Le ticket n'est posé que s'il est encore voulu.
-                // Un échec de chargement sera retenté au prochain appliquer().
+                // Seulement un tronçon qui existe déjà : un repère ne crée pas de terrain. Un échec est retenté par appliquer().
                 w.getChunkAtAsync((int) (long) cle, (int) (cle >> 32), false).whenComplete((c, erreur) -> {
                     if (c == null || erreur != null) { tient.remove(cle); return; }
                     if (tient.contains(cle)) c.addPluginChunkTicket(plugin);

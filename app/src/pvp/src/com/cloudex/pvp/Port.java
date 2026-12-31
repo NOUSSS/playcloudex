@@ -7,28 +7,23 @@ import static com.cloudex.pvp.Decors.*;
 import com.cloudex.pvp.Chantier.B;
 import org.bukkit.Material;
 
-// Les pièces du port, posées par Lobby : maisons, étals, fontaine, grue, épave, rochers. Rien que des
-// blocs, aucune entité : le lobby reste léger à afficher.
+// Aucune entité : le lobby reste léger à afficher.
 final class Port {
     static final B BARRIERE = de(Material.FENCE), BARRIERE_SAPIN = de(Material.SPRUCE_FENCE), MURET = de(Material.COBBLE_WALL), ANDESITE = de(Material.STONE, 6),
         TONNEAU = de(Material.LOG, 1), NOIR_BOIS = de(Material.LOG_2, 1), FEUILLES = de(Material.LEAVES, 4), OS = de(Material.QUARTZ_BLOCK);
 
-    // ---------- blocs orientés ----------
-
-    // Marche qui monte vers (dx, dz).
     static B marche(Material m, int dx, int dz, boolean envers) { return de(m, (dx > 0 ? 0 : dx < 0 ? 1 : dz > 0 ? 2 : 3) + (envers ? 4 : 0)); }
 
-    // Trappe ouverte, plaquée contre le bloc situé vers (dx, dz).
+    // Contre le bloc situé vers (dx, dz).
     static B volet(int dx, int dz) { return de(Material.TRAP_DOOR, 4 | (dz > 0 ? 0 : dz < 0 ? 1 : dx > 0 ? 2 : 3)); }
 
-    // Tronc couché le long de x ou de z.
     static B couche(B tronc, boolean x) { return new B(tronc.id(), tronc.data() | (x ? 4 : 8)); }
 
     static B torche(int dx, int dz) { return de(Material.TORCH, dx > 0 ? 1 : dx < 0 ? 2 : dz > 0 ? 3 : 4); }
 
     static B echelle(int dx, int dz) { return de(Material.LADDER, dz < 0 ? 2 : dz > 0 ? 3 : dx < 0 ? 4 : 5); }
 
-    // Un repère tourné : u le long de la façade, h depuis le sol, v vers le fond. (fx, fz) : où regarde la façade.
+    // u le long de la façade, h depuis le sol, v vers le fond ; (fx, fz) : où regarde la façade.
     record Repere(Chantier c, int x, int y, int z, int fx, int fz) {
         int dx(int u, int v) { return -fz * u - fx * v; }
         int dz(int u, int v) { return fx * u - fz * v; }
@@ -37,13 +32,9 @@ final class Port {
         B volet(int u, int v) { return Port.volet(dx(u, v), dz(u, v)); }
         B torche(int u, int v) { return Port.torche(dx(u, v), dz(u, v)); }
         B couche(B t, boolean u) { return Port.couche(t, u == (fz != 0)); }
-        // Porte fermée, sur le bord de la façade.
         int porte() { return fx > 0 ? 2 : fx < 0 ? 0 : fz > 0 ? 3 : 1; }
     }
 
-    // ---------- maisons ----------
-
-    // Maison de port : rez-de-chaussée de pierre, étages à colombages en encorbellement, pignon sur la rue.
     // (x, z) : le milieu de la façade ; l : demi-largeur ; p : profondeur.
     static void maison(Chantier c, int x, int z, int fx, int fz, int l, int p, int etages, B mur, Material toit, B faite, B enseigne) {
         Repere r = new Repere(c, x, SOL + 1, z, fx, fz);
@@ -60,7 +51,6 @@ final class Port {
                 }
                 r.bloc(u, h0 + 4, v, coin ? NOIR_BOIS : r.couche(NOIR_BOIS, face));
             }
-            // Volets et jardinières de la façade ; les étages ont des fleurs.
             for (int s = -1; s <= 1; s += 2) {
                 for (int h = 1; h < 3; h++) { r.bloc(s * (l - 1), h0 + h, v0 - 1, r.volet(0, 1)); if (l > 3 || s > 0 && e > 0) r.bloc(s * (l - 3), h0 + h, v0 - 1, r.volet(0, 1)); }
                 r.bloc(s * (l - 2), h0, v0 - 1, r.marche(Material.SPRUCE_WOOD_STAIRS, 0, 1, true));
@@ -68,18 +58,15 @@ final class Port {
             }
             if (e == 1) for (int u = -l; u <= l; u += 2 * l) r.bloc(u, 3, -1, r.marche(Material.DARK_OAK_STAIRS, 0, 1, true));
         }
-        // La porte, sa lanterne, son enseigne.
         r.bloc(0, 0, 0, de(Material.SPRUCE_DOOR, r.porte())); r.bloc(0, 1, 0, de(Material.SPRUCE_DOOR, 8)); r.bloc(0, 2, 0, r.couche(NOIR_BOIS, true));
         r.bloc(0, -1, -1, BRIQUE);
         r.bloc(1, 2, -1, r.torche(0, -1)); r.bloc(-1, 2, -1, r.torche(0, -1));
         if (enseigne != null) { r.bloc(l, 3, -2, BARRIERE_SAPIN); r.bloc(l, 3, -3, BARRIERE_SAPIN); r.bloc(l, 2, -3, enseigne); r.bloc(l, 3, -1, NOIR_BOIS); }
         toit(r, l, etages == 1 ? 0 : -1, p, etages * 5, mur, toit, faite);
-        // Cheminée.
         for (int h = etages * 5 - 1; h < etages * 5 + l + 3; h++) r.bloc(l - 1, h, p - 2, de(Material.BRICK));
         r.bloc(l - 1, etages * 5 + l + 3, p - 2, MURET);
     }
 
-    // Toit à deux pans, qui déborde d'un bloc tout autour ; les pignons sont fermés.
     static void toit(Repere r, int l, int v0, int p, int h, B mur, Material m, B faite) {
         for (int k = 0; k <= l; k++) for (int v = v0 - 1; v <= p + 1; v++) for (int s = -1; s <= 1; s += 2) {
             int u = s * (l + 1 - k);
@@ -90,8 +77,6 @@ final class Port {
         for (int v = v0 - 1; v <= p + 1; v++) r.bloc(0, h + l, v, faite);
         for (int v : new int[] { v0, p }) for (int k = 0; k < l; k++) for (int u = -(l - 1 - k); u <= l - 1 - k; u++) r.bloc(u, h + k, v, u == 0 ? k == 1 ? verre(4) : NOIR_BOIS : mur);
     }
-
-    // ---------- petites choses ----------
 
     static void lampadaire(Chantier c, int x, int y, int z) {
         c.bloc(x, y, z, MURET);
@@ -112,7 +97,6 @@ final class Port {
 
     static void banc(Chantier c, int x, int z, int dx, int dz) { for (int i = -1; i <= 1; i++) c.bloc(x + (dz != 0 ? i : 0), SOL + 1, z + (dx != 0 ? i : 0), marche(Material.SPRUCE_WOOD_STAIRS, dx, dz, false)); }
 
-    // Étal couvert d'une toile rayée ; le comptoir du côté de la place, une marchandise par étal.
     static void etal(Chantier c, int x, int z, int couleur, B... marchandises) {
         int d = x > 0 ? -1 : 1;
         for (int i = -3; i <= 3; i++) {
@@ -126,14 +110,12 @@ final class Port {
         c.bloc(x, SOL + 3, z, BARRIERE_SAPIN); c.bloc(x, SOL + 2, z, LUEUR);
     }
 
-    // Fontaine : un bassin bas, éclairé du fond, pour laisser voir la ruelle.
     static void fontaine(Chantier c, int x, int z) {
         c.disque(x, SOL, z, 4.6, BRIQUE);
         c.disque(x, SOL + 1, z, 4.6, (a, b, d) -> d > 3.6 ? ANDESITE : EAU);
         for (int s = -1; s <= 1; s += 2) { c.bloc(x + s * 2, SOL, z, MER); c.bloc(x, SOL, z + s * 2, MER); }
     }
 
-    // Grue de quai : un mât, une flèche vers (0, dz), une caisse au bout de la corde.
     static void grue(Chantier c, int x, int y, int z, int dx) {
         c.boite(x - 1, y, z - 1, x + 1, y, z + 1, SAPIN);
         for (int h = 1; h < 12; h++) c.bloc(x, y + h, z, NOIR_BOIS);
@@ -157,16 +139,13 @@ final class Port {
         for (int i = -1; i <= 1; i++) { c.bloc(x + 3, y, z + i, couche(TONNEAU, false)); c.bloc(x - 3, y, z + i, couche(TONNEAU, false)); c.bloc(x + i, y, z + 3, couche(TONNEAU, true)); }
     }
 
-    // Hauteur du sol à cet endroit (premier bloc libre), en partant de la place.
     static int sol(Chantier c, int x, int z) { int y = SOL + 1; while (y > SOL - 8 && c.vide(x, y - 1, z)) y--; return y; }
 
-    // Rien de bâti autour ni au-dessus : on peut planter.
     static boolean libre(Chantier c, int x, int y, int z, int r, int h) {
         for (int i = -r; i <= r; i++) for (int j = -r; j <= r; j++) for (int k = r == 0 ? 0 : 1; k < h; k++) if (!c.vide(x + i, y + k, z + j)) return false;
         return true;
     }
 
-    // Un rocher posé au fond de l'eau, qui s'élargit vers le bas ; le dessus : l × p blocs depuis (x, z).
     static void rocher(Chantier c, int x, int y, int z, int l, int p, int fond) {
         for (int h = 0; y - h >= fond; h++) {
             double e = h == 0 ? 0 : h * .45;
@@ -179,9 +158,6 @@ final class Port {
         }
     }
 
-    // ---------- au large ----------
-
-    // Un squelette de baleine échoué, la tête vers les z positifs.
     static void baleine(Chantier c, int x, int z) {
         int n = 17;
         for (int i = 0; i < n; i++) {
@@ -191,12 +167,10 @@ final class Port {
             if (i % 2 == 0 && i > 2) for (int k = 0; k <= 16; k++) { double a = k * Math.PI / 16 * .95; int dx = (int) Math.round(Math.sin(a) * r), y = (int) Math.round(SOL - 2 + r * .8 + Math.cos(a) * r * .8); c.bloc(x + dx, y, z + i, OS); c.bloc(x - dx, y, z + i, OS); }
         }
         for (int s = -1; s <= 1; s += 2) for (int i = 0; i < 4; i++) c.bloc(x + s * (1 + i), SOL - 1 + i / 2, z - 2 - i / 2, OS);
-        // Le crâne : deux longues mâchoires et une orbite.
         for (int i = 0; i < 9; i++) for (int s = -1; s <= 1; s += 2) { int l = i < 4 ? 3 : i < 7 ? 2 : 1; c.bloc(x + s * l, SOL - 2, z + n + i, OS); c.bloc(x + s * l, SOL + 2 - i / 3, z + n + i, OS); if (i < 4) for (int h = -1; h < 3; h++) if (i != 1 || h != 1) c.bloc(x + s * l, SOL + h, z + n + i, OS); if (i % 2 == 0) for (int w = -l; w <= l; w++) c.bloc(x + w, SOL + 3 - i / 3, z + n + i, OS); }
         for (int w = -3; w <= 3; w++) for (int i = 0; i < 4; i++) c.bloc(x + w, SOL + 3, z + n + i, OS);
     }
 
-    // L'épave : une demi-coque penchée, la proue vers les x positifs, prise dans les bras d'une bête.
     static void epave(Chantier c, int x0, int x1, int z) {
         int fond = Lobby.MER_Y - 3;
         for (int x = x0; x <= x1; x++) {
@@ -204,17 +178,14 @@ final class Port {
             boolean cote = Math.floorMod(x - x0, 3) == 0;
             for (int s = -1; s <= 1; s += 2) for (int k = 0; k <= 26; k++) {
                 double a = k / 26.0 * Math.PI / 2, w = Math.sin(a) * l, h = (1 - Math.cos(a)) * 8;
-                // Penchée : un bord est plus haut que l'autre.
                 int bz = (int) Math.round(z + s * w), by = (int) Math.round(fond + leve + h + s * w * .22);
                 if (cote) { c.bloc(x, by, bz, NOIR_BOIS); if (k == 26) c.bloc(x, by + 1, bz, NOIR_BOIS); }
                 else if (c.bruit(x * .45 + 50, k * .3 + s * 9) > .36) c.bloc(x, by, bz, k > 20 ? CHENE_NOIR : k % 9 == 5 ? ACACIA : c.alea(x, k + s * 40) < .2 ? de(Material.MOSSY_COBBLESTONE) : SAPIN);
             }
-            // Un reste de pont.
             if (t > .1 && t < .8) for (int j = (int) -l + 1; j < l; j++) if (c.bruit(x * .5, j * .5 + 20) > .5) c.bloc(x, (int) Math.round(fond + leve + 6 + j * .22), z + j, PLANCHE);
         }
     }
 
-    // Un bras de la bête : il sort de l'eau et se recourbe vers (cx, cz).
     static void tentacule(Chantier c, int x, int z, int cx, int cz, double h, double gros) {
         B peau = argile(10), clair = argile(2);
         double dx = cx - x, dz = cz - z, n = Math.hypot(dx, dz); dx /= n; dz /= n;
@@ -226,7 +197,6 @@ final class Port {
         }
     }
 
-    // Un aileron qui dépasse de l'eau.
     static void aileron(Chantier c, int x, int z, int dx, int dz) {
         for (int i = 0; i < 3; i++) for (int h = 0; h <= i; h++) c.bloc(x + dx * i, Lobby.MER_Y + h + 1, z + dz * i, argile(9));
         for (int i = -4; i < 5; i++) c.bloc(x + dx * i, Lobby.MER_Y, z + dz * i, argile(9));

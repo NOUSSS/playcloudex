@@ -24,25 +24,16 @@ import org.bukkit.entity.Player;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.util.BoundingBox;
 
-// Fermes à monstres qui tournent sans joueur à côté : le jeu n'en fait apparaître qu'entre 24 et 128 blocs
-// d'un joueur, et retire les autres. Le plugin sert donc une ferme dont le repère nomme le monstre (« Ferme à
-// creepers ») :
-//  - seulement quand aucun joueur n'est à moins de 128 blocs ; sinon le jeu reprend la main ;
-//  - sur les places où le jeu le ferait (placeLibre), à 24 blocs au plus du repère et 8 en hauteur ;
-//  - au plus PLAFOND monstres dans la zone, un toutes les PERIODE ticks ;
-//  - ses monstres (marqués) restent et continuent de marcher : le jeu les figerait à plus de 32 blocs de tout joueur ;
-//  - un monstre marqué qui sort de la zone redevient normal ; encore là après VIE ticks (coincé), il est retiré.
-// Les autres monstres ne sont jamais touchés. Rien quand personne n'est connecté, ni si la règle de jeu des
-// apparitions est coupée.
+// Le jeu ne fait apparaître des monstres qu'entre 24 et 128 blocs d'un joueur, retire les autres et les fige à plus
+// de 32 blocs. Seuls les monstres marqués par le plugin sont touchés.
 final class Monstres {
     static final int RAYON = 24, HAUTEUR = 8, PLAFOND = 20;
-    static final int SUIVI_BAS = 32, SUIVI_MARGE = 8;   // zone où un monstre marqué reste suivi
+    static final int SUIVI_BAS = 32, SUIVI_MARGE = 8;
     static final long PERIODE = 60;              // un monstre toutes les 3 s au plus ; < 100 (inaction)
-    static final long RESCAN = 60L * 20;         // places relues toutes les minutes (blocs posés ou cassés)
-    static final long VIE = 5L * 60 * 20;        // 5 min
+    static final long RESCAN = 60L * 20;
+    static final long VIE = 5L * 60 * 20;
     static final double PORTEE_JEU = 128;
-    // Mots du nom du repère → monstre, avec sa largeur et sa hauteur (celles du jeu). Dans l'ordre :
-    // le premier trouvé l'emporte. Les noms qui citent un autre monstre proche sont écartés.
+    // Dans l'ordre : le premier mot trouvé l'emporte.
     record Sorte(EntityType type, double largeur, double hauteur) {}
     static final List<Map.Entry<String, Sorte>> NOMS = List.of(
         Map.entry("creeper", new Sorte(EntityType.CREEPER, 0.6, 1.7)),
@@ -76,7 +67,6 @@ final class Monstres {
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::tourner, 100L, PERIODE);
     }
 
-    // Repère « ferme » dont le nom cite un monstre ; sa hauteur sert de centre (sans hauteur : rien).
     static Ferme ferme(World w, int x, String y, int z, String nom) {
         Sorte t = monstre(nom);
         if (t == null) return null;
@@ -99,7 +89,6 @@ final class Monstres {
         fermes.addAll(nouvelles);
         places.keySet().retainAll(fermes);
         prochaineRelecture.keySet().retainAll(fermes);
-        // Ferme retirée : ses monstres redeviennent normaux au prochain tour.
     }
 
     void tourner() {
@@ -109,12 +98,11 @@ final class Monstres {
         for (Ferme f : fermes) servir(f);
     }
 
-    // Monstres déjà marqués : gardés, relâchés ou retirés.
     void suivre() {
         for (UUID id : new ArrayList<>(suivis.keySet())) {
             Ferme f = suivis.get(id);
             Entity e = plugin.getServer().getEntity(id);
-            if (!(e instanceof LivingEntity m) || !e.isValid()) { suivis.remove(id); continue; }   // mort ou déchargé
+            if (!(e instanceof LivingEntity m) || !e.isValid()) { suivis.remove(id); continue; }
             if (!fermes.contains(f) || e.getWorld() != f.monde() || !f.suivi().contains(e.getLocation().toVector())) {
                 relacher(m);
                 continue;
@@ -138,7 +126,6 @@ final class Monstres {
         int n = 0;
         for (Entity e : w.getNearbyEntities(f.zone(), x -> x.getType() == f.type())) {
             n++;
-            // Monstres marqués d'avant un redémarrage du serveur : repris.
             if (!suivis.containsKey(e.getUniqueId()) && e.getPersistentDataContainer().has(marque, PersistentDataType.BYTE))
                 suivis.put(e.getUniqueId(), f);
         }
@@ -146,7 +133,6 @@ final class Monstres {
         Long prochaine = prochaineRelecture.get(f);
         if (prochaine == null || tick >= prochaine) {
             places.put(f, chercherPlaces(f));
-            // Décalé au hasard : plusieurs fermes ne relisent pas leurs places au même tick.
             prochaineRelecture.put(f, tick + RESCAN + ThreadLocalRandom.current().nextLong(RESCAN / 2));
         }
         List<Location> l = places.get(f);
@@ -163,7 +149,6 @@ final class Monstres {
     List<Location> chercherPlaces(Ferme f) {
         List<Location> l = new ArrayList<>();
         World w = f.monde();
-        // Seulement dans les tronçons que Fermes garde simulés.
         int cx = f.x() >> 4, cz = f.z() >> 4, r = Fermes.RAYON;
         int x0 = Math.max(f.x() - RAYON, (cx - r) << 4), x1 = Math.min(f.x() + RAYON, ((cx + r + 1) << 4) - 1);
         int z0 = Math.max(f.z() - RAYON, (cz - r) << 4), z1 = Math.min(f.z() + RAYON, ((cz + r + 1) << 4) - 1);
@@ -179,8 +164,6 @@ final class Monstres {
         return l;
     }
 
-    // Comme le jeu : sol plein sur le dessus (ni verre, ni magma), ni liquide ni rail aux pieds et à la tête,
-    // rien qui touche la boîte du monstre, aucune lumière. Du moins cher au plus cher.
     static boolean placeLibre(Block pieds, Sorte s) {
         if (pieds.getType().isOccluding()) return false;
         if (pieds.getLightFromBlocks() != 0 || pieds.getLightFromSky() != 0) return false;

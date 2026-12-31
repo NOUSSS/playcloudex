@@ -1,8 +1,4 @@
-// « Réparer » : des fichiers effacés à la main dans R2 (le stockage Cloudflare) sont remis, ou remplacés au mieux.
-// - Reparation : le calcul, sans fenêtre (tests/essai-reparer.cs). D'abord les fichiers exacts retrouvés sur ce PC,
-//   renvoyés sans verrou ; puis un manifeste qui se passe du reste. Rien n'est effacé dans R2.
-// - FenetrePrincipale : réserver, publier, rendre la place ; et la liste des serveurs effacée (ReparerCloud).
-// Le Worker dit ce qui manque (/monde/manques) ; un Worker d'avant répond 404 et tout reste comme avant.
+// Rien n'est effacé dans R2. Un Worker d'avant répond 404 à /monde/manques : tout reste comme avant.
 
 using System;
 using System.Collections.Generic;
@@ -24,14 +20,13 @@ namespace Cloudex
 
     class Reparation
     {
-        // Ce que le cloud a encore. Base : la liste de fichiers d'où repartir, null s'il n'y en a plus nulle part.
         public class Examen
         {
             public long Generation;
-            public bool Manifeste;        // la liste de la génération courante est lisible
+            public bool Manifeste;
             public Manifeste Base;
             public Dictionary<string, Manquant> Manquants = new Dictionary<string, Manquant>(StringComparer.OrdinalIgnoreCase);
-            public Manifeste Complete;    // Palworld : la plus récente partie entière du cloud
+            public Manifeste Complete;
             public bool EnOrdre { get { return Generation == 0 || (Manifeste && Manquants.Count == 0); } }
         }
 
@@ -40,14 +35,14 @@ namespace Cloudex
             public string H;
             public long T;
             public Fichier Ancienne;
-            public long Date;             // celle d'Ancienne
+            public long Date;
         }
 
-        // Le monde réparé, et ce qu'il y perd. Accord : l'empreinte de ces pertes, que la page renvoie pour les accepter.
+        // Accord : empreinte des pertes, que la page renvoie pour les accepter.
         public class Plan
         {
             public Dictionary<string, Fichier> Fichiers;
-            public readonly Dictionary<string, Func<byte[]>> AEnvoyer = new Dictionary<string, Func<byte[]>>();   // par empreinte
+            public readonly Dictionary<string, Func<byte[]>> AEnvoyer = new Dictionary<string, Func<byte[]>>();
             public readonly List<Dictionary<string, object>> Reculs = new List<Dictionary<string, object>>(), Perdus = new List<Dictionary<string, object>>();
             public Dictionary<string, object> Monde;
             public string Impossible, Accord;
@@ -60,19 +55,19 @@ namespace Cloudex
         {
             public Fichier F;
             public long Date;
-            public Func<byte[]> Lire;     // null : déjà dans le cloud
+            public Func<byte[]> Lire;
         }
 
         readonly SynchroServeur sync;
         readonly string sauvegardes;
         readonly bool palworld;
-        // Fichiers retéléchargés chez leur auteur, pas à l'octet près : même version du jeu, rien n'est perdu.
+        // Retéléchargés, pas à l'octet près : même version du jeu, rien n'est perdu.
         readonly Dictionary<string, Copie> refaits = new Dictionary<string, Copie>(StringComparer.OrdinalIgnoreCase);
         bool telecharge;
-        string refus;                     // pourquoi un fichier indispensable n'a pas pu être retéléchargé
-        public bool Pvp;                  // serveur PvP (Pvp.cs) : son plugin et son server.jar viennent de l'appli
-        public string Coupe;              // hôte coupé dont la fin de partie n'est pas arrivée : publier la laisse de côté
-        public int Exacts;                // chemins retrouvés à l'identique et renvoyés
+        string refus;
+        public bool Pvp;
+        public string Coupe;              // hôte coupé dont la fin de partie n'est pas arrivée
+        public int Exacts;
 
         public Reparation(SynchroServeur sync, string sauvegardes, bool palworld)
         {
@@ -80,8 +75,6 @@ namespace Cloudex
         }
 
         string Travail { get { return sync.Ici.Envoi + "-reparation"; } }
-
-        // ---------------------------------------------------------------- ce qui manque
 
         public static Dictionary<string, object> Demander(Dictionary<string, Fichier> fichiers, string code = null)
         {
@@ -93,7 +86,6 @@ namespace Cloudex
             return r.Donnees;
         }
 
-        // Combien de fichiers manquent, d'après la réponse sans « fichiers » : 1 au moins si la liste elle-même manque.
         public static int Compter(Dictionary<string, object> r)
         {
             if (Json.Nombre(r, "generation") == 0) return 0;
@@ -128,9 +120,6 @@ namespace Cloudex
             return e;
         }
 
-        // ---------------------------------------------------------------- fichiers exacts
-
-        // Renvoie tout ce que ce PC a encore à l'identique, puis redemande au cloud ce qui manque.
         public Examen RendreExacts()
         {
             var e = Examiner();
@@ -163,7 +152,6 @@ namespace Cloudex
             var tailles = new HashSet<long>(e.Manquants.Values.Select(m => m.T));
             long total = e.Manquants.Values.GroupBy(m => m.H).Sum(g => g.First().T), fait = 0;
             var rendus = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            // Prend ce contenu s'il manque : chaque empreinte n'est renvoyée qu'une fois. Vérifié sur les octets lus.
             Action<string, Func<byte[]>> proposer = (h, lire) =>
             {
                 lock (restent) if (!restent.Remove(h)) return;
@@ -179,7 +167,6 @@ namespace Cloudex
             };
             sync.Progression("Recherche des fichiers sur ce PC…", 0, total);
 
-            // Le dossier du serveur : tout fichier de la bonne taille est relu, l'index peut se tromper.
             var candidats = sync.Arbre.Lister().Where(k =>
             {
                 try { return tailles.Contains(Nuage.TaillePartagee(k, new FileInfo(sync.Arbre.Chemin(k)).Length)); }
@@ -194,7 +181,6 @@ namespace Cloudex
                 proposer(h, () => LireDossier(k));
             });
             Nuage.EnParallele(restent.ToList(), Nuage.Preparations, h => proposer(h, () => SauvegardesLocales.LireExact(sauvegardes, h)));
-            // Restes d'un envoi ou d'une réception coupés, et réserves : des fichiers nommés par leur empreinte.
             string envoi = sync.Ici.Envoi, cache = Chemins.Cache;
             foreach (var h in restent.ToList())
                 foreach (var f in new[] { Path.Combine(envoi, h + ".gz"), Path.Combine(envoi, h + ".brut"), Path.Combine(envoi + "-reception", h), Path.Combine(envoi + "-publiee", h),
@@ -224,12 +210,8 @@ namespace Cloudex
             File.Delete(gz);
         }
 
-        // ---------------------------------------------------------------- ce qui se retélécharge chez son auteur
-
         const string Jar = "server.jar";
 
-        // Le logiciel du serveur et les mods choisis sur le site : au même octet près si possible (« proposer »), sinon
-        // le même logiciel pour la même version du jeu (« refaits »). Une seule fois par réparation.
         void Retelecharger(Examen e, Action<string, Func<byte[]>> proposer)
         {
             telecharge = true;
@@ -240,7 +222,7 @@ namespace Cloudex
             ListeMods liste;
             try { liste = ListeMods.Lire(LireBase(e, ListeMods.Fichier)); }
             catch (Exception ex) { refus = ex.Message; return; }
-            if (e.Manquants.ContainsKey(ListeMods.Fichier)) return;   // logiciel inconnu : Planifier le dira
+            if (e.Manquants.ContainsKey(ListeMods.Fichier)) return;
             sync.Progression("Téléchargement de ce qui manque…", 0, 0);
             Action<string, string> recu = (chemin, fichier) => Recu(e, proposer, chemin, File.ReadAllBytes(fichier));
             var voulus = liste.Voulus();
@@ -276,7 +258,7 @@ namespace Cloudex
                 if (paquet == null) throw new Exception("cette version de Cloudex n'a pas le plugin PvP");
                 if (e.Manquants.ContainsKey(ServeurPvp.Plugin)) Recu(e, proposer, ServeurPvp.Plugin, paquet.Jar);
                 if (!jar) return;
-                if (!paquet.Fichiers.ContainsKey("cloudex/serveur.json")) paquet = ServeurPvp.DeLExe();   // plugin d'avant
+                if (!paquet.Fichiers.ContainsKey("cloudex/serveur.json")) paquet = ServeurPvp.DeLExe();
                 sync.Progression("Téléchargement de ce qui manque…", 0, 0);
                 ServeurPvp.Telecharger(paquet, (f, t) => { }, CancellationToken.None);
                 if (!ServeurPvp.PoserServeur(Travail, paquet)) throw new Exception("PandaSpigot abîmé pendant le téléchargement");
@@ -292,7 +274,6 @@ namespace Cloudex
             else refaits[chemin] = new Copie { F = new Fichier { H = h, T = contenu.Length }, Lire = () => contenu };
         }
 
-        // Un petit fichier de la base, sur ce PC ou dans le cloud ; null s'il manque.
         byte[] LireBase(Examen e, string relatif)
         {
             Fichier f;
@@ -310,18 +291,15 @@ namespace Cloudex
             return File.ReadAllBytes(recu);
         }
 
-        // ---------------------------------------------------------------- se passer du reste
-
         const string Proprietes = "server.properties", Niveau = "world/level.dat";
         static readonly Regex Region = new Regex(@"^(.*/)(region|entities|poi)/([rc])\.(-?\d{1,8})\.(-?\d{1,8})\.(mca|mcc)$", RegexOptions.IgnoreCase);
         static readonly Regex Joueur = new Regex(@"^world/(?:players/)?(?:data|playerdata|stats|advancements)/([0-9a-f]{8}-[0-9a-f-]{27})\.(?:dat|json)$", RegexOptions.IgnoreCase);
-        // Refaits tout seuls par le serveur ou par l'appli à chaque lancement : ni recul ni perte.
+        // Refaits par le serveur ou l'appli à chaque lancement : ni recul ni perte.
         static readonly Regex Refait = new Regex(@"(\.dat_old|/poi/[^/]+)$|^(usercache\.json|version_history\.json|\.console_history|plugins/Cloudex\.jar)$", RegexOptions.IgnoreCase);
 
         static bool EstSav(string relatif) { return relatif.EndsWith(".sav", StringComparison.OrdinalIgnoreCase); }
         static bool DuMondePalworld(string relatif) { return !relatif.Equals("PalWorldSettings.ini", StringComparison.OrdinalIgnoreCase); }
 
-        // Ne change rien : calcule le monde à publier et ce qu'il perd.
         public Plan Planifier(Examen e)
         {
             var p = new Plan();
@@ -332,7 +310,6 @@ namespace Cloudex
             }
             p.Fichiers = new Dictionary<string, Fichier>(e.Base.Fichiers, StringComparer.OrdinalIgnoreCase);
             var restent = new Dictionary<string, Manquant>(e.Manquants, StringComparer.OrdinalIgnoreCase);
-            // La liste courante a disparu et aucune copie n'est aussi récente : tout le monde revient à la base.
             if (!e.Manifeste && e.Base.Generation < e.Generation) Revenir(p, e.Base.Date, e.Base.Par, "g" + e.Base.Generation);
             if (palworld && restent.Keys.Any(EstSav))
             {
@@ -382,7 +359,7 @@ namespace Cloudex
                     p.Notes.Add(chemin + " laissé au serveur, qui le refait");
                     return;
                 }
-                // Minecraft lit lui-même level.dat_old quand level.dat manque : c'est l'enregistrement juste avant.
+                // Minecraft lit lui-même level.dat_old quand level.dat manque.
                 if (chemin.Equals(Niveau, StringComparison.OrdinalIgnoreCase) && Presente(e, Niveau + "_old"))
                 {
                     p.Fichiers[chemin] = e.Base.Fichiers[Niveau + "_old"];
@@ -397,7 +374,7 @@ namespace Cloudex
                 }
             }
             copie = MeilleureCopie(e, chemin, m);
-            // Le .dat_old d'un joueur est son enregistrement juste avant : plus récent que toute génération d'avant.
+            // Son .dat_old est l'enregistrement juste avant : plus récent que toute génération d'avant.
             if ((copie == null || copie.Date < e.Base.Date) && Joueur.IsMatch(chemin) && Presente(e, chemin + "_old"))
                 copie = new Copie { F = e.Base.Fichiers[chemin + "_old"], Date = e.Base.Date };
             if (copie != null)
@@ -417,7 +394,7 @@ namespace Cloudex
                 if (!palworld && chemin.Equals(Proprietes, StringComparison.OrdinalIgnoreCase))
                     Ecrire(p, chemin, "server-ip=127.0.0.1\nserver-port=" + Creation.PortLocal + "\nenable-query=false\nenable-rcon=false\n");
             }
-            // Minecraft refait un « poi » absent d'après les blocs, mais croit celui qui est là, même d'une autre époque.
+            // Minecraft refait un « poi » absent, mais croit celui qui est là, même d'une autre époque.
             var zone = Region.Match(chemin);
             if (zone.Success && zone.Groups[2].Value.ToLowerInvariant() == "region")
                 p.Fichiers.Remove(zone.Groups[1].Value + "poi/r." + Zone(zone, 4) + "." + Zone(zone, 5) + ".mca");
@@ -437,7 +414,6 @@ namespace Cloudex
             Poser(p, chemin, new Copie { F = new Fichier { H = Nuage.Sha(octets), T = octets.Length }, Lire = () => octets });
         }
 
-        // La phrase à montrer si le serveur ne peut pas repartir sans ce fichier, sinon null.
         string Indispensable(Examen e, string chemin)
         {
             if (palworld) return null;
@@ -453,8 +429,7 @@ namespace Cloudex
             return null;
         }
 
-        // La copie la plus récente de ce chemin : celle du cloud, ou celle du dossier de ce PC. Les parties mises de côté,
-        // que le cloud n'a jamais eues, ne s'y mélangent pas.
+        // Les parties mises de côté, que le cloud n'a jamais eues, ne s'y mélangent pas.
         Copie MeilleureCopie(Examen e, string chemin, Manquant m)
         {
             var c = m.Ancienne == null ? null : new Copie { F = m.Ancienne, Date = m.Date };
@@ -465,7 +440,7 @@ namespace Cloudex
             return c;
         }
 
-        // Le dossier de ce PC a ce fichier, tel que sa génération le dit (une partie pas envoyée ne se mélange pas).
+        // Tel que sa génération le dit : une partie pas envoyée ne se mélange pas.
         bool Dossier(string chemin, Fichier f)
         {
             try
@@ -477,7 +452,7 @@ namespace Cloudex
             catch (UnauthorizedAccessException) { return false; }
         }
 
-        // Palworld : les .sav se citent entre eux. La partie entière la plus récente les remplace tous, du cloud ou de ce PC.
+        // Les .sav se citent entre eux : une même partie les remplace tous.
         void PartieEntiere(Examen e, Plan p, Dictionary<string, Manquant> restent)
         {
             long date = 0;
@@ -506,8 +481,6 @@ namespace Cloudex
             foreach (var f in monde) Poser(p, f.Key, f.Value);
             Revenir(p, date, par, Nuage.Sha(string.Join("\n", monde.OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => f.Key + "|" + f.Value.F.H))));
         }
-
-        // ---------------------------------------------------------------- dire ce qui recule ou se perd
 
         static int Zone(Match m, int groupe)
         {
@@ -557,7 +530,6 @@ namespace Cloudex
             return noms.TryGetValue(uuid, out nom) ? nom : null;
         }
 
-        // Un joueur a plusieurs fichiers, une zone aussi : dite une fois, à la date la plus ancienne.
         static void Noter(List<Dictionary<string, object>> liste, Dictionary<string, object> quoi, long date)
         {
             Func<Dictionary<string, object>, string> cle = q => string.Join("|", q.Where(v => v.Key != "date").Select(v => Convert.ToString(v.Value, CultureInfo.InvariantCulture)));
@@ -577,9 +549,7 @@ namespace Cloudex
             };
         }
 
-        // ---------------------------------------------------------------- publier
-
-        // Ce PC doit tenir le verrou. Son dossier ne change pas : il recevra la génération réparée comme les autres.
+        // Ce PC doit tenir le verrou ; son dossier ne change pas.
         public Manifeste Publier(Plan p, string jeton, long generation, string pseudo)
         {
             try
@@ -599,8 +569,7 @@ namespace Cloudex
             return sync.Publier(new Envoi { Fichiers = p.Fichiers }, jeton, generation, pseudo, false);
         }
 
-        // Ce PC a une partie jamais envoyée, qui continue le monde du cloud : la publier, entière, vaut mieux que réparer
-        // autour, car le cloud passerait ensuite devant elle. Sinon elle reste là : le rattrapage la mettra de côté.
+        // Une partie jamais envoyée qui continue le monde du cloud se publie entière : réparé autour, le cloud passerait devant.
         public bool PartieAEnvoyer(long generation)
         {
             if (sync.EnvoiEnAttente)
@@ -611,9 +580,7 @@ namespace Cloudex
                 && (!palworld || Palworld.SavesEntiers(sync.Ici.Dossier));
         }
 
-        // ---------------------------------------------------------------- liste des serveurs effacée
-
-        // Refaite avec ce que ce PC sait de ses serveurs. Refusée par le Worker s'il en a déjà une.
+        // Le Worker la refuse s'il en a déjà une.
         public static Dictionary<string, object> RefaireRegistre(IEnumerable<InfosServeur> serveurs, string site)
         {
             var liste = serveurs.Where(s => !string.IsNullOrEmpty(s.Code)).Select(s =>
@@ -635,8 +602,8 @@ namespace Cloudex
     {
         bool reparationEnCours;
         Task recherche;
-        DateTime prochaineRecherche;   // des centaines de téléchargements ratent à la fois
-        string cloudPerdu;             // « registre » ou « seau » effacé : l'interface locale propose à l'admin de le refaire
+        DateTime prochaineRecherche;
+        string cloudPerdu;             // « registre » ou « seau » effacé
 
         object VueReparation()
         {
@@ -651,7 +618,6 @@ namespace Cloudex
             EnvoyerEtat();
         }
 
-        // Un téléchargement a buté sur un fichier absent : sans attendre le ménage de nuit, le cloud compte ce qui manque.
         async Task<bool> ChercherManques()
         {
             if (recherche == null || (recherche.IsCompleted && DateTime.Now >= prochaineRecherche)) recherche = CompterManques(actuel);
@@ -683,10 +649,9 @@ namespace Cloudex
             };
         }
 
-        // Réponse « reparation ». accord : le bilan que le joueur vient d'accepter, ou null.
         async void Reparer(string accord)
         {
-            // Une réparation peut envoyer les sauvegardes de ce PC dans ce cloud.
+            // Réparer peut envoyer les sauvegardes de ce PC dans ce cloud.
             if (ConfianceAFaire())
             {
                 AvecConfiance(() => Reparer(accord), texte => { var non = Reponse_(false, null); non["erreur"] = texte; Poster(non); });
@@ -739,7 +704,7 @@ namespace Cloudex
                 e = await Task.Run(() => rep.RendreExacts());
             }
             if (e.EnOrdre) return Repare(rep, null);
-            // Ce PC héberge : ce qui reste a changé depuis le dernier envoi, le prochain le remplace.
+            // Ce PC héberge : le prochain envoi remplace ce qui manque.
             if (jeton != null || etat != Etat.Arrete) { prochaineSynchro = DateTime.Now; return Occupe_(rep, PseudoIci); }
             var h = Hebergeur();
             if (h != null) return Occupe_(rep, Json.Texte(h, "pseudo"));
@@ -764,7 +729,7 @@ namespace Cloudex
             ChangerEtat(Etat.Synchro, "Réparation du monde…");
             try
             {
-                // Recalculé sous le verrou : quelqu'un a pu jouer pendant que le joueur lisait le bilan.
+                // Recalculé sous le verrou : quelqu'un a pu jouer pendant la lecture du bilan.
                 e = await Task.Run(() => rep.RendreExacts());
                 plan = e.EnOrdre ? null : await Task.Run(() => rep.Planifier(e));
                 attente = plan == null ? null : Reponse(rep, e, plan, accord);
@@ -801,14 +766,12 @@ namespace Cloudex
             return r;
         }
 
-        // L'hôte d'avant, coupé sans avoir envoyé la fin de sa partie, si ce n'est pas ce PC.
         string HoteCoupe()
         {
             var c = Json.Dico(distant, "coupure");
             return c == null || EstMoi(c) ? null : Json.Texte(c, "pseudo") ?? "Quelqu'un";
         }
 
-        // Ce qu'il faut répondre au lieu de publier, null si tout est accepté.
         Dictionary<string, object> Reponse(Reparation rep, Reparation.Examen e, Reparation.Plan plan, string accord)
         {
             // Perdre ou reculer, c'est revenir à une sauvegarde : la même permission.
@@ -823,7 +786,7 @@ namespace Cloudex
             return r;
         }
 
-        // Une partie jouée ici n'est pas encore partie (coupure) : elle d'abord, le monde d'avant ne la remplace pas.
+        // Une partie pas encore envoyée passe d'abord : le monde d'avant ne doit pas la remplacer.
         async Task EnvoyerPartieEnAttente(long generation)
         {
             Journal("[Appli] Réparation : la dernière partie de ce PC part d'abord au cloud.");
@@ -842,9 +805,6 @@ namespace Cloudex
             retourEnCours = false;
         }
 
-        // ---------------------------------------------------------------- liste des serveurs ou stockage effacés
-
-        // Réponse « cloudRepare » (erreur, ou null). L'admin seul : son PC a sa clé et les codes de ses serveurs.
         async void ReparerCloud()
         {
             string erreur = null;
@@ -875,7 +835,7 @@ namespace Cloudex
             if (r == null)
             {
                 await RefaireSeau();
-                // Le Worker est relié au stockage par son nom : il le retrouve seul, en quelques secondes.
+                // Le Worker retrouve le stockage par son nom, en quelques secondes.
                 for (int essai = 0; r == null && essai < 24; essai++)
                 {
                     if (essai > 0) await Task.Delay(Installation.Pause);
@@ -898,7 +858,6 @@ namespace Cloudex
             prochainSondage = prochainesInfos = DateTime.Now;
         }
 
-        // null : le stockage lui-même manque.
         static async Task<Dictionary<string, object>> RefaireRegistre(List<InfosServeur> serveurs, string site)
         {
             try { return await Task.Run(() => Reparation.RefaireRegistre(serveurs, site)); }
@@ -924,7 +883,7 @@ namespace Cloudex
                     Journal("[Appli] Stockage recréé sur ton compte Cloudflare.");
                     return;
                 }
-                catch (CloudflareException) { if (CompteCloudflare.Relie || essai > 0) throw; }   // connexion expirée : une fois encore
+                catch (CloudflareException) { if (CompteCloudflare.Relie || essai > 0) throw; }
             }
         }
     }

@@ -1,6 +1,5 @@
-// Ouvre un port de la box vers ce PC. Cloudex parle lui-même à la box : l'objet UPnP de Windows ne la trouve
-// pas quand le réseau est classé « Public ». Dans l'ordre : UPnP, PCP, NAT-PMP, puis l'objet de Windows. Le
-// port externe doit être exactement celui demandé : les potes tapent l'adresse avec, ou le SRV le donne.
+// UPnP propre à Cloudex : l'objet de Windows ne trouve pas la box quand le réseau est classé « Public ».
+// Le port externe doit être exactement celui demandé : les potes tapent l'adresse avec, ou le SRV le donne.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -18,21 +17,17 @@ namespace Cloudex
     static class Box
     {
         public const string Description = "Cloudex (connexion directe)";
-        // Durée demandée en PCP / NAT-PMP (et en UPnP quand la box refuse un port sans fin) :
-        // l'appli renouvelle bien avant (Renouveler).
         public const int Duree = 7200;
-        public static int PortSsdp = 1900, PortPmp = 5351;   // changés seulement par les essais
+        public static int PortSsdp = 1900, PortPmp = 5351;
 
-        // Une ouverture réussie : de quoi la renouveler et la refermer avec la même méthode.
         public class Ouverture
         {
             public string Methode, Proto, IpLocale, Passerelle, IpExterne, ControleUpnp, ServiceUpnp;
             public int Externe, Interne;
-            public int Duree = Box.Duree;   // accordée par la box (secondes)
+            public int Duree = Box.Duree;
             public byte[] Nonce;
         }
 
-        // Passerelle de la carte réseau qui porte ipLocale (celle de la route par défaut).
         public static string Passerelle(string ipLocale)
         {
             foreach (var carte in NetworkInterface.GetAllNetworkInterfaces())
@@ -47,8 +42,7 @@ namespace Cloudex
             return null;
         }
 
-        // Adresse qui n'est pas joignable depuis Internet : la box est elle-même derrière un autre
-        // routeur, ou l'opérateur partage son IPv4 (CGNAT).
+        // Injoignable d'Internet : box derrière un autre routeur, ou IPv4 partagée par l'opérateur (CGNAT).
         public static bool Privee(string ip)
         {
             IPAddress a;
@@ -59,8 +53,7 @@ namespace Cloudex
                 || o[0] >= 224;
         }
 
-        // Ouvre proto (« TCP » ou « UDP ») externe → ipLocale:interne. Le message de l'exception est la
-        // raison montrée à l'hôte : port-pris, ip, upnp (aucune méthode n'a marché).
+        // Le message de l'exception est la raison montrée à l'hôte : port-pris, ip, upnp.
         public static Ouverture Ouvrir(string proto, int externe, int interne, string ipLocale, string passerelle, Action<string> journal)
         {
             if (passerelle == null) passerelle = Passerelle(ipLocale);
@@ -97,7 +90,6 @@ namespace Cloudex
             throw new InvalidOperationException("upnp");
         }
 
-        // Même port, même méthode : à refaire régulièrement (box redémarrée, durée PCP/NAT-PMP).
         public static Ouverture Renouveler(Ouverture o)
         {
             switch (o.Methode)
@@ -130,16 +122,12 @@ namespace Cloudex
             catch { }
         }
 
-        // ---------- UPnP (IGD) ----------
-
         static readonly string[] Recherches = {
             "urn:schemas-upnp-org:device:InternetGatewayDevice:1", "urn:schemas-upnp-org:device:InternetGatewayDevice:2",
             "urn:schemas-upnp-org:service:WANIPConnection:1", "urn:schemas-upnp-org:service:WANIPConnection:2",
             "urn:schemas-upnp-org:service:WANPPPConnection:1" };
 
-        // Adresses de description annoncées par la box. Un autre appareil de la maison (répéteur, deuxième routeur)
-        // est laissé de côté : ouvrir chez lui ne servirait à rien.
-        // duree (ms) : attendue seulement si rien ne répond.
+        // Un autre appareil de la maison (répéteur, deuxième routeur) est écarté : ouvrir chez lui ne servirait à rien.
         public static List<string> Chercher(string ipLocale, string passerelle, int duree)
         {
             var trouvees = new List<string>();
@@ -169,7 +157,7 @@ namespace Cloudex
                     Uri u;
                     if (!Uri.TryCreate(m.Groups[1].Value, UriKind.Absolute, out u) || !DeLaBox(u, passerelle) || trouvees.Contains(u.ToString())) continue;
                     trouvees.Add(u.ToString());
-                    fin = DateTime.UtcNow.AddMilliseconds(300);   // le temps d'une autre annonce de la box
+                    fin = DateTime.UtcNow.AddMilliseconds(300);
                 }
             }
             return trouvees;
@@ -186,7 +174,6 @@ namespace Cloudex
             return r;
         }
 
-        // 512 Ko et 8 s au plus.
         static string Texte(WebResponse rep)
         {
             using (var f = rep.GetResponseStream())
@@ -212,7 +199,6 @@ namespace Cloudex
 
         static readonly Regex TypeService = new Regex(@"^urn:[A-Za-z0-9.-]+:service:WAN(IP|PPP)Connection:[0-9]+\z");
 
-        // Services WANIPConnection / WANPPPConnection de la description : (contrôle, type).
         static List<string[]> Services(string adresse, string passerelle)
         {
             var doc = new XmlDocument { XmlResolver = null };
@@ -250,7 +236,6 @@ namespace Cloudex
             public ErreurUpnp(int code, string texte) : base("UPnP " + code + " " + texte) { Code = code; }
         }
 
-        // Appel SOAP ; rend les champs de la réponse. Une erreur UPnP lève ErreurUpnp avec son code.
         static Dictionary<string, string> Soap(string controle, string service, string action, params string[] champs)
         {
             var corps = new StringBuilder("<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:")
@@ -301,8 +286,8 @@ namespace Cloudex
         // Une box lente met jusque-là à répondre à la recherche.
         public const int DureeLente = 9000;
 
-        // adresses : ce que Chercher a trouvé. renouvellement : la redirection est la nôtre, quelle que soit la description que la box rend
-        // (certaines la tronquent ou la perdent).
+        // renouvellement : la redirection est la nôtre, quelle que soit la description rendue (certaines box la tronquent
+        // ou la perdent).
         public static Ouverture OuvrirUpnp(string proto, int externe, int interne, string ipLocale, string passerelle, List<string> adresses, bool renouvellement)
         {
             if (adresses.Count == 0) throw new Exception("pas de réponse à la recherche");
@@ -331,8 +316,8 @@ namespace Cloudex
                         Action<string> ajouter = duree => Soap(controle, service, "AddPortMapping", "NewRemoteHost", "", "NewExternalPort", externe.ToString(),
                             "NewProtocol", proto, "NewInternalPort", interne.ToString(), "NewInternalClient", ipLocale, "NewEnabled", "1",
                             "NewPortMappingDescription", Description, "NewLeaseDuration", duree);
-                        // Durée limitée d'abord (l'appli renouvelle) : si Cloudex est tué, la box referme
-                        // d'elle-même. 725 (OnlyPermanentLeasesSupported) ou autre refus : sans fin.
+                        // Durée limitée d'abord : si Cloudex est tué, la box referme d'elle-même. 725
+                        // (OnlyPermanentLeasesSupported) ou autre refus : sans fin.
                         try { ajouter(Duree.ToString()); }
                         catch (ErreurUpnp ex)
                         {
@@ -354,9 +339,6 @@ namespace Cloudex
             throw derniere ?? new Exception("pas de service de redirection");
         }
 
-        // ---------- PCP (RFC 6887) et NAT-PMP (RFC 6886), port 5351 de la passerelle ----------
-
-        // Envoie et attend la réponse (délais 250 ms, 500, 1 s, 2 s comme le veut la RFC, en plus court).
         static byte[] Echange(byte[] requete, string ipLocale, string passerelle, Func<byte[], int, bool> valide)
         {
             using (var s = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
@@ -390,7 +372,6 @@ namespace Cloudex
         static void Ecrire16(byte[] b, int i, int v) { b[i] = (byte)(v >> 8); b[i + 1] = (byte)v; }
         static void Ecrire32(byte[] b, int i, uint v) { b[i] = (byte)(v >> 24); b[i + 1] = (byte)(v >> 16); b[i + 2] = (byte)(v >> 8); b[i + 3] = (byte)v; }
 
-        // Rend le port externe obtenu et l'IP externe ; lève si la passerelle refuse.
         static int[] EchangePcp(string proto, int externe, int interne, string ipLocale, string passerelle, byte[] nonce, uint duree)
         {
             var q = new byte[60];
@@ -402,7 +383,7 @@ namespace Cloudex
             q[36] = (byte)(proto == "UDP" ? 17 : 6);
             Ecrire16(q, 40, interne);
             Ecrire16(q, 42, externe);
-            q[54] = q[55] = 0xFF;   // IP externe suggérée : ::ffff:0.0.0.0 (aucune)
+            q[54] = q[55] = 0xFF;
             byte[] r = Echange(q, ipLocale, passerelle, (b, n) => n >= 2 && (b[0] == 0 || (n >= 60 && b[0] == 2 && b[1] == 0x81 && b.Skip(24).Take(12).SequenceEqual(nonce))));
             if (r == null) throw new Exception("pas de réponse");
             if (r[0] == 0) throw new Exception("la box ne parle que NAT-PMP");
@@ -410,7 +391,6 @@ namespace Cloudex
             return new[] { Lire16(r, 42), r[56], r[57], r[58], r[59], (int)Math.Min(int.MaxValue, ((uint)r[4] << 24) | ((uint)r[5] << 16) | ((uint)r[6] << 8) | r[7]) };
         }
 
-        // Tiré au hasard une fois, gardé sur ce PC (hors du monde).
         static string secret;
         static readonly object verrouSecret = new object();
         static string Secret()
@@ -427,7 +407,7 @@ namespace Cloudex
                 using (var g = RandomNumberGenerator.Create()) g.GetBytes(octets);
                 secret = Nuage.Hex(octets);
                 try { File.WriteAllText(f, secret); }
-                catch (IOException) { }   // vaut alors pour ce lancement de l'appli
+                catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
                 return secret;
             }
@@ -447,7 +427,6 @@ namespace Cloudex
             return o;
         }
 
-        // NAT-PMP : rend le port externe obtenu.
         static int EchangePmp(string proto, int interne, int externe, uint duree, string ipLocale, string passerelle, out int accordee)
         {
             var q = new byte[12];

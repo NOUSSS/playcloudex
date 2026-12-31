@@ -1,10 +1,6 @@
-# Publie l'appli chez tous les joueurs (comme « compiler.ps1 -Publier ») sans le PC de l'admin :
-# à chaque fusion sur main qui touche l'appli, ou à la main (Actions > Publier l'appli > Run workflow).
-# Les bancs (verifier.yml) passent d'abord : un échec, et rien n'est publié.
-# Seulement dans le dépôt de Cloudex : ailleurs (copie, fork), rien ne part. Les versions à télécharger : version.yml.
-# Jamais sur une PR, qui n'a donc pas la clé : là, c'est version.yml qui essaie de compiler l'appli.
-# À poser une fois (Settings > Secrets and variables > Actions) : le secret CLOUDEX_CLE_ADMIN (contenu
-# de app\src\cle-admin.txt) et le secret CLOUDEX_WORKER (adresse du Worker, ou tout app\connexion.txt).
+# Publie l'appli chez tous les joueurs à chaque fusion sur main qui la touche. Jamais sur une PR, qui n'a donc pas la clé.
+# À poser une fois (Settings > Secrets and variables > Actions) : le secret CLOUDEX_CLE_ADMIN (contenu de
+# app\src\cle-admin.txt) et le secret CLOUDEX_WORKER (adresse du Worker, ou tout app\connexion.txt).
 # Un secret et pas une variable : GitHub écrit les variables en clair dans le journal.
 name: Publier l'appli
 
@@ -28,7 +24,6 @@ on:
       - "LISEZ-MOI.txt"
   workflow_dispatch:
 
-# Une publication à la fois, jamais coupée en route par la suivante.
 concurrency:
   group: publier-appli-main
   cancel-in-progress: false
@@ -42,14 +37,12 @@ jobs:
     uses: ./.github/workflows/verifier.yml
 
   publier:
-    # Bancs en échec, ou sautés (autre dépôt, ou lancé à la main sur une autre branche) : rien n'est publié.
     needs: bancs
     # Toujours une machine jetable de GitHub (.claude/rules/mise-en-ligne.md).
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      # Les fichiers publiés gardent leurs fins de ligne du dépôt, comme sur le PC de l'admin
-      # (sinon git les passe en CRLF et toute l'interface repartirait chez chaque joueur).
+      # Sinon git passe les fichiers en CRLF et toute l'interface repartirait chez chaque joueur.
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Compiler et publier

@@ -4,8 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 const depot = process.argv[2];
 const lire = (f) => readFileSync(depot + "/" + f, "utf8");
 const workers = [
-  // « guidee » : posés par Installation.cs seulement.
-  // « essais » : noms que seuls les bancs donnent (faux Cloudflare, faux deSEC), jamais en ligne.
+  // « guidee » : posés par Installation.cs seulement. « essais » : jamais en ligne.
   { nom: "cloudex-serveurs", sources: ["app/src/worker/cloudex-serveurs.js", "app/src/worker/palworld.js", "app/src/worker/canal.js"], script: "app/src/worker/deployer.ps1", essais: ["API_CF", "API_DESEC", "API_DOH", "API_OAUTH"], guidee: ["VERSION", "PREUVE_SITE"] },
   { nom: "cloudex-site", sources: ["site/worker.js"], script: "site/deployer.ps1", essais: [] },
   { nom: "cloudex-mcp", sources: ["app/src/worker/mcp.js", "app/src/worker/mcp-outils.js", "app/src/worker/mcp-monde.js"], script: "app/src/worker/deployer-mcp.ps1", essais: [] },
@@ -18,10 +17,8 @@ for (const w of workers) {
   const ps = lire(w.script);
   const lus = w.lus = new Set();
   for (const f of w.sources) for (const m of lire(f).matchAll(/\benv\.([A-Z][A-Z0-9_]*)\b/g)) lus.add(m[1]);
-  // Déclarée ou envoyée par le script : name = 'NOM'.
   const declarees = new Set([...ps.matchAll(/name\s*=\s*'([A-Z][A-Z0-9_]*)'/g)].map((m) => m[1]));
-  // Secrets que le script ne renvoie pas mais garde : nommés sur la ligne « # Secrets gardés : … »,
-  // et keep_bindings doit alors garder les secrets.
+  // Secrets que le script ne renvoie pas : keep_bindings doit alors garder les secrets.
   const ligne = /^\s*#\s*Secrets gardés\s*:(.*)$/m.exec(ps);
   const gardes = new Set(ligne ? ligne[1].match(/[A-Z][A-Z0-9_]*/g) || [] : []);
   const garde = /keep_bindings\s*=\s*@\([^)]*'secret_text'[^)]*\)/.test(ps);
@@ -31,8 +28,7 @@ for (const w of workers) {
     verifie(w.nom + " : " + n + (declarees.has(n) ? " déclarée" : " gardée"), declarees.has(n) || (garde && gardes.has(n)));
   }
 }
-// Limiteurs (ratelimit) : un namespace_id sert à un seul, sur tout le compte Cloudflare. Déclaré deux fois
-// avec des limites différentes, l'une écrase l'autre.
+// Un namespace_id sert à un seul sur tout le compte : deux limites différentes s'écrasent.
 const ids = new Map();
 for (const w of workers) for (const m of lire(w.script).matchAll(/name\s*=\s*'([A-Z][A-Z0-9_]*)'\s*;\s*namespace_id\s*=\s*'(\d+)'/g)) {
   const deja = ids.get(m[2]);
@@ -49,9 +45,9 @@ for (const [i, nom] of [[0, "cloudex-serveurs"], [1, "cloudex-mcp"], [2, "cloude
   verifie("installation guidée, " + p.nom + " : un nom qui n'est à aucune installation faite avec les scripts", !workers.some((x) => x.nom === p.nom));
   const manque = [...w.lus].filter((n) => !declarees.has(n) && !w.essais.includes(n) && !w.guidee?.includes(n) && !(absentes.includes(n) && !(n === "SEAU" && i < 2)));
   verifie("installation guidée, " + p.nom + " : tout ce que le Worker lit est déclaré" + (manque.length ? " (manque " + manque.join(", ") + ")" : ""), !manque.length);
-  // Un import oublié : l'installation échouerait chez Cloudflare, pas ici.
+  // Un import oublié n'échouerait que chez Cloudflare.
   const importes = Object.keys(p.modules).filter((m) => m.endsWith(".js")).flatMap((m) => [...lire(p.dossier + "/" + m).matchAll(/^import\b[^"']*["']\.\/([^"']+)["']/gm)].map((x) => x[1]));
-  // Un module renommé ou retiré : l'appli, qui les embarque, ne se compilerait plus.
+  // L'appli, qui embarque ces modules, ne se compilerait plus.
   const oublies = importes.filter((m) => !p.modules[m]).concat(Object.keys(p.modules).filter((m) => !existsSync(depot + "/" + p.dossier + "/" + m)));
   verifie("installation guidée, " + p.nom + " : modules importés tous envoyés, et tous là" + (oublies.length ? " (manque " + oublies.join(", ") + ")" : ""), importes.length > 0 && !oublies.length);
   for (const l of p.liaisons.filter((l) => l.namespace_id)) { verifie("limiteur " + p.nom + "/" + l.name + " : namespace à lui seul", !ids.has(l.namespace_id)); ids.set(l.namespace_id, p.nom); }

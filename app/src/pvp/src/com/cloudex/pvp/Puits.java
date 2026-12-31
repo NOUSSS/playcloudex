@@ -10,12 +10,9 @@ import java.util.List;
 import org.bukkit.Location;
 import org.bukkit.Material;
 
-// Un puits du Dropper. Le décor (PuitsFaciles, PuitsMoyens, PuitsDifficiles) peut remplir ce qu'il veut : le
-// passage est percé après lui, donc un puits se finit toujours. Coordonnées autour du centre du puits,
-// hauteurs du monde.
-//
-// En chute, on ne se déplace que de 0,2 bloc par tic ; à mi-hauteur, 30 blocs passent en dix tics. Deux trous
-// qui se suivent ne peuvent être décalés que d'un ou deux blocs en bas, de quatre en haut.
+// Le passage est percé après le décor : un puits se finit toujours. Centre en x, z ; hauteurs du monde.
+// En chute, 0,2 bloc par tic de côté : deux trous qui se suivent ne peuvent être décalés que d'un ou deux blocs en bas,
+// de quatre en haut.
 final class Puits {
     enum Niveau {
         FACILE("facile", "§a"), MOYEN("moyenne", "§e"), DIFFICILE("difficile", "§c");
@@ -24,10 +21,10 @@ final class Puits {
     }
 
     interface Decor { void faire(Puits p, Chantier c); }
-    interface Forme { double en(double x, double z); }              // distance au centre, à la façon du puits
+    interface Forme { double en(double x, double z); }
     interface Paroi { B en(int x, int y, int z, double angle); }
 
-    static final int EAU = 13, FOND = EAU - 4, ECART = 64;           // surface de l'eau ; sous le portail ; entre deux puits
+    static final int EAU = 13, FOND = EAU - 4, ECART = 64;
     static final Forme ROND = Math::hypot, CARRE = (x, z) -> Math.max(Math.abs(x), Math.abs(z)),
         HEXAGONE = (x, z) -> Math.max(Math.abs(x), Math.abs(x) / 2 + Math.abs(z) * .866),
         COQUE = (x, z) -> Math.pow(Math.pow(Math.abs(x) * 1.3, 4) + Math.pow(Math.abs(z), 4), .25);
@@ -36,14 +33,14 @@ final class Puits {
 
     final String id;
     final Niveau niveau;
-    final int haut;                                                 // plancher du balcon
-    final double r;                                                 // rayon intérieur, selon la forme
+    final int haut;
+    final double r;
     final double[][] passage;                                       // hauteur, x, z, rayon ; du haut vers le bas, l'eau en dernier
     final Forme forme;
     final Decor decor;
     final Paroi paroi;
     B rive = de(Material.STONE), balcon = SAPIN, garde = de(Material.SPRUCE_FENCE), lampe = LUEUR;
-    int cx, cz, sorties;                                            // place sur la carte ; parties où il est sorti depuis le lancement
+    int cx, cz, sorties;
 
     Puits(String id, Niveau niveau, int haut, double r, Forme forme, double[][] passage, Paroi paroi, Decor decor) {
         this.id = id; this.niveau = niveau; this.haut = haut; this.r = r; this.forme = forme; this.passage = passage; this.paroi = paroi; this.decor = decor;
@@ -55,9 +52,6 @@ final class Puits {
 
     static void construire(Chantier ch) { for (Puits p : TOUS) p.batir(new Chantier(ch.p, ch.ox + p.cx, ch.oz + p.cz, p.id.hashCode())); }
 
-    // ---------- en jeu ----------
-
-    // Face au vide, par rangs de six.
     Location depart(Terrain t, int n) { return new Location(t.monde, t.ox + cx + (n % 6 - 2.5) * 1.5 + .5, haut + 1, t.oz + cz - r + 2.2 + n / 6 % 2 * 1.6 + .5, 0, 40); }
 
     private double[] bassin() { return passage[passage.length - 1]; }
@@ -68,12 +62,8 @@ final class Puits {
 
     boolean portail(Terrain t, Location l) { return l.getY() < FOND + 2.3 && bassin(t, l, 1); }
 
-    // Ce qui reste à tomber, de 1 à 0.
     double reste(double y) { return Math.max(0, Math.min(1, (y - EAU) / (haut + 1 - EAU))); }
 
-    // ---------- construction ----------
-
-    // Le centre et le rayon du passage à cette hauteur ; null : au-dessus ou en dessous.
     double[] passage(double y) {
         for (int i = 1; i < passage.length; i++) {
             double[] a = passage[i - 1], b = passage[i];
@@ -84,7 +74,6 @@ final class Puits {
         return null;
     }
 
-    // À quelle distance du bord du passage ? Négatif : dedans.
     double ecart(int x, int y, int z) { double[] p = passage(y); return p == null ? 99 : Math.hypot(x - p[0], z - p[1]) - p[2]; }
 
     private void batir(Chantier c) {
@@ -123,16 +112,12 @@ final class Puits {
             c.bloc(x, haut, z, balcon);
             if (Math.abs(x) == 5) c.bloc(x, haut + 1, z, garde);
         }
-        // Deux consoles dessous, une lampe à chaque coin.
         for (int q = -1; q <= 1; q += 2) {
             for (int i = 0; i < 5; i++) for (int k = 0; k <= i; k++) if (forme.en(q * 4, z1 - 1 - i) <= r) c.bloc(q * 4, haut - 1 - k, z1 - 1 - i, balcon);
             c.bloc(q * 5, haut + 2, z1, lampe); c.bloc(q * 5, haut + 1, z1, garde);
         }
     }
 
-    // ---------- outils du décor ----------
-
-    // Un étage percé au passage : la fonction choisit le bloc d'après la distance au bord du trou (0 : au ras).
     interface Etage { B en(int x, int z, double bord); }
 
     void etage(Chantier c, int y, Etage e) {
@@ -146,7 +131,6 @@ final class Puits {
         }
     }
 
-    // Une barre ronde d'un point à l'autre, d'un rayon qui peut changer en route.
     static void barre(Chantier c, double x0, double y0, double z0, double x1, double y1, double z1, double r0, double r1, B b) {
         int n = (int) Math.ceil(Math.max(Math.abs(x1 - x0), Math.max(Math.abs(y1 - y0), Math.abs(z1 - z0))) * 1.5) + 1;
         for (int i = 0; i <= n; i++) { double t = i / (double) n; bille(c, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z0 + (z1 - z0) * t, r0 + (r1 - r0) * t, b); }
@@ -158,10 +142,8 @@ final class Puits {
             if ((i - x) * (i - x) + (j - y) * (j - y) + (k - z) * (k - z) <= r * r) c.bloc(i, j, k, b);
     }
 
-    // Une lampe au bout d'une chaîne.
     static void pendre(Chantier c, int x, int y, int z, int long_, B chaine, B lampe) { for (int i = 1; i <= long_; i++) c.bloc(x, y - i, z, chaine); c.bloc(x, y - long_ - 1, z, lampe); }
 
-    // Un point pris au hasard, loin du passage (à plus de « loin » de son bord) et des parois ; null : pas trouvé.
     int[] place(Chantier c, int y, double loin, double paroi) {
         for (int k = 0; k < 40; k++) {
             int n = (int) r, x = c.hasard.nextInt(2 * n + 1) - n, z = c.hasard.nextInt(2 * n + 1) - n;

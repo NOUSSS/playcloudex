@@ -16,22 +16,20 @@ import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 
-// Sol Fragile : un bloc change de couleur sous les pas ; rouge, il cède. Le dernier debout gagne. Chaque
-// couleur reste au moins DELAI : pour presser la partie, ne pas accélérer l'usure (jaune et rouge se
-// suivaient sans qu'on voie l'orange).
+// Chaque couleur reste au moins DELAI : accélérer l'usure rendrait l'orange invisible.
 final class Etages extends Jeu {
-    // Les réglages du mode. Durées en millisecondes, pas en tics : après une saccade, le serveur en rattrape plusieurs d'un coup.
-    static final int RAYON = 20, ETAGES = 4, HAUTEUR = 6;   // plateformes, et blocs de l'une à l'autre
-    static final int[] COULEURS = { 4, 1, 14 };             // jaune, orange, rouge
-    static final int DELAI = 590;                           // d'une couleur à la suivante, et du rouge au trou
-    static final int SEUL = 60000, ECART = 8000;            // ensuite, un bloc entamé rougit seul, d'une couleur par écart (tiré autour, pour qu'ils ne changent pas tous d'un coup) : sans ça, à trois, plus de six minutes
+    // Durées en millisecondes, pas en tics : après une saccade, le serveur en rattrape plusieurs d'un coup.
+    static final int RAYON = 20, ETAGES = 4, HAUTEUR = 6;
+    static final int[] COULEURS = { 4, 1, 14 };
+    static final int DELAI = 590;
+    static final int SEUL = 60000, ECART = 8000;            // sans l'usure seule, une partie à trois dure plus de six minutes
 
     private static final class Usure { final Block bloc; int teinte = -1, depuis, seul; Usure(Block b) { bloc = b; } }
 
     private final Map<Long, Usure> usures = new HashMap<>();
     private final Map<UUID, Location> avant = new HashMap<>();
     private long debut;
-    private int temps;                                      // depuis le début de la manche
+    private int temps;
 
     Etages(Combat c) { super(c); }
 
@@ -64,8 +62,7 @@ final class Etages extends Jeu {
         u.bloc.setTypeIdAndData(Material.WOOL.getId(), (byte) COULEURS[u.teinte], false);
     }
 
-    // Le bloc qui porte le joueur : sous son centre, sinon sous un de ses coins. null : il est en l'air. On ne
-    // se fie pas à ce que dit son jeu (isOnGround), qu'un client modifié peut taire.
+    // Pas isOnGround : un client modifié peut le taire.
     private Block appui(Location l) {
         int y = (int) Math.floor(l.getY() - .01);
         if (l.getY() - (y + 1) > .02) return null;
@@ -84,8 +81,8 @@ final class Etages extends Jeu {
         return s;
     }
 
-    // Tout ce qui le porte part, et là où sa course le mène le temps que son jeu l'apprenne : sinon un joueur
-    // lancé passe par-dessus le trou. Tiré vers le bas pour la même raison.
+    // Cède aussi là où la course mène le temps que son jeu l'apprenne, et tire vers le bas : sinon un joueur lancé passe
+    // par-dessus le trou.
     private void ceder(Player j, Location l, Vector pas) {
         int y = (int) Math.floor(l.getY() - .01);
         if (pas.lengthSquared() > 1) pas = new Vector();

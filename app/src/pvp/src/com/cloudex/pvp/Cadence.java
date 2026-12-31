@@ -3,7 +3,6 @@ package com.cloudex.pvp;
 import java.util.HashMap;
 import java.util.Map;
 
-// Ce qu'un joueur peut répéter : « nombre » fois d'affilée, puis une fois tous les « ecart » millisecondes.
 final class Cadence {
     private final long ecart, reserve;
     private final Map<Object, Long> jusqua = new HashMap<>();

@@ -9,7 +9,6 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
 import org.bukkit.entity.Player;
 
-// Les commandes. Tout se fait aussi depuis les menus du lobby, sauf les réglages du recul.
 final class Commandes implements TabExecutor {
     final Pvp pvp;
 
@@ -38,7 +37,6 @@ final class Commandes implements TabExecutor {
             case "inv" -> { if (a.length == 2) pvp.resultats.montrer(j, entier(a[0], 0, Integer.MAX_VALUE), a[1]); }
             case "file" -> {
                 int taille = a.length > 1 ? entier(a[1], 1, 2) : 1;
-                // Bouton du résumé, cliqué avant le retour au lobby.
                 Combat c = pvp.combat(j);
                 if (c != null && c.etat == Combat.Etat.FINI) pvp.auLobby(j);
                 if (a.length == 0) { if (pvp.libre(j)) pvp.menus.jouer(j); else Texte.dire(j, "§cRetourne d'abord au lobby."); }
@@ -81,7 +79,6 @@ final class Commandes implements TabExecutor {
         }
     }
 
-    // /recul : les profils ; /recul <profil> <valeur> <nombre> : régler en jeu, gardé.
     void recul(CommandSender s, String[] a) {
         if (a.length < 3) {
             for (var e : pvp.recul.profils.entrySet()) if (a.length == 0 || e.getKey().equals(a[0])) {

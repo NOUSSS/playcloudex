@@ -6,8 +6,7 @@ import net.minecraft.server.v1_8_R3.Chunk;
 import net.minecraft.server.v1_8_R3.ChunkSection;
 import net.minecraft.server.v1_8_R3.NibbleArray;
 
-// La lumière d'un terrain d'un seul coup. Chunk.initLighting ne fait que descendre du ciel tout droit : tout
-// ce qui est à l'ombre sort noir.
+// Chunk.initLighting ne fait que descendre du ciel tout droit : tout ce qui est à l'ombre sort noir.
 final class Lumiere {
     static final byte[] OPACITE = new byte[4096], ECLAT = new byte[4096];
     static { for (int i = 0; i < 4096; i++) { Block b = Block.getById(i); if (b != null) { OPACITE[i] = (byte) Math.min(15, b.p()); ECLAT[i] = (byte) b.r(); } } }
@@ -35,9 +34,8 @@ final class Lumiere {
     }
 
     private void faire(Collection<Chunk> l) {
-        java.util.Arrays.fill(opacite, (byte) 15);   // hors du terrain : rien ne passe
+        java.util.Arrays.fill(opacite, (byte) 15);
         for (Chunk c : l) parcourir(c, (s, k, i) -> opacite[i] = s == null ? 0 : OPACITE[s.getIdArray()[k] >> 4]);
-        // Le ciel : droit vers le bas à 15 jusqu'au premier bloc qui l'arrête, puis de proche en proche.
         for (Chunk c : l) for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
             int n = 15;
             for (int y = ly - 1; y >= 0 && n > 0; y--) {
@@ -47,11 +45,10 @@ final class Lumiere {
                 lumiere[i] = (byte) n;
             }
         }
-        // Le ciel est déjà descendu dans chaque colonne : seule une case bien plus claire que sa voisine de côté a de quoi répandre.
+        // Optimisation : seule une case bien plus claire que sa voisine a de quoi répandre.
         for (int i = 0; i < lumiere.length; i++) { int n = lumiere[i] - 1; if (n > 0 && (sombre(i - 1, n) || sombre(i + 1, n) || sombre(i - lx, n) || sombre(i + lx, n))) ajouter(i, n + 1); }
         repandre();
         for (Chunk c : l) for (ChunkSection s : c.getSections()) if (s != null) ecrire(c, s, s.getSkyLightArray());
-        // Les lampes.
         java.util.Arrays.fill(lumiere, (byte) 0);
         for (Chunk c : l) parcourir(c, (s, k, i) -> { int e = s == null ? 0 : ECLAT[s.getIdArray()[k] >> 4]; if (e > 0) { lumiere[i] = (byte) e; ajouter(i, e); } });
         repandre();
@@ -78,7 +75,6 @@ final class Lumiere {
         files[n][tailles[n]++] = i;
     }
 
-    // Du plus clair au plus sombre : chaque case n'est réglée qu'une fois.
     private void repandre() {
         for (int n = 15; n > 1; n--) {
             for (int q = 0; q < tailles[n]; q++) {

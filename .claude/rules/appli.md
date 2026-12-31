@@ -63,4 +63,3 @@ paths:
   inconnue : erreur, pas de monde à moitié converti. Après une grosse mise à jour du jeu, refaire
   `banc-coop.mjs` avec une vraie partie (`PARTIE_COOP`).
 - Sauvegarder par l'API REST du serveur et vérifier que les `.sav` sont entiers avant chaque envoi.
-- Pas de « Qui peut entrer » : le mot de passe du jeu suffit.

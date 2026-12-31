@@ -9,10 +9,9 @@ import static com.cloudex.pvp.DecorsPont.*;
 import com.cloudex.pvp.Chantier.B;
 import org.bukkit.Material;
 
-// La carte du Dé à coudre : des bains de marbre sur un piton. Rien ne doit dépasser au-dessus du bassin et de
-// sa margelle : c'est là qu'on tombe.
+// Rien ne doit dépasser au-dessus du bassin et de sa margelle.
 final class DecorsBassin {
-    static final int T = DeACoudre.TRIBUNE - SOL, P0 = DeACoudre.planche(0) - SOL, P = DeACoudre.planche(DeACoudre.ETAGES - 1) - SOL;   // planchers de la tribune, du premier étage du plongeoir et du dernier
+    static final int T = DeACoudre.TRIBUNE - SOL, P0 = DeACoudre.planche(0) - SOL, P = DeACoudre.planche(DeACoudre.ETAGES - 1) - SOL;
     static final double G = DeACoudre.GRADIN, G2 = 14.6;
     static final B CLAIR = laine(0), VIF = laine(9), BOIS = de(Material.LOG, 1), RAMBARDE = de(Material.DARK_OAK_FENCE);
 
@@ -29,8 +28,6 @@ final class DecorsBassin {
         Statues.cotes(c, 70, SOL - 28, Betes.BALEINE, Betes.PHENIX_AZUR);
     }
 
-    // ---------- le piton ----------
-
     static double bord(Chantier c, int x, int z) { return 25 + c.bruit(x * .16, z * .16) * 4; }
 
     static void piton(Chantier c) {
@@ -46,8 +43,6 @@ final class DecorsBassin {
         }
     }
 
-    // ---------- le bassin et son parvis ----------
-
     static void parvis(Chantier c) {
         for (int k = 1; k <= DeACoudre.FOND + 1; k++) c.disque(0, SOL - k, 0, 15.4, PIERRE);
         c.disque(0, SOL, 0, 15.4, (x, z, d) -> d > 14.6 ? QUARTZ_TAILLE : (Math.floorDiv(x + 60, 2) + Math.floorDiv(z + 60, 2)) % 2 == 0 ? MARBRE_GRIS : QUARTZ);
@@ -60,9 +55,6 @@ final class DecorsBassin {
         for (int k = 0; k < DeACoudre.FOND; k++) { if (k > 0) c.anneau(0, SOL - k, 0, r + .01, r + 1.1, TURQUOISE); c.disque(0, SOL - k, 0, r, EAU); }
     }
 
-    // ---------- la tribune ----------
-
-    // Ouverte du côté du plongeoir.
     static boolean gradin(int x, int z) { double d = Math.hypot(x, z); return d >= G && d <= G2 && !(z < 0 && Math.abs(x) < 7); }
 
     static boolean bordDe(int x, int z) { for (int i = -1; i <= 1; i++) for (int k = -1; k <= 1; k++) if (!gradin(x + i, z + k)) return true; return false; }
@@ -75,10 +67,8 @@ final class DecorsBassin {
             c.bloc(x, SOL + T, z, bord ? QUARTZ_TAILLE : (x + z & 1) == 0 ? SAPIN : PLANCHE);
             c.bloc(x, SOL + T - 1, z, bord ? QUARTZ : MARBRE_GRIS);
             if (bord) c.bloc(x, SOL + T + 1, z, dedans ? RAMBARDE : de(Material.COBBLE_WALL));
-            // Le fond des arcades, éclairé.
             if (d > G + 2.4 && d < G + 3.6) c.boite(x, SOL + 1, z, x, SOL + T - 2, z, (x * 3 + z * 5 & 7) == 0 ? MER : TURQUOISE);
         }
-        // Piles, arcs et colonnes, tous les dix-huit degrés ; la toile est tendue au-dessus du dernier rang.
         for (int k = 0; k < 20; k++) {
             double a = Math.toRadians(k * 18 - 90);
             int x = (int) Math.round(Math.cos(a) * (G + .5)), z = (int) Math.round(Math.sin(a) * (G + .5)), u = (int) Math.round(Math.cos(a) * (G2 - .7)), v = (int) Math.round(Math.sin(a) * (G2 - .7));
@@ -94,7 +84,6 @@ final class DecorsBassin {
             c.bloc(x, SOL + T + (d < 13.4 ? 9 : d < 15.4 ? 8 : 7), z, bande == 0 ? CLAIR : VIF);
             if (d > 15.7 && bande == 0) c.bloc(x, SOL + T + 6, z, VIF);
         }
-        // Les bouts de la tribune : une tourelle de chaque côté du plongeoir.
         for (int q = -1; q <= 1; q += 2) {
             Bati b = new Bati(c, q * 10, SOL, -11, 1, 0, 0, -1);
             b.tour(0, 0, 3.4, 0, T + 9, (h, a) -> { double t = a / Math.PI * 2; return h == T || h == T + 9 || h == 0 ? QUARTZ_TAILLE : Math.abs(t - Math.round(t)) < .3 && (h > T + 2 && h < T + 7 || h > 1 && h < 4) ? verre(9) : QUARTZ; });
@@ -102,17 +91,13 @@ final class DecorsBassin {
         }
     }
 
-    // ---------- le plongeoir : u de côté, v vers l'arrière, v = 0 au pied, côté bassin ----------
-
     static void plongeoir(Bati b) {
-        int f = 9;   // profondeur de la tour
-        // Le pied de pierre, percé d'une niche d'où coule une fontaine.
+        int f = 9;
         b.boite(-4, 0, 1, 4, 7, f, QUARTZ).boite(-4, 1, 1, 4, 1, 1, QUARTZ_TAILLE).corniche(-4, 1, 4, f, 7, MARBRE, true);
         for (int q = -1; q <= 1; q += 2) for (int v = 1; v <= f; v += f - 1) b.boite(q * 4, 0, v, q * 4, 7, v, COLONNE);
         b.boite(-2, 1, 1, 2, 5, 2, AIR).arc(-2, 2, 3, 6, 1, 1, QUARTZ, MARBRE).boite(-2, 1, 3, 2, 5, 3, TURQUOISE);
         b.boite(-1, 1, 2, 1, 4, 2, EAU).boite(-1, 5, 2, 1, 5, 2, MER).boite(-2, 1, 1, 2, 1, 1, QUARTZ_TAILLE);
         for (int q = -1; q <= 1; q += 2) for (int v = 4; v <= 6; v += 2) b.boite(q * 4, 3, v, q * 4, 5, v, verre(9)).boite(q * 3, 3, v, q * 3, 5, v, MER);
-        // La charpente : quatre poteaux, des planchers, des croix de Saint-André.
         for (int q = -1; q <= 1; q += 2) for (int v = 2; v <= f - 1; v += f - 3) b.boite(q * 3, 8, v, q * 3, P - 1, v, BOIS);
         for (int h = 8; h < P0 - 1; h += 5) {
             b.boite(-3, h, 2, 3, h, 2, CHENE_NOIR).boite(-3, h, f - 1, 3, h, f - 1, CHENE_NOIR).boite(-3, h, 2, -3, h, f - 1, CHENE_NOIR).boite(3, h, 2, 3, h, f - 1, CHENE_NOIR);
@@ -122,12 +107,9 @@ final class DecorsBassin {
             }
             b.boite(-2, h, 5, 2, h, 5, CHENE_NOIR).bloc(0, h, 5, LUEUR);
         }
-        // Une grande toile pendue de chaque côté, aux dix couleurs des joueurs.
         for (int q = -1; q <= 1; q += 2) for (int k = 0; k < 10; k++) b.boite(q * 4, P0 - 3 - k, 3, q * 4, P0 - 3 - k, f - 2, laine(teinte(k)));
-        // L'échelle, à l'arrière.
         b.boite(0, 8, f - 1, 0, P - 1, f - 1, BOIS);
         for (int h = 1; h < P; h++) b.bloc(0, h, h < 8 ? f + 1 : f, de(Material.LADDER, 2));
-        // Un plancher par étage, avec ses garde-corps. Seule la planche du premier est sortie (DeACoudre.monter).
         for (int e = 0; e < DeACoudre.ETAGES; e++) {
             int p = DeACoudre.planche(e) - SOL;
             b.boite(-4, p, 0, 4, p, f, SAPIN).boite(-4, p, 0, -4, p, f, CHENE_NOIR).boite(4, p, 0, 4, p, f, CHENE_NOIR).boite(-4, p, 0, 4, p, 0, CHENE_NOIR).boite(-4, p, f, 4, p, f, CHENE_NOIR);
@@ -135,7 +117,6 @@ final class DecorsBassin {
             b.boite(-4, p + 1, f, 4, p + 1, f, RAMBARDE).boite(-1, p, 0, 1, p, 0, PLANCHE);
             b.marches(-1, 1, 1, 1, p - 1, Material.DARK_OAK_STAIRS, Bati.DEVANT, true).marches(-1, 0, 1, 0, p - 1, Material.DARK_OAK_STAIRS, Bati.DEVANT, true);
             if (p == P) continue;
-            // Entre deux planchers, des croix sur les côtés seulement : devant et au milieu, on prend son élan.
             for (int q = -1; q <= 1; q += 2) {
                 b.boite(q * 3, p + 5, 2, q * 3, p + 5, f - 1, CHENE_NOIR);
                 for (int h = p; h <= p + 5; h += 5) for (int i = 1; i < 5; i++) b.bloc(q * 3, h + i, 2 + i, SAPIN).bloc(q * 3, h + i, f - 1 - i, SAPIN);
@@ -143,9 +124,8 @@ final class DecorsBassin {
             }
             b.bloc(0, p + 9, 5, LUEUR);
         }
-        // La planche, au-dessus du bord du bassin.
         b.boite(-1, P0, -1, 1, P0, -2, PLANCHE).boite(-1, P0, -3, 1, P0, -3, laine(14));
-        // Le toit, sur le fond de la plateforme seulement : on prend son élan à ciel ouvert.
+        // Pas de toit au-dessus de l'élan.
         for (int q = -1; q <= 1; q += 2) for (int v = 4; v <= f; v += f - 4) b.boite(q * 4, P + 1, v, q * 4, P + 5, v, BOIS);
         for (int i = 0; i < 5; i++) for (int u = -5 + i; u <= 5 - i; u++) for (int v = 3 + i; v <= f + 1 - i; v++) if (i == 4 || u == -5 + i || u == 5 - i || v == 3 + i || v == f + 1 - i) b.bloc(u, P + 6 + i, v, Math.floorMod(Math.abs(u), 2) == 0 ? CLAIR : VIF);
         b.boite(0, P + 10, 6, 0, P + 13, 6, BOIS).bloc(0, P + 14, 6, OR);
@@ -153,17 +133,13 @@ final class DecorsBassin {
         b.boite(0, P + 5, 6, 0, P + 9, 6, RAMBARDE).bloc(0, P + 5, 6, LUEUR);
     }
 
-    // ---------- autour ----------
-
     static void jardin(Chantier c) {
-        // Les cabines de bain, une par couleur, derrière la tribune.
         for (int k = 0; k < 10; k++) {
             double a = Math.toRadians(90 + (k - 4.5) * 23);
             int x = (int) Math.round(Math.cos(a) * 20), z = (int) Math.round(Math.sin(a) * 20);
             boolean cote = Math.abs(x) > Math.abs(z);
             cabine(Bati.face(c, x, SOL + 1, z, cote ? -Integer.signum(x) : 0, cote ? 0 : -Integer.signum(z)), teinte(k));
         }
-        // L'allée derrière le plongeoir, bordée de cyprès, et des palmiers au bord de la falaise.
         for (int z = -23; z <= -16; z++) for (int x = -2; x <= 2; x++) c.bloc(x, SOL, z, Math.abs(x) == 2 ? QUARTZ_TAILLE : (x + z & 1) == 0 ? MARBRE_GRIS : QUARTZ);
         for (int q = -1; q <= 1; q += 2) for (int z = -22; z <= -18; z += 4) new Bati(c, q * 5, SOL + 1, z, 1, 0, 0, 1).cypres(0, 0, 0, 9);
         for (int k = 0; k < 11; k++) {
@@ -174,7 +150,6 @@ final class DecorsBassin {
             int x = c.hasard.nextInt(53) - 26, z = c.hasard.nextInt(53) - 26;
             if (c.vide(x, SOL + 1, z) && c.id(x, SOL, z) == Material.GRASS.getId()) c.bloc(x, SOL + 1, z, k % 3 == 0 ? de(Material.RED_ROSE, k % 9) : de(Material.LONG_GRASS, 1));
         }
-        // Le trop-plein du bassin tombe dans la mer.
         for (int[] s : new int[][] { { 1, 0 }, { -1, 0 }, { 0, 1 } }) for (int w = -1; w <= 1; w++) {
             int r = 0; for (int i = 16; i < 34; i++) if (!c.vide(s[0] * i + s[1] * w, SOL, s[1] * i + s[0] * w)) r = i;
             for (int i = 16; i <= r; i++) { int x = s[0] * i + s[1] * w, z = s[1] * i + s[0] * w; for (int h = 1; h < 14; h++) if (h < 5) c.bloc(x, SOL + h, z, AIR); c.bloc(x, SOL, z, w == 0 ? EAU : QUARTZ_TAILLE); }
@@ -183,7 +158,6 @@ final class DecorsBassin {
         barque(c, 30, SOL + MER_H, 34); barque(c, -36, SOL + MER_H, -30);
     }
 
-    // Trois blocs de large, rayée, un toit pointu.
     static void cabine(Bati b, int teinte) {
         for (int u = -1; u <= 1; u++) for (int v = 0; v <= 2; v++) for (int h = 0; h < 4; h++) if (u != 0 || v != 1) b.bloc(u, h, v, u == 0 ? laine(0) : laine(teinte));
         b.boite(0, 0, 0, 0, 2, 0, CHENE_NOIR).boite(-1, -1, 0, 1, -1, 2, SAPIN);

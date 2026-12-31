@@ -1,6 +1,4 @@
-// Version publiée d'un serveur Minecraft : les fichiers que l'admin choisit (« serveurs.ps1
-// -PublierFichiers »), gardés à part du monde (/publiee du Worker) et posés chez l'hôte avant chaque
-// lancement. Pour la synchro, ce sont des fichiers changés sur ce PC, qui partent au cloud avec le monde.
+// Pour la synchro, des fichiers changés sur ce PC : ils partent au cloud avec le monde.
 
 using System;
 using System.Collections.Generic;
@@ -12,8 +10,7 @@ namespace Cloudex
 {
     static class VersionPubliee
     {
-        // Juste après la synchro du démarrage. Tout est téléchargé avant de toucher au serveur : un cloud qui
-        // lâche en route le laisse tel quel. Renvoie ce qui a changé, pour le journal.
+        // Tout est téléchargé d'abord : un cloud qui lâche laisse le serveur tel quel.
         public static List<string> Poser(SynchroServeur sync, CancellationToken annulation)
         {
             var faits = new List<string>();
@@ -22,14 +19,14 @@ namespace Cloudex
             if (!r.Ok) throw new Exception("réponse " + r.Code + " du cloud");
             var m = Manifeste.Depuis(r.Donnees);
             sync.Arbre.Filtrer(m);
-            // Un logiciel choisi depuis le site : le server.jar publié (un Paper) remplacerait le sien.
+            // Le server.jar publié (un Paper) remplacerait le logiciel choisi depuis le site.
             bool sien = ListeMods.Du(sync.Ici.Dossier).LogicielPose != null;
-            // Un serveur PvP reçoit son plugin de l'appli (Pvp.cs) : le jar publié du temps de l'envoi direct est plus vieux.
+            // Son plugin vient de l'appli (Pvp.cs) : le jar publié est plus vieux.
             bool pvp = ServeurPvp.Est(sync.Ici.Dossier);
             Func<string, bool> laisser = k => (sien && string.Equals(k, "server.jar", StringComparison.OrdinalIgnoreCase))
                 || (pvp && (string.Equals(k, ServeurPvp.Plugin, StringComparison.OrdinalIgnoreCase) || string.Equals(k, "server.jar", StringComparison.OrdinalIgnoreCase)));
             foreach (var jar in m.Fichiers.Keys.Where(laisser).ToList()) m.Fichiers.Remove(jar);
-            // Un ancien fichier publié ne part que s'il est resté tel quel : mis à jour ou remis depuis, il reste.
+            // Un ancien fichier publié ne part que s'il est resté tel quel.
             var retires = new List<string>();
             foreach (var f in Json.Dicos(r.Donnees, "retires"))
             {
@@ -48,8 +45,7 @@ namespace Cloudex
             });
             annulation.ThrowIfCancellationRequested();
 
-            // Ce PC a exactement le monde du cloud : si le lancement s'arrête là, ces fichiers ne sont pas
-            // une partie à garder (« mis de côté »), le cloud repasse devant. LancerServeur le remet à faux.
+            // Si le lancement s'arrête là, ces fichiers ne sont pas une partie à mettre de côté. LancerServeur le remet à faux.
             sync.IgnorerChangements = true;
             sync.SauverEtat();
             foreach (var e in aPoser)

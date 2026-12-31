@@ -29,7 +29,6 @@ Règles visuelles, et avant de changer un écran : `DESIGN.md` à la racine, pui
   Sans la permission, elle reste aussi visible et cliquable, avec un cadenas : le clic ou la page le dit
   (`Cloudex.refuser`, `Cloudex.avisRefus`, `droit` d'une page), jamais seulement grisée ou cachée.
 - Une mise en place à étapes qui change déjà le serveur avant sa fin a « Annuler » à chaque étape, qui le remet comme avant (`consoles.html`).
-- Aucun point de couleur devant un état (« En ligne », « En jeu »).
 - La page d'un serveur ne se laisse afficher que dans l'appli (`frame-ancestors
   https://appli.survie`) ; `?appli` adapte sa barre du haut.
 - Images relayées (mcasset, mc-heads, paldb, tuiles) : gardées en cache, avec leur propre limite
@@ -37,8 +36,4 @@ Règles visuelles, et avant de changer un écran : `DESIGN.md` à la racine, pui
 - Serveur PvP (`genre` « pvp », reconnu à `plugins/PVP/`) : classement et combats à la place des joueurs, de
   la carte et des progrès. Noms des modes et des cartes recopiés du plugin (`MODES_PVP`, `CARTES_PVP`, et
   `JEUX_PVP` à la création) : les compléter quand il en gagne. Le même pour tous : rien du jeu ne s'y règle, ni mods, ni version.
-- Repères : saisis sur la page avec le lien d'invitation (code gardé dans le navigateur) ; rien dans
-  l'appli.
-- `/utilitaire` : s'ouvre depuis chaque serveur, avec les outils de son jeu, jamais depuis l'accueil, qui
-  mélangeait les jeux ; rien pour le PvP, en 1.8. Essai : `relais-site.mjs` la sert du dépôt.
-- Données de l'Utilitaire, à relever de nouveau après une mise à jour du jeu : `site/outils/AGENTS.md`.
+- `/utilitaire` : essai par `relais-site.mjs`, qui la sert du dépôt. Ses données sont à relever de nouveau après une mise à jour du jeu : `site/outils/AGENTS.md`.
