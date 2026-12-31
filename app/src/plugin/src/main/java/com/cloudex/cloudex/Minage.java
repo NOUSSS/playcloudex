@@ -18,15 +18,13 @@ import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.Damageable;
 
-// Avec une pioche à Raccommodage, l'XP ramassée répare l'outil, son usure change, et le client Java
-// recommence le bloc en cours. Le plugin fait donc attendre les orbes tant que le joueur mine avec un tel
-// outil abîmé : elles sont ramassées une demi-seconde après. Rien n'est perdu (une orbe vit 5 min).
+// Avec Raccommodage, l'XP ramassée change l'usure de l'outil et le client Java recommence le bloc en cours :
+// les orbes attendent pendant qu'on mine (rien n'est perdu, une orbe vit 5 min).
 final class Minage implements Listener {
-    // Délai après le dernier bloc cassé ou lâché : couvre la pause de 5 ticks du client entre deux
-    // blocs et l'aller-retour réseau, sinon la réparation tomberait au début du bloc suivant.
+    // Couvre la pause de 5 ticks du client entre deux blocs et l'aller-retour réseau : sinon la réparation tombe
+    // au début du bloc suivant.
     static final int REPIT = 10;
-    // Un bloc commencé dont on n'a plus de nouvelles (client qui n'envoie pas l'abandon) ne bloque
-    // pas l'XP plus d'une minute.
+    // Un client peut ne pas envoyer l'abandon d'un bloc : l'XP n'attend pas plus d'une minute.
     static final int MAX_BLOC = 1200;
     static final int VIEILLE = 4800;
 
@@ -43,8 +41,7 @@ final class Minage implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void commence(BlockDamageEvent e) {
         int[] s = etat(e.getPlayer());
-        // Un bloc cassé d'un coup (netherrack en Efficacité V) n'a pas de progression à perdre : il
-        // ne retient rien, sinon un long tunnel garderait l'XP jusqu'à la faire disparaître.
+        // Cassé d'un coup, aucune progression à perdre : retenir l'XP d'un long tunnel la ferait disparaître.
         if (e.getInstaBreak()) { s[0] = -1; return; }
         s[0] = s[1] = maintenant();
     }
@@ -55,7 +52,6 @@ final class Minage implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void casse(BlockBreakEvent e) { fini(e.getPlayer()); }
 
-    // Fin du bloc en cours : le répit ne part que si un bloc était vraiment en train de se casser.
     void fini(Player j) {
         int[] s = etats.get(j.getUniqueId());
         if (s == null || s[0] < 0) return;
@@ -63,7 +59,7 @@ final class Minage implements Listener {
         s[1] = maintenant();
     }
 
-    // Plus de minage possible : mort, téléporté, autre dimension (le serveur ne reçoit pas d'abandon).
+    // Mort, téléporté, autre dimension : le serveur ne reçoit pas d'abandon.
     void oublie(Player j) { int[] s = etats.get(j.getUniqueId()); if (s != null) s[0] = -1; }
 
     @EventHandler(priority = EventPriority.MONITOR)

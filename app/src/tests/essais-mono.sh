@@ -1,8 +1,6 @@
 #!/bin/sh
-# Compile l'appli hors Windows et passe les essai-*.cs dessus, contre de faux serveurs locaux. Tous à la fois : ils
-# passent leur temps à attendre.
-# Lancé par verifier.sh. Dossier et ports à lui (sous 32768, d'où partent les connexions sortantes) : deux
-# vérifications tournent parfois sur la même machine.
+# Dossier et ports à lui (sous 32768, d'où partent les connexions sortantes) : deux vérifications tournent parfois
+# sur la même machine.
 # Prérequis : mono-devel. Usage : essais-mono.sh <dépôt> <dossier des DLL WebView2>
 set -e
 ICI="$(cd "$(dirname "$0")" && pwd)"
@@ -11,9 +9,8 @@ trap 'kill $ESSAIS $FAUX 2>/dev/null || true; rm -rf "$T"' EXIT
 trap 'exit 1' TERM INT
 
 compiler() { mcs -langversion:5 -codepage:utf8 -r:System.Web.Extensions.dll -r:System.IO.Compression.dll -r:System.IO.Compression.FileSystem.dll -out:"$T/$1/essai-$1.exe" "$ICI/essai-$1.cs" "$2"; }
-# essai <nom> <titre> <arguments> : compile l'essai puis le lance, en fond, dans un dossier à lui où l'appli est
-# copiée ; « appli » en premier argument devient le chemin de cette copie. HOME et TMPDIR y sont aussi : ce que
-# l'appli écrit ne se croise pas.
+# essai <nom> <titre> <arguments> : en fond. « appli » en premier argument devient le chemin d'une copie de l'appli.
+# HOME et TMPDIR à lui : ce que l'appli écrit ne se croise pas.
 essai() {
   nom="$1"; titre="$2"; shift 2
   dossier="$T/$nom"; mkdir -p "$dossier/tmp"; cp "$T/Cloudex.exe" "$dossier/"
@@ -22,13 +19,11 @@ essai() {
   suivre $! "$nom" "$titre"
 }
 suivre() { ESSAIS="$ESSAIS $1"; LISTE="$LISTE $1:$2"; echo "== $3 (mono)" > "$T/$2.titre"; }
-# ecoute <port> : attend que le faux serveur réponde.
 ecoute() { python3 -c 'import socket, sys, time
 for _ in range(300):
     try: socket.create_connection(("127.0.0.1", int(sys.argv[1])), 1).close(); sys.exit(0)
     except OSError: time.sleep(0.1)
 sys.exit("personne sur le port " + sys.argv[1])' "$1"; }
-# faux <programme node et ses arguments> : un faux serveur, en fond.
 faux() { node "$@" & FAUX="$FAUX $!"; }
 worker() { faux --import "$ICI/wasm-loader.mjs" "$ICI/$1.mjs" "$2" "$D/app/src/worker/cloudex-serveurs.js"; }
 
@@ -53,7 +48,6 @@ essai reglages "Essai des réglages d'un serveur" appli
 essai lien-cloudex "Essai des liens cloudex://" appli
 essai optimisation "Essai des optimisations d'office" appli
 essai plantage "Essai du rapport de plantage" appli
-# Une fausse box et quatre ports par groupe.
 mkdir "$T/box"; compiler box "$ICI/essai-commun.cs"
 for g in 1 2 3 4 5 6 7; do
   b=$((P + g * 4))

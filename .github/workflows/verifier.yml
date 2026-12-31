@@ -1,5 +1,4 @@
-# Lance app/src/tests/verifier.sh sur chaque PR et sur main, sans secret. Les publications l'appellent et ne
-# partent que s'il réussit.
+# Sans secret. Les publications l'appellent et ne partent que s'il réussit.
 name: Vérifier
 
 on:
@@ -32,14 +31,11 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      # Sans Playwright, le banc de la page d'un serveur se saute sans échouer. Chrome est déjà sur ces machines, donc
-      # ses bibliothèques aussi : seul le Chromium sans fenêtre manque.
+      # Sans Playwright, le banc de la page d'un serveur se saute sans échouer.
       - if: matrix.partie != 'reste'
         run: npm install --no-save playwright@1.63.0 && npx playwright install --only-shell chromium
-      # Le moteur des Workers de Cloudflare, sur cette machine.
       - if: matrix.partie == 'parcours'
         run: npm install --no-save miniflare@4.20260730.0 playwright@1.63.0
-      # Le vrai code de l'appli, sous mono. La DLL ne sert qu'à compiler.
       - if: matrix.partie == 'reste'
         run: |
           curl -fsSL --connect-timeout 10 --max-time 30 --retry 3 --retry-all-errors -o "$RUNNER_TEMP/webview2.zip" https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4402.50/microsoft.web.webview2.1.0.4402.50.nupkg
@@ -50,5 +46,5 @@ jobs:
         env:
           BANC_INTERFACE: "1"
           DLL_WEBVIEW2: ${{ runner.temp }}/webview2/lib/net462
-          # Sur une PR (commit de fusion, son premier parent est main), les bancs lents ne tournent que si elle les touche.
+          # Sur une PR, HEAD^1 est main (commit de fusion) : les bancs lents ne tournent que si elle les touche.
           DEPUIS: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}

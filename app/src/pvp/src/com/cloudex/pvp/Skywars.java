@@ -25,30 +25,25 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
-// Skywars. À peu de joueurs, rien ne doit traîner : une boussole montre le plus proche, les coffres se
-// remplissent deux fois, puis une tempête ramène tout le monde au galion.
 final class Skywars extends Jeu {
-    static final int[] COFFRES = { 150, 300 };                      // secondes de jeu où les coffres se remplissent
-    static final int TEMPETE = 390, FERMETURE = 150;                // début de la tempête, et ce qu'elle met à se refermer
-    static final double LARGE = 100, SERRE = 2;                     // côté du carré épargné, au début et à la fin
+    static final int[] COFFRES = { 150, 300 };
+    static final int TEMPETE = 390, FERMETURE = 150;
+    static final double LARGE = 100, SERRE = 2;
 
     static final class Ouvert { final Inventory inv = Bukkit.createInventory(null, 27, "Coffre"); int vus; }
 
     final Map<Naufrage.Coffre, Ouvert> coffres = new LinkedHashMap<>();
     final List<Block> cages = new ArrayList<>();
-    final Set<UUID> bordes = new HashSet<>();                       // ceux à qui le bord de la tempête est montré
+    final Set<UUID> bordes = new HashSet<>();
     final Set<Integer> habites = new HashSet<>();
     final Butin butin = new Butin(c.pvp.hasard);
-    final int tour = c.pvp.hasard.nextInt(4) * 2;                   // l'îlot du premier joueur change à chaque partie
+    final int tour = c.pvp.hasard.nextInt(4) * 2;
     int tics;
 
     Skywars(Combat c) { super(c); for (Naufrage.Coffre k : Naufrage.COFFRES) coffres.put(k, new Ouvert()); }
 
     int seconde() { return tics / 20; }
 
-    // ---------- départ ----------
-
-    // À deux camps, chacun son îlot, les coéquipiers côte à côte ; un camp a la moitié de la carte, et partage au-delà.
     int ilot(Combat.Combattant m) {
         if (!c.chacun) return (tour + m.equipe.n * Naufrage.ILES / 2 + m.equipe.membres.indexOf(m) % (Naufrage.ILES / 2)) % Naufrage.ILES;
         return (tour + Math.round(m.equipe.n * (float) Naufrage.ILES / c.equipes.size())) % Naufrage.ILES;
@@ -74,7 +69,6 @@ final class Skywars extends Jeu {
         cages.clear();
         for (int n = 0; n < Naufrage.ILES; n++) butin.repartir(butin.ilot(!habites.contains(n)), de(n));
         butin.repartir(butin.galion(), de(-1));
-        // Un défi peut avoir plusieurs manches : tout repart de zéro.
         tics = 0;
         habites.clear();
         fermer();
@@ -82,11 +76,9 @@ final class Skywars extends Jeu {
 
     List<Inventory> de(int ilot) { return coffres.entrySet().stream().filter(e -> e.getKey().ile() == ilot).map(e -> e.getValue().inv).toList(); }
 
-    // ---------- pendant la partie ----------
-
     @Override void tic() {
         tics++;
-        // La chute depuis la cage ne blesse pas. Pas d'avance négative : elle resterait, et priverait de critiques.
+        // Pas d'avance négative : elle resterait, et priverait de critiques.
         if (tics < 60) for (Combat.Combattant m : c.combattants.values()) if (m.vivant && m.joueur() != null) m.joueur().setFallDistance(0);
         if (tics % 4 == 0) couvercles();
         if (tics % 10 == 0) boussoles();
@@ -103,7 +95,6 @@ final class Skywars extends Jeu {
         if (s >= TEMPETE) tempete();
     }
 
-    // Le couvercle se lève chez tout le monde quand quelqu'un fouille.
     void couvercles() {
         for (var e : coffres.entrySet()) {
             int n = e.getValue().inv.getViewers().size(), avant = e.getValue().vus;
@@ -132,14 +123,12 @@ final class Skywars extends Jeu {
     @Override boolean clic(PlayerInteractEvent e, Combat.Combattant m) {
         if (e.getAction() != Action.RIGHT_CLICK_BLOCK || e.getClickedBlock().getType() != Material.CHEST) return false;
         Player j = e.getPlayer();
-        // Accroupi, on pose contre le coffre, comme dans le jeu.
         if (j.isSneaking() && e.getItem() != null) return false;
         Block b = e.getClickedBlock();
         for (var k : coffres.entrySet()) if (k.getKey().x() == b.getX() - c.terrain.ox && k.getKey().y() == b.getY() && k.getKey().z() == b.getZ() - c.terrain.oz) { e.setCancelled(true); j.openInventory(k.getValue().inv); return true; }
         return false;
     }
 
-    // Tout se casse, sauf les coffres ; ce qui tombe va droit dans l'inventaire, comme dans les autres modes.
     @Override boolean casser(BlockBreakEvent e, Combat.Combattant m) {
         Block b = e.getBlock();
         if (b.getType() == Material.CHEST || !c.terrain.remis(b.getLocation())) { e.setCancelled(true); return true; }
@@ -151,7 +140,6 @@ final class Skywars extends Jeu {
         return true;
     }
 
-    // Tué, on laisse tout sur place ; tombé, tout est perdu.
     @Override void mort(Combat.Combattant m, Player j, Combat.Combattant tueur, boolean definitif) {
         if (j.getLocation().getY() < c.terrain.carte.yMort) return;
         List<ItemStack> l = new ArrayList<>();
@@ -160,11 +148,9 @@ final class Skywars extends Jeu {
         for (ItemStack i : l) j.getWorld().dropItemNaturally(j.getLocation().add(0, .5, 0), i);
     }
 
-    // ---------- tempête ----------
-
     double cote() { return LARGE + (SERRE - LARGE) * Math.max(0, Math.min(1, (tics / 20.0 - TEMPETE) / FERMETURE)); }
 
-    // Le bord du monde de Minecraft, montré à chacun par paquets : il n'existe que pour cette partie.
+    // Par paquets, à chacun : le bord du monde n'existe que pour cette partie.
     void tempete() {
         for (Player j : c.presents()) if (bordes.add(j.getUniqueId())) {
             WorldBorder b = new WorldBorder();
@@ -191,8 +177,6 @@ final class Skywars extends Jeu {
     void sansBord(Player j) { if (j != null) Deguisement.envoyer(j, new PacketPlayOutWorldBorder(Monde.nms(c.terrain.monde).getWorldBorder(), PacketPlayOutWorldBorder.EnumWorldBorderAction.INITIALIZE)); }
 
     @Override void fermer() { for (UUID u : bordes) sansBord(Bukkit.getPlayer(u)); bordes.clear(); }
-
-    // ---------- tableau ----------
 
     @Override List<String> lignes(Combat.Combattant m) {
         List<String> l = new ArrayList<>();

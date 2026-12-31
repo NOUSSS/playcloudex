@@ -26,7 +26,7 @@ import org.bukkit.event.player.PlayerTeleportEvent;
 // Téléporter sans chargement. La 1.8 n'envoie le décor qu'une fois la réponse du joueur reçue, dix tronçons par tic : il
 // s'enfonce dans le vide et le serveur le remonte sans arrêt. Ici il plane sur place deux tics, et tout arrive d'un coup.
 final class Voyage implements Listener {
-    static final int PRES = 2;   // tronçons autour de l'arrivée
+    static final int PRES = 2;
     final Pvp pvp;
     // Au-delà, le décor arrive au rythme de la 1.8.
     private final Cadence arrivees = new Cadence(1000, 5);
@@ -63,14 +63,12 @@ final class Voyage implements Listener {
     // Un centième de degré, tout en relatif : sans mouvement, le client ne recalcule pas ce qui est visible.
     private static void tourner(EntityPlayer e, float lacet) { e.playerConnection.sendPacket(new PacketPlayOutPosition(0, 0, 0, lacet, 0, EnumSet.allOf(PacketPlayOutPosition.EnumPlayerTeleportFlags.class))); }
 
-    // Le décor d'arrivée est-il déjà chez le joueur ? (téléporté dans la même arène)
     private static boolean recu(EntityPlayer e, Location l) {
         int cx = l.getBlockX() >> 4, cz = l.getBlockZ() >> 4;
         for (int x = cx - PRES; x <= cx + PRES; x++) for (int z = cz - PRES; z <= cz + PRES; z++) if (!e.u().getPlayerChunkMap().a(e, x, z)) return false;
         return true;
     }
 
-    // Tous les tronçons qui attendent, du plus près au plus loin.
     private static void envoyer(EntityPlayer e) {
         int cx = (int) Math.floor(e.locX) >> 4, cz = (int) Math.floor(e.locZ) >> 4;
         List<ChunkCoordIntPair> l = new ArrayList<>(e.chunkCoordIntPairQueue);

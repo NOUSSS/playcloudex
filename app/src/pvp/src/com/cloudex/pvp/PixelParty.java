@@ -17,18 +17,14 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.ItemStack;
 
-// Le Pixel Party d'Hypixel, mode normal : une couleur est annoncée, on court dessus, le reste du sol disparaît, de plus
-// en plus vite. Le dernier gagne ; ceux qui tombent ensemble en dernier, ou qui tiennent les 25 manches, sont à égalité.
 final class PixelParty extends Jeu {
-    // Relevés sur Hypixel : 25 manches, de 4,5 s à 0,5 s, un quart de seconde à la fois. Les deux attentes y sont « de
-    // quelques secondes », sans chiffre.
+    // Relevés sur Hypixel : 25 manches, de 4,5 s à 0,5 s par quart de seconde ; les attentes n'y sont pas chiffrées.
     static final int MANCHES = 25;
     static final double DEBUT = 4.5, PAS = .25, FIN = .5;
-    static final int REGARDER = 3000, CHUTE = 2000;    // ms : le sol sans couleur annoncée ; le vide avant le sol suivant
-    // Hypixel ne dit pas quand le temps baisse, et y joue à 10 au moins. À trois ou quatre, on baisse à
-    // chaque manche jusqu'à VITE, puis une manche sur deux (0,5 s à la 25e).
+    static final int REGARDER = 3000, CHUTE = 2000;
+    // Estimé : le temps baisse à chaque manche jusqu'à VITE, puis une sur deux.
     static final double VITE = 2.5;
-    static final int COTE_MAX = 49, GALERIE = 28;      // la galerie commence à cette distance du centre
+    static final int COTE_MAX = 49, GALERIE = 28;
     static final String[] NOMS = { "BLANC", "ORANGE", "MAGENTA", "BLEU CLAIR", "JAUNE", "VERT CLAIR", "ROSE", "GRIS", "GRIS CLAIR", "CYAN", "VIOLET", "BLEU", "MARRON", "VERT", "ROUGE", "NOIR" };
     private static final String[] COULEURS = { "§f", "§6", "§d", "§b", "§e", "§a", "§d", "§7", "§7", "§3", "§5", "§9", "§6", "§2", "§c", "§8" };
 
@@ -37,38 +33,34 @@ final class PixelParty extends Jeu {
     enum Etape { REGARDER, COURIR, CHUTE }
 
     final Motifs motifs;
-    final int cote, demi;                 // le sol va de -demi à demi
-    int[][] sol;                          // couleurs du sol, sans ce qui est tombé
+    final int cote, demi;
+    int[][] sol;
     List<Integer> annoncables = List.of();
     Etape etape;
     int manche, couleur = Motifs.VIDE;
-    private boolean pret;                 // le sol de départ est posé
-    private long debut, duree;            // de l'étape, en ms : en temps réel, sinon une saccade du serveur mange le temps pour courir
-    private int pas;                      // de la musique
-    private String ex = "";               // à égalité
+    private boolean pret;
+    private long debut, duree;            // en ms réelles : en tics, une saccade mange le temps pour courir
+    private int pas;
+    private String ex = "";
     private final BonusPixel bonus;
 
     PixelParty(Combat c) {
         super(c);
         int n = c.combattants.size();
-        cote = n <= 4 ? 37 : n <= 8 ? 43 : COTE_MAX;    // plus petit à peu : on se voit, et les taches de chaque couleur sont plus rares
+        cote = n <= 4 ? 37 : n <= 8 ? 43 : COTE_MAX;
         demi = cote / 2;
         motifs = new Motifs(c.pvp.hasard);
         bonus = new BonusPixel(this);
     }
 
-    // Secondes pour courir, à cette manche.
     static double temps(int manche) {
         int vives = (int) Math.round((DEBUT - VITE) / PAS), m = manche - 1;
         return m <= vives ? DEBUT - PAS * m : Math.max(FIN, VITE - PAS * ((m - vives) / 2));
     }
 
-    // La taille des taches : à une demi-seconde, il en faut de toutes petites.
     static double grain(double temps) { return 2 + temps * 1.2; }
 
-    // ---------- le sol ----------
-
-    // Droit dans le tronçon, sans refaire la lumière : 2401 blocs changent d'un coup, à chaque manche.
+    // Sans refaire la lumière : 2401 blocs changent d'un coup.
     void bloc(int x, int y, int z, Material m, int data) {
         WorldServer w = Monde.nms(c.terrain.monde);
         int bx = c.terrain.ox + x, bz = c.terrain.oz + z;
@@ -104,8 +96,6 @@ final class PixelParty extends Jeu {
     private Location cercle(Combat.Combattant m) { return c.terrain.carte.cercle(c.terrain.monde, c.terrain.ox, c.terrain.oz, m.equipe.n, c.equipes.size()); }
 
     private void ecrans(int t) { for (int[] p : DecorsBal.ecrans()) bloc(p[0], p[1], p[2], Material.WOOL, t == Motifs.VIDE ? 15 : t); }
-
-    // ---------- déroulement ----------
 
     @Override void commencer() { manche = 0; pas = 0; ex = ""; suivante(); }
 
@@ -173,7 +163,6 @@ final class PixelParty extends Jeu {
         for (Combat.Combattant m : vivants()) { m.joueur().setExp(0); m.joueur().setLevel(0); }
     }
 
-    // Le sol va revenir : qui est dessous est tombé.
     private void trier() {
         for (Combat.Combattant m : vivants()) if (m.joueur().getLocation().getY() < Chantier.SOL + .6) c.mourir(m, m.joueur(), true);
         List<Combat.Equipe> restent = c.equipes.stream().filter(Combat.Equipe::enVie).toList();
@@ -183,7 +172,6 @@ final class PixelParty extends Jeu {
         else { classer(restent.size() + 1); suivante(); }
     }
 
-    // Tombés à la même manche, ils ont la même place.
     private List<Combat.Equipe> classer(int rang) {
         List<Combat.Equipe> l = c.equipes.stream().filter(e -> e.rang == 0 && !e.enVie()).toList();
         for (Combat.Equipe e : l) e.rang = rang;
@@ -192,7 +180,6 @@ final class PixelParty extends Jeu {
 
     private void gagner(Combat.Equipe e) { reposer(); c.manche(e, null); }
 
-    // De quoi tenir debout jusqu'à la suite.
     private void reposer() { pret = false; bonus.vider(); etaler(Motifs.fin(cote)); ecrans(Motifs.VIDE); }
 
     private void egalite(List<Combat.Equipe> restent) {
@@ -202,13 +189,10 @@ final class PixelParty extends Jeu {
         ex = "§f" + (noms.size() < 2 ? String.join("", noms) : String.join("§7, §f", noms.subList(0, noms.size() - 1)) + " §7et §f" + noms.get(noms.size() - 1));
         reposer();
         if (c.points == 1) { c.finir(null); return; }
-        // Un défi en plusieurs manches : celle-ci ne rapporte rien et se rejoue.
         ex = "";
         c.annoncer(Texte.PREFIXE + "§eÉgalité §8· §7la manche se rejoue");
         c.etat = Combat.Etat.ENTRE; c.reste = 30;
     }
-
-    // ---------- chutes et départs ----------
 
     // Rien ne se décide avant la fin de la chute : un autre est peut-être en train de tomber aussi.
     @Override boolean eliminer(Combat.Combattant m, Player j) {
@@ -216,12 +200,12 @@ final class PixelParty extends Jeu {
         Texte.son(j, Sound.HURT_FLESH, 1, 1);
         Texte.titre(j, "§cÉliminé", "§7Manche §f" + manche, 0, 30, 10);
         c.fantome(j, true);
-        // Tombé d'un sol entier : pas de chute à attendre s'il n'en reste qu'un.
+        // Tombé d'un sol entier : pas de chute à attendre.
         if (etape != Etape.CHUTE) conclure();
         return true;
     }
 
-    // Pendant la chute, c'est trier() qui classe et qui conclut, là aussi. Plus qu'un présent : la partie finit tout de suite.
+    // Pendant la chute, c'est trier() qui classe et qui conclut.
     @Override boolean partir(Combat.Combattant m, Player j) {
         if (c.etat != Combat.Etat.COURS || etape != Etape.CHUTE || c.equipes.stream().filter(Combat.Equipe::presente).count() < 2) return false;
         bonus.oublier(m);
@@ -241,20 +225,16 @@ final class PixelParty extends Jeu {
 
     @Override void finir() {
         reposer();
-        // Rattrapé en l'air sous le sol : on le remet dessus.
         for (Combat.Combattant m : vivants()) { Player j = m.joueur(); j.setExp(0); j.setLevel(0); if (j.getLocation().getY() < Chantier.SOL + 1) j.teleport(cercle(m)); }
     }
 
-    // Vidé ici, d'un coup : la remise à neuf referait la lumière bloc par bloc.
+    // La remise à neuf referait la lumière bloc par bloc.
     @Override void fermer() { bonus.vider(); if (sol != null) for (int x = -demi; x <= demi; x++) for (int z = -demi; z <= demi; z++) peindre(x, z, Motifs.VIDE); }
 
     @Override String fin() { return ex.isEmpty() ? null : ex; }
 
-    // ---------- ce qu'on a en main ----------
-
     @Override void equiper(Combat.Combattant m, Player j) { habiller(m, j); }
 
-    // Les bonus d'abord, la couleur dans le reste de la barre, la musique au bout.
     void habiller(Combat.Combattant m, Player j) {
         List<ItemStack> l = bonus.objets(m);
         ItemStack laine = couleur == Motifs.VIDE ? null : Texte.nomme(new ItemStack(Material.WOOL, 1, (short) couleur), COULEURS[couleur] + "§l" + NOMS[couleur]);
@@ -285,15 +265,12 @@ final class PixelParty extends Jeu {
         if (b != null && b.getType() == Material.BEACON) bonus.prendre(m, j, b);
     }
 
-    // ---------- musique ----------
-
-    // Un air à nous, en croches, joué par le bloc musical ; -1 : silence. 12 : la note du milieu, 25 en tout.
+    // -1 : silence. 12 : la note du milieu, 25 en tout.
     private static final int[] AIR = {
         15, -1, 18, 22, -1, 18, 20, 18, 18, -1, 15, 11, -1, 15, 18, 20, 22, -1, 22, 20, 18, -1, 18, 13, 17, -1, 20, 17, -1, 13, 17, 20,
         15, 18, 22, 18, 15, 18, 22, 18, 11, 15, 18, 15, 11, 15, 18, 20, 22, 20, 18, 13, 18, 20, 22, -1, 20, -1, 17, -1, 20, 22, 20, 17 };
     private static final int[] BASSE = { 3, 11, 6, 13 };
 
-    // Elle se tait quand le sol tombe, comme sur Hypixel.
     private void musique() {
         if (etape == Etape.CHUTE || c.pvp.tic % 2 != 0) return;
         int p = pas++, temps = p % 16;
@@ -307,8 +284,6 @@ final class PixelParty extends Jeu {
         if (n < 0) return;
         for (Player j : c.presents()) if (!SANS_MUSIQUE.contains(j.getUniqueId())) Texte.son(j, s, volume, (float) Math.pow(2, (n - 12) / 12.0));
     }
-
-    // ---------- ce qu'on voit ----------
 
     @Override ChatColor couleur(Combat.Combattant m) { return m.vivant ? ChatColor.GREEN : ChatColor.GRAY; }
 

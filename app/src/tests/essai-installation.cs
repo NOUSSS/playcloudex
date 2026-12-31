@@ -1,6 +1,3 @@
-// Essai de l'installation guidée (Installation.cs, Adresses.cs) sur l'exe compilé par mcs, contre un faux
-// Cloudflare (essai-installation.mjs) où tourne le vrai Worker : connexion, coupure et reprise, second PC du
-// même compte, Worker d'un autre laissé tranquille, adresses des serveurs.
 // Usage (verifier.sh) : mono essai-installation.exe <port du faux Cloudflare> <dépôt>, dans un dossier à lui avec
 // Cloudex.exe : l'appli écrit dans « app » à côté.
 using System;
@@ -49,8 +46,6 @@ class EssaiInstallation : EssaiCommun
 
     class Passage { public string Erreur; public Dictionary<string, object> Fin; public List<string> Vues = new List<string>(), Pages = new List<string>(); }
 
-    // Une installation comme la mène Cloudex.cs. navigateur : ce que fait la personne sur la page de
-    // Cloudflare ; annulerA : revient en arrière quand cette attente s'affiche.
     static Passage Lancer(string machine, Action<string> navigateur, string annulerA = null)
     {
         var p = new Passage();
@@ -80,7 +75,6 @@ class EssaiInstallation : EssaiCommun
     static void Accepter(string url)
     {
         var q = Parametres(url);
-        // Une page quelconque du navigateur tente sa chance d'abord : son code ne doit pas être pris.
         reponseFausse = Demander("GET", q["redirect_uri"] + "?code=code-du-pirate&state=devine");
         string code = (string)Lire(Demander("GET", url))["code"];
         reponseBonne = Demander("GET", q["redirect_uri"] + "?code=" + code + "&state=" + q["state"]);
@@ -103,7 +97,6 @@ class EssaiInstallation : EssaiCommun
         Statique(installation, "Pause", 50); Statique(installation, "FormeCloud", faux + "/w/{0}/{1}");
         string connexion = Path.Combine(app, "connexion.txt"), cleAdmin = Path.Combine(app, "cle-admin.json"), jeton = Path.Combine(app, "cloudflare.json");
 
-        // ---- refus et retour en arrière sur la page de Cloudflare
         var p = Lancer("pc-1", url => { var q = Parametres(url); Demander("GET", q["redirect_uri"] + "?error=access_denied&state=" + q["state"]); });
         Cas("accès refusé : dit en clair", p.Erreur != null && p.Erreur.Contains("refusé l'accès"));
         p = Lancer("pc-1", url => { }, "navigateur");
@@ -113,7 +106,6 @@ class EssaiInstallation : EssaiCommun
         p = Lancer("pc-1", Accepter);
         Cas("aucun compte accordé : la relance repasse par la page de Cloudflare", p.Erreur != null && Lancer("pc-1", Accepter).Pages.Count == 1);
 
-        // ---- compte neuf, avec toutes les embûches, coupé à l'envoi du site
         Regler("{\"r2\":2,\"mail\":2,\"panne\":\"cloudex-web\",\"comptes\":[{\"id\":\"c1\",\"name\":\"Kenzo\"},{\"id\":\"c2\",\"name\":\"Le club\"}]}");
         p = Lancer("pc-1", Accepter);
         Cas("compte neuf : navigateur, choix du compte, carte, mail, dans l'ordre (" + string.Join(" ", p.Vues) + ")",
@@ -123,7 +115,6 @@ class EssaiInstallation : EssaiCommun
         var avant = Etat();
         Cas("jeton gardé, illisible dans son fichier", File.Exists(jeton) && !File.ReadAllText(jeton).Contains((string)avant["renouvellement"]));
 
-        // ---- reprise, comme après un redémarrage de l'appli : le jeton est relu, sans navigateur
         compte.GetField("renouvellement", Tout).SetValue(null, null); compte.GetField("acces", Tout).SetValue(null, null);
         compte.GetMethod("Charger", Tout).Invoke(null, null);
         p = Lancer("pc-1", Accepter);
@@ -151,7 +142,6 @@ class EssaiInstallation : EssaiCommun
         Demander("POST", cloud + "/admin/serveur", "{\"id\":\"survie\",\"nom\":\"Survie\",\"nouveau\":true}", cle1);
         Cas("la clé de ce PC administre le cloud, une autre non", Demander("GET", cloud + "/admin/serveurs", null, cle1).Contains("survie") && Demander("GET", cloud + "/admin/serveurs", null, "fausse") == "REFUS 401");
 
-        // ---- second PC du même compte
         compte.GetMethod("Oublier", Tout).Invoke(null, null);
         Cas("compte oublié : plus de jeton sur le PC", !File.Exists(jeton));
         File.Delete(connexion); File.Delete(cleAdmin);
@@ -164,7 +154,6 @@ class EssaiInstallation : EssaiCommun
         Cas("second PC : aucun Worker renvoyé, aucun secret partagé changé", !neuves.Any(x => System.Text.RegularExpressions.Regex.IsMatch(x, "^PUT /workers/scripts/[a-z-]+$")) && cleSite == (string)De(e, "scripts", "cloudex", "secrets", "CLE_SITE"));
         Cas("les deux PC administrent", cle1 != cle2 && Demander("GET", cloud + "/admin/serveurs", null, cle1).Contains("survie") && Demander("GET", cloud + "/admin/serveurs", null, cle2).Contains("survie"));
 
-        // ---- domaines du compte Cloudflare : l'accord DNS, demandé une fois, part au Worker
         var adresses = exe.GetType("Cloudex.Adresses"); var desec = exe.GetType("Cloudex.Desec");
         Statique(exe.GetType("Cloudex.Admin"), "Cle", cle2); Statique(desec, "Api", faux + "/desec"); Statique(desec, "Pause", 50);
         Func<Type, string, object[], object> appeler = (t, m, a) =>
@@ -186,7 +175,6 @@ class EssaiInstallation : EssaiCommun
         string jetonDns = (string)De(e, "dns", "renouvellement");
         Cas("le jeton DNS n'est ni sur ce PC ni dans le registre", !((string)e["registre"]).Contains(jetonDns) && !Directory.GetFiles(app).Any(f => File.ReadAllText(f).Contains(jetonDns)));
 
-        // ---- connexion à Cloudflare expirée, appli relancée : se reconnecter ramène les domaines du même compte
         Statique(compte, "renouvellement", "trop-vieux"); Statique(compte, "acces", null);
         bool expire = (bool)((Dictionary<string, object>)appeler(adresses, "Liste", new object[0]))["reconnecter"];
         Statique(compte, "Compte", null);
@@ -195,7 +183,6 @@ class EssaiInstallation : EssaiCommun
         var reconnu = (Dictionary<string, object>)appeler(adresses, "Liste", new object[0]);
         Cas("connexion expirée puis refaite : les domaines du même compte", expire && !(bool)reconnu["reconnecter"] && ((object[])reconnu["domaines"]).All(d => De(d, "zone") != null));
 
-        // ---- deSEC : compte créé d'ici, activé par le mail
         string attente = Path.Combine(app, "desec.json");
         Func<string> captcha = () => (string)((Dictionary<string, object>)appeler(desec, "Captcha", new object[0]))["id"];
         rendu = appeler(desec, "Inscrire", new object[] { "kenzo", "kenzo@exemple.fr", captcha(), "FAUX" });
@@ -206,7 +193,6 @@ class EssaiInstallation : EssaiCommun
         string secret = (string)De(Etat(), "desec", "comptes", "kenzo@exemple.fr", "motDePasse");
         Cas("deSEC : demande gardée, mot de passe illisible", rendu == null && File.Exists(attente) && !File.ReadAllText(attente).Contains(secret)
             && (string)De(appeler(adresses, "Liste", new object[0]), "attenteDesec", "mail") == "kenzo@exemple.fr");
-        // Annuler, se tromper de lettres, changer de mail : le premier compte garde son mot de passe, il doit resservir.
         appeler(desec, "Annuler", new object[0]);
         bool lache = ((Dictionary<string, object>)appeler(adresses, "Liste", new object[0]))["attenteDesec"] == null;
         appeler(desec, "Inscrire", new object[] { "kenzo", "kenzo@exemple.fr", captcha(), "FAUX" });
@@ -226,7 +212,6 @@ class EssaiInstallation : EssaiCommun
         rendu = appeler(desec, "Connecter", new object[] { "autre", "kenzo@exemple.fr", secret });
         Cas("deSEC : compte déjà là, son adresse est reprise", (string)rendu == "kenzo.dedyn.io");
 
-        // ---- écran Stockage : les compteurs du compte, la place comptée par le Worker
         var stockage = exe.GetType("Cloudex.Stockage");
         Func<string> compteurs = () => { var d = appeler(stockage, "Compteurs", new object[0]) as Dictionary<string, object>; return d == null ? null : string.Join(" ", d.Select(x => x.Key + "=" + x.Value)); };
         string complet = compteurs();
@@ -235,7 +220,6 @@ class EssaiInstallation : EssaiCommun
         Cas("stockage : sans les statistiques, la place seule", compteurs() == "mondes=9501000000");
         Statique(exe.GetType("Cloudex.Connexion"), "Url", cloud);
 
-        // ---- Worker neuf, où Cloudflare répond encore parfois à sa place
         var nuage = exe.GetType("Cloudex.Nuage"); Statique(nuage, "PauseNeuf", 10);
         Func<string> creer = () => appeler(nuage, "Appeler", new object[] { "POST", "/admin/serveur", new Dictionary<string, object> { { "id", "neuf" }, { "nom", "Neuf" }, { "nouveau", true }, { "essai", true } }, null, cle2, 20000, "", null }) as string ?? "créé";
         Cas("l'installation laisse deux minutes à son cloud", (DateTime)nuage.GetField("NeufJusqua", Tout).GetValue(null) > DateTime.UtcNow.AddSeconds(30));
@@ -250,10 +234,9 @@ class EssaiInstallation : EssaiCommun
         rendu = appeler(stockage, "Serveurs", new object[0]);
         Cas("stockage : jamais compté, compté tout de suite", De(rendu, "date") != null);
 
-        // ---- le site sur un domaine de la personne (AdresseSite)
         var adresseSite = exe.GetType("Cloudex.AdresseSite");
         Statique(adresseSite, "Forme", faux + "/nom/{0}"); Statique(adresseSite, "Pause", 20);
-        // Une installation guidée se reconnaît à son adresse workers.dev, que le faux cloud n'a pas : essayée sans.
+        // L'appli reconnaît une installation guidée à son adresse workers.dev, que le faux cloud n'a pas.
         var guidee = exe.GetType("Cloudex.Connexion").GetField("Guidee", Tout);
         guidee.SetValue(null, new System.Text.RegularExpressions.Regex("/w/cloudex/([a-z0-9-]+)$"));
         string codeSite = (string)De(Lire(Demander("GET", cloud + "/admin/serveurs", null, cle2)), "serveurs", "survie", "code");
@@ -285,9 +268,8 @@ class EssaiInstallation : EssaiCommun
         Regler("{\"debranche\":true}");
         rendu = appeler(adresseSite, "Verifier", new object[0]);
         Cas("site : débranché chez Cloudflare, il revient tout seul", "https://" + rendu == depart && siteVu() == depart);
-        mettre("cloudex", CancellationToken.None);   // la mise à jour des Workers, plus bas, ne doit pas le perdre
+        mettre("cloudex", CancellationToken.None);
 
-        // ---- l'appli se met à jour : ses Workers suivent, sans perdre un secret ni refaire une classe
         var instance = exe.GetType("Cloudex.Instance"); var versions = exe.GetType("Cloudex.Versions");
         Func<bool> retard = () => { Statique(instance, "Cloud", (string)Lire(Demander("GET", cloud + "/etat", null, null, codeSite))["version"]); return (bool)appeler(installation, "CloudEnRetard", new[] { instance.GetField("Cloud", Tout).GetValue(null) }); };
         bool pareil = retard();
@@ -319,7 +301,6 @@ class EssaiInstallation : EssaiCommun
         rendu = appeler(installation, "MettreAJour", new object[] { "cloudex-autre1" });
         Cas("mauvais compte Cloudflare : dit, rien d'écrit, reconnexion possible", ("" + rendu).Contains("n'est pas celui") && ((object[])Etat()["ecritures"]).Length == ((object[])e["ecritures"]).Length
             && !(bool)compte.GetProperty("Relie", Tout).GetValue(null, null));
-        // ---- le site effacé chez Cloudflare, sous un cloud d'avant : refait, les comptes gardent leur nom (nomCompte, canal.js)
         Statique(versions, "DeLExe", 202702010000L); Statique(installation, "empreinte", "cccccccccccc");
         Regler("{\"effacer\":\"cloudex-web\"}");
         ecritures = ((object[])Etat()["ecritures"]).Length;
@@ -334,7 +315,6 @@ class EssaiInstallation : EssaiCommun
         Statique(versions, "DeLExe", 202601010000L); Statique(installation, "empreinte", "bbbbbbbbbbbb");
         Cas("autre PC de l'admin, appli plus vieille : pas de retour en arrière", !retard());
 
-        // ---- l'appli elle-même, par les versions de GitHub
         Statique(versions, "Depot", faux);
         Cas("rien de publié : pas une panne", appeler(versions, "Derniere", new object[0]) == null);
         var publies = new Dictionary<string, byte[]> { { "Cloudex.exe", Encoding.ASCII.GetBytes("nouvel exe") }, { "app/ui/index.html", Encoding.ASCII.GetBytes("nouvelle interface") } };
@@ -365,7 +345,6 @@ class EssaiInstallation : EssaiCommun
         Cas("mise à jour par GitHub : fichiers en place, appli à relancer (" + rendu + ")", rendu is bool && (bool)rendu && File.ReadAllText(interfaceAppli) == "nouvelle interface"
             && File.ReadAllText(Path.Combine(racine, "Cloudex.exe")) == "nouvel exe" && File.ReadAllText(numero).Trim() == "202701010000" && Directory.GetFiles(Path.Combine(app, "cache"), "maj-*").Length == 0);
 
-        // ---- un Worker de quelqu'un d'autre porte un de nos noms
         File.Delete(connexion);
         Regler("{\"etranger\":\"cloudex-web\"}");
         p = Lancer("pc-1", Accepter);

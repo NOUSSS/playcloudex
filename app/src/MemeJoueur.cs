@@ -1,6 +1,4 @@
-﻿// Un joueur qui change de pseudo devient un autre joueur pour Minecraft : son personnage reste à l'ancien.
-// Ordre du site : memeJoueur { de: uuid, vers: uuid }, serveur éteint. Le nouveau pseudo reprend le personnage de
-// l'ancien ; celui qu'il avait est remplacé. Les originaux partent d'abord dans un zip (sauvegardes/<id>/transferts/).
+﻿// Serveur éteint. Les originaux partent d'abord dans un zip (sauvegardes/<id>/transferts/).
 
 using System;
 using System.Collections.Generic;
@@ -14,13 +12,12 @@ using System.Threading.Tasks;
 
 namespace Cloudex
 {
-    // Le calcul seul : lit des fichiers du monde, rend ceux à écrire. Ne publie rien.
     class TransfertJoueur
     {
-        public string Ancien, Nouveau;                       // pseudos
+        public string Ancien, Nouveau;
         public readonly List<string> Repris = new List<string>();
-        public readonly Dictionary<string, byte[]> Ecrits = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);   // null : à retirer
-        public readonly Dictionary<string, byte[]> Avant = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);    // contenus d'origine
+        public readonly Dictionary<string, byte[]> Ecrits = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, byte[]> Avant = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
 
         static readonly Encoding Octets = Encoding.GetEncoding("ISO-8859-1");
         const string Uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
@@ -81,7 +78,7 @@ namespace Cloudex
                 Poser(fiche, null);
                 Noter("fiche PvP");
             }
-            // Même longueur : aucune ligne ne bouge, même abîmée. Les scores se recalculent d'après ce journal.
+            // Même longueur : aucune ligne ne bouge. Les scores se recalculent d'après ce journal.
             foreach (var f in fichiers.Where(f => f.StartsWith(CombatsPvp, StringComparison.OrdinalIgnoreCase) && f.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase)))
             {
                 string avant = Octets.GetString(Lire(f)), apres = avant.Replace(de, vers);
@@ -152,7 +149,6 @@ namespace Cloudex
             return d;
         }
 
-        // Une liste de Minecraft ; absente ou vide : personne.
         List<Dictionary<string, object>> Liste(string nom)
         {
             byte[] c = lire(nom);
@@ -162,7 +158,6 @@ namespace Cloudex
             return l.OfType<Dictionary<string, object>>().ToList();
         }
 
-        // ops.json, whitelist.json : l'ancien laisse sa place au nouveau, qui garde le plus haut des deux niveaux.
         bool Droits(string nom)
         {
             var l = Liste(nom);
@@ -176,8 +171,7 @@ namespace Cloudex
             return true;
         }
 
-        // L'identité écrite dans le fichier du personnage : son uuid, celui du maître de sa monture ou de ses perroquets,
-        // et le dernier pseudo connu. Le reste est recopié octet pour octet.
+        // Seuls les uuid et le dernier pseudo changent : le reste est recopié octet pour octet.
         byte[] Personnage(string nom, byte[] contenu)
         {
             string t;
@@ -199,21 +193,18 @@ namespace Cloudex
             }
         }
 
-        // Les 16 octets de l'uuid, dans l'ordre où Minecraft les écrit.
         static string Brut(string uuid)
         {
             string h = uuid.Replace("-", "");
             return new string(Enumerable.Range(0, 16).Select(i => (char)Convert.ToByte(h.Substring(i * 2, 2), 16)).ToArray());
         }
 
-        // Un texte NBT nommé : type 8, nom et valeur précédés de leur longueur.
         static string Etiquette(string nom, string valeur)
         {
             string v = Octets.GetString(Encoding.UTF8.GetBytes(valeur));
             return "\x08\0" + (char)nom.Length + nom + (char)(v.Length >> 8) + (char)(v.Length & 255) + v;
         }
 
-        // Les originaux de tout ce qui change, avec de quoi savoir ce que c'est. Rend le chemin du zip.
         public string Sauvegarder(string dossier, long generation)
         {
             Directory.CreateDirectory(dossier);
@@ -272,7 +263,6 @@ namespace Cloudex
             };
         }
 
-        // Le monde du cloud peut être changé sans le lancer : personne n'héberge et ce PC n'a rien d'autre en cours.
         void ExigerMondeLibre()
         {
             if (synchro.EnvoiEnAttente) throw new OrdreRefuse("Ce PC a encore une partie à envoyer au cloud. Héberge le serveur une fois, éteins-le, puis recommence.", "occupe");
@@ -280,13 +270,12 @@ namespace Cloudex
                 throw RefusOccupe();
         }
 
-        // Change des fichiers du monde dans le cloud, serveur éteint. calculer rend les fichiers à écrire (null : à retirer) ; aucun :
-        // rien n'est publié, et null est rendu. rate et verifier : ce que dit l'erreur. L'appelant tient reglagesEnCours.
+        // L'appelant tient reglagesEnCours.
         async Task<Manifeste> RemplacerAuCloud(string pour, string titre, Func<Manifeste, Func<string, byte[]>, Dictionary<string, byte[]>> calculer, Func<string> rate, string verifier)
         {
             long generation = await Reserver(pour);
             if (generation < 0) throw new OrdreRefuse((detail ?? "Le serveur n'a pas pu être réservé.") + " Rien n'a changé.", "occupe");
-            prochainSignal = DateTime.Now;     // les autres PC voient tout de suite que ce n'est pas un démarrage
+            prochainSignal = DateTime.Now;     // sinon les autres PC croient à un démarrage
             var sync = synchro;
             var connu = pluginsManifeste;
             string j = jeton, pseudo = PseudoIci, dossier = Ici.Envoi + "-joueur", cache = dossier + "-lus";
@@ -351,7 +340,6 @@ namespace Cloudex
             return publie;
         }
 
-        // La liste des joueurs suit. Faux : elle garde l'ancien pseudo, le personnage est transféré quand même.
         async Task<bool> RenommerAcces(InfosServeur s, string ancien, string nouveau)
         {
             string rate;

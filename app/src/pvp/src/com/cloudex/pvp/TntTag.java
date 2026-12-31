@@ -17,19 +17,16 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
-// Le TNT Tag d'Hypixel. À six ou moins, c'est la finale : une seule TNT, et tout le monde ramené au milieu
-// avant chaque manche.
 final class TntTag extends Jeu {
-    // Vitesse II en courant, IV avec la TNT, un tiers de porteurs, finale à six : relevés sur Hypixel. Les durées y sont
-    // de 55 s au début et d'une vingtaine à la fin ; entre les deux, elles sont estimées.
-    static final int DUREE = 55, MOINS = 5, FINALE = 6;             // secondes de la première manche, et en moins à chaque manche
-    static final int[] DUREES_FINALE = { 20, 25, 30, 35, 40 };      // selon le nombre de joueurs en vie, à partir de deux
-    static final int PAUSE = 100, RETOUR = 60;                      // tics entre deux manches ; retour au milieu quand il en reste tant
-    static final double SOUFFLE = 2;                                // à cette distance d'un porteur, on part avec lui
-    static final int REPRISE = 200;                                 // tics laissés au moins à qui hérite de la TNT d'un joueur parti
+    // Relevé sur Hypixel ; les durées intermédiaires sont estimées.
+    static final int DUREE = 55, MOINS = 5, FINALE = 6;
+    static final int[] DUREES_FINALE = { 20, 25, 30, 35, 40 };      // par joueurs en vie, à partir de deux
+    static final int PAUSE = 100, RETOUR = 60;
+    static final double SOUFFLE = 2;
+    static final int REPRISE = 200;
 
     private final Set<Combat.Combattant> porteurs = new HashSet<>();
-    private final Map<Combat.Combattant, Combat.Combattant> donneurs = new HashMap<>();   // qui a refilé la TNT à ce porteur
+    private final Map<Combat.Combattant, Combat.Combattant> donneurs = new HashMap<>();
     private int manche, pause, reste, total;
 
     TntTag(Combat c) { super(c); }
@@ -37,8 +34,6 @@ final class TntTag extends Jeu {
     static int duree(int manche, int vivants) { return vivants <= FINALE ? DUREES_FINALE[Math.max(0, vivants - 2)] : Math.max(DUREES_FINALE[FINALE - 2], DUREE - MOINS * (manche - 1)); }
 
     static int porteurs(int vivants) { return vivants <= FINALE ? 1 : (vivants + 2) / 3; }
-
-    // ---------- manches ----------
 
     @Override void commencer() { manche = 0; distribuer(); }
 
@@ -66,13 +61,12 @@ final class TntTag extends Jeu {
         porteurs.removeIf(m -> !m.present || !m.vivant);
         List<Combat.Combattant> l = vivants();
         if (porteurs.isEmpty()) {
-            // Le seul porteur est parti : quelqu'un d'autre en hérite.
             Combat.Combattant m = l.get(c.pvp.hasard.nextInt(l.size()));
             porteurs.add(m);
             reste = Math.max(reste, REPRISE); total = Math.max(total, reste);
             habiller(m, m.joueur()); prevenir(m.joueur());
         } else if (porteurs.size() >= l.size() && l.size() > 1) {
-            // Tous les fuyards sont partis : des porteurs posent leur TNT, sinon personne ne pourrait plus la refiler.
+            // Sans fuyard, personne ne pourrait plus refiler la TNT.
             Collections.shuffle(l, c.pvp.hasard);
             for (Combat.Combattant m : l.subList(porteurs(l.size()), l.size())) { porteurs.remove(m); donneurs.remove(m); habiller(m, m.joueur()); }
             reste = Math.max(reste, REPRISE); total = Math.max(total, reste);
@@ -103,10 +97,9 @@ final class TntTag extends Jeu {
     void exploser(List<Combat.Combattant> l) {
         List<Combat.Combattant> morts = new ArrayList<>(porteurs), souffles = new ArrayList<>();
         for (Combat.Combattant m : l) if (!porteurs.contains(m) && porteurs.stream().anyMatch(p -> p.joueur().getLocation().distance(m.joueur().getLocation()) <= SOUFFLE)) souffles.add(m);
-        // Il reste toujours quelqu'un pour gagner : à deux, celui que le porteur poursuit survit.
+        // Il doit rester quelqu'un pour gagner.
         if (morts.size() + souffles.size() < l.size()) morts.addAll(souffles); else souffles.clear();
         for (Combat.Combattant m : morts) {
-            // Partis ensemble, ils ont la même place.
             m.equipe.rang = l.size() - morts.size() + 1;
             Combat.Combattant d = donneurs.get(m);
             m.dernier = d == null ? null : d.id;
@@ -118,8 +111,6 @@ final class TntTag extends Jeu {
         if (c.etat != Combat.Etat.COURS) return;
         for (Combat.Combattant m : vivants()) { Player j = m.joueur(); habiller(m, j); j.setExp(0); j.setLevel(0); Texte.barre(j, "§aTu as survécu §7à la manche " + manche); }
     }
-
-    // ---------- la TNT ----------
 
     @Override void coup(Combat.Combattant a, Combat.Combattant v, Player ja, Player jv) {
         if (pause > 0 || !porteurs.contains(a) || porteurs.contains(v)) return;
@@ -153,8 +144,6 @@ final class TntTag extends Jeu {
             if (j.getItemInHand() != null && j.getItemInHand().getType() == Material.COMPASS) Texte.barre(j, "§f" + proche.getName() + " §7à §f" + Math.round(proche.getLocation().distance(j.getLocation())) + " m");
         }
     }
-
-    // ---------- ce qu'on voit ----------
 
     @Override void eclat(Location l) {
         c.terrain.monde.spigot().playEffect(l.add(0, 1, 0), Effect.EXPLOSION_HUGE);

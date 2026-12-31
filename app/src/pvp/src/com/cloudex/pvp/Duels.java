@@ -8,14 +8,13 @@ import org.bukkit.Bukkit;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 
-// Défis entre joueurs, ou entre groupes quand les deux sont chefs d'un groupe.
 final class Duels {
     record Defi(Mode mode, int points, boolean groupes, long jusqua) { }
 
     final Pvp pvp;
     final Map<UUID, Map<UUID, Defi>> recus = new HashMap<>();   // receveur -> (auteur -> défi)
 
-    private final Cadence envois = new Cadence(10_000, 2);   // d'un même joueur à un même autre
+    private final Cadence envois = new Cadence(10_000, 2);
 
     Duels(Pvp pvp) { this.pvp = pvp; }
 
@@ -31,7 +30,6 @@ final class Duels {
             if (gb != null && !gb.chef.equals(a.getUniqueId())) { a = Bukkit.getPlayer(gb.chef); if (a == null) return; }
             if (!pvp.fiche(a).demandes) { Texte.dire(de, "§c" + a.getName() + " n'accepte pas les défis."); return; }
         }
-        // Les deux se défient au même mode : c'est déjà un accord.
         Defi croise = recu(de, a);
         if (croise != null && croise.mode == mode) { accepter(de, a); return; }
         if (!envois.passe(List.of(de.getUniqueId(), a.getUniqueId()))) { Texte.dire(de, "§7" + a.getName() + " a déjà ton défi, attends un peu."); return; }
@@ -56,12 +54,12 @@ final class Duels {
         commencer(j, auteur, d);
     }
 
-    // Accepté à temps : le délai ne compte plus pendant que l'arène se construit. Refusé, remplacé ou son auteur parti : il ne vaut plus.
+    // Rappelé quand l'arène est prête : le défi a pu être refusé ou remplacé, l'auteur parti.
     private void commencer(Player j, Player auteur, Defi d) {
         if (recus.get(j.getUniqueId()).get(auteur.getUniqueId()) != d) { Texte.dire(j, "§cCe défi n'est plus valable."); return; }
         if (pvp.travaux.attendre(d.mode.carte, j, () -> commencer(j, auteur, d))) return;
         recus.get(j.getUniqueId()).remove(auteur.getUniqueId());
-        // Rejoint depuis le défi : les mêmes joueurs seraient dans les deux camps.
+        // Les mêmes joueurs seraient dans les deux camps.
         if (d.groupes && pvp.groupes.de(j) != null && pvp.groupes.de(j) == pvp.groupes.de(auteur)) { Texte.dire(j, "§cVous êtes dans le même groupe : lance le combat depuis le groupe."); return; }
         List<Player> a = d.groupes ? pvp.groupes.equipe(auteur) : List.of(auteur), b = d.groupes ? pvp.groupes.equipe(j) : List.of(j);
         for (List<Player> l : List.of(a, b)) for (Player p : l) if (!pvp.libre(p)) { Texte.dire(j, "§c" + p.getName() + " n'est pas au lobby."); Texte.dire(auteur, "§c" + p.getName() + " n'est pas au lobby."); return; }

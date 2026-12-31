@@ -10,8 +10,6 @@ import org.bukkit.Material;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
-// Ce qu'il y a dans les coffres du Skywars. Le hasard ne décide pas de tout : chaque îlot a de quoi se battre,
-// se protéger, bâtir et manger, et le galion a toujours ses épées et son armure en diamant.
 final class Butin {
     static final String[] PIECES = { "HELMET", "CHESTPLATE", "LEGGINGS", "BOOTS" };
     final Random h;
@@ -24,11 +22,9 @@ final class Butin {
 
     ItemStack piece(String matiere, String piece, int prot) { ItemStack i = o(Material.valueOf(matiere + "_" + piece)); return prot > 0 ? e(i, PROT, prot) : i; }
 
-    // Les coffres d'un îlot au départ. libre : personne n'y est apparu, il paie le détour.
     List<ItemStack> ilot(boolean libre) {
         List<ItemStack> l = new ArrayList<>();
         l.add(chance(.5) ? o(Material.IRON_SWORD) : e(o(Material.STONE_SWORD), TRANCHANT, 1));
-        // Deux pièces en fer, les deux autres plus légères.
         List<String> p = new ArrayList<>(List.of(PIECES));
         Collections.shuffle(p, h);
         for (int i = 0; i < 4; i++) l.add(piece(i < 2 ? "IRON" : un("CHAINMAIL", "CHAINMAIL", "GOLD", "LEATHER"), p.get(i), i >= 2 && chance(.6) ? 1 : 0));
@@ -47,10 +43,8 @@ final class Butin {
         return l;
     }
 
-    // Un îlot rempli à nouveau en cours de partie : de quoi repartir.
     List<ItemStack> regarni() { return new ArrayList<>(List.of(o(Material.WOOD, 48, h.nextInt(6)), o(Material.COOKED_BEEF, 5), o(Material.GOLDEN_APPLE), o(Material.ARROW, 10), rare(), rare())); }
 
-    // Les coffres du galion.
     List<ItemStack> galion() {
         List<ItemStack> l = new ArrayList<>();
         l.add(o(Material.DIAMOND_SWORD)); l.add(e(o(Material.DIAMOND_SWORD), TRANCHANT, 1));
@@ -80,7 +74,6 @@ final class Butin {
         };
     }
 
-    // Partage ces objets entre ces coffres, dans des cases au hasard.
     void repartir(List<ItemStack> objets, List<Inventory> coffres) {
         Collections.shuffle(objets, h);
         for (Inventory i : coffres) i.clear();

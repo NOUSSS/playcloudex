@@ -1,5 +1,4 @@
-# Les parcours (app/src/tests/parcours.mjs) dans Firefox, après une fusion : jamais sur une PR, et aucune publication
-# ne l'attend. Un échec répété se voit dans « Santé de la CI ».
+# Après une fusion seulement : jamais sur une PR, et aucune publication ne l'attend.
 name: Parcours dans Firefox
 
 on:

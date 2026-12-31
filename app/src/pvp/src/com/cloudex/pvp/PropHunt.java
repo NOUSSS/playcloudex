@@ -30,22 +30,18 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 
-// Prop Hunt : trouvé, on cherche à son tour. De The Hive : le choix entre cinq blocs, le vrai bloc quand on
-// ne bouge plus, l'énergie du chercheur, les bruits, les trois dernières minutes. D'Hypixel : prendre
-// l'apparence d'un meuble d'un clic droit, les trois coups et le cœur qui bat.
 final class PropHunt extends Jeu {
-    // Les réglages du mode, en secondes sauf mention contraire.
-    static final int CACHETTE = 30, CHASSE = 300;       // pour se cacher, puis pour chercher
-    static final int INDICE = 180;                      // avant la fin : les chercheurs apprennent les blocs qui restent, les cachés ont une épée
-    static final int SPRINT = 30;                       // avant la fin : les chercheurs accélèrent
-    static final int CHOIX = 5;                         // blocs proposés au départ
-    static final int ECHANGE = 5, MIAOU = 5, FUSEE = 60;   // attente entre deux fois
-    static final double DEGATS = 7, PORTEE = 4;         // trois coups pour trouver quelqu'un ; portée en blocs
-    static final double COUT = 20, REPOS = 1.25;        // énergie sur 100 : un coup dans le vide, ce qui revient par tic
-    static final double COEUR = 12;                     // blocs : le cœur du chercheur bat à cette distance
-    static final int CAGE = 60;                         // hauteur, au-dessus du sol, où attend le chercheur
+    static final int CACHETTE = 30, CHASSE = 300;
+    static final int INDICE = 180;
+    static final int SPRINT = 30;
+    static final int CHOIX = 5;
+    static final int ECHANGE = 5, MIAOU = 5, FUSEE = 60;
+    static final double DEGATS = 7, PORTEE = 4;
+    static final double COUT = 20, REPOS = 1.25;
+    static final double COEUR = 12;
+    static final int CAGE = 60;
 
-    // Les meubles possibles, tous dessinés pareil posés ou mobiles : ni coffre, ni lit, ni tête, ni pot garni.
+    // Dessinés pareil posés ou mobiles : ni coffre, ni lit, ni tête, ni pot garni.
     static final Map<Material, String> NOMS = new LinkedHashMap<>();
     private static final Map<Material, Material> OBJETS = Map.of(Material.CAULDRON, Material.CAULDRON_ITEM, Material.CAKE_BLOCK, Material.CAKE, Material.BREWING_STAND, Material.BREWING_STAND_ITEM);
     static {
@@ -57,23 +53,22 @@ final class PropHunt extends Jeu {
     }
 
     private static final Map<Carte, List<IBlockData>> MEUBLES = new HashMap<>();
-    private static final List<UUID> derniers = new ArrayList<>();       // les chercheurs de la partie d'avant
+    private static final List<UUID> derniers = new ArrayList<>();
 
     final Combat.Equipe chercheurs = c.equipes.get(0), caches = c.equipes.get(1);
     final int nombre = caches.membres.size();
     private final Map<UUID, Deguisement> deguisements = new HashMap<>();
     private final Map<UUID, List<IBlockData>> choix = new HashMap<>();
     private final Map<UUID, Double> energies = new HashMap<>();
-    private final Map<String, Integer> attentes = new HashMap<>();      // « uuid quoi » -> tic où c'est à nouveau possible
+    private final Map<String, Integer> attentes = new HashMap<>();
     private final List<Combat.Combattant> trouves = new ArrayList<>();
-    private final Map<UUID, Integer> trouvailles = new HashMap<>();     // chercheur -> combien il en a trouvé
+    private final Map<UUID, Integer> trouvailles = new HashMap<>();
     private final Passages passages = new Passages(c);
-    private Combat.Combattant trouve;       // celui qu'on vient de trouver, pas encore annoncé
+    private Combat.Combattant trouve;
     private int tics;
 
     PropHunt(Combat c) { super(c); }
 
-    // Les rôles : au hasard, mais pas deux parties de suite chercheur si d'autres peuvent l'être.
     static List<List<Player>> roles(List<List<Player>> camps, java.util.Random hasard) {
         List<Player> l = new ArrayList<>(camps.stream().flatMap(List::stream).toList());
         Collections.shuffle(l, hasard);
@@ -109,8 +104,7 @@ final class PropHunt extends Jeu {
         return Texte.objet(OBJETS.getOrDefault(m, m), 1, d);
     }
 
-    // Ce qui est posé au sol, à côté d'une case où l'on marche, au moins trois fois dans la carte : le reste se
-    // verrait tout de suite. Le plus courant de chaque sorte (orientation, essence).
+    // Un meuble présent moins de trois fois se verrait tout de suite.
     static List<IBlockData> meubles(Terrain t) {
         return MEUBLES.computeIfAbsent(t.carte, k -> {
             Map<Material, Map<Integer, Integer>> n = new LinkedHashMap<>();
@@ -126,9 +120,6 @@ final class PropHunt extends Jeu {
         });
     }
 
-    // ---------- départ ----------
-
-    // Le chercheur attend très haut, aveuglé, sur un sol invisible ; il rejoint le manoir quand la chasse commence.
     @Override Location depart(Combat.Combattant m) {
         if (cache(m) || chasse()) return hall(m);
         for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) for (int y = 0; y <= 4; y++) if (y == 0 || y == 4 || Math.abs(x) == 2 || Math.abs(z) == 2)
@@ -136,7 +127,6 @@ final class PropHunt extends Jeu {
         return new Location(c.terrain.monde, c.terrain.ox + .5, Chantier.SOL + CAGE + 1, c.terrain.oz + .5 + m.equipe.membres.indexOf(m), 0, 0);
     }
 
-    // En rond au milieu du hall, tournés vers les portes.
     private Location hall(Combat.Combattant m) {
         double a = 2 * Math.PI * m.equipe.membres.indexOf(m) / Math.max(1, m.equipe.membres.size()), r = m.equipe.membres.size() > 1 ? 1.8 : 0;
         int[] h = c.terrain.carte.cachette.coeur;
@@ -158,7 +148,6 @@ final class PropHunt extends Jeu {
         choisir(j, m);
     }
 
-    // Épée, cuir rouge : on reconnaît un chercheur de loin.
     private void armer(Combat.Combattant m, Player j) {
         ItemStack[] k = Mode.vide();
         Mode.cuir(k, m.equipe.teinture);
@@ -202,8 +191,6 @@ final class PropHunt extends Jeu {
         }
     }
 
-    // ---------- pendant la partie ----------
-
     @Override void tic() {
         tics++;
         passages.tic();
@@ -230,7 +217,6 @@ final class PropHunt extends Jeu {
     private void etatDuBloc(Deguisement d) {
         if (d.pose != null) { Texte.barre(d.j, "§aTu es un vrai bloc"); return; }
         if (d.gene) { Texte.barre(d.j, "§cIl faut une case vide pour devenir un vrai bloc"); return; }
-        // Il a bougé : le jeu garderait la phrase d'avant quelques secondes.
         if (d.immobile < 20) { if (d.dit) Texte.barre(d.j, ""); d.dit = false; return; }
         d.dit = true;
         Texte.barre(d.j, "§7Vrai bloc dans §f" + Math.max(1, (Deguisement.SOLIDE - d.immobile + 19) / 20) + " s");
@@ -265,7 +251,6 @@ final class PropHunt extends Jeu {
 
     private int restants() { return (int) caches.membres.stream().filter(m -> m.present && m.vivant).count(); }
 
-    // L'énergie dans la barre d'expérience, et le cœur qui bat plus vite près d'un caché.
     private void chercher(Combat.Combattant m, Player j) {
         double e = Math.min(100, energies.getOrDefault(m.id, 100.0) + REPOS), pres = COEUR;
         energies.put(m.id, e);
@@ -274,7 +259,6 @@ final class PropHunt extends Jeu {
         if (pres < COEUR && libre(m, "coeur", 6 + (int) (pres * 2))) Texte.son(j, Sound.NOTE_BASS_DRUM, .8f, .6f);
     }
 
-    // Vrai si c'est possible maintenant ; il faudra alors attendre « tics » avant la fois suivante.
     private boolean libre(Combat.Combattant m, String quoi, int tics) {
         if (attentes.getOrDefault(m.id + quoi, 0) > this.tics) return false;
         attentes.put(m.id + quoi, this.tics + tics);
@@ -312,18 +296,17 @@ final class PropHunt extends Jeu {
 
     private static int combine(Deguisement d) { return net.minecraft.server.v1_8_R3.Block.getCombinedId(d.bloc); }
 
-    // Les cachés ne frappent qu'une fois armés.
     @Override boolean frappe(Combat.Combattant a, Combat.Combattant v) { return !cache(a) || a.joueur() != null && a.joueur().getItemInHand() != null && a.joueur().getItemInHand().getType() == Material.WOOD_SWORD; }
 
     @Override boolean clic(PlayerInteractEvent e, Combat.Combattant m) {
         e.setCancelled(true);
-        // Un clic droit sur un établi ou une enclume donne aussi un coup de bras : ce n'est pas une attaque.
+        // Un clic droit sur un établi ou une enclume donne aussi un coup de bras.
         if (e.getAction() == Action.RIGHT_CLICK_BLOCK) attentes.put(m.id + "bras", tics + 2);
         if (e.getAction() == Action.RIGHT_CLICK_BLOCK && passages.clic(e.getClickedBlock())) return true;
         if (!cache(m) || e.getAction() != Action.RIGHT_CLICK_BLOCK && e.getAction() != Action.RIGHT_CLICK_AIR) return true;
         Player j = e.getPlayer();
         Deguisement d = deguisements.get(m.id);
-        // Le serveur va lui renvoyer les cases autour de son clic, donc peut-être le bloc où il est : il n'y est plus.
+        // Le serveur va lui renvoyer les cases autour de son clic, donc le bloc où il est.
         if (d.pose != null) d.reveiller(c.presents(), 10);
         Material t = e.getItem() == null ? Material.AIR : e.getItem().getType();
         if (t == Material.RAW_FISH) {
@@ -345,8 +328,6 @@ final class PropHunt extends Jeu {
         m.setPower(0);
         f.setFireworkMeta(m);
     }
-
-    // ---------- trouvé ----------
 
     @Override boolean revient(Combat.Combattant m) { return true; }
 
@@ -374,7 +355,6 @@ final class PropHunt extends Jeu {
 
     private static void passer(Combat.Combattant m, Combat.Equipe e) { m.equipe.membres.remove(m); m.equipe = e; e.membres.add(m); }
 
-    // Parti en se cachant : il n'a pas tenu jusqu'au bout.
     @Override boolean partir(Combat.Combattant m, Player j) {
         Deguisement d = deguisements.remove(m.id);
         if (d != null) d.retirer(c.presents());
@@ -391,7 +371,7 @@ final class PropHunt extends Jeu {
         return cache(m) ? "Personne ne t'a trouvé" : "Joueurs trouvés §f" + trouvailles.getOrDefault(m.id, 0);
     }
 
-    // Ceux qu'on a trouvés n'ont pas gagné, même si les chercheurs l'emportent : ils ont leur propre camp au bilan.
+    // Ceux qu'on a trouvés ne gagnent pas avec les chercheurs.
     @Override void finir() {
         demasquer();
         for (Player j : c.presents()) { j.removePotionEffect(PotionEffectType.BLINDNESS); j.setExp(0); }
@@ -409,10 +389,8 @@ final class PropHunt extends Jeu {
 
     @Override void tempsEcoule() { c.finir(caches); }
 
-    // Pas un caché, ça le trahirait ; ni le chercheur tant qu'il attend, aveuglé, au-dessus du manoir.
+    // Suivre un caché le trahirait.
     @Override boolean suivable(Combat.Combattant m) { return !cache(m) && chasse(); }
-
-    // ---------- tableau ----------
 
     @Override List<String> lignes(Combat.Combattant m) {
         List<String> l = new ArrayList<>();

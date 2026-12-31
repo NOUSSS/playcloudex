@@ -5,8 +5,7 @@ import static com.cloudex.pvp.Chantier.B.de;
 import com.cloudex.pvp.Chantier.B;
 import org.bukkit.Material;
 
-// Morceaux d'architecture dans un repère qu'on oriente : u vers le côté, h vers le haut, v vers le fond. Les
-// escaliers se donnent par la direction où ils montent, dans ce repère.
+// Repère orienté : u vers le côté, h vers le haut, v vers le fond ; un escalier se donne par la direction où il monte.
 final class Bati {
     static final int DROITE = 0, GAUCHE = 1, FOND = 2, DEVANT = 3;
     static final int[][] SENS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
@@ -16,25 +15,19 @@ final class Bati {
 
     Bati(Chantier c, int x, int y, int z, int ux, int uz, int vx, int vz) { this.c = c; this.x = x; this.y = y; this.z = z; this.ux = ux; this.uz = uz; this.vx = vx; this.vz = vz; }
 
-    // Le camp A (-1) ou B (1) : v s'éloigne du centre de la carte, h = 0 au sol.
     static Bati camp(Chantier c, int s) { return new Bati(c, 0, Chantier.SOL, 0, 1, 0, 0, s); }
 
-    // Une façade en (x, y, z) qui regarde vers (fx, fz) : v s'enfonce derrière elle.
     static Bati face(Chantier c, int x, int y, int z, int fx, int fz) { return new Bati(c, x, y, z, fz, fx, -fx, -fz); }
 
-    // Un chemin qui part de (x, y, z) vers dir : 0 est, 1 sud, 2 ouest, 3 nord. v avance, u va à droite.
+    // dir : 0 est, 1 sud, 2 ouest, 3 nord ; v avance, u va à droite.
     static Bati route(int x, int y, int z, int dir) { int fx = dir == 0 ? 1 : dir == 2 ? -1 : 0, fz = dir == 1 ? 1 : dir == 3 ? -1 : 0; return new Bati(null, x, y, z, -fz, fx, fx, fz); }
 
-    // Le même repère, pour construire avec ce chantier.
     Bati sur(Chantier c) { return new Bati(c, x, y, z, ux, uz, vx, vz); }
 
-    // Le même repère, déplacé.
     Bati a(int u, int h, int v) { return new Bati(c, x + u * ux + v * vx, y + h, z + u * uz + v * vz, ux, uz, vx, vz); }
 
-    // Le même, retourné de gauche à droite.
     Bati miroir() { return new Bati(c, x, y, z, -ux, -uz, vx, vz); }
 
-    // Le même, u et v échangés : pour un toit dont le faîte va dans l'autre sens.
     Bati couche() { return new Bati(c, x, y, z, vx, vz, ux, uz); }
 
     int wx(int u, int v) { return x + u * ux + v * vx; }
@@ -49,7 +42,7 @@ final class Bati {
         return this;
     }
 
-    // Un escalier qui monte vers « sens » ; à l'envers, son dos plein est de ce côté-là aussi.
+    // À l'envers, le dos plein de l'escalier reste du côté « sens ».
     Bati marche(int u, int h, int v, Material m, int sens, boolean envers) {
         int dx = SENS[sens][0] * ux + SENS[sens][1] * vx, dz = SENS[sens][0] * uz + SENS[sens][1] * vz;
         return bloc(u, h, v, de(m, (dx > 0 ? 0 : dx < 0 ? 1 : dz > 0 ? 2 : 3) | (envers ? 4 : 0)));
@@ -60,22 +53,18 @@ final class Bati {
         return this;
     }
 
-    // Une corniche (ou un pied) tout autour d'un rectangle, d'un bloc vers l'extérieur.
     Bati corniche(int u0, int v0, int u1, int v1, int h, Material m, boolean envers) {
         marches(u0, v0 - 1, u1, v0 - 1, h, m, FOND, envers); marches(u0, v1 + 1, u1, v1 + 1, h, m, DEVANT, envers);
         marches(u0 - 1, v0 - 1, u0 - 1, v1 + 1, h, m, DROITE, envers); marches(u1 + 1, v0 - 1, u1 + 1, v1 + 1, h, m, GAUCHE, envers);
         return this;
     }
 
-    // Colonne d'un bloc, avec sa base et son chapiteau.
     Bati colonne(int u, int v, int h0, int h1, B fut, Material moulure) {
         for (int h = h0; h <= h1; h++) bloc(u, h, v, fut);
         if (moulure != null) { corniche(u, v, u, v, h0, moulure, false); corniche(u, v, u, v, h1, moulure, true); }
         return this;
     }
 
-    // Un mur percé d'un arc en plein cintre, de u0 à u1 (l'ouverture), qui part à « naissance » et monte
-    // jusqu'à « haut » compris ; l'arc est adouci par des marches à l'envers.
     Bati arc(int u0, int u1, int naissance, int haut, int v0, int v1, B b, Material moulure) {
         double m = (u0 + u1) / 2.0, r = (u1 - u0 + 1) / 2.0;
         for (int u = u0; u <= u1; u++) {
@@ -89,7 +78,6 @@ final class Bati {
 
     interface Mur { B en(int h, double angle); }
 
-    // Tour ronde creuse d'un seul bloc d'épaisseur : le mur choisit son bloc par hauteur et par angle (null : fenêtre).
     Bati tour(int u, int v, double r, int h0, int h1, Mur m) {
         int n = (int) Math.ceil(r);
         for (int a = -n; a <= n; a++) for (int b = -n; b <= n; b++) {
@@ -106,14 +94,12 @@ final class Bati {
         return this;
     }
 
-    // Toit pointu ; « pente » : hauteur par bloc de rayon. Un liseré au bord.
     Bati cone(int u, int v, double r, int h, double pente, B b, B liser) {
         int haut = (int) Math.round(r * pente);
         for (int i = 0; i <= haut; i++) { double ri = r * (1 - i / (double) haut) + .3; disque(u, h + i, v, Math.max(0, ri - 2.2), ri, i == 0 && liser != null ? liser : b); }
         return this;
     }
 
-    // Demi-sphère creuse à nervures, un lanternon au sommet.
     Bati dome(int u, int v, int h, double r, B b, B nervure, B lanterne, B fleche) {
         int n = (int) Math.ceil(r);
         for (int a = -n; a <= n; a++) for (int o = -n; o <= n; o++) for (int i = 0; i <= n; i++) {
@@ -126,7 +112,6 @@ final class Bati {
         return this;
     }
 
-    // Bulbe : dôme en oignon, d'un rayon r et d'une hauteur 2 r, sa flèche au bout.
     Bati bulbe(int u, int v, int h, double r, B b, B nervure, B fleche) {
         double[] profil = { .8, .98, 1.08, 1.1, 1.02, .88, .68, .48, .3, .18, .1 };
         int n = (int) Math.round(r * 2.1);
@@ -140,7 +125,6 @@ final class Bati {
         return this;
     }
 
-    // Toit à deux pans, faîte dans le sens de v : débord d'un bloc, pignons bouchés.
     Bati toit(int u0, int u1, int v0, int v1, int h, Material marche, B faite, B pignon) {
         int a = u0 - 1, b = u1 + 1, k = 0;
         for (; a < b; a++, b--, k++) {
@@ -152,7 +136,6 @@ final class Bati {
         return this;
     }
 
-    // Toit à quatre pans.
     Bati croupe(int u0, int v0, int u1, int v1, int h, Material marche, B faite, int etages) {
         for (int k = 0; k < etages && u0 + k <= u1 - k && v0 + k <= v1 - k; k++) {
             boite(u0 + k, h + k, v0 + k, u1 - k, h + k, v1 - k, faite);
@@ -161,7 +144,6 @@ final class Bati {
         return this;
     }
 
-    // Garde-corps : dalles sur des potelets.
     Bati balustrade(int u0, int v0, int u1, int v1, int h, B potelet, B dalle, B pilier) {
         int n = Math.max(Math.abs(u1 - u0), Math.abs(v1 - v0));
         for (int i = 0; i <= n; i++) {
@@ -172,7 +154,6 @@ final class Bati {
         return this;
     }
 
-    // Étendard de laine pendu contre un mur, aux couleurs du camp, un losange d'or au milieu, le bas en pointe.
     Bati etendard(int u, int v, int haut, int bas, int demi, B toile, B bord, B embleme) {
         int m = (haut + bas) / 2 + 1;
         for (int h = bas; h <= haut; h++) for (int i = -demi; i <= demi; i++) {
@@ -182,7 +163,6 @@ final class Bati {
         return this;
     }
 
-    // Cyprès : une flamme de feuilles sombres.
     Bati cypres(int u, int h, int v, int haut) {
         for (int i = 0; i < haut; i++) { double r = i < 1 ? 0 : 1.45 * Math.sin(Math.PI * Math.min(1, (i + 1.5) / haut)) ; disque(u, h + i, v, 0, r, de(Material.LEAVES, 1 | 4)); if (i < haut - 2) bloc(u, h + i, v, de(Material.LOG, 1)); }
         return bloc(u, h + haut, v, de(Material.LEAVES, 1 | 4));

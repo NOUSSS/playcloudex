@@ -24,7 +24,6 @@ const LISTES = { Joueurs: "Mae", Sauvegardes: /Lina/, Plugins: "Simple Voice Cha
 const NOMS = { bande: "La bande", survie: "Survie", pvp: "Duels", chezlina: "Chez Lina", pal: "Palpagos", palpagos: "Palpagos" };
 const PC = { width: 1280, height: 860 }, TEL = { width: 390, height: 844 };
 
-// ---------- les parcours ----------
 const arrivee = (p, texte) => p.locator("dialog[open]", { hasText: texte }).waitFor(), bouton = (p, texte) => p.locator("dialog[open]").last().getByRole("button", { name: texte, exact: true });
 const enLigne = (p) => p.locator("#etat", { hasText: "En ligne" }).waitFor();
 const PARCOURS = {
@@ -74,7 +73,6 @@ const PARCOURS = {
     await m.voir(p, "il clique sur « Héberger »");
     await bouton(p, "Installer").click(); await arrivee(p, "Installe Cloudex");
     await m.voir(p, "il installe");
-    // Installé : « Ouvrir Cloudex » le lance, et Cloudex rouvre la page, connectée.
     const lina = await m.pc("PC-DE-LINA", "Lina", hote.serveurs);
     await bouton(p, "Ouvrir Cloudex").click(); await m.appele(p, "relier/bande");
     await m.voir(p, "il revient, Cloudex s’ouvre");
@@ -157,7 +155,6 @@ const PARCOURS = {
       await m.voir(p, ou + id + ", la fiche d’un joueur", true);
     }
   },
-  // Seule partie de l'appli que le site ne montre pas : son premier accueil (app/ui, faux hôte de navigateur/).
   async "Premier lancement de Cloudex"(m) {
     for (const [ou, taille] of [["", { width: 1000, height: 760 }], ["fenêtre étroite, ", { width: 420, height: 760 }]]) {
       const p = await m.locale(taille, "?vide"); await p.locator("#btnRejoindreDes").waitFor();
@@ -171,8 +168,6 @@ const PARCOURS = {
   },
 };
 
-// ---------- ce qu'un parcours sait faire ----------
-// Tout ce qui change d'un passage à l'autre sans que le code y soit pour rien : codes tirés au sort et heures.
 const figer = () => {
   const net = (t) => t.replace(/\b[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}\b/g, "ABCD-EFGH-JKMN").replace(/\b\d{1,2}(:| ?h ?)\d{2}\b/g, "12$100").replace(/\bil y a (moins d.une|\d+) (min|s|seconde|minute)s?\b/gi, "à l’instant").replace(/\d+ s\b/g, "0 s");
   window.__avant = [];
@@ -195,15 +190,14 @@ async function jouer(depot, nom, sortie, images) {
   const pages = [];
   let locale = null, derniere = null;
   const m = {
-    // Un PC et ses serveurs : créés (« ids »), ou ceux d'un autre (déjà là).
     async pc(nomPc, pseudo, ids, jeu = "minecraft") {
       const pc = new FauxPc(cloud, nomPc, pseudo, typeof ids[0] === "string");
       for (const id of ids) pc.serveurs.push(typeof id !== "string" ? id : { jeu, ...await cloud.admin("/admin/serveur", { id, nom: NOMS[id], jeu: jeu === "minecraft" ? undefined : jeu, genre: id === "pvp" ? "pvp" : undefined, nouveau: true, adresses: { [jeu === "minecraft" ? "java" : jeu]: id + ".potes.dedyn.io" } }) });
       await pc.relier();
       return pc;
     },
-    // Une page. « monde » : les stats, la carte et les fiches de faux-site.mjs, car aucun vrai monde n'est envoyé ici.
-    // « horloge » : celle de Playwright, pour passer d'un coup les 25 s où Cloudex ne répond pas. « contexte » : le même navigateur.
+    // « monde » : stats, carte et fiches de faux-site.mjs. « horloge » : celle de Playwright, pour passer d'un coup les 25 s
+    // où Cloudex ne répond pas. « contexte » : le même navigateur.
     async ouvrir(taille, chemin, { monde, fenetre, horloge, contexte, origine = SITE } = {}) {
       const tel = taille === TEL, c = contexte || await nav.newContext({ ignoreHTTPSErrors: true, viewport: taille, ...(FIREFOX ? {} : { isMobile: tel }), hasTouch: tel, locale: "fr-FR", timezoneId: "Europe/Paris", reducedMotion: "reduce" });
       if (!contexte) {
@@ -223,7 +217,6 @@ async function jouer(depot, nom, sortie, images) {
       await p.goto(origine + chemin); await attendre(p);
       return p;
     },
-    // La page a demandé à Windows d'ouvrir Cloudex : « cloudex://<quoi> ».
     async appele(p, quoi) { if (!await jusqua(() => p.appels.some((u) => u.startsWith("cloudex://" + quoi)))) throw new Error("la page n'a pas appelé cloudex://" + quoi + ", mais : " + p.appels.join(", ")); },
     async connecte(taille, pc, contexte, horloge) { const p = await m.ouvrir(taille, "/entrer#" + await pc.ticket() + "/" + pc.serveurs[0].id, { contexte, horloge }); await p.locator(".pl-pages button").nth(3).waitFor(); return p; },
     async locale(taille, requete) {
@@ -236,7 +229,6 @@ async function jouer(depot, nom, sortie, images) {
       await p.waitForFunction(() => [...document.querySelectorAll(".ap-poste button")].some((b) => b.offsetWidth && /Héberger/.test(b.textContent) && performance.now() - b.depuis >= 600));
       await p.locator(".ap-poste button:visible", { hasText: "Héberger" }).click();
     },
-    // L'écran, ce qu'une machine voit d'anormal dedans, et son image.
     async voir(p, titre, entiere) {
       fait = titre; derniere = p; await attendre(p);
       const vu = await p.evaluate(() => ({ texte: document.body.innerText, deborde: document.documentElement.scrollWidth - document.documentElement.clientWidth }));
@@ -251,7 +243,6 @@ async function jouer(depot, nom, sortie, images) {
       ecrans.push(titre); mots.push(texte);   // une fois l'image écrite : parcours-images.mjs la relit
       await p.evaluate(defiger);
     },
-    // Toutes les pages du menu, telles qu'elles sont là.
     async menu(p, prefixe = "", attendu = {}) {
       await p.locator(".pl-pages button").nth(1).waitFor(); await attendre(p);
       const noms = await p.locator(".pl-pages button:not(.pl-plus), .pl-suite button").allTextContents(), tel = p.viewportSize().width < 760;
@@ -264,7 +255,6 @@ async function jouer(depot, nom, sortie, images) {
       }
       await p.locator(".pl-pages button").first().click();
     },
-    // « Mon compte », puis chacune de ses lignes.
     async monCompte(p) {
       const ouvrir = async () => { const b = p.locator(".pl-compte"); if (!(await b.isVisible())) await p.locator("#mesServeursBouton, [popovertarget=mesServeursListe], [aria-controls=mesServeursListe]").first().click(); await b.click(); await p.locator("dialog[open]").waitFor(); };
       const lignes = p.locator("dialog[open] .po-lignes button"), fermer = async () => { for (let i = 0; i < 4 && await p.locator("dialog[open]").count(); i++) { await p.keyboard.press("Escape"); await attendre(p); } };
@@ -287,7 +277,6 @@ async function jouer(depot, nom, sortie, images) {
   return { ecrans, mots, erreurs };
 }
 
-// Images de dehors (wiki, têtes, paldb) : demandées une fois puis gardées, seulement quand on regarde les écrans.
 async function dehors(url, cache) {
   const R = createRequire(import.meta.url)("miniflare").Response, absent = () => new R("", { status: 404 });
   if (!cache || !/^https:\/\/(minecraft\.wiki|cdn\.paldb\.cc|mc-heads\.net|assets\.mcasset\.cloud|cdn\.modrinth\.com)\//.test(url)) return absent();
@@ -295,7 +284,7 @@ async function dehors(url, cache) {
   if (!existsSync(f + ".type")) {
     mkdirSync(cache, { recursive: true });
     const r = await fetch(url, { headers: { "user-agent": "essai de pages" }, signal: AbortSignal.timeout(8000) }).catch(() => null);
-    if (!r) return absent();   // coupure : redemandée la prochaine fois
+    if (!r) return absent();
     const bon = r.ok, prov = f + "." + process.pid + Math.random();
     writeFileSync(prov, bon ? Buffer.from(await r.arrayBuffer()) : ""); renameSync(prov, f);
     writeFileSync(prov, bon ? r.headers.get("content-type") || "image/png" : ""); renameSync(prov, f + ".type");
@@ -304,7 +293,6 @@ async function dehors(url, cache) {
   return type ? new R(readFileSync(f), { headers: { "content-type": type } }) : absent();
 }
 
-// ---------- un parcours par processus ----------
 if (process.send) {
   // Trois fois le plus long : bloqué, il échoue ici au lieu de retenir la CI.
   setTimeout(() => process.send({ ecrans: [], mots: [], erreurs: ["pas fini en 60 s, arrivé à « " + fait + " »"] }, () => process.exit(1)), 60000);
@@ -322,7 +310,7 @@ if (process.send) {
     execFileSync("sh", ["-c", 'git -C "$1" archive "$2" app/src app/ui site | tar -x -C "$3"', "sh", depot, base, copie], { maxBuffer: 1 << 28 });
     cotes.push(["avant", copie]);
   }
-  const brouillon = mkdtempSync(join(tmpdir(), "parcours-"));   // miniflare y laisse 2 Mo par passage
+  const brouillon = mkdtempSync(join(tmpdir(), "parcours-"));
   if (garder) rmSync(join(sortie, "ecrans"), { recursive: true, force: true });
   const file = noms.flatMap((nom) => cotes.map(([cote, d]) => ({ nom, cote, depot: d, images: garder && join(tmpdir(), "parcours-images"), sortie: garder && join(sortie, "ecrans", nom, cote) }))), rendus = {};
   // Deux par cœur : un parcours attend plus qu'il ne calcule.

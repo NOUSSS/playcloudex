@@ -52,7 +52,6 @@ if (-not (Test-Path $fichierCode)) {
 $code = (Get-Content $fichierCode -Raw).Trim()
 if ($code.Length -lt 8) { throw "Code d'invitation trop court dans $fichierCode (8 caractères au moins)." }
 
-# Bucket et zip.
 $seaux = (Verifier (Cf "$api/r2/buckets") 'Liste des buckets').result.buckets | ForEach-Object { $_.name }
 if ($seaux -notcontains $seau) { Verifier (Json POST "$api/r2/buckets" @{ name = $seau }) "Bucket $seau" | Out-Null }
 if (-not $SansZip) {
@@ -61,7 +60,6 @@ if (-not $SansZip) {
     Verifier (Cf -X PUT "$api/r2/buckets/$seau/objects/Cloudex.zip" -H 'Content-Type: application/zip' --data-binary "@$zip") 'Cloudex.zip' | Out-Null
 }
 
-# L'adresse du Worker des serveurs, pour /api/cloud.
 $sous = (Verifier (Cf "$api/workers/subdomain") 'Nom workers.dev').result.subdomain
 
 $meta = [ordered]@{
@@ -74,13 +72,10 @@ $meta = [ordered]@{
         @{ type = 'plain_text'; name = 'SITE'; text = $reglages.site },
         @{ type = 'plain_text'; name = 'DOMAINE'; text = $reglages.domaine },
         @{ type = 'plain_text'; name = 'CLOUD'; text = "https://$($reglages.worker).$sous.workers.dev" },
-        # Facultatif : serveur montré en exemple sur la landing (« Voir une vraie page »).
         @{ type = 'plain_text'; name = 'EXEMPLE'; text = [string]$reglages.exemple },
         @{ type = 'ratelimit'; name = 'LIMITE'; namespace_id = '1092'; simple = @{ limit = 10; period = 60 } },
-        # Page de chaque serveur (/<id>) : routes publiques du Worker des serveurs, en lecture seule.
         @{ type = 'service'; name = 'JEU'; service = $reglages.worker; environment = 'production' },
         @{ type = 'ratelimit'; name = 'LIMITE_TABLEAU'; namespace_id = '1093'; simple = @{ limit = 120; period = 60 } },
-        # Images relayées pas encore en cache (pals, objets, carte de Palpagos, blocs) : à part des données.
         @{ type = 'ratelimit'; name = 'LIMITE_IMAGES'; namespace_id = '1095'; simple = @{ limit = 1200; period = 60 } }
     )
     # CLE_SITE n'est écrite nulle part sur ce PC : sans cette ligne, l'envoi l'effacerait chez Cloudflare.
@@ -120,8 +115,7 @@ try {
 Verifier (Json POST "$api/workers/scripts/$nom/subdomain" @{ enabled = $false; previews_enabled = $false }) 'Adresse workers.dev coupée' | Out-Null
 Verifier (Json PUT "$api/workers/domains" @{ environment = 'production'; hostname = $domaine; service = $nom; zone_id = $zone }) "Domaine $domaine" | Out-Null
 
-# Après l'envoi : ce que worker.js lit dans son environnement est bien là. Une liaison absente ne
-# fait pas d'erreur (le Worker s'en passe en silence) : on le dit ici.
+# Une liaison absente ne fait pas d'erreur : le Worker s'en passe en silence.
 try {
     $liaisons = (Verifier (Cf "$api/workers/scripts/$nom/settings") 'Liaisons').result.bindings | ForEach-Object { $_.name }
     foreach ($attendue in @('SEAU', 'CODE_INVITATION', 'LIMITE', 'JEU', 'LIMITE_TABLEAU', 'LIMITE_IMAGES', 'CLE_SITE', 'SITE', 'DOMAINE', 'CLOUD')) {

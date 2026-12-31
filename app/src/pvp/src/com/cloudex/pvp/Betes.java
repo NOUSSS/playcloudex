@@ -6,7 +6,7 @@ import static com.cloudex.pvp.Decors.*;
 import com.cloudex.pvp.Chantier.B;
 import org.bukkit.Material;
 
-// Les bêtes et monuments géants autour des cartes. Origine : au milieu, à la base ; (dx, dz) : là où ils regardent.
+// Origine (x, y, z) : au milieu, à la base ; (dx, dz) : là où la bête regarde.
 final class Betes {
     interface Bete { void poser(Chantier c, int x, int y, int z, int dx, int dz); }
 
@@ -24,11 +24,9 @@ final class Betes {
         CRANE_NOIR = (c, x, y, z, dx, dz) -> Horizon.crane(c, x, y, z, dx, dz, .9, BRIQUE_NETHER, argile(14), OBSIDIENNE, laine(14)),
         CRANE_OCRE = (c, x, y, z, dx, dz) -> Horizon.crane(c, x, y, z, dx, dz, .9, GRES_LISSE, GRES, argile(4), argile(14));
 
-    // Ailes levées, plumes en éventail, longue traîne.
     private static void phenix(Chantier c, int x, int y, int z, int dx, int dz, B corps, B milieu, B bout, B sombre) {
         Sculpture t = new Sculpture(c, x, y, z, dx, 0, dz);
         for (int g = -1; g <= 1; g += 2) {
-            // L'os de l'aile, puis trois rangs de plumes.
             double[][] os = { { 0, g * 4, 32 }, { -3, g * 13, 42 }, { -4, g * 21, 46 }, { -5, g * 27, 55 } };
             for (int k = 0; k <= 15; k++) {
                 double q = k / 15.0 * 3; int i = (int) Math.min(2, q); double e = q - i, s = os[i][1] + (os[i + 1][1] - os[i][1]) * e, u = os[i][2] + (os[i + 1][2] - os[i][2]) * e, f = os[i][0] + (os[i + 1][0] - os[i][0]) * e;
@@ -39,7 +37,6 @@ final class Betes {
             t.corne(2.8, 1.4, sombre, os[0], os[1], os[2], os[3]);
             t.corne(1.3, .8, bout, new double[] { 1, g * 2.6, 18 }, new double[] { 3, g * 3, 11 }).corne(.9, .5, OR, new double[] { 3, g * 3, 11 }, new double[] { 7, g * 5, 8 }).corne(.9, .5, OR, new double[] { 3, g * 3, 11 }, new double[] { 7, g * 1.5, 8 });
         }
-        // La traîne, avec ses yeux.
         for (int k = -3; k <= 3; k++) {
             double l = 1 - Math.abs(k) * .13;
             t.corne(1.9, .9, k % 2 == 0 ? milieu : corps, new double[] { -4, k * .8, 20 }, new double[] { -9, k * 2.2, 12 }, new double[] { -12, k * 4, 12 - 14 * l }, new double[] { -9, k * 5.4, 12 - 24 * l });
@@ -52,7 +49,6 @@ final class Betes {
         for (int k = 0; k < 5; k++) t.corne(1.1, .6, k % 2 == 0 ? bout : milieu, new double[] { 5 - k * 1.6, 0, 49 }, new double[] { 1 - k * 2.4, (k % 2 - .5) * 2, 55 - k * .6 }, new double[] { -4 - k * 2.4, (k % 2 - .5) * 4, 57 - k * 2.4 });
     }
 
-    // Assis, neuf queues en éventail derrière lui.
     private static void renard(Chantier c, int x, int y, int z, int dx, int dz, B poil, B ombre, B marque) {
         Sculpture t = new Sculpture(c, x, y, z, dx, 0, dz);
         boolean blanc = poil.equals(BLANC); B clair = blanc ? QUARTZ : laine(0), pointe = blanc ? marque : laine(0);
@@ -66,7 +62,6 @@ final class Betes {
             t.boule(1, g * 7, 5, 7, 3.6, 5.4, poil).boule(6.5, g * 7.4, 1.4, 4, 2.6, 1.8, clair);
             t.fuseau(6, g * 3.4, 17, 8, g * 3.4, 3, 2.7, 2, poil).boule(9, g * 3.4, 1.4, 3, 2.3, 1.8, clair);
         }
-        // La tête : large, museau fin, grandes oreilles.
         t.boule(5, 0, 31, 7, 8, 6.6, poil);
         for (int g = -1; g <= 1; g += 2) {
             t.boule(8, g * 4.6, 28.6, 4, 3.6, 3.2, clair).corne(1.4, .5, clair, new double[] { 5, g * 7, 29 }, new double[] { 2, g * 11, 27 });
@@ -75,12 +70,10 @@ final class Betes {
             for (int k = 0; k < 2; k++) t.fuseau(9.6, g * 6, 30 - k * 2, 7, g * 8, 30.6 - k * 2.4, .8, .5, marque);
         }
         t.fuseau(9, 0, 29.6, 17, 0, 28, 3.6, 1.7, poil).fuseau(10, 0, 28, 16, 0, 26.8, 3, 1.4, clair).boule(18, 0, 28.8, 1.2, 1.3, 1, NOIR).fuseau(10.6, 0, 34, 9, 0, 37, 1.3, .9, marque);
-        // Collier de corde et grelot.
         for (int k = 0; k < 24; k++) { double a = k * Math.PI / 12; t.boule(3 + Math.cos(a) * 6.6, Math.sin(a) * 6.8, 24.5 - Math.cos(a) * 1.6, 1.4, 1.4, 1.3, k % 2 == 0 ? laine(14) : OR); }
         t.boule(10.4, 0, 21, 2, 2.2, 2.2, OR);
     }
 
-    // Elle sort de l'eau d'un bond, vue de profil depuis la carte.
     private static void baleine(Chantier c, int x, int y, int z, int vx, int vz) {
         int dx = vz, dz = -vx;
         double[][] p = new double[6][]; double[][] q = { { -13, 6 }, { -11, 22 }, { -4, 36 }, { 6, 45 }, { 16, 48 }, { 25, 46 } };
@@ -92,20 +85,17 @@ final class Betes {
         int n = r.length;
         Sculpture h = r[(int) (n * .84)], m = r[(int) (n * .62)], e = r[2];
         for (int g = -1; g <= 1; g += 2) {
-            // Bouche, œil, nageoires, queue.
             h.forme(6, g * 8, -2, 16, (f, s, u) -> Math.abs(u + 2.2 - f * .12) < .8 && Math.hypot(s, u) > 8.4 && s * h.k > -99 && Math.abs(f) < 15 && !vide(c, h, f, s, u) ? NOIR : null);
             h.boule(-3, g * 10, .8, 2.2, 1.4, 1.8, BLANC).boule(-2.6, g * 10.8, .8, 1.2, 1.1, 1.2, NOIR);
             for (int k = 0; k < 7; k++) m.fuseau(2 - k * .9, g * 9, -4, -5 - k * 1.7, g * (22 - k * .9), -10 + k * .4, 1.8, .9, k < 5 ? dos2 : laine(3));
             for (int k = 0; k < 6; k++) e.fuseau(3 - k * .5, 0, 0, -6 + k * 1.2, g * (12 - k), 1, 1.8, .8, k < 4 ? dos2 : laine(3));
         }
-        // Le souffle, et l'écume au pied.
         for (int k = 0; k < 9; k++) { double a = k * 2 * Math.PI / 9; h.corne(1.1, .6, k % 2 == 0 ? verre(3) : verre(0), new double[] { 0, 0, 9 }, new double[] { Math.cos(a) * 1.5, Math.sin(a) * 1.5, 17 }, new double[] { Math.cos(a) * 6, Math.sin(a) * 6, 21 }, new double[] { Math.cos(a) * 9, Math.sin(a) * 9, 17 }); }
         for (int k = 0; k < 26; k++) { double a = k * 2.4, d = 5 + k % 5 * 2.6; c.boule((int) Math.round(x - dx * 13 + Math.cos(a) * d), y + 4 + k % 3, (int) Math.round(z - dz * 13 + Math.sin(a) * d), 2.6, 1.8 + k % 4, 2.6, k % 3 == 0 ? verre(3) : k % 3 == 1 ? laine(0) : laine(3), .3); }
     }
 
     private static boolean vide(Chantier c, Sculpture t, double f, double s, double u) { return c.vide((int) Math.round(t.x + t.f[0] * f + t.s[0] * s + t.u[0] * u), (int) Math.round(t.y + t.f[1] * f + t.s[1] * s + t.u[1] * u), (int) Math.round(t.z + t.f[2] * f + t.s[2] * s + t.u[2] * u)); }
 
-    // Une tête en ogive, deux yeux, huit bras qui se dressent.
     private static void kraken(Chantier c, int x, int y, int z, int dx, int dz) {
         Sculpture t = new Sculpture(c, x, y + 16, z, dx, 0, dz, 1.1);
         B peau = argile(14), tache = laine(14), clair = laine(6), ventouse = CROC;
@@ -123,7 +113,6 @@ final class Betes {
         for (int g = -1; g <= 1; g += 2) t.boule(7.6, g * 6, 13, 3, 3.4, 3.4, laine(4)).boule(9.8, g * 6.3, 13, 1.4, 1, 2.6, NOIR).corne(1.6, 1, tache, new double[] { 10, g * 2, 15.4 }, new double[] { 8, g * 9, 18.6 }).corne(2.4, .7, tache, new double[] { -4, g * 8, 30 }, new double[] { -7, g * 14, 33 });
     }
 
-    // Une tortue des mers qui porte son île : écailles, nageoires, un bosquet sur le dos.
     private static void tortue(Chantier c, int x, int y, int z, int dx, int dz) {
         Sculpture t = new Sculpture(c, x, y + 26, z, dx, .12, dz);
         B peau = de(Material.PRISMARINE), peau2 = de(Material.PRISMARINE, 1), plaque = argile(13), bord = argile(12), ventre = GRES_LISSE;
@@ -139,7 +128,6 @@ final class Betes {
             double d = Sculpture.carre(f / 20) + Sculpture.carre(s / 17.5) + Sculpture.carre(u / 12);
             if (u < -1 || d > 1) return null;
             if (u < 1.2) return bord;
-            // Grandes plaques à six côtés.
             double a = f / 7, b = s / 6.2, q = Math.floor(b + .5), w = a + (Math.floorMod((int) q, 2) * .5), e = Math.abs(w - Math.floor(w + .5)), o = Math.abs(b - q);
             return Math.max(e, o) > .41 ? bord : Math.max(e, o) > .3 ? plaque : c.alea((int) f + 40, (int) s) < .2 ? de(Material.MOSSY_COBBLESTONE) : argile(5);
         });
@@ -149,20 +137,16 @@ final class Betes {
         for (int[] a : new int[][] { { 0, 0, 9 }, { -4, 4, 6 }, { 4, -4, 7 } }) c.chene(x + a[0], h_(c, x + a[0], z + a[1], y) + 1, z + a[1], a[2], Material.LOG, 0, Material.LEAVES, 0);
     }
 
-    // Le premier bloc plein en descendant.
     private static int h_(Chantier c, int x, int z, int y) { int h = y + 45; while (h > y && c.vide(x, h, z)) h--; return h; }
 
-    // Trois lames géantes fichées dans la roche.
     private static void epees(Chantier c, int x, int y, int z, int dx, int dz) {
         B acier = de(Material.IRON_BLOCK), fil = laine(8);
         double[][] l = { { 0, 0, 1.15, 0, .08 }, { -5, -14, .85, -.3, -.1 }, { -4, 14, .9, .28, 0 } };
         B[][] m = { { laine(14), OR }, { laine(11), CHENE_NOIR }, { laine(15), laine(0) } };
         for (int i = 0; i < 3; i++) {
             double[] e = l[i]; B tresse = m[i][0], garde = m[i][1];
-            // L'axe f va de la pointe vers la poignée.
             double sx = -dz, sz = dx;
             Sculpture t = new Sculpture(c, x + dx * e[0] + sx * e[1], y - 4, z + dz * e[0] + sz * e[1], sx * e[3] + dx * e[4], 1, sz * e[3] + dz * e[4], e[2]);
-            // Le plat de la lame fait face à la carte : on projette sur le côté de la carte.
             t.forme(20, 0, 0, 24, (f, s, u) -> { double[] q = plat(t, s, u, sx, sz); double w = f < 0 ? 0 : 3.6; if (f < 0 || f > 41 || Math.abs(q[0]) > w || Math.abs(q[1]) > 1.1) return null; return Math.abs(q[0]) > w - 1 ? fil : Math.abs(q[0]) < .8 && f > 8 ? garde : acier; });
             t.forme(42, 0, 0, 11, (f, s, u) -> { double[] q = plat(t, s, u, sx, sz); return Math.abs(f - 42 - Math.abs(q[0]) * .15) < 1.4 && Math.abs(q[0]) < 9 && Math.abs(q[1]) < 1.9 ? garde : null; });
             for (int k = 0; k < 13; k++) t.fuseau(43 + k, 0, 0, 44 + k, 0, 0, 1.7, 1.7, k % 4 < 2 ? tresse : garde);

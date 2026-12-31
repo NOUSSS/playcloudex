@@ -14,8 +14,8 @@ import net.minecraft.server.v1_8_R3.PacketPlayOutNamedEntitySpawn;
 import org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 
-// Le serveur ne montre jamais un spectateur à qui joue encore : on leur en envoie une copie. Leur jeu n'en
-// dessine que la tête, à demi transparente, si les deux sont de la même équipe (Affichage.couleur).
+// Le serveur ne montre jamais un spectateur à qui joue encore : on leur envoie une copie, dont leur jeu ne dessine que
+// la tête, à demi transparente, si les deux sont de la même équipe (Affichage.couleur).
 final class Fantomes {
     static final double LOIN = 48;
 
@@ -30,7 +30,6 @@ final class Fantomes {
 
     static EntityTrackerEntry suivi(EntityPlayer e) { EntityTracker t = e.u().getTracker(); return t.trackedEntities.get(e.getId()); }
 
-    // Il vient de passer spectateur : les coureurs oublient son vrai corps, les autres fantômes et lui se voient tout de suite.
     void devenir(Player j, Iterable<Player> autres) {
         cacher(j);
         EntityPlayer e = nms(j);
@@ -47,7 +46,7 @@ final class Fantomes {
         Map<UUID, Copie> l = vus.computeIfAbsent(coureur.getUniqueId(), k -> new HashMap<>());
         Copie q = l.get(fantome.getUniqueId());
         EntityPlayer v = nms(coureur), e = nms(fantome);
-        // Trop loin, ou dans les yeux de quelqu'un (Camera) : sa tête y boucherait la vue.
+        // Dans les yeux de quelqu'un (Camera), sa tête boucherait la vue.
         if (dedans || e.world != v.world || Math.abs(e.locX - v.locX) > LOIN || Math.abs(e.locY - v.locY) > LOIN || Math.abs(e.locZ - v.locZ) > LOIN) { if (q != null) oublier(coureur, fantome.getUniqueId()); return; }
         try {
             if (q == null) {
@@ -55,7 +54,7 @@ final class Fantomes {
                 var p = new PacketPlayOutNamedEntitySpawn(e);
                 Cadavre.champ(p, "a").setInt(p, q.id);
                 DataWatcher w = new DataWatcher(null);
-                for (var o : e.getDataWatcher().c()) w.a(o.a(), o.a() == 0 ? (Object) (byte) 0x20 : o.b());   // 0x20 : invisible, et rien d'autre
+                for (var o : e.getDataWatcher().c()) w.a(o.a(), o.a() == 0 ? (Object) (byte) 0x20 : o.b());   // 0x20 : invisible
                 Cadavre.champ(p, "i").set(p, w);
                 v.playerConnection.sendPacket(p);
             } else if (q.x == e.locX && q.y == e.locY && q.z == e.locZ && q.yaw == e.yaw && q.pitch == e.pitch) return;
@@ -74,10 +73,8 @@ final class Fantomes {
         if (q != null) nms(coureur).playerConnection.sendPacket(new PacketPlayOutEntityDestroy(q.id));
     }
 
-    // Ce fantôme s'en va : plus personne n'en voit la copie.
     void partir(UUID fantome) { for (UUID u : vus.keySet()) { Player j = org.bukkit.Bukkit.getPlayer(u); if (j != null) oublier(j, fantome); } }
 
-    // Ce joueur ne voit plus aucune copie.
     void cacher(Player j) { Map<UUID, Copie> l = vus.get(j.getUniqueId()); if (l != null) for (UUID u : new java.util.ArrayList<>(l.keySet())) oublier(j, u); vus.remove(j.getUniqueId()); }
 
     void fermer() { for (UUID u : new java.util.ArrayList<>(vus.keySet())) { Player j = org.bukkit.Bukkit.getPlayer(u); if (j != null) cacher(j); } vus.clear(); }

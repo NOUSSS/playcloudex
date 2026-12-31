@@ -25,25 +25,21 @@ import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.EulerAngle;
 import org.bukkit.util.Vector;
 
-// Le Murder Mystery d'Hypixel, en classique. Dix lingots donnent un arc et une flèche ; tirer sur un innocent
-// fait mourir aussi le tireur ; l'arc du détective se reprend. Au bout du temps, les innocents gagnent.
-// Chacun est seul dans son équipe, pour que rien ne trahisse les rôles : les camps ne sont faits qu'à la fin
-// (gagner).
+// Chacun est seul dans son équipe jusqu'à la fin (gagner) : un camp trahirait les rôles.
 final class Murder extends Jeu {
-    // Les réglages du mode, en tics (20 par seconde).
-    static final int DUREE = 300 * 20, ARMES = 10 * 20;       // la partie ; ce qu'attendent les armes
-    static final int TRAQUE = 30 * 20;                         // la fin, où le meurtrier voit le plus proche
-    static final int LINGOTS = 10, OR_DEPART = 60;   // or au départ : pour cent de Cachette.or
-    static final int FLECHE = 5 * 20;                          // l'arc du détective se recharge
-    static final int CHARGE = 20, REPOS = 5 * 20;              // couteau : l'armer, puis attendre avant de le relancer
-    static final double VITESSE = 1.1;                         // blocs par tic du couteau
-    static final int ARME = 1, ARC = 2, BOUSSOLE = 4, OR = 8, CARQUOIS = 9;   // les cases
+    static final int DUREE = 300 * 20, ARMES = 10 * 20;
+    static final int TRAQUE = 30 * 20;
+    static final int LINGOTS = 10, OR_DEPART = 60;
+    static final int FLECHE = 5 * 20;
+    static final int CHARGE = 20, REPOS = 5 * 20;
+    static final double VITESSE = 1.1;
+    static final int ARME = 1, ARC = 2, BOUSSOLE = 4, OR = 8, CARQUOIS = 9;
 
     static final class Role {
         boolean meurtrier, detective;       // détective : celui qui a l'arc qui se recharge, le premier ou un autre
-        boolean origine;                    // le détective du début
+        boolean origine;
         int or, recharge = -1, charge, repos;
-        boolean arme;                       // il tient bien le clic droit
+        boolean arme;
     }
 
     private static final class Lame { Location l; Vector v; ArmorStand a; int vie; Combat.Combattant auteur; }
@@ -56,9 +52,9 @@ final class Murder extends Jeu {
     final List<Lame> lames = new ArrayList<>();
     final Corps corps = new Corps();
     final Passages passages = new Passages(c);
-    Item arc;                                // l'arc du détective, par terre
+    Item arc;
     int tics;
-    private Combat.Combattant tueur;         // le meurtrier
+    private Combat.Combattant tueur;
 
     Murder(Combat c) { super(c); }
 
@@ -68,13 +64,10 @@ final class Murder extends Jeu {
 
     List<Combat.Combattant> innocents() { return c.combattants.values().stream().filter(m -> m != tueur && m.present && m.vivant).toList(); }
 
-    // ---------- départ ----------
-
     static ItemStack couteau() { return Texte.nomme(Texte.incassable(new ItemStack(Material.IRON_SWORD)), "§cCouteau", "§7Clic droit maintenu : le lancer"); }
 
     static boolean tientCouteau(Player j) { return j.getItemInHand() != null && j.getItemInHand().getType() == Material.IRON_SWORD; }
 
-    // Au hasard dans la maison, loin les uns des autres.
     @Override Location depart(Combat.Combattant m) {
         Location mieux = null;
         double loin = -1;
@@ -89,7 +82,6 @@ final class Murder extends Jeu {
         return mieux;
     }
 
-    // Vers là où la vue porte le plus loin, pas le nez contre un mur.
     float degage(Location l) {
         int mieux = 0, loin = -1;
         for (int k = 0, d0 = c.pvp.hasard.nextInt(8); k < 8; k++) {
@@ -101,7 +93,6 @@ final class Murder extends Jeu {
         return mieux;
     }
 
-    // Une case où l'on marche, au sol d'un étage ; dehors, une fois sur cinq si c'est permis.
     Location lieu(boolean dehors) {
         Cachette k = c.terrain.carte.cachette;
         boolean jardin = dehors && k.jardin() && c.pvp.hasard.nextInt(5) == 0;
@@ -146,8 +137,6 @@ final class Murder extends Jeu {
         i.setPickupDelay(0);
     }
 
-    // ---------- pendant la partie ----------
-
     @Override void tic() {
         tics++;
         passages.tic();
@@ -185,7 +174,6 @@ final class Murder extends Jeu {
         if (!j.getInventory().contains(Material.ARROW)) j.getInventory().setItem(CARQUOIS, new ItemStack(Material.ARROW));
     }
 
-    // L'arc du détective retrouve sa flèche ; celui payé en or s'en va avec la sienne.
     void arc(Player j, Role r) {
         boolean fleche = j.getInventory().contains(Material.ARROW);
         if (!r.detective) { retirerArc(j, fleche); return; }
@@ -201,8 +189,7 @@ final class Murder extends Jeu {
         retirerArc(j, j.getInventory().contains(Material.ARROW));
         if (r.repos > 0) { r.repos--; j.setExp(r.repos == 0 ? 0 : 1 - r.repos / (float) REPOS); }
         if (r.charge == 0) return;
-        // Il faut garder le clic droit : le jeu montre alors l'épée levée. Relâché trop tôt, ou sur un meuble (le jeu
-        // croit s'en servir et ne la lève pas), rien ne part.
+        // Clic droit tenu : l'épée levée. Sur un meuble, le jeu croit s'en servir et ne la lève pas.
         boolean leve = j.isBlocking();
         if (leve) r.arme = true;
         if (!tientCouteau(j) || !leve && (r.arme || r.charge > 4)) { r.charge = 0; j.setExp(0); j.removePotionEffect(PotionEffectType.SLOW); return; }
@@ -213,7 +200,6 @@ final class Murder extends Jeu {
         lancer(m, j);
     }
 
-    // Le même objet que la boussole des innocents (l'arc par terre) et celle du meurtrier (le plus proche, à la fin).
     void traquer() {
         List<Combat.Combattant> l = innocents();
         boolean fin = DUREE - tics <= TRAQUE || l.size() == 1;
@@ -236,8 +222,6 @@ final class Murder extends Jeu {
             }
         }
     }
-
-    // ---------- l'or et l'arc par terre ----------
 
     @Override void ramasser(PlayerPickupItemEvent e, Combat.Combattant m) {
         e.setCancelled(true);
@@ -282,8 +266,6 @@ final class Murder extends Jeu {
             return;
         }
     }
-
-    // ---------- le couteau ----------
 
     @Override boolean clic(PlayerInteractEvent e, Combat.Combattant m) {
         boolean bloc = e.getAction() == Action.RIGHT_CLICK_BLOCK;
@@ -338,9 +320,6 @@ final class Murder extends Jeu {
 
     private void poser(Lame l) { l.a.remove(); lames.remove(l); }
 
-    // ---------- morts ----------
-
-    // Rien ne blesse, tout tue : seulement le couteau et les flèches.
     @Override boolean degats(EntityDamageEvent e, Combat.Combattant m, Combat.Combattant x) {
         e.setCancelled(true);
         if (x == null || x == m || !(e instanceof EntityDamageByEntityEvent d) || role(x) == null) return true;
@@ -362,7 +341,6 @@ final class Murder extends Jeu {
         c.mourir(m, j, false);
     }
 
-    // Une mort ne s'annonce pas : on trouve le corps, ou on voit le compte baisser.
     @Override boolean eliminer(Combat.Combattant m, Player j) {
         Location l = j.getLocation();
         corps.poser(j, c.presents());
@@ -383,7 +361,6 @@ final class Murder extends Jeu {
         if (tueur.present && tueur.vivant) tomberArc(l);
     }
 
-    // Avant que les rôles soient tirés, les règles communes suffisent.
     @Override boolean partir(Combat.Combattant m, Player j) {
         if (role(m) == null) return false;
         lacher(m, j.getLocation());
@@ -415,8 +392,6 @@ final class Murder extends Jeu {
     @Override void tempsEcoule() { gagner(true); }
 
     @Override void fermer() { corps.retirer(); }
-
-    // ---------- tableau ----------
 
     @Override List<String> lignes(Combat.Combattant m) {
         List<String> l = new ArrayList<>();

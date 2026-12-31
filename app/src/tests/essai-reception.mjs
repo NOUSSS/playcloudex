@@ -8,7 +8,6 @@ import path from "node:path";
 import zlib from "node:zlib";
 
 const [port, dossier] = process.argv.slice(2);
-// Relu à chaque requête : l'essai change la liste entre deux étapes.
 const lents = () => new Set(fs.existsSync(path.join(dossier, "lents.txt")) ? fs.readFileSync(path.join(dossier, "lents.txt"), "utf8").split(/\s+/).filter(Boolean) : []);
 http.createServer((req, res) => {
   const publiee = path.join(dossier, "publiee.json");

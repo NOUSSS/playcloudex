@@ -1,23 +1,8 @@
-// Une partie Palworld en coop devient le monde d'un serveur dédié : l'hôte y garde personnage, pals, guilde
-// et constructions.
-//
-// En coop, l'hôte est le joueur 000…001. Un serveur dédié tire l'identifiant de chacun de son compte Steam
-// (uidSteam) et ne le reconnaîtrait pas : on remplace l'ancien par le nouveau partout où le jeu l'écrit, et
-// seulement là.
-//
-// Tout se fait sur place dans une copie : un identifiant fait 16 octets, aucune taille ne change, et ce que
-// ce code ne connaît pas est repris octet pour octet. Dans le doute, une erreur : pas de monde à moitié
-// converti.
-//
-// Tourne dans la vue de l'appli (ConversionCoop, Palworld.cs) et dans Node (tests/banc-coop.mjs).
-// Décompresseur : ooz.wasm (GPL-3.0, voir worker/palworld.js) ; on réécrit en « PlZ », que le jeu relit et
-// remplace à sa première sauvegarde.
+// Sur une copie, sans changer une taille : l'inconnu est repris octet pour octet, et un doute lève une erreur.
+// Tourne dans la vue de l'appli et dans Node. ooz.wasm : GPL-3.0, voir worker/palworld.js. Réécrit en « PlZ ».
 
 export const UID_HOTE = "00000000000000000000000000000001";
 
-// ------------------------------------------------------------------ identifiants
-
-// Guid du jeu (quatre u32 en hexadécimal, comme les noms des fichiers des joueurs) → 16 octets.
 export function octetsUid(hex) {
   if (!/^[0-9A-F]{32}$/i.test(hex)) throw new Error("identifiant de joueur invalide");
   const o = new Uint8Array(16), v = new DataView(o.buffer);
@@ -25,8 +10,7 @@ export function octetsUid(hex) {
   return o;
 }
 
-// Identifiant d'un joueur Steam sur un serveur dédié : CityHash64 du SteamID64 écrit en UTF-16
-// (34 octets, donc la branche « 33 à 64 octets » de CityHash), replié sur 32 bits comme le fait Unreal.
+// CityHash64 du SteamID64 en UTF-16 (34 octets : branche « 33 à 64 »), replié sur 32 bits comme le fait Unreal.
 export function uidSteam(steamId) {
   if (!/^7656119\d{10}$/.test(steamId)) throw new Error("compte Steam invalide");
   const o = new Uint8Array(34), v = new DataView(o.buffer);
@@ -51,8 +35,6 @@ export function uidSteam(steamId) {
   return court.toString(16).toUpperCase().padStart(8, "0") + "0".repeat(24);
 }
 
-// ------------------------------------------------------------------ fichiers .sav
-
 const TAILLE_MAX = 1024 * 1024 * 1024;
 
 async function decompresseur(moduleOoz) {
@@ -75,7 +57,6 @@ async function decompresseur(moduleOoz) {
   return { memoire, malloc: x.e, kraken: x.g };
 }
 
-// `maxi` : au-delà, on arrête de lire.
 async function flux(octets, f, maxi = Infinity) {
   const lecteur = new Response(octets).body.pipeThrough(f).getReader(), morceaux = [];
   let taille = 0;
@@ -92,9 +73,8 @@ async function flux(octets, f, maxi = Infinity) {
   return r;
 }
 
-// Le contenu d'un .sav, dans une mémoire à lui (on le modifie sur place).
 export async function ouvrir(octets, moduleOoz) {
-  const d = octets[8] === 0x43 && octets[9] === 0x4e && octets[10] === 0x4b ? 12 : 0;   // « CNK »
+  const d = octets[8] === 0x43 && octets[9] === 0x4e && octets[10] === 0x4b ? 12 : 0;
   if (octets.length < d + 12) throw new Error("fichier trop court");
   const v = new DataView(octets.buffer, octets.byteOffset, octets.byteLength);
   const brut = v.getUint32(d, true), comp = v.getUint32(d + 4, true);
@@ -105,7 +85,7 @@ export async function ouvrir(octets, moduleOoz) {
     r = await flux(sorte === 0x32 ? octets.subarray(d + 12) : octets.subarray(d + 12, d + 12 + comp), new DecompressionStream("deflate"), sorte === 0x32 ? TAILLE_MAX : brut);
     if (sorte === 0x32) r = await flux(r, new DecompressionStream("deflate"), brut);
   } else if (magie === "PlM") {
-    // Un décompresseur par fichier : sa mémoire part avec lui.
+    // Un par fichier : sa mémoire part avec lui.
     const o = await decompresseur(moduleOoz);
     const src = o.malloc(comp), dst = o.malloc(brut + 64);
     if (!src || !dst) throw new Error("mémoire insuffisante");
@@ -122,19 +102,14 @@ export async function fermer(contenu) {
   const r = new Uint8Array(12 + z.length), v = new DataView(r.buffer);
   v.setUint32(0, contenu.length, true);
   v.setUint32(4, z.length, true);
-  r.set([0x50, 0x6c, 0x5a, 0x31], 8);   // « PlZ1 »
+  r.set([0x50, 0x6c, 0x5a, 0x31], 8);
   r.set(z, 12);
   return r;
 }
 
-// ------------------------------------------------------------------ parcours d'un fichier GVAS
-
-// Tailles des structures natives d'Unreal, écrites sans propriétés.
 const NATIVES = { Vector: 24, Rotator: 24, Quat: 32, Vector2D: 16, LinearColor: 16, Color: 4, DateTime: 8, Timespan: 8, IntPoint: 8, IntVector: 12, Guid: 16 };
 const LATIN = new TextDecoder("latin1"), UTF16 = new TextDecoder("utf-16le");
 
-// Signale chaque Guid et chaque suite d'octets (RawData) avec son chemin. `voulu` : dans quels conteneurs
-// entrer, les autres sont sautés. `guids` : clés de map et éléments d'ensemble qui sont des Guid nus.
 class Parcours {
   constructor(o, debut, fin) {
     this.o = o;
@@ -154,7 +129,7 @@ class Parcours {
     const p = this.avance(-2 * n);
     return UTF16.decode(this.o.subarray(p, p - 2 * n - 2));
   }
-  // Guid facultatif écrit après le type d'une propriété.
+  // Guid facultatif après le type d'une propriété.
   guidEnTete() { if (this.u8()) this.avance(16); }
 
   fichier(vu) {
@@ -211,7 +186,6 @@ class Parcours {
     if (this.p !== fin) throw new Error("forme inconnue : " + chemin);
   }
 
-  // Valeur simple : texte, nombre, ou undefined pour les types dont on ne se sert pas.
   scalaire(type) {
     if (type === "NameProperty" || type === "EnumProperty" || type === "StrProperty") return this.texte();
     if (type === "IntProperty") return this.i32();
@@ -251,12 +225,9 @@ class Parcours {
   }
 }
 
-// ------------------------------------------------------------------ la conversion
-
 const egal = (o, p, motif) => { for (let i = 0; i < 16; i++) if (o[p + i] !== motif[i]) return false; return true; };
 const cle = (o, p) => { let s = ""; for (let i = 0; i < 16; i++) s += String.fromCharCode(o[p + i]); return s; };
 
-// Le même Guid écrit partout où le fichier le porte dans un champ connu.
 class Remplaceur {
   constructor(o, ancien, nouveau) { this.o = o; this.ancien = ancien; this.nouveau = nouveau; this.comptes = {}; }
   est(p) { return egal(this.o, p, this.ancien); }
@@ -268,13 +239,12 @@ class Remplaceur {
   }
 }
 
-// Guilde (GroupSaveDataMap.RawData) : après les poignées des personnages, les bases, le nom, les repères
-// de la carte, le chef et les membres. Forme de Palworld 1.0, lue jusqu'au dernier membre.
+// Forme de Palworld 1.0.
 function guilde(r, debut, fin) {
   const l = new Parcours(r.o, debut, fin);
   l.avance(16);
   l.texte();
-  l.avance(32 * l.u32());   // poignées { joueur, personnage } : traitées avec les paires
+  l.avance(32 * l.u32());   // poignées : traitées avec les paires
   l.u8(); l.u32();
   l.avance(16 * l.u32());   // bases
   l.u32(); l.u32();
@@ -298,7 +268,6 @@ function guilde(r, debut, fin) {
   if (membres && !chefMembre) throw new Error("guilde illisible");
 }
 
-// Level.sav. `personnage` : l'InstanceId du personnage de l'hôte (16 octets), lu dans son fichier.
 export function convertirNiveau(o, ancien, nouveau, personnage) {
   const r = new Remplaceur(o, ancien, nouveau);
   const instanceHote = cle(personnage, 0);
@@ -306,8 +275,8 @@ export function convertirNiveau(o, ancien, nouveau, personnage) {
   const palsHote = new Set();
   let cleJoueur = 0, sorteGroupe = "", objet = "", hote = 0;
 
-  // Un pal que la partie range sous l'identifiant de l'hôte passe sous le Guid nul, comme tous les
-  // autres pals. Sa clé, sa place et sa poignée de guilde changent ensemble (paires, plus bas).
+  // Un pal rangé sous l'hôte passe sous le Guid nul, comme les autres. Sa clé, sa place et sa poignée de guilde changent
+  // ensemble (paires).
   const zero = new Uint8Array(16);
 
   new Parcours(o).fichier({
@@ -335,7 +304,7 @@ export function convertirNiveau(o, ancien, nouveau, personnage) {
           if (sorteGroupe === "EPalGroupType::Guild" || sorteGroupe === "EPalGroupType::IndependentGuild") guilde(r, debut, fin);
           break;
         case ".worldSaveData.MapObjectSaveData.Model.RawData":
-          // Celui qui l'a construit : 200 octets après le début, comme `objet` dans worker/palworld.js.
+          // 200 octets après le début, comme `objet` dans worker/palworld.js.
           if (fin - debut < 216) throw new Error("forme inconnue : constructions");
           r.si(debut + 200, "constructions");
           break;
@@ -354,7 +323,7 @@ export function convertirNiveau(o, ancien, nouveau, personnage) {
   return { ...r.comptes, palsRanges: palsHote.size };
 }
 
-// Panneau : son texte, puis celui qui l'a écrit. Un panneau d'une autre forme est laissé tel quel.
+// D'une autre forme : laissé tel quel.
 function panneau(r, debut, fin) {
   try {
     const l = new Parcours(r.o, debut + 36, fin);
@@ -363,8 +332,8 @@ function panneau(r, debut, fin) {
   } catch (e) { if (!(e instanceof RangeError)) throw e; }
 }
 
-// Serrure à code : état, code, puis ceux qui l'ont essayé (identifiant, essais ratés, réussite). Les
-// autres modules n'ont pas cette forme : on ne touche qu'à une liste qui va juste au bout.
+// État, code, puis ceux qui l'ont essayé. D'autres modules n'ont pas cette forme : seulement une liste qui va juste au
+// bout.
 function serrure(r, debut, fin) {
   if (fin - debut < 33) return;
   try {
@@ -377,8 +346,7 @@ function serrure(r, debut, fin) {
   } catch (e) { if (!(e instanceof RangeError)) throw e; }
 }
 
-// Ailleurs (places des équipes et des boîtes, poignées des guildes, travaux des bases), un personnage
-// est désigné par la paire { joueur, personnage } : 32 octets, donc jamais trouvés par hasard.
+// Paire { joueur, personnage } : 32 octets, jamais trouvés par hasard.
 function paires(r, personnage, palsHote, zero) {
   const o = r.o, hote = cle(personnage, 0), fin = o.length - 32;
   let nuls = 0;
@@ -394,7 +362,6 @@ function paires(r, personnage, palsHote, zero) {
   }
 }
 
-// Fichier d'un joueur (Players\<uid>.sav) : son identifiant, deux fois.
 export function convertirJoueur(o, ancien, nouveau) {
   const r = new Remplaceur(o, ancien, nouveau);
   let personnage = null;
@@ -409,16 +376,14 @@ export function convertirJoueur(o, ancien, nouveau) {
   return personnage;
 }
 
-// Coffre dimensionnel (_dps.sav) : des pals entiers, avec leurs dresseurs. Rend le nombre de champs changés.
 export function convertirCoffre(o, ancien, nouveau) {
   const r = new Remplaceur(o, ancien, nouveau);
   new Parcours(o).fichier({ guid: (c, p) => r.si(p, "coffre") });
   return r.comptes.coffre || 0;
 }
 
-// Réglages choisis à la création de la partie (WorldOption.sav), à remettre dans PalWorldSettings.ini.
-// Seulement ceux du jeu : ni ceux du réseau, que l'appli fixe, ni bAutoResetGuildNoOnlinePlayers, vrai en
-// coop, qui effacerait la guilde et ses bases après trois jours sans joueur.
+// Ni les réglages du réseau, que l'appli fixe, ni bAutoResetGuildNoOnlinePlayers (vrai en coop), qui effacerait la guilde
+// et ses bases après trois jours sans joueur.
 const REGLAGES = new Set(("RandomizerType RandomizerSeed bIsRandomizerPalLevelRandom DayTimeSpeedRate NightTimeSpeedRate ExpRate "
   + "PalCaptureRate PalSpawnNumRate PalDamageRateAttack PalDamageRateDefense PlayerDamageRateAttack PlayerDamageRateDefense "
   + "PlayerStomachDecreaceRate PlayerStaminaDecreaceRate PlayerAutoHPRegeneRate PlayerAutoHpRegeneRateInSleep "
@@ -447,8 +412,6 @@ export function lireReglages(o) {
   return r;
 }
 
-// `fichiers` : chemins relatifs en « / » ; `lire(chemin)` rend des octets. Rend les fichiers à écrire, une
-// fois tout converti et relu, et ceux à retirer (`retires`).
 export async function convertir({ fichiers, lire, steamId, moduleOoz }) {
   const uid = uidSteam(steamId), ancien = octetsUid(UID_HOTE), nouveau = octetsUid(uid);
   const J = "Players/", hote = J + UID_HOTE + ".sav", coffreHote = J + UID_HOTE + "_dps.sav";
@@ -482,8 +445,7 @@ export async function convertir({ fichiers, lire, steamId, moduleOoz }) {
   return { uid, bilan, reglages, sorties, retires: [hote, coffreHote].filter((f) => fichiers.includes(f)) };
 }
 
-// Dans un Worker de la vue. C'est la page qui lit les fichiers (`demande`, puis `octets`) : venu d'un blob,
-// il n'atteint pas le dossier virtuel. Les fichiers repartent en base64 par morceaux : le pont avec le C# ne
+// Venu d'un blob, ce Worker n'atteint pas le dossier virtuel : la page lit les fichiers. Base64 : le pont avec le C# ne
 // passe que du texte.
 export function servir() {
   let recu;

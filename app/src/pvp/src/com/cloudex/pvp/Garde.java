@@ -30,14 +30,13 @@ import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerLoginEvent;
 import org.bukkit.event.server.ServerCommandEvent;
 
-// Qui peut entrer : même question au Worker (/direct/entree) que le plugin Cloudex
-// (app/src/plugin), pour l'API de la 1.8. Garder les deux d'accord. L'appli n'ouvre la box qu'après la ligne
-// « Garde de la connexion directe active. », lue une seule fois, à « Done ».
+// Même question au Worker (/direct/entree) que le plugin Cloudex (app/src/plugin) : garder les deux d'accord.
+// L'appli n'ouvre la box qu'après la ligne « Garde de la connexion directe active. », lue une seule fois, à « Done ».
 final class Garde implements Listener {
     final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
     final Map<String, Long> entres = new ConcurrentHashMap<>();
     static final long MEMOIRE_ENTREES = 7L * 24 * 3600 * 1000;
-    // Entrent même si toutes les places sont prises : des robots ne laissent pas les joueurs du serveur dehors.
+    // Entrent même au-delà des places : des robots ne laissent pas les habitués dehors.
     final Set<String> habitues = ConcurrentHashMap.newKeySet();
     final Cadence essais = new Cadence(5000, 20);   // questions au Worker, par box
     final Pvp pvp;
@@ -65,7 +64,7 @@ final class Garde implements Listener {
         if (a instanceof Inet6Address && (a.getAddress()[0] & 0xfe) == 0xfc) return;
         String ip = a.getHostAddress().replaceAll("%.*$", ""), pseudo = e.getName(), cle = pseudo.toLowerCase(Locale.ROOT) + "|" + ip, raison, dit = null;
         boolean habitue = habitues.remove(pseudo);
-        // Un pseudo que Minecraft n'accepte pas : rien à demander, ni à écrire dans la console.
+        // Un pseudo invalide ne va ni au Worker, ni dans la console.
         if (!pseudo.matches("[A-Za-z0-9_]{1,16}")) { e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, message("refuse")); return; }
         if (!essais.passe(box(a))) { e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, message("erreur")); return; }
         try {
@@ -107,7 +106,7 @@ final class Garde implements Listener {
         if (e.getResult() == PlayerLoginEvent.Result.KICK_FULL && habitues.contains(e.getPlayer().getName()) && s.getOnlinePlayers().size() < 2 * s.getMaxPlayers()) e.allow();
     }
 
-    // Expulsé ou banni (l'appli le tape dans la console) : son entrée d'avant ne compte plus.
+    // Expulsé ou banni : son entrée d'avant ne compte plus.
     @EventHandler
     public void console(ServerCommandEvent e) {
         String[] c = e.getCommand().trim().toLowerCase(Locale.ROOT).split("\\s+");
@@ -123,7 +122,7 @@ final class Garde implements Listener {
             .header("content-type", "application/json").POST(HttpRequest.BodyPublishers.ofString(new Gson().toJson(c))).build(), HttpResponse.BodyHandlers.ofString());
     }
 
-    // Le code change pendant que le serveur tourne : l'appli range le nouveau dans ce fichier, hors du monde. Vrai : code repris.
+    // L'appli range ici, hors du monde, le code changé pendant que le serveur tourne.
     boolean reprendreCode() {
         String f = System.getenv("CLOUDEX_CODE_FICHIER");
         if (f == null || f.isBlank()) return false;
@@ -149,8 +148,7 @@ final class Garde implements Listener {
         };
     }
 
-    // La 1.8 ne donne pas l'adresse tapée à cet évènement : elle est dans la connexion en cours, qui n'entre
-    // dans la liste du serveur qu'au tic suivant. On l'attend (1 s au plus) sur le fil User Authenticator,
+    // La 1.8 n'a l'adresse tapée que dans la connexion, listée au tic suivant : attendre sur le fil User Authenticator,
     // jamais sur celui du serveur, et sans garder la liste, dont il a besoin.
     static String nomTape(String pseudo) {
         for (int i = 0; i < 50; i++) {
@@ -161,7 +159,6 @@ final class Garde implements Listener {
         return "";
     }
 
-    // null : connexion pas (encore) dans la liste.
     static String nomEnCours(String pseudo) {
         try {
             Field liste = ServerConnection.class.getDeclaredField("h"), profil = LoginListener.class.getDeclaredField("i");

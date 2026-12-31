@@ -13,8 +13,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.bukkit.inventory.ItemStack;
 
-// Ce qu'on garde d'un joueur : ses résultats par mode et la disposition de ses kits. Un petit fichier par
-// joueur dans le dossier du plugin : il voyage avec le monde, d'un hébergeur à l'autre.
+// Dans le dossier du plugin : les fiches voyagent avec le monde, d'un hébergeur à l'autre.
 final class Fiche {
     static final class Bilan {
         int victoires, defaites, tues, morts, serie, meilleureSerie, elo = Elo.DEPART, classes;
@@ -23,11 +22,11 @@ final class Fiche {
     String nom = "";
     Map<String, Bilan> modes = new HashMap<>();
     Map<String, int[]> kits = new HashMap<>();   // case du sac -> case du kit d'origine
-    int global = Elo.DEPART;   // ELO de tous les modes
-    int regle;        // règle qui a donné ses ELO ; 0 : fiche écrite par un plugin d'avant (Elo.refaire)
-    int classes;      // combats classés, tous modes
-    long parkour;   // meilleur temps du parkour du lobby, en ms ; 0 : jamais fini
-    Map<String, Long> parcours = new HashMap<>();   // de même pour ceux des salles d'attente
+    int global = Elo.DEPART;
+    int regle;        // 0 : fiche écrite par un plugin d'avant (Elo.refaire)
+    int classes;
+    long parkour;
+    Map<String, Long> parcours = new HashMap<>();
     boolean demandes = true, tableau = true;
     transient UUID id;
 
@@ -39,7 +38,6 @@ final class Fiche {
 
     int total(java.util.function.ToIntFunction<Bilan> f) { return modes.values().stream().mapToInt(f).sum(); }
 
-    // Rien à garder : venu sans jouer ni rien régler.
     boolean vide() { return modes.isEmpty() && kits.isEmpty() && parkour == 0 && parcours.isEmpty() && demandes && tableau; }
 
     boolean nommee() { return nom != null && !nom.isEmpty(); }
@@ -48,8 +46,7 @@ final class Fiche {
 
     void record(Parcours p, long t) { if (p.salle()) parcours.put(p.id, t); else parkour = t; }
 
-    // Le kit rangé comme le joueur le veut. Une disposition d'un ancien kit ne perd rien : ce qui manque
-    // est remis dans les cases libres.
+    // La disposition d'un ancien kit ne doit rien perdre.
     ItemStack[] disposer(Mode m, ItemStack[] k) {
         int[] d = kits.get(m.id);
         if (d == null || d.length != 36) return k;
@@ -60,8 +57,6 @@ final class Fiche {
         System.arraycopy(k, 36, r, 36, 4);
         return r;
     }
-
-    // ---------- fichiers ----------
 
     static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
@@ -75,9 +70,9 @@ final class Fiche {
                 x.id = UUID.fromString(f.getFileName().toString().replace(".json", ""));
                 l.add(x);
             } catch (IOException | RuntimeException e) {
-                // Mise de côté plutôt que perdue : une fiche neuve va prendre son nom.
+                // Mise de côté : une fiche neuve va prendre son nom.
                 System.err.println("Fiche illisible : " + f + " (" + e.getMessage() + ")");
-                try { Files.move(f, f.resolveSibling(f.getFileName() + ".illisible"), StandardCopyOption.REPLACE_EXISTING); } catch (IOException x) { /* tant pis */ }
+                try { Files.move(f, f.resolveSibling(f.getFileName() + ".illisible"), StandardCopyOption.REPLACE_EXISTING); } catch (IOException x) { }
             }
         } catch (IOException e) { /* pas encore de fiche */ }
         return l;

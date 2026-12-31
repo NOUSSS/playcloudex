@@ -9,21 +9,15 @@ import java.util.List;
 import org.bukkit.Location;
 import org.bukkit.Material;
 
-// Un parkour : celui du lobby (PORT), et les courts des salles d'attente.
-//
-// Les marches sont la seule source : la construction, les chutes et les plaques en sortent. Après en avoir
-// bougé une, vérifier que tous les sauts passent encore. Le dessus est jaune, vert aux points de passage,
-// pour se voir de loin.
+// Après avoir bougé une marche, vérifier que tous les sauts passent encore.
 final class Parcours {
     enum Sorte { PONT, CAISSE, TONNEAU, ROC, PIEU, POUTRE, POTEAU, BALCON, ECHELLE, NENUPHAR, RAMBARDE, BAS, GELEE, ARRIVEE }
 
-    // Coin des x et z les plus petits, taille l × p ; on marche à y + 1. (dx, dz) : pour une échelle, le côté
-    // par où l'on arrive. BAS : sous un plafond de deux blocs. GELEE : on rebondit dessus.
+    // (x, z) : le coin le plus petit, taille l × p ; on marche à y + 1. (dx, dz) : pour une échelle, le côté d'arrivée.
     record Marche(Sorte s, int x, int y, int z, int l, int p, int dx, int dz) {
         double haut() { return y + (s == Sorte.POTEAU || s == Sorte.RAMBARDE ? 1.5 : s == Sorte.NENUPHAR ? 1 / 64.0 : 1); }
         double cx() { return x + l / 2.0; }
         double cz() { return z + p / 2.0; }
-        // La case de la plaque.
         int px() { return x + l / 2; }
         int pz() { return z + p / 2; }
     }
@@ -32,9 +26,9 @@ final class Parcours {
     private static final B JAUNE = laine(4), VERT = laine(5);
 
     final String id, but;    // id : son record dans la fiche ; vide pour celui du lobby
-    final int ox, oz;        // où est (0, 0) dans le monde ; les marches comptent depuis là
+    final int ox, oz;        // origine des marches dans le monde
     final List<Marche> marches = new ArrayList<>();
-    final List<Integer> points = new ArrayList<>();   // rang des marches à plaque : départ, points, arrivée
+    final List<Integer> points = new ArrayList<>();
 
     Parcours(String id, String but, int ox, int oz) { this.id = id; this.but = but; this.ox = ox; this.oz = oz; }
 
@@ -51,7 +45,6 @@ final class Parcours {
     private static Parcours port() {
         Parcours p = new Parcours("", "du port au sommet du phare", 0, 0);
         p.point(Sorte.PONT, -12, 64, 20, 4, 4);
-        // Les récifs.
         p.m(Sorte.CAISSE, -15, 65, 22, 2, 2);
         p.m(Sorte.TONNEAU, -18, 66, 24, 2, 2);
         p.m(Sorte.CAISSE, -22, 66, 25, 2, 2);
@@ -63,7 +56,6 @@ final class Parcours {
         p.echelle(-38, 67, 17, 0, 1);
         p.m(Sorte.PIEU, -38, 68, 14, 1, 1);
         p.point(Sorte.ROC, -39, 68, 9, 3, 3);
-        // L'épave.
         p.m(Sorte.PIEU, -39, 69, 6, 1, 1);
         p.m(Sorte.TONNEAU, -38, 69, 2, 1, 1);
         p.m(Sorte.PIEU, -40, 70, -1, 1, 1);
@@ -78,7 +70,6 @@ final class Parcours {
         p.m(Sorte.GELEE, -41, 71, -21, 3, 3);
         p.m(Sorte.CAISSE, -37, 72, -23, 2, 2);
         p.point(Sorte.BALCON, -34, 73, -27, 3, 3);
-        // Le phare, en spirale : un tour et demi, trois échelles.
         p.m(Sorte.BALCON, -30, 74, -30, 1, 1);
         p.m(Sorte.BALCON, -27, 75, -32, 1, 1);
         p.m(Sorte.PIEU, -24, 76, -32, 1, 1);
@@ -96,16 +87,12 @@ final class Parcours {
         p.m(Sorte.BALCON, -22, 95, -32, 1, 1);
         p.m(Sorte.BALCON, -19, 96, -30, 1, 1);
         p.m(Sorte.BALCON, -17, 97, -27, 1, 1);
-        // L'arrivée : n'importe où sur le balcon.
         p.point(Sorte.ARRIVEE, -20, BALCON, -26, 1, 1);
         return p;
     }
 
-    // ---------- salles d'attente ----------
-
     static final int COURTS = 3;
 
-    // Le même départ sur le ponton, puis trois tracés différents d'une douzaine de marches, en montant.
     static Parcours court(int n, int ox, int oz) {
         Parcours p = new Parcours("salle" + (n + 1), "jusqu'en haut de la crique", ox, oz);
         p.point(Sorte.PONT, -12, 64, 4, 4, 4);
@@ -160,10 +147,7 @@ final class Parcours {
         return p;
     }
 
-    // ---------- construction ----------
-
     void construire(Chantier c) {
-        // Rien du décor sur le passage : au-dessus des marches et le long des sauts.
         for (int i = 0; i < marches.size(); i++) {
             Marche m = marches.get(i);
             for (int x = m.x; x < m.x + m.l; x++) for (int z = m.z; z < m.z + m.p; z++) c.boite(x, m.y + 1, z, x, m.y + 3, z, Chantier.AIR);
@@ -182,7 +166,6 @@ final class Parcours {
         }
     }
 
-    // Le plafond des marches BAS, sur quatre poteaux.
     private void plafond(Chantier c) {
         int x0 = 999, x1 = -999, z0 = 999, z1 = -999, y = 0;
         for (Marche m : marches) if (m.s == Sorte.BAS) { x0 = Math.min(x0, m.x - 1); x1 = Math.max(x1, m.x); z0 = Math.min(z0, m.z - 2); z1 = Math.max(z1, m.z + 2); y = m.y + 3; }
@@ -205,7 +188,6 @@ final class Parcours {
                 case NENUPHAR -> { c.bloc(x, m.y - 1, z, EAU); c.bloc(x, m.y, z, Material.WATER_LILY); }
                 case GELEE -> { c.bloc(x, m.y, z, Material.SLIME_BLOCK); if (x != m.x + 1 && z != m.z + 1) c.boite(x, Lobby.MER_Y - 3, z, x, m.y - 1, z, Port.TONNEAU); }
                 case BALCON -> c.bloc(x, m.y, z, dessus);
-                // La rambarde du balcon s'ouvre là où l'on arrive.
                 case ARRIVEE -> { c.boite(x, m.y + 1, z - 2, x + 2, m.y + 2, z + 2, Chantier.AIR); c.boite(x, m.y, z - 1, x + 1, m.y, z + 1, dessus); }
                 default -> { }
             }
@@ -223,10 +205,8 @@ final class Parcours {
         }
     }
 
-    // Tenue par une poutre plutôt que par un pieu planté au fond.
     private boolean haute(Marche m) { return salle() ? m.y > SOL + 6 : m.x > PHARE_X - 8 && m.z < -15; }
 
-    // Une poutre dessous, jusqu'au mur : celui de la tour, ou la roche tout autour de la salle.
     private void potence(Chantier c, Marche m) {
         double cx = m.cx() - .5, cz = m.cz() - .5, vx = salle() ? cx : PHARE_X - cx, vz = salle() ? cz : PHARE_Z - cz, d = Math.hypot(vx, vz), fin = salle() ? Salle.MUR + 3 - d : d - 2;
         for (double t = 0; t < fin; t += .4) {
@@ -235,11 +215,8 @@ final class Parcours {
         }
     }
 
-    // ---------- en jeu ----------
-
     Marche plaque(int i) { return marches.get(points.get(i)); }
 
-    // Sur la plaque, tourné vers la marche suivante.
     Location lieu(org.bukkit.World w, int i) {
         Marche m = plaque(i), s = marches.get(Math.min(points.get(i) + 1, marches.size() - 1));
         double x = m.px() + .5, z = m.pz() + .5;
@@ -251,10 +228,8 @@ final class Parcours {
         return x > m.x - marge && x < m.x + m.l + marge && z > m.z - marge && z < m.z + m.p + marge && Math.abs(l.getY() - m.haut()) < .1;
     }
 
-    // Celui du lobby finit n'importe où sur le balcon du phare.
     boolean fini(Location l, int rang) { return salle() ? rang == marches.size() - 1 : Math.abs(l.getY() - BALCON - 1) < .1 && Math.hypot(l.getX() - PHARE_X - .5, l.getZ() - PHARE_Z - .5) < 6; }
 
-    // Plus bas que ça, on est tombé : sous la plus basse marche entre ce point et le suivant.
     double chute(int point) {
         double y = 999;
         for (int i = points.get(point) + (point == 0 ? 1 : 0); i <= points.get(point + 1); i++) y = Math.min(y, marches.get(i).haut());

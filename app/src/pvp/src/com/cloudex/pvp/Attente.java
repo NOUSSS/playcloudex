@@ -11,34 +11,30 @@ import org.bukkit.Bukkit;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 
-// La file (1v1 et 2v2, un mode ou plusieurs, null : n'importe lequel), annoncée au lobby. Et la salle
-// d'attente des parties à plusieurs (Mode.partie) : une place de taille 0. La partie part quand tous ont mis
-// « Prêt » (pas de compte à rebours).
+// Une Place de taille 0 : salle d'attente d'une partie à plusieurs (Mode.partie).
 final class Attente {
     static final class Place {
         final List<UUID> joueurs; final int taille; final List<Mode> modes; final long depuis = System.currentTimeMillis();
-        final Set<UUID> prets = new HashSet<>();    // salle d'attente seulement
+        final Set<UUID> prets = new HashSet<>();
         Place(List<UUID> j, int t, List<Mode> m) { joueurs = j; taille = t; modes = m; }
         boolean salle(Mode m) { return taille == 0 && modes.contains(m); }
         boolean veut(Mode m) { return modes == null || modes.contains(m); }
     }
 
     final Pvp pvp;
-    final Set<Mode> pleines = new HashSet<>();    // tous prêts, mais plus d'arène : dit une seule fois
-    final Map<UUID, Place> places = new LinkedHashMap<>();    // par joueur, une même place pour un duo
+    final Set<Mode> pleines = new HashSet<>();
+    final Map<UUID, Place> places = new LinkedHashMap<>();    // une même place pour un duo
 
-    private final Cadence bruits = new Cadence(5000, 6);   // allées et venues dites à la salle
+    private final Cadence bruits = new Cadence(5000, 6);
 
     Attente(Pvp pvp) { this.pvp = pvp; }
 
     Place de(Player j) { return places.get(j.getUniqueId()); }
 
-    // Où ce joueur doit être : la salle du jeu qu'il attend, une fois bâtie. null : le lobby.
     Salle lieu(Player j) { Place p = de(j); Salle s = p != null && p.taille == 0 ? pvp.salles.get(p.modes.get(0)) : null; return s != null && s.prete ? s : null; }
 
     long enAttente(Mode m, int taille) { return places.values().stream().filter(p -> p.taille == taille && p.modes != null && p.veut(m)).count(); }
 
-    // Clic sur un mode : on l'ajoute à sa recherche, ou on l'en retire.
     void basculer(Player j, Mode mode, int taille) {
         if (!pvp.groupes.choisit(j)) return;
         Place p = de(j);
@@ -53,11 +49,9 @@ final class Attente {
 
     void entrer(Player j, Mode mode, int taille) { if (pvp.groupes.choisit(j)) emmener(j, mode, taille); }
 
-    // Avec tout son groupe, chef ou non.
     void emmener(Player j, Mode mode, int taille) {
         if (mode != null && mode.partie()) taille = 0;
         if (!pvp.libre(j)) { Texte.dire(j, "§cRetourne d'abord au lobby."); return; }
-        // Déjà dans cette salle (bouton [Rejoindre] d'un autre) : garder sa place et son « Prêt ».
         if (taille == 0 && de(j) != null && de(j).salle(mode)) return;
         List<Player> l = pvp.groupes.equipe(j);
         if (l.size() > 1 && taille == 1) { Texte.dire(j, "§cTu es dans un groupe : 2v2, ou combat de groupe."); return; }
@@ -65,7 +59,7 @@ final class Attente {
         if (taille > 0 && l.size() > taille) { Texte.dire(j, "§cTon groupe est trop grand pour du " + taille + "v" + taille + " : choisis « Entre nous »."); return; }
         for (Player x : l) if (!pvp.libre(x)) { Texte.dire(j, "§c" + x.getName() + " n'est pas au lobby."); return; }
         if (mode != null && pvp.enPanne(mode, 2 * taille)) { Texte.dire(j, Pvp.panne(mode)); return; }
-        // Après les refus : un clic refusé ne fait pas perdre sa place à tout le groupe. Chacun quitte ce qu'il attendait, pas que j.
+        // Après les refus : un clic refusé ne fait pas perdre sa place au groupe.
         List<UUID> ids = new ArrayList<>();
         for (Player x : l) { ids.add(x.getUniqueId()); quitter(x, false); }
         pvp.rejouer.quitter(l);
@@ -96,7 +90,6 @@ final class Attente {
         if (dire && p.taille == 0 && bruits.passe(j.getUniqueId())) for (Player x : joueurs(salle(p.modes.get(0)))) Texte.dire(x, "§b" + j.getName() + " §7quitte la salle d'attente.");
     }
 
-    // Les jeux dont aucune arène n'a pu être bâtie : personne ne les attend pour rien.
     void renoncer() {
         for (Place p : new HashSet<>(places.values())) if (p.modes != null) for (Mode m : List.copyOf(p.modes)) if (pvp.enPanne(m, 2 * p.taille)) {
             List<Player> l = joueurs(List.of(p));
@@ -105,7 +98,6 @@ final class Attente {
         }
     }
 
-    // Les premiers arrivés d'abord ; à égalité, un mode au hasard parmi ceux que tous veulent.
     void apparier() {
         for (int taille : new int[] { 1, 2 }) {
             List<Place> l = places.values().stream().distinct().filter(p -> p.taille == taille).toList();
@@ -129,7 +121,6 @@ final class Attente {
         return l;
     }
 
-    // Les places i et k, complétées par toutes celles qui veulent ce mode, même arrivées avant k. null : pas assez de monde.
     static List<List<UUID>> camps(List<Place> l, int i, int k, Mode m, int taille) {
         List<Place> choisis = new ArrayList<>(List.of(l.get(i), l.get(k)));
         List<List<UUID>> camps = repartir(choisis, taille);
@@ -137,16 +128,12 @@ final class Attente {
         return camps;
     }
 
-    // ---------- parties à plusieurs ----------
-
     List<Place> salle(Mode m) { return places.values().stream().distinct().filter(p -> p.salle(m)).toList(); }
 
     int joueurs(Mode m) { return salle(m).stream().mapToInt(p -> p.joueurs.size()).sum(); }
 
     boolean pret(Player j) { Place p = de(j); return p != null && p.prets.contains(j.getUniqueId()); }
 
-    // Ceux qui joueront la prochaine partie : les premiers arrivés. Si un gros groupe ne tient pas avec eux
-    // et qu'ils sont alors trop peu, on part d'une place suivante. Vide : pas assez de monde.
     List<Place> prochains(Mode m) {
         List<Place> l = salle(m);
         for (int d = 0; d < l.size(); d++) {
@@ -191,7 +178,7 @@ final class Attente {
         }
     }
 
-    // Au-dessus de la barre : ce qui manque pour partir. Au parkour, le chrono a déjà cette place.
+    // Au parkour, le chrono occupe déjà cette place.
     void rappeler(Mode m) {
         List<Player> l = joueurs(salle(m)), jouent = joueurs(prochains(m));
         if (l.isEmpty()) return;
@@ -214,7 +201,6 @@ final class Attente {
         if (pleines.add(m)) for (Player j : joueurs(l)) Texte.dire(j, "§cToutes les arènes sont prises§7, la partie part dès qu'une se libère.");
     }
 
-    // Des équipes aussi égales que possible, deux au moins, sans séparer un groupe tant qu'il tient.
     static <T> List<List<T>> equipes(List<List<T>> groupes, int parEquipe, int max) {
         int n = groupes.stream().mapToInt(List::size).sum(), k = Math.min(max, Math.max(2, (n + parEquipe - 1) / parEquipe));
         List<List<T>> l = new ArrayList<>(), tri = new ArrayList<>(groupes);
@@ -224,14 +210,12 @@ final class Attente {
             List<T> e = moindre(l);
             if (e.size() + g.size() <= parEquipe) e.addAll(g); else for (T x : g) moindre(l).add(x);
         }
-        // Un seul groupe a rempli une équipe : il joue contre lui-même, coupé en deux.
         while (moindre(l).isEmpty()) { List<T> g = java.util.Collections.max(l, java.util.Comparator.comparingInt(List::size)); moindre(l).add(g.remove(g.size() - 1)); }
         return l;
     }
 
     static <T> List<T> moindre(List<List<T>> l) { return java.util.Collections.min(l, java.util.Comparator.comparingInt(List::size)); }
 
-    // Deux camps complets avec ces places, dont on ne sépare jamais les joueurs. null : pas encore assez.
     static List<List<UUID>> repartir(List<Place> places, int taille) {
         List<UUID> a = new ArrayList<>(), b = new ArrayList<>();
         List<Place> tri = new ArrayList<>(places);

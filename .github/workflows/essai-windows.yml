@@ -1,7 +1,5 @@
-# L'essai complet de l'appli sous Windows (app/src/tests/essai-windows.mjs), appelé par version.yml. Jamais
-# sur une PR ni sur le dépôt privé, où les machines Windows de GitHub sont payantes.
-# Secret à poser une fois : CLOUDFLARE_ESSAI_JETON (docs/installation-manuelle.md, « Essai complet sous
-# Windows »).
+# Jamais sur une PR ni sur le dépôt privé, où les machines Windows de GitHub sont payantes.
+# Secret à poser une fois : CLOUDFLARE_ESSAI_JETON (docs/installation-manuelle.md, « Essai complet sous Windows »).
 name: Essai Windows
 
 on:
@@ -56,7 +54,6 @@ jobs:
         env:
           CLOUDFLARE_ESSAI_JETON: ${{ secrets.CLOUDFLARE_ESSAI_JETON }}
         run: node app/src/tests/essai-windows.mjs "$env:RUNNER_TEMP/essai"
-      # Essai coupé en route : ce qu'il a créé chez Cloudflare s'en va quand même (sans effet sinon).
       - name: Vider le compte d'essai
         if: always()
         shell: pwsh

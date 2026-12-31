@@ -1,5 +1,4 @@
-<!-- Ce PC (accord de Windows, box, pseudo), inviter, relier un navigateur ou un téléphone, Mon compte et stockage. Morceau ajouté
-     après pilote.html (Cloudex.surCompte, Cloudex.surRefus, Cloudex.actions). Les ordres sont dans app/src/CanalPoste.cs. -->
+<!-- Morceau ajouté après pilote.html (Cloudex.surCompte, surRefus, actions). Les ordres sont dans app/src/CanalPoste.cs. -->
 <style>
   .pl-fen.po-large { width: min(720px, calc(100vw - 32px)); }
   .po-dehors #hebergerHaut { display: none; }
@@ -7,7 +6,6 @@
   .po-pas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin: 4px 0 18px; padding: 0; list-style: none; counter-reset: etape; }
   .po-pas li { position: relative; padding-left: 38px; min-height: 26px; line-height: 26px; counter-increment: etape; color: var(--texte); }
   .po-pas li::before { content: counter(etape); position: absolute; left: 0; top: 0; width: 26px; height: 26px; border-radius: 50%; background: var(--puits); text-align: center; font-size: 13px; }
-  /* L'onglet n'a plus rien à cliquer : la suite est ailleurs. */
   dialog.po-suite { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 24px; border: 0; border-radius: 0; background: var(--mur); }
   .po-suite[open] { display: grid; place-content: safe center; grid-template-columns: min(480px, 100%); }
   .po-suite > svg { width: 44px; height: 60px; margin-bottom: 20px; }
@@ -62,7 +60,6 @@
   button.po-mots { grid-template-columns: repeat(4, minmax(0, 1fr)) 24px; width: 100%; padding: 0; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
   button.po-mots span { transition: background-color .2s; } button.po-mots:hover span, button.po-mots:focus-visible span { background: var(--survol); }
   .po-mots .po-fin { grid-column: 1 / 5; } .po-mots i { grid-area: 1 / 5; display: grid; place-items: center; } .po-mots svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  /* Toute la ligne se copie d'un clic. */
   .po-lien { display: flex; align-items: center; gap: 8px; width: 100%; height: 40px; margin-top: 16px; padding: 0 12px; background: var(--puits); border: 2px solid var(--filet); border-radius: 4px; color: var(--texte); text-align: left; cursor: pointer; transition: background-color .2s, border-color .2s; }
   .po-lien code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 14px/36px var(--police); }
   .po-lien span { display: flex; align-items: center; gap: 8px; flex: none; color: var(--texte-2); font: 14px/20px var(--police); } .po-lien svg { width: 18px; height: 18px; }
@@ -91,7 +88,6 @@
   .po-ici span { overflow-wrap: anywhere; } .po-ici small { display: block; color: var(--texte-2); font-size: 13px; }
   .po-tout { display: flex; justify-content: flex-end; margin-top: 12px; }
   .po-legende { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 8px; } .po-legende span { display: inline-flex; align-items: center; gap: 8px; } .po-legende i { width: 10px; height: 10px; border-radius: 2px; }
-  /* Au téléphone, la bannière cache l'adresse : un membre ou un invité en a besoin. Fenêtre étroite : sous le nom, qui garde sa largeur. */
   @media (max-width: 980px) {
     .po-membre .banniere-dedans { flex-wrap: wrap; }
     .po-membre .banniere-nom { flex: 1 1 60%; }
@@ -109,30 +105,27 @@
 (() => {
   "use strict";
   const C = window.Cloudex;
-  if (!C) return;   // dans l'appli, ou page sans pilotage
+  if (!C) return;
   const { el, fenetre, dire, poster, telephone } = C, S = window.CloudexServeur || null, html = document.documentElement;
-  const dansCloudex = !!(window.chrome && window.chrome.webview);   // la fenêtre Cloudex, sur le PC lui-même
+  const dansCloudex = !!(window.chrome && window.chrome.webview);
   const svg = (contenu, taille) => { const x = document.createElement("template"); x.innerHTML = '<svg aria-hidden="true" viewBox="0 0 ' + taille + " " + taille + '">' + contenu + "</svg>"; return x.content.firstChild; };
   const TRAIT = 'fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width=';
   const icone = { check: () => svg("<path " + TRAIT + '"3" d="m5 12.5 4.5 4.5L19 7.5"/>', 24), croix: () => svg("<path " + TRAIT + '"2.2" d="m2.5 2.5 7 7m0-7-7 7"/>', 12), chevron: () => svg("<path " + TRAIT + '"1.5" d="M4.5 2.5 8 6l-3.5 3.5"/>', 12),
     box: () => svg("<g " + TRAIT + '"2"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16.5h.01M11 16.5h.01M17 13V9M8.5 6.5a5 5 0 0 1 7 0M6 3.8a8.6 8.6 0 0 1 12 0"/></g>', 24),
     copier: () => svg("<g " + TRAIT + '"2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V4h11v1"/></g>', 24),
     inviter: () => svg("<g " + TRAIT + '"2"><circle cx="9.5" cy="8" r="4"/><path d="M2.5 20a7 7 0 0 1 14 0M19 8v6M16 11h6"/></g>', 24) };
-  // Logos de l'appli (app/ui/box), Cloudflare : logo officiel.
   const LOGOS = { windows: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4875 4875'%3E%3Cpath fill='%230078d4' d='M0 0h2311v2310H0zm2564 0h2311v2310H2564zM0 2564h2311v2311H0zm2564 0h2311v2311H2564'/%3E%3C/svg%3E",
     free: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' xml:space='preserve' width='600' height='250'%3E%3Cpath d='M187.2 23.4c-15 0-31.1 4.9-41.7 9.8-17.7 8-29.3 16.4-37.9 25.6a136 136 0 0 0-19.6 29H56q-1.5 0-2.2 1.3l-4.2 8.2a2.5 2.5 0 0 0 2.2 3.6h30.4l-57 121q-.6 1.5.5 2.8l1.1 1.1q1 1 2.2.8l23.2-3.6q1.3-.2 1.8-1.3l62.8-120.8h40q1.4 0 2.2-1.3l4.5-8.2q.6-1.3 0-2.4a3 3 0 0 0-2.1-1.3h-38L135.2 64a48 48 0 0 1 10.4-16q3.5-3.4 9-5.4a40 40 0 0 1 25.7-.3c4 1 7.9 2 12 2.1q3 0 5.7-1.4a15 15 0 0 0 6.9-7.9q.5-1.4.5-2.8t-.6-2.7a8 8 0 0 0-3-3.2A19 19 0 0 0 195 24q-3.7-.6-7.8-.6M390.7 75c-28.1 0-55.9 8.8-76.8 21.6a96 96 0 0 0-25.4 22c-6.2 7.9-9.8 16.4-9.8 25q0 5.5 2.7 10.9c2.7 5.2 7.8 9.8 15.4 13q11.3 4.9 31.1 5c34 0 62.3-11.3 87.6-25.8q1.1-.7 1.2-2 0-1.6-1.1-2.2l-5.4-3.3q-1.1-.7-2.4-.2c-21.4 10.7-43.5 18-65 18-8.7 0-16.2-1.3-21.3-3.6a16 16 0 0 1-5.7-4 8 8 0 0 1-1.8-5q-.1-6.5 2.3-12.8c20.3-1 47.9-3.8 70.8-9.6 11.8-3 22.4-6.7 30.2-11.6q5.9-3.7 9.5-8.3 3.5-4.8 3.6-10.7 0-2.7-1.1-4.9a15 15 0 0 0-6.4-5.9q-6.2-3.2-14.8-4.4T390.7 75m144.6 0c-28.1 0-55.9 8.8-76.8 21.6a96 96 0 0 0-25.4 22c-6.2 7.9-9.8 16.4-9.9 25q0 5.5 2.7 10.9c2.8 5.2 7.9 9.8 15.5 13q11.3 4.9 31.1 5c34 0 62.3-11.3 87.6-25.8q1.1-.7 1.2-2 0-1.6-1.1-2.2l-5.4-3.3q-1.1-.7-2.4-.2c-21.5 10.7-43.6 18-65 18-8.8 0-16.3-1.3-21.3-3.6a15 15 0 0 1-5.7-4 8 8 0 0 1-1.8-5q-.1-6.5 2.3-12.8c20.3-1 47.9-3.8 70.8-9.6 11.8-3 22.3-6.7 30.1-11.6q6-3.7 9.5-8.3 3.7-4.8 3.7-10.7 0-2.7-1.2-4.9a15 15 0 0 0-6.3-5.9q-6.2-3.2-14.9-4.4T535.3 75m-311.8 2.3q-7.7.2-16.3 3.3a185.6 185.6 0 0 0-42.6 23.6q-1 .7-1 2 0 1.2 1 2l5 3.3c.8.5 2 .6 2.7 0 3-1.9 8.3-5.1 14.1-7.9q4.6-2 8.8-3.4 4.3-1.5 7.7-1.4 3 .1 3.9 1.1 1 1 .9 1.5l-.3 2c-.8 2.5-2.6 6.1-4 8.3l-30 54.1-.6 1.2q-.4.7-.5 2 0 .7.4 1.3.5 1.1 1.3 1.5 1.1.8 2.6 1.4a30 30 0 0 0 10.4 1.7q5.3 0 9.3-.3l3.5-.5 1.5-.6q.8-.3 1.5-1.4l6.9-12.6c6.2-10 16-24.3 27.4-36q8.6-9.2 17.9-14.9a36 36 0 0 1 18.3-6c4.3 0 9.2.8 14 .9a17.8 17.8 0 0 0 18.4-17 8 8 0 0 0-1-4.1 8 8 0 0 0-2-2.4q-2.1-1.4-4.8-2-2.9-.7-6.3-.7c-6.6 0-13.6 2.4-20.7 5.9a164 164 0 0 0-30.5 20.8q-6.2 5-11 9.6l8-15a59 59 0 0 0 3.8-8.9q.3-1.2.4-2.5 0-2.7-1.6-4.8-1.2-1.6-3-2.5-2.5-1.5-6-2-3.4-.6-7.5-.6m158.4 8.9q7 .1 10.4 2 1.5.9 2.1 1.9t.7 2q0 3.4-1.8 6.3-3 5.3-11 9.6c-7.8 4.3-18.6 7.6-30.3 9.8-10.1 2-21 3.2-31 3.7q2.2-3.4 6-7.4a103 103 0 0 1 24.2-18.8c9.6-5.4 20.3-9.1 30.7-9.1m144.6 0q7.1.1 10.3 2 1.5.9 2.2 1.9.6 1 .6 2 0 3.4-1.7 6.3-3.1 5.3-11 9.6c-7.8 4.3-18.6 7.6-30.3 9.8-10.1 2-21 3.2-31.1 3.7q2.3-3.4 6-7.4c6-6.4 14.6-13.5 24.3-18.8 9.6-5.4 20.3-9.1 30.7-9.1' style='fill:%23cd1e25;fill-opacity:1;fill-rule:nonzero;stroke:none'/%3E%3C/svg%3E",
     orange: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' xml:space='preserve' width='283.5' height='283.5'%3E%3Cpath fill='%23FF7900' d='M0 0h283.5v283.5H0z'/%3E%3Cg fill='%23FFF'%3E%3Cpath d='M111.2 256q-6 3.9-13 3.9c-7.4 0-11.7-4.9-11.7-11.5 0-8.8 8.1-13.5 24.8-15.4v-2.2q-.1-4.4-6.2-4.5-6 0-9.6 4.5l-7-4q5.5-7.7 16.8-7.7c10.3 0 16.1 4.5 16.1 11.7v28.6h-9.2zm-14.6-8.3c0 2.6 1.7 5.1 4.7 5.1q4.9 0 9.6-4.2v-9.3c-9.7 1.3-14.3 3.7-14.3 8.4M129.5 221.1l8.6-1.2.9 4.7c4.9-3.5 8.7-5.4 13.6-5.4q12.2 0 12.3 12.8v27.5h-10.4v-25.7c0-4.8-1.3-7-5-7q-4.5 0-9.7 4.4v28.3h-10.3zM233.7 260.2c-11.6 0-18.6-7.5-18.6-20.5s7-20.6 18.4-20.6 18.2 7.2 18.2 20.1l-.1 2h-26.3q.1 11.2 9.3 11.2c3.9 0 6.5-1.6 8.9-5.1l7.6 4.2q-5.1 8.6-17.4 8.7m7.8-25.7c0-5.3-3-8.4-7.9-8.4q-7.2.1-8 8.4zM34.9 260.6c-10.3 0-19.5-6.5-19.5-20.8S24.7 219 34.9 219c10.3 0 19.5 6.5 19.5 20.8s-9.2 20.8-19.5 20.8m0-32.9c-7.7 0-9.2 7-9.2 12s1.4 12 9.2 12 9.2-7 9.2-12-1.5-12-9.2-12M61.5 220h9.9v4.6c1.9-2.5 6.5-5.5 10.9-5.5l1.3.1v9.7h-.5c-4.5 0-9.5.7-11 4.2v26.2H61.5zM190.3 251c7.9-.1 8.5-8.1 8.5-13.3 0-6.2-3-11.2-8.6-11.2-3.7 0-7.9 2.7-7.9 11.6.1 4.9.4 12.9 8 12.9m18.6-31.1v37.4c0 6.6-.5 17.4-19.3 17.6-7.8 0-14.9-3.1-16.4-9.8l10.2-1.6c.4 1.9 1.6 3.9 7.4 3.9 5.4 0 8-2.6 8-8.7v-4.6l-.1-.1c-1.6 2.9-4.2 5.7-10.2 5.7-9.2 0-16.4-6.4-16.4-19.7s7.5-20.6 15.9-20.6c7.9 0 10.8 3.6 11.5 5.5h-.1l.9-4.7h8.6zM255.7 206.8h-4.1v11.3h-2.2v-11.3h-4.1v-1.7h10.3zm17 11.3h-2.2v-10.9h-.1l-4.3 10.9h-1.4l-4.3-10.9h-.1v10.9h-2.2v-13h3.3l3.9 9.9 3.8-9.9h3.3v13z'/%3E%3C/g%3E%3C/svg%3E",
     bouygues: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='282' viewBox='540 -8 340 282'%3E%3Cpath d='M502.2 97.8q.6.2 1.2.1a5 5 0 0 0 5-5v-.2c0-1.6-1-4-3-5.3a35 35 0 0 0-18.8-4.6c-6.5 0-13.3 1.6-17.6 4.9a16 16 0 0 0-6.5 13.7c0 10.7 7.9 18.5 23.5 21.7 7 1.5 14.4 5 14.4 11.1 0 3.1-1.5 6.5-4 8.3-4 3-9.8 3.5-12.7 3.6-3.7 0-9.6-.8-14.6-3.6l-.7-.4q-1.2-.7-2.6-.7a5.4 5.4 0 0 0-4.2 8.8 6 6 0 0 0 1.6 1.6 39 39 0 0 0 33.3 3.1q4.7-1.5 8.1-4.3a20 20 0 0 0 5.4-6.7c1.2-2.6 2.2-6.5 2.2-9.7 0-14.3-12.8-20-24-22.2-9.4-2-14.1-6-14.1-10.6a6 6 0 0 1 1-3.5q1-1.5 2.5-2.3 1.6-.9 3.7-1.3c1.5-.3 3-.4 5.3-.4a40 40 0 0 1 15.6 3.9m-52.5-5.6c-8-9.5-21-9.4-23.7-9.4-2.4 0-15.2 0-23 9.4-3.5 4.2-5 8.8-5.9 12.8a62 62 0 0 0-1.3 15c0 9.4.8 20.4 7.2 27.8a30 30 0 0 0 23.4 9.3 43 43 0 0 0 24.3-5.3 7 7 0 0 0 3-5.3 5.2 5.2 0 0 0-7.2-4.8q-.3 0-1.7.8c-5 2.8-9.7 4.1-18.4 4-5.9 0-11.4-1.7-15-6.3-3.5-4.2-4-11-4-18.5h43.8a6 6 0 0 0 6-6c0-16-7.5-23.5-7.5-23.5m-42 19.3a18 18 0 0 1 6.6-14.6c4.2-3.2 8.7-3.4 11.5-3.4s8 0 12.7 3.4c6.9 5.2 7 13.5 6.9 14.6zm-20.9-21.4a5.6 5.6 0 1 0-11.2 0v52.7q-.1 1.6-1.5 2.1c-.7.3-3.8 1.5-14.4 1.5a18 18 0 0 1-14.4-6.6c-3.4-4.6-3.9-12.6-3.9-20.8V90a5.6 5.6 0 1 0-11.2 0v29c0 10 .6 20.9 7.2 28.8 5.7 7 15.3 9.4 22.3 9.4 4.5 0 14.2.3 23-3 2.4-.8 4-4 4-6.6zm-65.3 3a6 6 0 0 0-3.5-5.6c-9.5-4-20.3-4.7-25.1-4.7-7.4 0-17 2-23.4 9.4-6.4 7.3-7.4 18.7-7.4 28.7s1 19.4 7.4 26.8a30 30 0 0 0 23.4 9.5c7 0 14.8-3.2 17.2-5.9v9.7a18 18 0 0 1-3.7 12.1 13 13 0 0 1-10.4 4.3 38 38 0 0 1-19-5.2c-1.8-.9-5.1-.2-6.7 2.2a5.6 5.6 0 0 0 2 7.5c2.3 1.3 5.4 3.1 11.8 4.8q6 1.5 11.9 1.5 6.4 0 11.1-2a23 23 0 0 0 12.8-14.5q1.6-5 1.6-10.7zM310 133.8c0 4-1.7 6.7-3.7 8.5-2.3 2.2-7.6 4-13.4 4s-11.4-1.6-15-6.2c-3.8-4.6-4.2-11-4.2-19.3 0-8.1.4-16.6 4.1-21.2s9.3-6.2 15-6.2c4.5 0 10.6 1 15.7 2.8q1.4.5 1.5 2zm-78 4q-.6 1-1.7 1c-1 0-1.5-.9-1.8-1.2-1.8-2.6-15.7-41.2-18.7-49.6a5.6 5.6 0 0 0-7.1-3.3 5.6 5.6 0 0 0-3.3 7.1l18.1 48q3 8.4 9.7 10.6l-11 29.2a5.6 5.6 0 0 0 10.4 4l34.7-91.8c1-2.8-.4-6-3.2-7-2.8-1.1-6 .3-7.1 3.1zM192.2 90a5.6 5.6 0 1 0-11.2 0v52.7c0 1-.8 1.8-1.5 2.1s-3.8 1.5-14.4 1.5a18 18 0 0 1-14.4-6.6c-3.5-4.6-3.9-12.6-3.9-20.8V90a5.6 5.6 0 1 0-11.2 0v29c0 10 .6 20.9 7.2 28.8 5.7 7 15.3 9.4 22.3 9.4 4.4 0 14.2.3 23-3 2.3-.8 4-4 4-6.6zm-71 2.2A30 30 0 0 0 98 82.8c-7.6 0-17 2-23.4 9.5s-7.4 17.4-7.4 27 1 20.9 7.4 28.4a30 30 0 0 0 23.4 9.4c7.6 0 16.9-2 23.3-9.4s7.4-18.2 7.4-28.4-1-19.5-7.4-27M113 140c-3.6 4.6-9.2 6.4-15 6.4s-11.4-1.8-15-6.4c-3.8-4.6-4.2-12.4-4.2-20.7s.4-14.7 4.1-19.4 9.2-6.4 15-6.4c6 0 11.5 1.8 15.1 6.4 3.7 4.7 4.1 11.1 4.1 19.4s-.4 16-4 20.7M52 92.2a30 30 0 0 0-23.4-9.4c-7 0-14.8 3-17.2 5.8V54.9A5.7 5.7 0 1 0 0 55v91.9c0 2.7 1.7 5 4 5.9a68 68 0 0 0 24.6 4.4c7.4 0 17-1.9 23.4-9.3s7.4-17.7 7.4-27.8-1-20.5-7.4-27.8m-8.3 48c-3.7 4.6-9.3 6.3-15 6.3-4.6 0-10.7-1-15.8-2.8a2 2 0 0 1-1.4-2V106c0-4 1.7-6.7 3.7-8.5 2.3-2.2 7.6-4 13.4-4s11.4 1.6 15 6.2c3.8 4.6 4.2 12 4.2 20.3 0 8.2-.4 15.7-4.1 20.3' style='fill:%23009dcc;stroke:none'/%3E%3Cpath d='M728.8 261.5c22.7 15.7 67.8-10 100.6-57.5s41-98.7 18.2-114.5-66.7 8.7-99.5 56.2-42.1 100-19.3 115.8' style='fill:%23ea5b0f;stroke:none'/%3E%3Cpath d='M672 261.5c-22.8 15.7-67.9-10-100.7-57.5s-41-98.7-18.1-114.5c22.7-15.7 66.7 8.7 99.5 56.2s42 100 19.3 115.8' style='fill:%230055a4;stroke:none'/%3E%3Cellipse cx='160.9' cy='50.1' rx='104.6' ry='50' style='fill:%23009dcc;stroke:none' transform='translate(539.4)'/%3E%3Cpath d='M507.6 187.2h-1.3q-.9 0-1-.8V178l-3.6 8.7a1 1 0 0 1-.8.5h-1.3a1 1 0 0 1-.8-.5L495 178v8.5q-.1.8-.8.8h-1.4q-.8 0-.9-.8v-15.6q0-.6 1-.7h1.3q.5 0 .8.4l5.3 12.6 5.1-12.6q.3-.4.9-.4h1.3q.8 0 .9.7v15.6q0 .8-.9.8M477 171.6a8 8 0 0 0-5.2-1.8q-2.9 0-5 1.8c-2 1.7-2.3 3.5-2.3 7s.3 5.3 2.2 7a8 8 0 0 0 5.1 1.9q3 0 5.2-1.9c1.9-1.7 2.2-3.5 2.2-7s-.3-5.3-2.2-7m-2.4 12.2q-1.1 1-2.8 1t-2.7-1c-1-.9-1.4-1.8-1.4-5.2s.4-4.3 1.4-5.2q1.1-1 2.7-1 1.5 0 2.8 1c1 .9 1.4 1.8 1.4 5.2s-.4 4.3-1.4 5.2m-24-1.8-1.3-.2q-.7 0-1 .5-.4 1-1 1.6-1.2 1-2.8 1t-2.8-1c-1-1-1.4-1.9-1.4-5.3 0-3.3.4-4.3 1.4-5.2q1.1-1 2.8-1t2.7 1q.8.6 1 1.6.4.5 1 .5l1.4-.2q.4 0 .7-.4v-.7q-.4-1.4-1.7-2.6a8 8 0 0 0-5.1-1.8q-3 0-5.1 1.8c-2 1.7-2.3 3.5-2.3 7 0 3.6.3 5.4 2.3 7a8 8 0 0 0 5 1.9q3 0 5.2-1.8 1.3-1.2 1.8-2.6l-.1-.7zm-28.1 5.2h-10.7q-.8 0-.9-.8v-15.6q0-.7.9-.7h10.7q.7 0 .8.7v1.3q-.1.7-.8.8H414v4.3h7q1 0 1 .7v1.2q0 .8-1 .8h-7v4.5h8.5q.7 0 .8.8v1.2q-.1.8-.8.8m-25.5 0h-10.6q-.9 0-1-.8v-15.6q.1-.7 1-.7h1.3q.8 0 .9.7v13.6h8.4q.9 0 1 .8v1.2q-.1.8-1 .8m-27.7 0h-10.7q-.8 0-.9-.8v-15.6q0-.7 1-.7h10.6q.8 0 .9.7v1.3q0 .7-1 .8h-8.4v4.3h7.1q.8 0 .9.7v1.2q0 .8-.9.8h-7v4.5h8.4q.8 0 .9.8v1.2q0 .8-1 .8m-31.6 0h-1.4q-.8 0-.8-.8V173H331q-.8-.1-.9-.8v-1.3q0-.7.9-.7h11.8q.9 0 1 .7v1.3q-.1.7-1 .8h-4.3v13.5q0 .8-1 .8' style='fill:%23009dcc;stroke:none'/%3E%3C/svg%3E",
     sfr: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1000' height='1000' style='fill:none'%3E%3Cpath d='M1000 0H0v1000h1000z' style='fill:%23e2001a;stroke-width:22.72728157'/%3E%3Cpath d='M494.4 647V337.7h189v48.9H545.2v84.6H664v48H545.3v127.6zm403.4 0-69.1-124.5H777v124.4h-50.8V338h114.1c46 0 107.3 12.8 107.3 89.7 0 52.3-27.1 76.5-69.9 87.8L958.1 647h-60.4Zm-63.7-170.7c46.1 0 60.6-19.7 60.6-49.2 0-19.5-8.8-43.6-58.8-43.6H777v92.8zm-507.7-17c-36.7-10.3-41-29.7-41-42.2 0-24 18.6-40.1 52-40.1a71 71 0 0 1 58.4 29.5l40.2-23.4a113 113 0 0 0-98.7-52.7c-57.8 0-105.2 36-105.2 89s44.8 75.8 92.5 89.2l22.2 6.5c41 10.8 44.2 29.3 44.2 45.3 0 29.3-30.7 47.4-57.3 47.4s-49.7-9-67.6-40.7L226 591c26 44.8 57.4 63.1 108.1 63.1 56 0 110-42.7 110-96 0-63.2-51.1-81-95.5-92.5z' style='fill:%23fff;stroke-width:22.72728157'/%3E%3C/svg%3E",
     cloudflare: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23f38020' d='M16.5088 16.8447c.1475-.5068.0908-.9707-.1553-1.3154-.2246-.3164-.6045-.499-1.0615-.5205l-8.6592-.1123a.1559.1559 0 0 1-.1333-.0713c-.0283-.042-.0351-.0986-.021-.1553.0278-.084.1123-.1484.2036-.1562l8.7359-.1123c1.0351-.0489 2.1601-.8868 2.5537-1.9136l.499-1.3013c.0215-.0561.0293-.1128.0147-.168-.5625-2.5463-2.835-4.4453-5.5499-4.4453-2.5039 0-4.6284 1.6177-5.3876 3.8614-.4927-.3658-1.1187-.5625-1.794-.499-1.2026.119-2.1665 1.083-2.2861 2.2856-.0283.31-.0069.6128.0635.894C1.5683 13.171 0 14.7754 0 16.752c0 .1748.0142.3515.0352.5273.0141.083.0844.1475.1689.1475h15.9814c.0909 0 .1758-.0645.2032-.1553l.12-.4268zm2.7568-5.5634c-.0771 0-.1611 0-.2383.0112-.0566 0-.1054.0415-.127.0976l-.3378 1.1744c-.1475.5068-.0918.9707.1543 1.3164.2256.3164.6055.498 1.0625.5195l1.8437.1133c.0557 0 .1055.0263.1329.0703.0283.043.0351.1074.0214.1562-.0283.084-.1132.1485-.204.1553l-1.921.1123c-1.041.0488-2.1582.8867-2.5527 1.914l-.1406.3585c-.0283.0713.0215.1416.0986.1416h6.5977c.0771 0 .1474-.0489.169-.126.1122-.4082.1757-.837.1757-1.2803 0-2.6025-2.125-4.727-4.7344-4.727'/%3E%3C/svg%3E",
-    // Logos de simple-icons.
     apple: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23f2ede6' d='M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701'/%3E%3C/svg%3E",
     android: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%233ddc84' d='M18.4395 5.5586c-.675 1.1664-1.352 2.3318-2.0274 3.498-.0366-.0155-.0742-.0286-.1113-.043-1.8249-.6957-3.484-.8-4.42-.787-1.8551.0185-3.3544.4643-4.2597.8203-.084-.1494-1.7526-3.021-2.0215-3.4864a1.1451 1.1451 0 0 0-.1406-.1914c-.3312-.364-.9054-.4859-1.379-.203-.475.282-.7136.9361-.3886 1.5019 1.9466 3.3696-.0966-.2158 1.9473 3.3593.0172.031-.4946.2642-1.3926 1.0177C2.8987 12.176.452 14.772 0 18.9902h24c-.119-1.1108-.3686-2.099-.7461-3.0683-.7438-1.9118-1.8435-3.2928-2.7402-4.1836a12.1048 12.1048 0 0 0-2.1309-1.6875c.6594-1.122 1.312-2.2559 1.9649-3.3848.2077-.3615.1886-.7956-.0079-1.1191a1.1001 1.1001 0 0 0-.8515-.5332c-.5225-.0536-.9392.3128-1.0488.5449zm-.0391 8.461c.3944.5926.324 1.3306-.1563 1.6503-.4799.3197-1.188.0985-1.582-.4941-.3944-.5927-.324-1.3307.1563-1.6504.4727-.315 1.1812-.1086 1.582.4941zM7.207 13.5273c.4803.3197.5506 1.0577.1563 1.6504-.394.5926-1.1038.8138-1.584.4941-.48-.3197-.5503-1.0577-.1563-1.6504.4008-.6021 1.1087-.8106 1.584-.4941z'/%3E%3C/svg%3E",
     linux: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23f2ede6' d='M12.504 0c-.155 0-.315.008-.48.021-4.226.333-3.105 4.807-3.17 6.298-.076 1.092-.3 1.953-1.05 3.02-.885 1.051-2.127 2.75-2.716 4.521-.278.832-.41 1.684-.287 2.489a.424.424 0 00-.11.135c-.26.268-.45.6-.663.839-.199.199-.485.267-.797.4-.313.136-.658.269-.864.68-.09.189-.136.394-.132.602 0 .199.027.4.055.536.058.399.116.728.04.97-.249.68-.28 1.145-.106 1.484.174.334.535.47.94.601.81.2 1.91.135 2.774.6.926.466 1.866.67 2.616.47.526-.116.97-.464 1.208-.946.587-.003 1.23-.269 2.26-.334.699-.058 1.574.267 2.577.2.025.134.063.198.114.333l.003.003c.391.778 1.113 1.132 1.884 1.071.771-.06 1.592-.536 2.257-1.306.631-.765 1.683-1.084 2.378-1.503.348-.199.629-.469.649-.853.023-.4-.2-.811-.714-1.376v-.097l-.003-.003c-.17-.2-.25-.535-.338-.926-.085-.401-.182-.786-.492-1.046h-.003c-.059-.054-.123-.067-.188-.135a.357.357 0 00-.19-.064c.431-1.278.264-2.55-.173-3.694-.533-1.41-1.465-2.638-2.175-3.483-.796-1.005-1.576-1.957-1.56-3.368.026-2.152.236-6.133-3.544-6.139zm.529 3.405h.013c.213 0 .396.062.584.198.19.135.33.332.438.533.105.259.158.459.166.724 0-.02.006-.04.006-.06v.105a.086.086 0 01-.004-.021l-.004-.024a1.807 1.807 0 01-.15.706.953.953 0 01-.213.335.71.71 0 00-.088-.042c-.104-.045-.198-.064-.284-.133a1.312 1.312 0 00-.22-.066c.05-.06.146-.133.183-.198.053-.128.082-.264.088-.402v-.02a1.21 1.21 0 00-.061-.4c-.045-.134-.101-.2-.183-.333-.084-.066-.167-.132-.267-.132h-.016c-.093 0-.176.03-.262.132a.8.8 0 00-.205.334 1.18 1.18 0 00-.09.4v.019c.002.089.008.179.02.267-.193-.067-.438-.135-.607-.202a1.635 1.635 0 01-.018-.2v-.02a1.772 1.772 0 01.15-.768c.082-.22.232-.406.43-.533a.985.985 0 01.594-.2zm-2.962.059h.036c.142 0 .27.048.399.135.146.129.264.288.344.465.09.199.14.4.153.667v.004c.007.134.006.2-.002.266v.08c-.03.007-.056.018-.083.024-.152.055-.274.135-.393.2.012-.09.013-.18.003-.267v-.015c-.012-.133-.04-.2-.082-.333a.613.613 0 00-.166-.267.248.248 0 00-.183-.064h-.021c-.071.006-.13.04-.186.132a.552.552 0 00-.12.27.944.944 0 00-.023.33v.015c.012.135.037.2.08.334.046.134.098.2.166.268.01.009.02.018.034.024-.07.057-.117.07-.176.136a.304.304 0 01-.131.068 2.62 2.62 0 01-.275-.402 1.772 1.772 0 01-.155-.667 1.759 1.759 0 01.08-.668 1.43 1.43 0 01.283-.535c.128-.133.26-.2.418-.2zm1.37 1.706c.332 0 .733.065 1.216.399.293.2.523.269 1.052.468h.003c.255.136.405.266.478.399v-.131a.571.571 0 01.016.47c-.123.31-.516.643-1.063.842v.002c-.268.135-.501.333-.775.465-.276.135-.588.292-1.012.267a1.139 1.139 0 01-.448-.067 3.566 3.566 0 01-.322-.198c-.195-.135-.363-.332-.612-.465v-.005h-.005c-.4-.246-.616-.512-.686-.71-.07-.268-.005-.47.193-.6.224-.135.38-.271.483-.336.104-.074.143-.102.176-.131h.002v-.003c.169-.202.436-.47.839-.601.139-.036.294-.065.466-.065zm2.8 2.142c.358 1.417 1.196 3.475 1.735 4.473.286.534.855 1.659 1.102 3.024.156-.005.33.018.513.064.646-1.671-.546-3.467-1.089-3.966-.22-.2-.232-.335-.123-.335.59.534 1.365 1.572 1.646 2.757.13.535.16 1.104.021 1.67.067.028.135.06.205.067 1.032.534 1.413.938 1.23 1.537v-.043c-.06-.003-.12 0-.18 0h-.016c.151-.467-.182-.825-1.065-1.224-.915-.4-1.646-.336-1.77.465-.008.043-.013.066-.018.135-.068.023-.139.053-.209.064-.43.268-.662.669-.793 1.187-.13.533-.17 1.156-.205 1.869v.003c-.02.334-.17.838-.319 1.35-1.5 1.072-3.58 1.538-5.348.334a2.645 2.645 0 00-.402-.533 1.45 1.45 0 00-.275-.333c.182 0 .338-.03.465-.067a.615.615 0 00.314-.334c.108-.267 0-.697-.345-1.163-.345-.467-.931-.995-1.788-1.521-.63-.4-.986-.87-1.15-1.396-.165-.534-.143-1.085-.015-1.645.245-1.07.873-2.11 1.274-2.763.107-.065.037.135-.408.974-.396.751-1.14 2.497-.122 3.854a8.123 8.123 0 01.647-2.876c.564-1.278 1.743-3.504 1.836-5.268.048.036.217.135.289.202.218.133.38.333.59.465.21.201.477.335.876.335.039.003.075.006.11.006.412 0 .73-.134.997-.268.29-.134.52-.334.74-.4h.005c.467-.135.835-.402 1.044-.7zm2.185 8.958c.037.6.343 1.245.882 1.377.588.134 1.434-.333 1.791-.765l.211-.01c.315-.007.577.01.847.268l.003.003c.208.199.305.53.391.876.085.4.154.78.409 1.066.486.527.645.906.636 1.14l.003-.007v.018l-.003-.012c-.015.262-.185.396-.498.595-.63.401-1.746.712-2.457 1.57-.618.737-1.37 1.14-2.036 1.191-.664.053-1.237-.2-1.574-.898l-.005-.003c-.21-.4-.12-1.025.056-1.69.176-.668.428-1.344.463-1.897.037-.714.076-1.335.195-1.814.12-.465.308-.797.641-.984l.045-.022zm-10.814.049h.01c.053 0 .105.005.157.014.376.055.706.333 1.023.752l.91 1.664.003.003c.243.533.754 1.064 1.189 1.637.434.598.77 1.131.729 1.57v.006c-.057.744-.48 1.148-1.125 1.294-.645.135-1.52.002-2.395-.464-.968-.536-2.118-.469-2.857-.602-.369-.066-.61-.2-.723-.4-.11-.2-.113-.602.123-1.23v-.004l.002-.003c.117-.334.03-.752-.027-1.118-.055-.401-.083-.71.043-.94.16-.334.396-.4.69-.533.294-.135.64-.202.915-.47h.002v-.002c.256-.268.445-.601.668-.838.19-.201.38-.336.663-.336zm7.159-9.074c-.435.201-.945.535-1.488.535-.542 0-.97-.267-1.28-.466-.154-.134-.28-.268-.373-.335-.164-.134-.144-.333-.074-.333.109.016.129.134.199.2.096.066.215.2.36.333.292.2.68.467 1.167.467.485 0 1.053-.267 1.398-.466.195-.135.445-.334.648-.467.156-.136.149-.267.279-.267.128.016.034.134-.147.332a8.097 8.097 0 01-.69.468zm-1.082-1.583V5.64c-.006-.02.013-.042.029-.05.074-.043.18-.027.26.004.063 0 .16.067.15.135-.006.049-.085.066-.135.066-.055 0-.092-.043-.141-.068-.052-.018-.146-.008-.163-.065zm-.551 0c-.02.058-.113.049-.166.066-.047.025-.086.068-.14.068-.05 0-.13-.02-.136-.068-.01-.066.088-.133.15-.133.08-.031.184-.047.259-.005.019.009.036.03.03.05v.02h.003z'/%3E%3C/svg%3E" };
   const roue = (texte) => el("p", { class: "po-attente", role: "status" }, el("span", { class: "po-roue" }), el("span", { texte }));
   const bouton = (texte, style, clic) => { const b = el("button", { type: "button", class: "pl-bouton " + (style || "") }, el("span", { texte })); if (clic) b.addEventListener("click", () => clic(b)); return b; };
   const charge = (b, oui) => { b.classList.toggle("charge", oui); b.disabled = oui; };
-  // Un geste derrière un bouton : la roue pendant, et la phrase de l'erreur à sa place dans la fenêtre.
   async function faire(b, erreur, geste) {
     erreur.textContent = ""; charge(b, true);
     try { return await geste(); } catch (e) { erreur.textContent = e.message; return null; } finally { charge(b, false); }
@@ -151,11 +144,9 @@
     });
     return b;
   }
-  C.aCopier = aCopier;   // aussi dans consoles.html et mods.html
-  // Le PC à qui parler pour le compte : celui du serveur affiché, sinon le premier ouvert qui connaît cet ordre.
+  C.aCopier = aCopier;
   const pcPour = (nom) => { const x = C.ctx(); return [x.pc, ...x.pcs].find((p) => p && p.ouvert && p.sait.includes(nom) && (!["inviter", "lienChanger"].includes(nom) || p.serveurs.includes(S.id))) || null; };
-  // Cloudex fermé : le site l'ouvre lui-même et la suite arrive seule. Seulement juste après un clic : une page rechargée ou restée ouverte
-  // ne rouvre pas un Cloudex qu'on vient de quitter.
+  // Seulement juste après un clic : une page rechargée ou restée ouverte ne rouvre pas un Cloudex qu'on vient de quitter.
   const REVEIL = 25000, pcOuvert = () => C.ctx().pcs.some((p) => p.ouvert), clicRecent = () => !!(navigator.userActivation && navigator.userActivation.isActive);
   let reveille = 0;
   const peutReveiller = () => !telephone && !dansCloudex && C.ctx().pcs.length > 0;
@@ -165,9 +156,8 @@
     if (seReveille() || !peutReveiller()) return;
     const connus = C.ctx().pcs.flatMap((p) => p.serveurs), id = S && connus.includes(S.id) ? S.id : connus[0];
     reveille = Date.now();
-    location.href = id ? "cloudex://fond/" + id + CHEZ : "cloudex:";   // sans serveur : sa fenêtre passe devant
+    location.href = id ? "cloudex://fond/" + id + CHEZ : "cloudex:";
   }
-  // Ce que montre une page qui attend Cloudex. la : le PC attendu est là ; suite : quoi faire alors ; seul : l'ouvrir sans autre clic.
   function reveil({ la = pcOuvert, suite, seul = true, nom } = {}) {
     const z = el("div", { class: "po-reveil", role: "status" });
     let voulu = seul && clicRecent() && peutReveiller(), dit = "", pose = false;
@@ -196,7 +186,6 @@
     return C.ordre(p.pc, nom, args, delai);
   }
 
-  // ---------- premier hébergement : l'accord de Windows, puis le départ ----------
   const ETAPES = [["windows", "Accord de Windows (une seule fois)"], ["port", "Essai de ta box depuis Internet"], ["demarrage", "Démarrage du serveur"], ["verif", "Adresse de jeu dirigée vers ton PC"]];
   let accord = null, accordVu = false;
   function suivreAccord(p, e) {
@@ -217,7 +206,6 @@
       n < i ? icone.check() : n === i && !rate ? el("span", { class: "po-roue" }) : el("i"), el("span", { texte: nom }), n === i && rate && d.texte && el("small", { texte: "Pas cette fois : " + d.texte + "." }))));
   }
 
-  // ---------- la box : le trajet jusqu'aux potes, coupé là où ça bloque ----------
   // Mêmes textes et mêmes chemins de menus que l'appli (BOX et vueBox, app/ui/index.html).
   const BOX = { free: { nom: "Freebox", ta: "ta Freebox", upnp: ["Paramètres de la Freebox", "Mode avancé", "UPnP IGD"] }, orange: { nom: "Livebox", ta: "ta Livebox", upnp: ["Réglage UPnP"], plein: true },
     bouygues: { nom: "Bbox", ta: "ta Bbox", upnp: ["Réseau avancé", "UPnP"] }, sfr: { nom: "Box SFR", ta: "ta box SFR", upnp: ["Réseau V4", "Nat", "Activation de l’UPnP"], plein: true }, "free-mobile": { nom: "Free Mobile", ta: "ta connexion", logo: "free" } };
@@ -280,13 +268,11 @@
       boxDit = "";
       f.addEventListener("close", () => { if (fenBox === f) { fenBox = null; boxFermee = true; } });   // fermée par la personne, pas par la suite
     }
-    // Redessinée seulement si elle change : un clic ne tombe pas sur un bouton remplacé.
     const cle = JSON.stringify([boxVu, regle]);
     if (cle !== boxDit) { boxDit = cle; dessinerBox(p, e, regle); }
   }
 
-  // ---------- l'antivirus ----------
-  // Menus lus dans l'aide de chaque éditeur. Un autre, ou un nom inconnu : seulement ce qu'il faut y chercher.
+  // Menus lus dans l'aide de chaque éditeur.
   const EXCEPTIONS = [[/^(avast|avg)\b/i, ["Menu", "Paramètres", "Général", "Exceptions"]], [/^bitdefender\b/i, ["Protection", "Antivirus", "Paramètres", "Gérer les exceptions"]],
     [/^kaspersky\b/i, ["Paramètres de sécurité", "Paramètres avancés", "Exclusions et actions sur la détection d’objets"]], [/^avira\b/i, ["Sécurité", "Options de protection", "Protection temps réel", "Exclure un dossier"]]];
   const antivirusVu = (p) => { localStorage.setItem("cloudex-antivirus-" + p.pc, p.etat.antivirus.nom); C.redessiner(); };
@@ -300,7 +286,6 @@
     f.classList.add("po-antivirus");
   }
   Object.assign(C.actions, { antivirusVoir, antivirusMasquer: () => { const p = C.ctx().pc; if (p && p.etat && p.etat.antivirus) antivirusVu(p); } });
-  // Cloudex muet ou introuvable : le site ne sait pas pourquoi, il dit où regarder. retelecharger : bouton de la page qui l'ouvre, ou rien.
   function disparu(retelecharger) {
     const f = fenetre({ titre: "Cloudex.exe a disparu ?", texte: "Ton antivirus l’a peut-être mis de côté. Ça arrive avec un programme qu’il ne connaît pas.",
       contenu: el("ol", { class: "po-pas" },
@@ -313,14 +298,12 @@
   const lienDisparu = (retelecharger) => el("button", { type: "button", class: "po-encore", texte: "Cloudex.exe a disparu ?", clic: () => disparu(retelecharger) });
   C.actions.boxVoir = () => { boxFermee = false; suivre(); };
 
-  // ---------- pseudo ----------
   const surPalworld = () => !!S && (S.donnees() || {}).jeu === "palworld";
-  // Page d'un serveur Palworld, ou accueil de qui n'a que Palworld.
   const sansMinecraft = (p) => (S ? surPalworld() : !p.pseudo && (!!p.pseudoPalworld || ((p.etat || {}).serveur || {}).jeu === "palworld"));
   const pseudoDe = (p, palworld) => (palworld ? p.pseudoPalworld || p.pseudo : p.pseudo) || "";
   // « jeu » : celui du serveur qu'on crée, quand ce n'est pas celui de la page.
   function changerPseudo(p, apres, jeu) {
-    if (document.querySelector(".po-pseudo")) return;   // déjà demandé
+    if (document.querySelector(".po-pseudo")) return;
     const palworld = jeu ? jeu === "palworld" : sansMinecraft(p), nom = palworld ? "pseudo" : "pseudo Minecraft";
     const champ = el("input", { "aria-label": "Ton " + nom, autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "16", value: pseudoDe(p, palworld) });
     const erreur = zoneErreur(), b = el("button", { class: "pl-bouton principal" }, el("span", { texte: "Enregistrer" })), form = el("form", {}, champ, erreur, b);
@@ -331,7 +314,7 @@
       const texte = champ.value.trim();
       if (!/^[A-Za-z0-9_]{3,16}$/.test(texte)) { erreur.textContent = "3 à 16 caractères : lettres, chiffres ou _."; return champ.focus(); }
       if (!(await faire(b, erreur, () => C.ordre(p.pc, "pseudo", { texte, palworld })))) return;
-      const tete = document.querySelector(".pl-moi img");   // le menu d'un serveur suit tout seul (pilote.html)
+      const tete = document.querySelector(".pl-moi img");
       if (tete && !palworld) tete.src = "https://mc-heads.net/avatar/" + encodeURIComponent(texte) + "/32";
       f.close();
       if (apres) apres(texte);
@@ -340,12 +323,11 @@
   }
   C.surRefus.pseudo = (p, refaire, jeu) => (p.sait.includes("pseudo") ? changerPseudo(p, refaire, jeu) : dire("Tape d’abord ton pseudo dans Cloudex, sur " + p.nom + ".", true));
 
-  // ---------- inviter ----------
   function montrerInvitation(r, titre, texte) {
     const lien = lienInvitation(r.code), nom = (S.donnees() || {}).nom || "ce serveur";
     const partager = telephone && navigator.share ? { texte: "Partager", style: "principal", action: () => { navigator.share({ title: nom, url: lien }).catch(() => {}); return false; } } : null;
     const f = fenetre({ titre, texte, contenu: el("div", {}, aCopier(lien), r.motDePasse && el("p", { class: "po-note", texte: "Mot de passe du serveur, à taper en jeu : " + r.motDePasse })), boutons: [{ texte: "Fermer" }, partager].filter(Boolean) });
-    f.tabIndex = -1; f.focus();   // pas sur le lien : il aurait l'air survolé
+    f.tabIndex = -1; f.focus();
     return f;
   }
   // PC allumé : lui, qui tient compte d'un lien tout juste changé. Fermé, ou coupé net et encore dit ouvert : le site, qui vérifie aussi la permission.
@@ -380,7 +362,6 @@
     });
     f.append(el("div", { class: "pl-fin" }, bouton("Annuler", "", () => f.close()), b));
   }
-  // Serveur tout juste créé (gestion.html) : sa page montre le lien une fois. Une fenêtre déjà ouverte (Windows, box) passe avant.
   const CREE = "cloudex-cree";
   let lienDemande = false;
   const apresCreation = (id) => localStorage.setItem(CREE, JSON.stringify([id, Date.now()]));
@@ -395,12 +376,12 @@
       if (document.querySelector("dialog[open]")) { lienDemande = false; return; }
       localStorage.removeItem(CREE);
       montrerInvitation(r, "Ton serveur est créé", "Envoie ce lien à tes potes. Il leur donne l’adresse, et Cloudex s’ils veulent héberger.");
-    } catch (e) {}   // le bouton « Inviter » reste là
+    } catch (e) {}
   }
   const lienInvitation = (code) => location.origin + "/" + S.adresse + "#invite/" + code + (/\.workers\.dev$/.test(location.hostname) ? "" : CHEZ);
   const boutonInviter = () => { const b = bouton("Inviter", "po-inviter", inviter); b.prepend(icone.inviter()); return b; };
-  C.inviter = { bouton: boutonInviter, apresCreation };   // pages Joueurs et gestion.html
-  // Le lien reçu : le code est gardé dans ce navigateur, comme s'il l'avait tapé sous « Voir l'adresse », et quitte la barre d'adresse.
+  C.inviter = { bouton: boutonInviter, apresCreation };
+  // Le code reçu par lien est gardé dans ce navigateur et quitte la barre d'adresse.
   async function lireInvitation() {
     const code = (/^#invite\/([0-9A-Za-z-]{4,40})(?:@[a-z0-9-]{1,63})?$/.exec(location.hash) || [])[1];
     if (!S || !code) return;
@@ -415,11 +396,8 @@
   }
   addEventListener("hashchange", lireInvitation);
 
-  // ---------- ouvrir Cloudex sur ce PC, ou l'installer ----------
-  // Un seul endroit à suivre. Cloudex installé : cet onglet, lui travaille sans fenêtre (cloudex://fond,
-  // relier : LienCloudex) ; pas connecté, il rouvre la page connectée dans un autre onglet. À installer : sa
-  // fenêtre prend la suite. Un site ne peut pas savoir si un programme est installé : on le demande, sauf à
-  // qui a déjà un PC relié.
+  // Un site ne peut pas savoir si un programme est installé : on le demande, sauf à qui a déjà un PC relié.
+  // cloudex://fond et relier : LienCloudex.
   const CHEZ = "{{CHEZ}}", VOULU = "cloudex-heberger", DUREE = 6e5;
   const libre = () => { const d = S.donnees(); return !!d && !d.hebergeur; };
   // « Héberger » demandé avant que Cloudex soit là : la première page connectée le fait, une seule fois.
@@ -431,11 +409,9 @@
     const lien = (relier) => "cloudex://" + (relier ? "relier/" : "fond/") + S.id + (CHEZ || (code && /^[a-z0-9.-]+$/.test("{{SITE}}") ? "@{{SITE}}" : "")) + (code ? "?code=" + encodeURIComponent(code) : "");
     oublier();
     const f = fenetre({ titre: "Cloudex s’ouvre" }), erreur = zoneErreur(), sansCode = !(CHEZ && code), avecCode = code && (visiteur || installer), INVITATION = "Colle le lien d’invitation de ton pote. Cloudex se télécharge ensuite.";
-    // « ouvre » : les étapes, d'après ce que dit le PC. Rien après PATIENCE secondes : « bloque », et le guet continue.
     const PATIENCE = REVEIL / 1000;
     let ecran = "", attend = 0, majVue = false, etapesVues = "";
-    // rouvre : Cloudex rouvre la page, connectée au compte de ce PC, dans une autre fenêtre. Déjà connecté ici, seulement pour « Réessayer » :
-    // ce navigateur est peut-être sur un autre compte.
+    // Déjà connecté ici, rouvre seulement pour « Réessayer » : ce navigateur est peut-être sur un autre compte.
     let rouvre = visiteur;
     const appeler = () => { attend = 0; erreur.textContent = ""; if (heberge) vouloir(); else if (invite) vouloir("inviter"); montrer("ouvre"); location.href = lien(rouvre); };
     const pcEnMaj = () => C.ctx().pcs.find((x) => enMaj(x) && x.serveurs.includes(S.id));
@@ -482,7 +458,6 @@
       f.replaceChildren(el("h2", { texte: contenu[0] }), ...contenu.slice(1).filter(Boolean));
       if (e === "ouvre") etapes();
     };
-    // Celle de ce navigateur ne marche plus : une neuve se colle ici.
     function demanderInvitation() {
       const champ = el("input", { "aria-label": "Lien d’invitation", autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "300", placeholder: "Lien d’invitation" });
       const b = el("button", { class: "pl-bouton principal" }, el("span", { texte: "Installer" })), form = el("form", {}, champ, erreur, b);
@@ -499,7 +474,7 @@
       champ.focus();
     }
     async function telecharger(b) {
-      if (CHEZ) location.href = document.getElementById("lienTelecharger").href;   // installation guidée : Cloudex se prend dans ses versions publiques
+      if (CHEZ) location.href = document.getElementById("lienTelecharger").href;
       else {
         const r = await faire(b, erreur, async () => {
           const rep = await fetch("/telecharger", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(visiteur || avecCode ? { id: S.id, code: code || undefined, heberger: heberge } : {}) });
@@ -513,24 +488,22 @@
         el("a", { href: url, download: "Cloudex.zip" }).click();
         setTimeout(() => URL.revokeObjectURL(url), 60000);
       }
-      oublier();   // la suite se passe dans Cloudex
+      oublier();
       montrer("installe");
     }
     let tour = 0, ailleurs = 0;   // ailleurs : depuis quand ce PC est ouvert là-bas et fermé ici
     const guet = setInterval(async () => {
       const h = (S.donnees() || {}).hebergeur;
-      if (heberge && h && !visiteur && !suivi) return f.close();   // la page montre déjà qui héberge
+      if (heberge && h && !visiteur && !suivi) return f.close();
       if (suivi !== "ailleurs" && heberge && h) return quitter("ailleurs", h.pseudo + " héberge", el("p", { texte: suivi ? "Tout se suit dans la fenêtre Cloudex. " + FERMER : FERMER }));
       if (suivi) return;
-      if (ecran === "bloque" && pcEnMaj()) montrer("ouvre");   // il est venu tard, et se met à jour
+      if (ecran === "bloque" && pcEnMaj()) montrer("ouvre");
       if (ecran === "ouvre" && f.querySelector(".po-etapes")) { etapes(); if (++attend >= PATIENCE) montrer("bloque"); }
       // Pas pendant sa mise à jour : il se relance, et refuserait d'héberger.
-      // Inviter, page rouverte : elle passe devant celle-ci, et montre le lien.
       if (!visiteur) { if (C.ctx().pcs.some((p) => p.ouvert && p.etat && !p.etat.maj && p.serveurs.includes(S.id))) { if (invite && rouvre) return quitter("ailleurs", "Ça continue dans l’autre onglet", el("p", { texte: FERMER })); f.close(); if (invite) return void inviter(document.getElementById("poInviter"), true); if (!html.classList.contains("pl")) location.reload(); else if (heberge) heberger(); return; } }
-      // Cloudex a ouvert la page connectée dans un autre onglet : tout se suit là-bas.
       if (++tour % (!visiteur && ecran === "ouvre" ? 1 : 3)) return;
-      // Un PC gardé par les deux comptes a le même nom des deux côtés : ouvert là-bas, fermé ici, plus de 4 s (le temps que cette page se relie).
-      // La demande sert même sans cela : elle ramène ce navigateur au compte de ce PC (canal.js, retrouverCompte).
+      // Un PC gardé par les deux comptes a le même nom : les 4 s laissent à cette page le temps de se relier.
+      // La demande ramène aussi ce navigateur au compte de ce PC (canal.js, retrouverCompte).
       try { const j = await (await fetch("/api/compte")).json(); ailleurs = j.relie && (j.pcs || []).some((p) => p.ouvert && p.serveurs.includes(S.id) && !C.ctx().pcs.some((x) => x.pc === p.pc && x.ouvert)) ? ailleurs || Date.now() : 0; if (j.relie && (visiteur || (ailleurs && Date.now() - ailleurs > 4000))) quitter("ailleurs", "Ça continue dans l’autre onglet", el("p", { texte: FERMER })); } catch (e) {}
     }, 1000);
     f.addEventListener("close", () => { clearInterval(guet); oublier(); });
@@ -538,7 +511,6 @@
     else if (!connecter && (visiteur || !C.ctx().pcs.length)) montrer("choix"); else appeler();
   }
   function heberger() { oublier(); if (libre()) C.actions.heberger(); }
-  // Page ouverte connectée par Cloudex, après un « Héberger » d'avant la connexion.
   function reprendre() {
     let v; try { v = JSON.parse(localStorage.getItem(VOULU)); } catch (e) {}
     if (!v || v[0] !== S.id || !html.classList.contains("pl")) return;
@@ -555,7 +527,6 @@
   }
   C.ouvrirCloudex = ouvrirCloudex;
   if (S && !dansCloudex && !telephone) C.connecterCePc = () => ouvrirCloudex(true);
-  // Invité, et déjà connecté avec d'autres serveurs : celui-ci s'ajoute d'ici, à la place de « Héberger ».
   const aAjouter = () => !html.classList.contains("pl") && !!document.querySelector(".pl-moi") && !!localStorage.getItem("cloudex-code-" + S.id);
   async function ajouterCeServeur() {
     const b = document.getElementById("poAjouter");
@@ -575,7 +546,7 @@
     ouvrirCloudex();
   }, true);
 
-  // ---------- QR code : octets, correction L, versions 7 à 10 (271 caractères au plus) ----------
+  // QR : octets, correction L, versions 7 à 10 (271 caractères au plus).
   const QR = { 7: [20, [78, 78], [6, 22, 38]], 8: [24, [97, 97], [6, 24, 42]], 9: [30, [116, 116], [6, 26, 46]], 10: [18, [68, 68, 69, 69], [6, 28, 50]] };
   function qr(texte) {
     const octets = [...new TextEncoder().encode(texte)], total = (v) => QR[v][1].reduce((a, b) => a + b);
@@ -598,7 +569,6 @@
     const corrections = parts.map((d) => { const r = [...d, ...Array(ec).fill(0)]; d.forEach((_, i) => { const c = r[i]; if (c) gen.forEach((g, j) => { r[i + j] ^= fois(g, c); }); }); return r.slice(d.length); });
     const suite = [];
     for (const l of [parts, corrections]) for (let i = 0; i < Math.max(...l.map((x) => x.length)); i++) for (const x of l) if (i < x.length) suite.push(x[i]);
-    // La grille : repères et réserves d'abord (fixe), puis les données en zigzag, sous le masque 0.
     const g = Array.from({ length: n }, () => Array(n).fill(null));
     const carre = (cy, cx, r, plein) => { for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (g[cy + y] && cx + x >= 0 && cx + x < n) g[cy + y][cx + x] = plein(Math.max(Math.abs(y), Math.abs(x))); };
     for (const [y, x] of [[3, 3], [3, n - 4], [n - 4, 3]]) carre(y, x, 4, (d) => +(d !== 2 && d !== 4));
@@ -623,7 +593,6 @@
     return s;
   }
 
-  // ---------- Mon compte ----------
   function relierTelephone() {
     const zone = el("div", {}, roue("Un instant…")), erreur = zoneErreur();
     const f = fenetre({ titre: "Relier un téléphone", texte: "Vise ce code avec son appareil photo. Le site s’ouvre déjà connecté.", contenu: el("div", {}, zone, erreur), boutons: [{ texte: "Fermer" }] });
@@ -637,8 +606,7 @@
     f.addEventListener("close", () => clearInterval(tour));
   }
 
-  // Le code dans un lien d'invitation, suivi du cloud où aller (@installation, sinon le site du lien), ou ce qui est tapé (même
-  // fonction dans app/ui/index.html).
+  // Suite du code : @installation, sinon le site du lien. Même fonction dans app/ui/index.html.
   const codeInvite = (t) => {
     const m = /(?:(?:https?:\/\/)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)\/[^#\s]*)?#invite\/([0-9A-Za-z-]+)(@[a-z0-9-]+(?:\.[a-z0-9-]+)*)?/i.exec(t);
     if (!m) return String(t || "").trim();
@@ -648,13 +616,11 @@
   function ajouterServeur(direct) {
     const champ = el("input", { "aria-label": "Lien d’invitation", autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "300", placeholder: "Lien d’invitation" });
     const erreur = zoneErreur(), b = el("button", { class: "pl-bouton principal" }, el("span", { texte: "Ajouter" })), form = el("form", {}, champ, erreur, b);
-    // Qui a seulement rejoint peut aussi avoir le sien (Groupes.cs). Pas depuis un téléphone : la suite est sur le PC.
     const chez = !telephone && pcPour("creerChezMoi"), rate = zoneErreur(), tien = chez && bouton("Créer mon serveur", "pl-large", () => faire(tien, rate, () => C.ordre(chez.pc, "creerChezMoi")).then((r) => {
       if (!r) return;
       f.close(); dire(dansCloudex ? "Cloudex s’ouvre sur la création…" : "La suite est dans Cloudex, sur " + chez.nom + ".");
     }));
     if (tien) { tien.prepend(el("img", { src: LOGOS.cloudflare, alt: "", width: "20", height: "20", style: "margin-right:8px" })); rate.style.margin = "0 0 8px"; }
-    // Un lien s'ouvre d'habitude tout seul dans Cloudex : le coller est un secours, sauf depuis un téléphone ou pour remplacer une invitation.
     direct = direct || telephone;
     const coller = !direct && bouton("Coller le lien", "pl-large", () => { coller.replaceWith(form); champ.focus(); });
     if (coller) coller.style.marginTop = "12px";
@@ -671,13 +637,12 @@
     if (direct) champ.focus();
   }
 
-  // Ce que le PC sait du compte (agents), demandé seulement quand cette fenêtre s'ouvre.
   function fenetreCompte(titre, texte, dessiner) {
     const zone = el("div", {}, roue("Un instant…"));
     const f = fenetre({ titre, texte, contenu: zone, boutons: [{ texte: "Fermer" }] });
     auPc("compteLire").then((c) => dessiner(zone, c, f), (e) => zone.replaceChildren(el("p", { class: "po-erreur", role: "alert", texte: e.message })));
   }
-  const phraseVue = () => localStorage.setItem("cloudex-phrase-vue", "1");   // le bandeau de pilote.html ne revient plus
+  const phraseVue = () => localStorage.setItem("cloudex-phrase-vue", "1");
   // Le PC rouvre son lien sous le nouveau compte en quelques secondes. Pas plus d'essais : le site en permet 10 par minute.
   async function entrerAvec(phrase) {
     for (let i = 0; i < 7; i++) {
@@ -703,10 +668,9 @@
     champ.focus();
   }
 
-  // ---------- sécurité ----------
   const vuLe = (t) => { if (!t) return "Pas vu récemment"; const j = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5); return j <= 0 ? "Vu aujourd’hui" : j === 1 ? "Vu hier" : "Vu le " + new Date(t).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }); };
-  // L'ordre attend un oui sur le PC : la roue le dit, puis les boutons reviennent si c'est non. Dans la fenêtre Cloudex, le clic suffit
-  // (CliqueIci, CanalPoste.cs), sauf si c'est un autre PC du compte qui répond.
+  // Dans la fenêtre Cloudex le clic suffit (CliqueIci, CanalPoste.cs), sauf si un autre PC du compte répond ;
+  // sinon l'ordre attend un oui sur le PC.
   const surLePc = (zone, erreur, nom) => {
     const avant = [...zone.childNodes], p = pcPour(nom), clic = dansCloudex ? crypto.randomUUID() : undefined, seul = C.ctx().pcs.filter((x) => x.ouvert).length < 2;
     if (clic) window.chrome.webview.postMessage({ fenetre: "clic", ordre: nom, numero: clic });
@@ -714,9 +678,8 @@
     if (p) zone.replaceChildren(roue(clic && seul ? "Un instant…" : "Dis oui à la question affichée sur " + p.nom + "."));
     return auPc(nom, { clic }, 90000).then((r) => { if (!r.phrase) throw new Error("Regarde ta phrase dans Cloudex, sur ton PC."); return r; }).catch((e) => { zone.replaceChildren(...avant); erreur.textContent = e.message; return null; });
   };
-  // Une fois montrée, elle se copie d'un clic.
   const COPIE = '<svg viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>', FAIT = '<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>';   // copy et check de Lucide
-  // La fin (« @cloudex-… », installation guidée) dit à un PC neuf où est le compte : montrée avec les mots, elle se note avec eux.
+  // La fin (« @cloudex-… ») dit à un PC neuf où est le compte : elle se note avec les mots.
   function casesMots(phrase) {
     const [mots, fin] = phrase ? phrase.split("@") : ["•••• •••• •••• ••••", CHEZ.slice(1)];
     const cases = [...mots.trim().split(" ").map((texte) => el("span", { texte })), fin && el("span", { class: "po-fin", texte: "@" + fin })];
@@ -797,9 +760,8 @@
       bouton("Couper", "", async (b) => { const r = await faire(b, erreur, () => auPc("compteCouper", { agent: a.id })); if (r) dessiner(zone, { ...c, ...r }); })))), erreur);
   });
 
-  C.agentsIa = agents;   // réglage « Autoriser l’IA », gestion.html
+  C.agentsIa = agents;
 
-  // ---------- stockage : ce PC pour chacun, Cloudflare pour l'admin d'une installation guidée ----------
   // R2 : 10 Go gratuits, puis 0,0185 $ par Go commencé et par mois (mêmes calculs que l'appli, app/ui/index.html).
   const GRATUIT = 10e9, PRIX_GO = 0.0185;
   const go = (n) => (n > 0 && n < 1e8 ? Math.max(1, Math.round(n / 1e6)) + " Mo" : (n / 1e9).toFixed(1).replace(".", ",") + " Go");
@@ -819,7 +781,6 @@
     const image = (s) => el("img", { alt: "", src: s.id === "cache:" ? TELECHARGE : IMAGE_JEU[s.jeu] || COFFRE });
     const poids = (s) => s.monde + (s.sauvegardes || 0);
 
-    // ---- ce PC
     async function liberer(b, liste, malgre) {
       const refus = [];
       erreur.textContent = ""; charge(b, true);
@@ -850,7 +811,6 @@
         surs.length > 1 && el("div", { class: "po-tout" }, bouton("Tout libérer (" + go(surs.reduce((n, s) => n + poids(s), 0)) + ")", "", (b) => demander(b, surs)))].filter(Boolean);
     }
 
-    // ---- le compte Cloudflare : l'admin d'une installation guidée
     const jauge = (nom, n, sur, max, note) => { const i = el("i"); i.style.width = (n ? Math.max(1, Math.min(100, (n / max) * 100)) : 0) + "%";
       return el("div", {}, nom, el("b", { texte: n == null ? "Inconnu" : max === GRATUIT ? go(n) : compter(n) }), el("small", { texte: sur }), el("div", { class: "po-barre" + (n > max * 0.8 ? " pleine" : "") }, i), note && el("small", { texte: note })); };
     function surCloudflare() {
@@ -884,7 +844,6 @@
     const p = pcPour("pseudo");
     const lignes = el("div", { class: "po-lignes" });
     const ligne = (ordre, image, nom, valeur, clic) => { if (ordre && !pcPour(ordre)) return; const v = el("small", { texte: valeur || "" }); const b = el("button", { type: "button" }, el("img", { src: image, alt: "" }), el("span", { texte: nom }), v, icone.chevron()); b.addEventListener("click", () => clic(v)); lignes.append(b); };
-    // Sur la page d'un serveur Palworld, des objets de Palworld.
     const objet = C.objet, moi = document.querySelector(".pl-compte img");
     const ligneSecurite = () => ligne(null, objet(...C.PHRASE), "Sécurité", "", securite);
     if (!p) { ligneSecurite(); return el("div", {}, !pcOuvert() && peutReveiller() ? reveil({ la: () => !!pcPour("pseudo"), suite: refaire }) : el("p", { class: "po-note", texte: "Ouvre Cloudex sur un de tes PC pour changer ton compte." }), lignes); }
@@ -899,8 +858,7 @@
     return lignes;
   });
 
-  // ---------- suivi ----------
-  // En continu, quelle que soit la page du menu : ces fenêtres arrivent pendant un hébergement (Cloudex.ctx().suivre s'arrête en changeant de page).
+  // Pas Cloudex.ctx().suivre, qui s'arrête en changeant de page : ces fenêtres arrivent pendant un hébergement.
   let repris = false;
   function suivre() {
     poserAjout();
@@ -916,7 +874,7 @@
     if (!document.getElementById("poInviter")) { const b = boutonInviter(); b.id = "poInviter"; b.classList.add("voile"); document.getElementById("rejoindre").append(b); }
   }
   if (S) {
-    if (localStorage.getItem("cloudex-code-" + S.id)) html.classList.add("po-membre");   // invité, ou code déjà tapé ici
+    if (localStorage.getItem("cloudex-code-" + S.id)) html.classList.add("po-membre");
     setInterval(suivre, 500);
     document.addEventListener("cloudex-pcs", suivre);
     lireInvitation();

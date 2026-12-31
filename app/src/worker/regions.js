@@ -1,6 +1,5 @@
-// Une région (.mca) comme différence avec sa version d'avant, tronçons décompressés : même format que Regions.cs de
-// l'appli. Le tronçon refait est recompressé comme par Java, avec le zlib d'origine en wasm (troncons/) : celui du Worker,
-// plus rapide, ne rend pas les mêmes octets. Qui refait une région en vérifie le sha256.
+// Même format que Regions.cs de l'appli. Tronçons recompressés comme par Java, avec le zlib d'origine en wasm
+// (troncons/) : celui du Worker ne rend pas les mêmes octets. Qui refait une région en vérifie le sha256.
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import tronconsWasm from "./troncons.wasm";
 
@@ -10,7 +9,6 @@ export const DIFFERENCE_OUVERTE = 8 * 1024 * 1024;
 const TRONCON_MAX = 1024 * 1024, REGION_OUVERTE = 32 * 1024 * 1024;
 const [NEUF, COPIE, REPRIS, REFAIT, REFAIT_DE_RIEN, DONNE] = [0, 1, 2, 3, 4, 5];
 
-// Mémoire du moteur : le tronçon neuf, l'ancien ou le résultat, les ordres, les octets nouveaux.
 const PLACE = TRONCON_MAX + (TRONCON_MAX >> 8) + 1024;
 let moteur = null;
 function lireMoteur() {
@@ -20,7 +18,7 @@ function lireMoteur() {
   return (moteur = { e, m: new Uint8Array(e.memory.buffer), neuf: p, autre: p + PLACE, ordres: p + 2 * PLACE, octets: p + 3 * PLACE, fini: p + 4 * PLACE });
 }
 
-// Le tronçon « t » décompressé en « ou », sans rien laisser au ramasse-miettes du Worker (128 Mo) ; sa longueur, 0 si illisible.
+// Sans rien laisser au ramasse-miettes du Worker (128 Mo) ; 0 si illisible.
 function ouvrir(t, ou) {
   const { e, m, ordres } = lireMoteur();
   if (!t || t[4] !== 2 || t.length > PLACE) return 0;
@@ -30,7 +28,6 @@ function ouvrir(t, ou) {
 
 const entier = (b, p) => (b[p] << 24 | b[p + 1] << 16 | b[p + 2] << 8 | b[p + 3]) >>> 0;
 
-// Où est le tronçon d'une case, sa longueur en tête comprise ; null : aucun.
 function troncon(r, i) {
   if (i >= TRONCONS || r.length < 2 * SECTEUR) return null;
   const debut = (entier(r, 4 * i) >>> 8) * SECTEUR;
@@ -39,14 +36,13 @@ function troncon(r, i) {
   return n < 1 || debut + 4 + n > r.length ? null : r.subarray(debut, debut + 4 + n);
 }
 
-// Lève une erreur si la différence ne se lit pas, ou ne remplit pas exactement « taille » octets.
 export function appliquer(vieux, difference, taille) {
   const z = inflateRawSync(difference, { maxOutputLength: DIFFERENCE_OUVERTE });
   const d = new DataView(z.buffer, z.byteOffset, z.byteLength), fin = 8 + d.getInt32(4, true);
   if (d.getInt32(0, true) !== taille || fin < 8 || fin > z.length) throw new Error("entete");
   const { e, m, neuf: entree, autre: sortie, octets: avant } = lireMoteur();
   const neuf = new Uint8Array(taille);
-  let p = 8, octets = fin, ici = 0, source = null, reste = 0, fait = 0, ouverts = 0;   // reste : ce qui manque au tronçon à refaire
+  let p = 8, octets = fin, ici = 0, source = null, reste = 0, fait = 0, ouverts = 0;
   const nombre = () => {
     let v = 0;
     for (let s = 0; s < 35; s += 7) { const b = z[p++]; v += (b & 127) * 2 ** s; if (b < 128 && p <= fin) return v; }
@@ -99,7 +95,6 @@ export function difference(vieux, neuf) {
   const nombre = (v) => { const t = []; for (; v >= 128; v = Math.floor(v / 128)) t.push(v % 128 | 128); t.push(v); return t; };
   const ordre = (...o) => { ordres.push(o); total += o.length; };
   const donner = (o) => { octets.push(o); total += o.length; };
-  // Hors des tronçons (table, zéros, restes) : pareil au même endroit, ou donné tel quel.
   const hors = (debut, fin) => {
     while (debut < fin) {
       const n = Math.min(fin, (Math.floor(debut / SECTEUR) + 1) * SECTEUR) - debut, o = neuf.subarray(debut, debut + n);
@@ -113,7 +108,7 @@ export function difference(vieux, neuf) {
   troncons.sort((a, b) => a[0] - b[0]);
   let ici = 0, ouverts = 0;
   for (const [debut, i, t] of troncons) {
-    if (debut < ici) return null;   // deux tronçons au même endroit
+    if (debut < ici) return null;
     hors(ici, debut);
     ici = debut + t.length;
     const a = troncon(vieux, i);

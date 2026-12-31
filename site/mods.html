@@ -1,5 +1,5 @@
-<!-- Mods et plugins d'un serveur : logiciel (Paper, Fabric, NeoForge), catalogue Modrinth, pack des potes. Morceau ajouté après
-     pilote.html (Cloudex.page). Le site ne donne au PC que des identifiants Modrinth : l'appli relit tout elle-même (Mods.cs). -->
+<!-- Morceau ajouté après pilote.html (Cloudex.page). Le site ne donne au PC que des identifiants Modrinth :
+l'appli relit tout elle-même (Mods.cs). -->
 <style>
   .md { display: grid; gap: 20px; max-width: 920px; margin: 0 auto; }
   .md.barree { padding-bottom: 140px; }
@@ -64,14 +64,13 @@
   const { el, dire, fenetre } = Cloudex;
   const LOGOS = Cloudex.LOGOS;
   const TYPES = { paper: ["Paper", "Plugins, que sur le serveur"], fabric: ["Fabric", "Mods, chez tes potes aussi"], neoforge: ["NeoForge", "Gros mods, comme Create"] };
-  // Modrinth ne décrit ses mods qu'en anglais : les plus demandés sont traduits ici, les autres gardent leur phrase.
   const FR = {"coreprotect": "Voir qui a cassé quoi, et annuler", "journeymap": "Mini-carte", "farmers-delight": "Cuisine et cultures", "skinsrestorer": "Skins sans compte Minecraft", "ferrite-core": "Moins de mémoire utilisée", "jade": "Nom du bloc regardé", "discordsrv": "Le chat du jeu dans Discord", "xaeros-world-map": "Carte du monde entière", "sophisticated-backpacks": "Sacs à dos améliorables", "supplementaries": "Décoration et petits mécanismes", "worldedit": "Construire en grand", "bluemap": "Carte 3D du monde dans le navigateur", "waystones": "Se téléporter entre des bornes", "veinminer": "Miner tout un filon d’un coup", "biomes-o-plenty": "Plein de nouveaux biomes", "jei": "Toutes les recettes", "viaversion": "Entrer avec une version plus récente", "create": "Machines, engrenages et trains", "appleskin": "Ce que rend chaque nourriture", "fabric-api": "Demandé par d’autres mods", "xaeros-minimap": "Mini-carte", "luckperms": "Rôles et permissions", "lithium": "Serveur plus rapide, rien ne change en jeu", "simple-voice-chat": "Discuter à la voix, selon la distance", "cobblemon": "Pokémon dans Minecraft", "essentialsx": "/home, /tpa et autres commandes", "sound-physics-remastered": "Échos et sons étouffés", "chunky": "Prépare la carte d’avance", "tab": "Liste des joueurs personnalisée", "plasmo-voice": "Discuter à la voix, selon la distance", "sodium": "Beaucoup plus d’images par seconde", "iris": "Les shaders", "entityculling": "Plus d’images par seconde", "immediatelyfast": "Plus d’images par seconde", "zoomify": "Zoomer avec une touche", "no-chat-reports": "Messages du chat non signalables", "krypton": "Réseau plus léger", "clumps": "Orbes d’expérience regroupés", "c2me-fabric": "Terrain chargé plus vite", "emotecraft": "Des gestes et des danses", "lmd": "Moins de monstres qui s’accumulent", "fancymenu": "Menus du jeu personnalisés", "calcmod": "Une calculatrice dans le chat", "patpat": "Caresser les animaux et les autres", "custom-player-models": "Personnages personnalisés", "veinminer-enchantment": "VeinMiner en enchantement", "geyser": "Les joueurs Bedrock entrent", "floodgate": "Bedrock sans compte Java", "viabackwards": "Entrer avec une version plus ancienne"};
   const PARLER = ["simple-voice-chat", "plasmo-voice"];
   const ICONE = /^https:\/\/cdn\.modrinth\.com\//;
   const jeu = (nom) => "/api/icone?nom=" + nom;
   const svg = (d) => { const x = document.createElement("span"); x.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>"; return x.firstChild; };
   const CORBEILLE = '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>', LOUPE = '<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>', VERS = '<path d="M5 12h14M13 6l6 6-6 6"/>';
-  const infos = new Map();   // identifiant Modrinth -> { titre, resume, slug, icone, logiciels, versions }
+  const infos = new Map();
 
   let S = null, N = null, ctx = null, racine = null, erreur = "", enCours = false, terme = "", resultats = null, souciRecherche = "", recherche = null, minuterie = 0, cleEtat = "", reposDepuis = 0, abandon = null;
   const neuf = () => ({ logiciel: S.logiciel, minecraft: S.minecraft, ajouter: new Set(), retirer: new Set() });
@@ -81,7 +80,6 @@
   const mot = (n) => (TYPES[n] && n !== "paper" ? "mod" : "plugin");
   const chargeurs = (l) => (l === "paper" ? ["paper", "spigot", "bukkit", "purpur"] : [l]);
 
-  // ---------- Modrinth ----------
   const retenir = (p) => infos.set(p.id, p);
   const propre = (t) => sansEmoji(t).replace(/\s*[[(](mod|plugin|fabric|neoforge|paper|zoom)[^\])]*[\])]/gi, "").trim();
   const sansEmoji = (t) => String(t || "").replace(/\p{Extended_Pictographic}\ufe0f?/gu, "").trim();
@@ -92,13 +90,12 @@
     try {
       for (const p of await Cloudex.modrinth("v2/projects?ids=" + encodeURIComponent(JSON.stringify(l))))
         retenir({ id: p.id, titre: (Cloudex.packConnu(p.id) || {}).titre || propre(p.title), resume: sansEmoji(p.description), slug: p.slug, icone: p.icon_url, logiciels: p.loaders, versions: p.game_versions });
-    } catch (e) { /* les noms donnés par le PC suffisent */ }
+    } catch (e) { }
   }
   async function chercher() {
     if (recherche) recherche.abort();
     const moi = (recherche = new AbortController()), q = terme.trim();
     const filtres = [["project_types:" + (N.logiciel === "paper" ? "plugin" : "mod")], chargeurs(N.logiciel).map((c) => "categories:" + c), ["game_versions:" + N.minecraft]];
-    // Sans recherche : ni bibliothèques (elles viennent toutes seules), ni mods qui ne servent pas au serveur.
     if (!q) filtres.push(["categories!=library"], ["environment!=client_only"]);
     try {
       const r = await Cloudex.modrinth("v3/search?limit=30&index=" + (q ? "relevance" : "downloads") + "&query=" + encodeURIComponent(q) + "&facets=" + encodeURIComponent(JSON.stringify(filtres)), moi.signal);
@@ -111,7 +108,6 @@
     dessinerResultats();
   }
 
-  // ---------- le serveur ----------
   // Page rechargée : le lien avec le PC met un instant à s'ouvrir, et l'ordre est refusé aussitôt.
   async function demander() {
     for (let essai = 0; ; essai++) {
@@ -133,7 +129,6 @@
     if (S && !resultats) chercher();
     if (S && S.modpack) chercherSuite();
   }
-  // Une version stable plus récente du modpack, pour le même logiciel et sans revenir en arrière.
   let suite = null;
   async function chercherSuite() {
     const m = S.modpack;
@@ -146,7 +141,6 @@
     if (S && S.modpack === m && zones) dessinerLogiciel();
   }
 
-  // ---------- dessin ----------
   let zones = null;
   function ouvrir(zone, x) {
     ctx = x; S = N = null; erreur = ""; terme = ""; resultats = null; zones = null; enCours = false; cleEtat = cle(x);
@@ -158,7 +152,7 @@
       if (c === cleEtat || enCours) return;
       cleEtat = c; N = N && Object.assign(N, { garde: true });
       if (!S) { erreur = ""; dessiner(); }
-      lire();   // démarré, arrêté, chez un autre
+      lire();
     });
     dessiner(); lire();
   }
@@ -243,15 +237,13 @@
   }
   function toutRedessiner() { resultats = null; dessiner(); chercher(); }
 
-  // m : ce qu'on sait du mod ; note : { texte, att }.
   function ligne(id, repli, note, bouton, part) {
     const p = infos.get(id) || {}, fr = FR[p.slug], resume = fr || p.resume || "";
     const img = el("img", { alt: "", loading: "lazy", src: ICONE.test(p.icone || "") ? p.icone : jeu(repli.icone || "Piston"), class: ICONE.test(p.icone || "") ? null : "jeu" });
     img.addEventListener("error", () => { img.className = "jeu"; img.src = jeu("Piston"); }, { once: true });
     return el("div", { class: "md-mod" + (part ? " part" : "") }, img, el("span", {}, el("b", { texte: p.titre || repli.titre, title: p.titre || repli.titre }), resume && !(note && note.seule) && el("small", { texte: resume, title: resume, lang: fr ? null : "en" }), note && el("small", { texte: note.texte, class: note.att ? "att" : null })), bouton);
   }
-  // Qui doit l'installer. « joueurs » vient du PC (Mods.cs) ; avant l'installation, de la fiche Modrinth (champ « environment »,
-  // client_side se trompe). Paper : jamais rien chez les joueurs, dit une fois sur le logiciel.
+  // Avant l'installation, lire « environment » de la fiche Modrinth : client_side se trompe.
   const parler = (id) => PARLER.includes((infos.get(id) || {}).slug) && { texte: "Pour parler, chacun l’installe aussi" };
   const QUI = { requis: { texte: "Obligatoire chez tous les joueurs", att: true }, envie: { texte: "Seulement chez ceux qui le veulent" }, option: { texte: "Rien à installer chez les joueurs" }, non: { texte: "Rien à installer chez les joueurs" } };
   const ENVIE = ["client_only", "client_only_server_optional"], RIEN = ["server_only", "dedicated_server_only", "server_only_client_optional", "client_or_server", "client_or_server_prefers_both"];
@@ -277,7 +269,6 @@
     if (pack) zones.pack.replaceChildren(el("div", { class: "md-rang" }, el("div", {}, el("img", { src: LOGOS.modrinth, alt: "" }), el("span", {}, el("b", { texte: "Pack pour tes potes" }), el("small", { texte: "Avec Cloudex, ils " + (S.modpack ? "l’installent" : "les installent") + " depuis la page du serveur. Sinon, envoie-leur le lien, il s’ouvre avec l’appli Modrinth." }))), el("div", { class: "md-lien" }, lienPack())));
   }
   const lienPack = () => { const lien = location.origin + "/api/pack/" + ctx.serveur.id + ".mrpack", b = Cloudex.aCopier(lien, () => fenetre({ titre: "Pack pour tes potes", texte: lien, boutons: [{ texte: "Fermer" }] })); b.title = "Copier le lien"; return b; };
-  // Avant l'installation, d'après la fiche du projet ; le PC le sait ensuite pour la version choisie.
   function noteAvant(id) {
     const c = (infos.get(id) || {}).cotes || [];
     if (N.logiciel === "paper" || PARLER.includes((infos.get(id) || {}).slug)) return parler(id);
@@ -312,9 +303,7 @@
     return mode() === "moi" ? "Au prochain démarrage du serveur" : "";
   }
 
-  // ---------- ce qu'un changement entraîne, dit avant ----------
-  // Jamais rien d'écrit pour une version précise : PaperMC dit si la sienne est stable, Modrinth si chaque plugin la suit.
-  // Sans réponse, la page dit qu'elle n'a pas pu vérifier. Une alerte : { image, court (barre), texte, detail, risque, bloque }.
+  // Rien d'écrit pour une version précise : PaperMC dit si la sienne est stable, Modrinth si chaque plugin la suit.
   const PAPERMC = "https://fill.papermc.io/v3/projects/paper/versions/", GEYSER = "wKkoqHrH", FLOODGATE = "bWrNNfkb", VIA = ["P1OZGk5p", "NpvuJQoq"];
   const canaux = new Map();
   async function canalPaper(v) {
@@ -322,13 +311,13 @@
     if (!canaux.has(v)) canaux.set(v, (await lire("/builds?channel=STABLE")).length ? "STABLE" : (await lire("/builds/latest")).channel);
     return canaux.get(v);
   }
-  // Un même fichier pour ce logiciel et cette version, comme Mods.cs (Va) : la fiche du projet les mélange. null : Modrinth n'a pas répondu.
+  // Un même fichier pour ce logiciel et cette version, comme Mods.cs (Va) : la fiche du projet les mélange.
   const fichiers = new Map(), cleFichier = (id, logiciel, minecraft) => [id, logiciel, minecraft].join();
   const suit = (id, minecraft, logiciel = "paper") => { const f = fichiers.get(cleFichier(id, logiciel, minecraft)); return f ? f.la : null; };
   async function verifier(ids, minecraft, logiciel) {
     const l = ids.filter((id) => !(Date.now() - (fichiers.get(cleFichier(id, logiciel, minecraft)) || {}).quand < 300000));
     await Promise.all(l.map(async (id) => {
-      try { fichiers.set(cleFichier(id, logiciel, minecraft), { quand: Date.now(), la: (await Cloudex.modrinth("v2/project/" + id + "/version?include_changelog=false&loaders=" + encodeURIComponent(JSON.stringify(chargeurs(logiciel))) + "&game_versions=" + encodeURIComponent(JSON.stringify([minecraft])))).length > 0 }); } catch (e) { /* pas vérifié */ }
+      try { fichiers.set(cleFichier(id, logiciel, minecraft), { quand: Date.now(), la: (await Cloudex.modrinth("v2/project/" + id + "/version?include_changelog=false&loaders=" + encodeURIComponent(JSON.stringify(chargeurs(logiciel))) + "&game_versions=" + encodeURIComponent(JSON.stringify([minecraft])))).length > 0 }); } catch (e) { }
     }));
   }
   const enListe = (l) => (l.length > 1 ? l.slice(0, -1).join(", ") + " et " + l[l.length - 1] : l[0]);
@@ -338,7 +327,6 @@
     return s ? null : { image: jeu("Bedrock"), risque: true, court: s === false ? "Bedrock risque de ne plus entrer" : "Bedrock pas vérifié", texte: "Les joueurs Bedrock et console risquent de ne pas pouvoir entrer",
       detail: s === false ? "Geyser, qui les fait entrer, n’annonce pas encore Minecraft " + minecraft + "." : "Modrinth ne répond pas, impossible de savoir si Geyser suit Minecraft " + minecraft + "." };
   }
-  // Une version de Paper, pour un serveur à créer ou déjà là.
   async function alertesPaper(minecraft, bedrock) {
     const [canal] = await Promise.all([canalPaper(minecraft).catch(() => null), bedrock && verifier([GEYSER], minecraft, "paper")]);
     const nom = { ALPHA: "alpha", BETA: "bêta" }[canal], l = [];
@@ -384,7 +372,6 @@
     return l;
   }
   const listeAlertes = (l) => el("ul", { class: "av" }, l.map((a) => el("li", {}, el("img", { alt: "", src: a.image, class: a.image.startsWith("/api/") ? "jeu" : null }), el("span", { texte: a.texte }), a.detail && el("small", { texte: a.detail }))));
-  // La question avant d'agir : ce qui est risqué met « Annuler » en avant.
   function confirmer({ titre, alertes, oui, action }) {
     const risque = alertes.some((a) => a.risque);
     return fenetre({ titre, contenu: listeAlertes(alertes), boutons: alertes.some((a) => a.bloque) ? [{ texte: "Fermer" }] : [{ texte: "Annuler", style: risque ? "principal" : "" }, { texte: oui + (risque ? " quand même" : ""), style: risque ? "danger" : "principal", action: () => { action(); } }] });
@@ -396,7 +383,6 @@
     if (N && !enCours && zones && choixFait() === c) { dessinerInstalles(); zones.etape.textContent = [etape(), l.map((a) => a.court).join(", ")].filter(Boolean).join(". "); }
   }
 
-  // ---------- enregistrer ----------
   // La réponse du PC peut se perdre si le lien tombe pendant un long changement : son retour au repos la remplace.
   function surveiller() {
     if (!enCours) return;
@@ -438,8 +424,6 @@
     await lire();
   }
 
-  // ---------- le pote qui rejoint : sous la bannière de la page du serveur ----------
-  // Avec Cloudex sur son PC (compte relié), c'est lui qui installe (PackJoueur.cs) ; sinon le pack s'ouvre avec l'appli Modrinth.
   const joueur = el("section", { class: "md-joueur", hidden: true, "aria-live": "polite" });
   let joueurDit = "", demande = false, listePack = null;
   const pluriel = (n, un, des) => n + " " + (n > 1 ? des : un);
@@ -476,7 +460,6 @@
       : [{ texte: "Fermer" }, !Cloudex.telephone && { texte: "Ouvrir avec Modrinth", style: "principal", action: () => ouvrirModrinth(id) }];
     fenetre({ titre: "Mods de " + d.nom, texte: pc || Cloudex.telephone ? null : "Il te faut l’appli Modrinth, gratuite. Si tu as Cloudex, connecte-toi sur cette page et il les installe pour toi." + (listePack.modpack && l.length ? " Les mods en plus s’ajoutent à la main dans l’appli Modrinth." : ""), contenu, boutons: boutons.filter(Boolean) });
   }
-  // Un projet que Modrinth ne montre pas (pas publié, ou Modrinth muet) : rien ne s'ouvre.
   async function ouvrirModrinth(id) {
     const l = [...listePack.mods, listePack.modpack].filter(Boolean);
     await lireInfos(l.map((m) => m.projet));

@@ -1,9 +1,6 @@
-// Une région (.mca) écrite comme sa différence avec une autre version d'elle-même, pour les sauvegardes de ce
-// PC et le trajet avec le cloud (worker/regions.js lit et écrit le même format). Paper réécrit chaque tronçon
-// chargé, qui une fois compressé n'a plus rien de commun avec l'ancien : on compare donc les tronçons
-// décompressés, et on les recompresse à l'identique en relisant (zlib niveau 6,
-// celui de Java). Qui écrit une différence la relit et vérifie son sha256 avant de s'y fier. Si Windows
-// change un jour sa compression, la région se relit quand même (« exact » à false), compressée autrement.
+// Même format que worker/regions.js. Les tronçons se comparent décompressés puis se recompressent à l'identique (zlib
+// niveau 6, celui de Java). Qui écrit une différence la relit et vérifie son sha256 : si Windows change sa compression,
+// la région se relit quand même (« exact » à false).
 
 using System;
 using System.Collections.Generic;
@@ -15,18 +12,15 @@ namespace Cloudex
     static class Regions
     {
         const int Secteur = 4096, Troncons = 1024, Bloc = 16;
-        // Neuf et Copie remplissent la région, ou le tronçon en train d'être refait ; les autres portent sur
-        // un tronçon entier : repris de l'ancien, refait d'après lui (ou de rien), ou donné tel quel.
+        // Neuf et Copie remplissent la région, ou le tronçon en train d'être refait ; les autres portent sur un tronçon entier.
         const byte Neuf = 0, Copie = 1, Repris = 2, Refait = 3, RefaitDeRien = 4, Donne = 5;
-        const long TronconMax = 64 << 20, RegionMax = 2L << 30;   // décompressés ; au-delà, le tronçon est donné tel quel
-        // Sur le trajet, les limites du Worker (regions.js) : une région, puis, décompressés, un tronçon, la différence et
-        // tous les tronçons à refaire.
+        const long TronconMax = 64 << 20, RegionMax = 2L << 30;   // décompressés
+        // Limites du Worker (regions.js).
         public const int TailleTrajet = 16 << 20;
         const int TronconTrajet = 1 << 20, DifferenceTrajet = 8 << 20, RefaitsTrajet = 32 << 20;
-        static CompressionLevel niveau = CompressionLevel.Optimal;   // le niveau 6 de zlib (changé par l'essai seulement)
+        static CompressionLevel niveau = CompressionLevel.Optimal;   // niveau 6 de zlib ; changé par l'essai
 
-        // Le tronçon de chaque case de la région : sa longueur (4 octets), sa compression (1), puis ses
-        // octets. Longueur 0 : aucun.
+        // Longueur 0 : aucun tronçon.
         struct Place { public int Debut, Longueur, Case; }
 
         static int Entier(byte[] b, int p) { return b[p] << 24 | b[p + 1] << 16 | b[p + 2] << 8 | b[p + 3]; }
@@ -64,14 +58,13 @@ namespace Cloudex
             catch (InvalidDataException) { return new byte[0]; }
         }
 
-        // Le tronçon entier : longueur, compression (2 : zlib), octets.
         static byte[] Compresser(byte[] brut)
         {
             using (var m = new MemoryStream(brut.Length / 4 + 64))
             {
                 m.Write(new byte[] { 0, 0, 0, 0, 2, 0x78, 0x9C }, 0, 7);
                 using (var z = new DeflateStream(m, niveau, true)) z.Write(brut, 0, brut.Length);
-                uint a = 1, b = 0;   // Adler-32
+                uint a = 1, b = 0;
                 for (int i = 0; i < brut.Length; )
                 {
                     for (int fin = Math.Min(i + 5552, brut.Length); i < fin; i++) { a += brut[i]; b += a; }
@@ -97,11 +90,10 @@ namespace Cloudex
             unchecked
             {
                 ulong x = BitConverter.ToUInt64(b, p) * 0x9E3779B97F4A7C15UL ^ BitConverter.ToUInt64(b, p + 8) * 0xC2B2AE3D27D4EB4FUL;
-                return (int)(x >> 40);   // 24 bits
+                return (int)(x >> 40);
             }
         }
 
-        // Suite d'ordres : copier n octets de l'ancien à partir de p, ou en prendre n nouveaux.
         class Ordres
         {
             readonly MemoryStream ordres = new MemoryStream(), octets = new MemoryStream();
@@ -132,8 +124,6 @@ namespace Cloudex
             }
         }
 
-        // Le contenu décompressé d'un tronçon d'après l'ancien : les blocs de 16 octets de l'ancien sont
-        // repérés, puis chaque morceau retrouvé est étendu tant qu'il est pareil.
         static void Comparer(byte[] vieux, byte[] neuf, Ordres o)
         {
             var reperes = new Dictionary<int, int>(vieux.Length / Bloc + 1);
@@ -146,7 +136,7 @@ namespace Cloudex
                     && (i + Bloc > neuf.Length || !reperes.TryGetValue(Empreinte(neuf, i), out p) || !Pareils(neuf, i, vieux, p, Bloc)))
                 {
                     i++;
-                    suite++;   // un octet changé sur place : la suite reprend juste après
+                    suite++;
                     continue;
                 }
                 int n = 0;
@@ -160,11 +150,9 @@ namespace Cloudex
             o.Prendre(neuf, pris, neuf.Length - pris);
         }
 
-        // null : pas une région lisible.
         public static byte[] Difference(byte[] vieux, byte[] neuf) { return Ecrire(vieux, neuf, false); }
 
-        // Pour le Worker : un tronçon neuf ou trop changé part tel quel, il n'a rien à y recompresser. null aussi quand la
-        // différence dépasse ce qu'il accepte.
+        // Un tronçon neuf ou trop changé part tel quel : le Worker n'a rien à y recompresser.
         public static byte[] PourTrajet(byte[] vieux, byte[] neuf)
         {
             return Math.Max(vieux.Length, neuf.Length) > TailleTrajet ? null : Ecrire(vieux, neuf, true);
@@ -204,7 +192,6 @@ namespace Cloudex
             return o.Fini(neuf.Length);
         }
 
-        // Hors des tronçons (table, zéros, restes d'anciens tronçons) : pareil au même endroit, ou repris tel quel.
         static void Reste(byte[] vieux, byte[] neuf, int debut, int fin, Ordres o)
         {
             while (debut < fin)
@@ -216,8 +203,8 @@ namespace Cloudex
             }
         }
 
-        // « exact » : la région d'origine, à l'octet près tant que la compression de Windows n'a pas changé (à
-        // vérifier). Sinon : les mêmes tronçons et leurs dates, rangés à neuf ; « vieux » peut l'être aussi.
+        // exact : à l'octet près si la compression de Windows n'a pas changé (à vérifier). Sinon : mêmes tronçons et dates,
+        // rangés à neuf.
         public static byte[] Appliquer(byte[] vieux, byte[] difference, bool exact)
         {
             using (var z = new BinaryReader(new DeflateStream(new MemoryStream(difference), CompressionMode.Decompress)))
@@ -227,7 +214,7 @@ namespace Cloudex
                 var avant = Places(vieux);
                 var troncons = new byte[Troncons][];
                 int ici = 0, fait = 0, cas = 0;
-                byte[] source = null, brut = null;   // le tronçon en train d'être refait
+                byte[] source = null, brut = null;
                 while (ordres.BaseStream.Position < ordres.BaseStream.Length)
                 {
                     byte ordre = ordres.ReadByte();

@@ -1,10 +1,7 @@
-﻿// Ordres du site sur les mods, les plugins et le logiciel du serveur (voir Mods.cs) :
-// - modsLire {versions?} ;
+﻿// - modsLire {versions?} ;
 // - modsChanger { ajouter: [{ projet, version }], retirer: [projet] } ;
 // - logicielChanger { logiciel, version } ;
 // - modpackChanger { projet, version } : une autre version du modpack du serveur, ou un modpack à la place de ses mods.
-// Personne n'héberge : tout change dans le monde du cloud. Le serveur tourne ici : les jars sont téléchargés
-// d'avance et mis au prochain démarrage.
 
 using System;
 using System.Collections.Generic;
@@ -18,7 +15,7 @@ namespace Cloudex
     partial class FenetrePrincipale
     {
         bool modsEnCours;
-        ListeMods modsLances;          // la liste du serveur qui tourne ici (null : Paper d'avant)
+        ListeMods modsLances;          // null : Paper d'avant
         Dictionary<string, object> versionsLogiciels;
         DateTime versionsLues;
 
@@ -27,7 +24,7 @@ namespace Cloudex
             ordres["modsLire"] = args => OuRefus(ModsLire(args));
             ordres["modsChanger"] = args => OuRefus(ModsChanger(args));
             ordres["modpackChanger"] = args => OuRefus(ModpackChanger(args));
-            ordres["packInstaller"] = args => OuRefus(PackInstaller(args));   // les mods chez le joueur de ce PC
+            ordres["packInstaller"] = args => OuRefus(PackInstaller(args));
             ordres["logicielChanger"] = args => OuRefus(LogicielChanger(args));
         }
 
@@ -48,10 +45,10 @@ namespace Cloudex
         class EtatMods
         {
             public ListeMods Liste;
-            public List<string> Presents;      // jars du dossier de ce logiciel, noms seuls
-            public Func<string, List<string>> Jars;   // ceux de « plugins » ou de « mods »
-            public bool ModeFun;               // datapack d'un mode fun, fait pour cette version du jeu seulement
-            public Manifeste Base;             // monde du cloud dont ils viennent (null : dossier de ce PC)
+            public List<string> Presents;
+            public Func<string, List<string>> Jars;
+            public bool ModeFun;
+            public Manifeste Base;             // null : dossier de ce PC
             public Func<string, byte[]> Lire;
         }
 
@@ -76,12 +73,11 @@ namespace Cloudex
                 .SelectMany(d => Directory.GetFiles(Path.Combine(dossier, d), "*.jar").Select(f => d + "/" + Path.GetFileName(f))), null);
         }
 
-        // connu : manifeste déjà lu de cette génération, ou null.
         static EtatMods ModsDuCloud(SynchroServeur sync, Manifeste connu, long generation, string id)
         {
             if (generation <= 0) throw new Exception("ce serveur n'a pas encore de monde. Héberge-le une fois d'abord");
             var m = ManifesteDe(generation, sync, connu);
-            // Même dossier de cache que les réglages, sans ménage ici : LireReglages le fait.
+            // Sans ménage dans ce cache partagé avec les réglages : LireReglages le fait.
             var lire = FichesJoueurs.LecteurCloud(m, sync.Arbre, Path.Combine(Chemins.Cache, "reglages", id), new HashSet<string>());
             return LireMods(lire, m.Fichiers.Keys, m);
         }
@@ -93,8 +89,6 @@ namespace Cloudex
             if (EstPvp) return "un serveur PvP ne se modifie pas : Cloudex le tient à jour";
             return null;
         }
-
-        // ---------- lire ----------
 
         async Task<Dictionary<string, object>> ModsLire(Dictionary<string, object> args)
         {
@@ -135,7 +129,7 @@ namespace Cloudex
             return r;
         }
 
-        // Versions du jeu possibles par logiciel, jamais sous celle du monde. Gardées une heure.
+        // Jamais sous la version du monde.
         async Task<Dictionary<string, object>> VersionsPour(string minecraft)
         {
             if (versionsLogiciels == null || DateTime.Now - versionsLues > TimeSpan.FromHours(1))
@@ -155,8 +149,6 @@ namespace Cloudex
             return versionsLogiciels.ToDictionary(v => v.Key, v => (object)((List<string>)v.Value)
                 .Where(x => minecraft == null || Paper.Comparer(x, minecraft) >= 0).ToArray());
         }
-
-        // ---------- changer ----------
 
         async Task<Dictionary<string, object>> ModsChanger(Dictionary<string, object> args)
         {
@@ -216,7 +208,7 @@ namespace Cloudex
             return r;
         }
 
-        // calcul : la nouvelle liste, ou une exception dont le message est montré à celui qui demande.
+        // Le message de l'exception de « calcul » est montré à celui qui demande.
         async Task<Dictionary<string, object>> ChangerMods(Func<EtatMods, ListeMods> calcul, string titre, bool logiciel)
         {
             string refus = RefusMods();
@@ -273,7 +265,7 @@ namespace Cloudex
         {
             long generation = await Reserver("mods");
             if (generation < 0) return "le serveur n'a pas pu être réservé";
-            prochainSignal = DateTime.Now;     // les autres PC voient tout de suite que ce n'est pas un démarrage
+            prochainSignal = DateTime.Now;
             var sync = synchro;
             var connu = pluginsManifeste;
             string j = jeton, pseudo = PseudoIci, id = actuel.Id, dossier = Ici.Envoi + "-mods", erreur = null;
@@ -359,11 +351,8 @@ namespace Cloudex
             return m.Fichiers.Keys.FirstOrDefault(k => string.Equals(k, fichier, StringComparison.OrdinalIgnoreCase)) ?? fichier;
         }
 
-        // ---------- lancer ----------
-
-        // Met les jars voulus, monde à jour. Faux : le serveur ne peut pas partir. Si Modrinth ne répond pas,
-        // Paper part avec ce qu'il a ; Fabric et NeoForge non : sans un de ses mods, le monde perdrait ses
-        // blocs.
+        // Si Modrinth ne répond pas, Paper part avec ce qu'il a ; Fabric et NeoForge non : sans un de ses mods, le monde
+        // perdrait ses blocs.
         async Task<bool> PreparerMods(CancellationToken annulation)
         {
             modsLances = null;

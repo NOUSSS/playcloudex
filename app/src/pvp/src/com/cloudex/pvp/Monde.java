@@ -14,8 +14,6 @@ import org.bukkit.World;
 import org.bukkit.craftbukkit.v1_8_R3.CraftWorld;
 import org.bukkit.generator.ChunkGenerator;
 
-// Le monde du serveur : du vide, où le plugin construit le lobby et les arènes. Les blocs s'écrivent
-// droit dans les tronçons (sans physique ni lumière bloc par bloc) : une arène en une fraction de seconde.
 final class Monde {
     static final class Vide extends ChunkGenerator {
         @Override public byte[][] generateBlockSections(World w, Random r, int x, int z, BiomeGrid b) {
@@ -25,28 +23,27 @@ final class Monde {
         @Override public boolean canSpawn(World w, int x, int z) { return true; }
     }
 
-    // Toujours par chunkProviderServer.getChunkAt : World.getChunkAt rend un tronçon vide, sans rien dire,
-    // quand il n'est pas chargé.
+    // Pas World.getChunkAt : il rend un tronçon vide, sans rien dire, quand il n'est pas chargé.
     static WorldServer nms(World w) { return ((CraftWorld) w).getHandle(); }
 
     static long cle(int cx, int cz) { return ((long) cx << 32) ^ (cz & 0xffffffffL); }
 
-    // Vide met PLAINS partout : la 1.8 n'a plus à calculer le biome de chaque tronçon avant, le plus long de sa création.
+    // Calculer le biome de chaque tronçon est le plus long de sa création en 1.8.
     static void plaines(World w) throws ReflectiveOperationException {
         var f = net.minecraft.server.v1_8_R3.WorldProvider.class.getDeclaredField("c");
         f.setAccessible(true);
         f.set(nms(w).worldProvider, new net.minecraft.server.v1_8_R3.WorldChunkManagerHell(net.minecraft.server.v1_8_R3.BiomeBase.PLAINS, .5f));
     }
 
-    // Écrit une série de blocs, puis la lumière de tous les tronçons touchés (finir).
+    // finir() est dû : il refait la lumière des tronçons touchés.
     static final class Pinceau {
         final WorldServer w;
         final Map<Long, Chunk> touches = new HashMap<>();
         Chunk dernier;
         int dx = Integer.MIN_VALUE, dz;
         final Map<BlockPosition, Integer> pots = new HashMap<>();
-        final Map<Long, Chunk> pris;    // les seuls tronçons permis hors du fil du jeu, qui prend les autres au monde
-        volatile boolean arret;         // plus rien ne s'écrit : un autre fil refait ce lieu, ou le serveur s'arrête
+        final Map<Long, Chunk> pris;    // hors du fil du jeu, les seuls tronçons permis
+        volatile boolean arret;         // un autre fil refait ce lieu, ou le serveur s'arrête
 
         Pinceau(World w) { this(w, new HashMap<>()); }
 
@@ -81,14 +78,12 @@ final class Monde {
             return t == null ? 0 : Block.getId(t.b(x & 15, y & 15, z & 15));
         }
 
-        // La fleur d'un pot (sa variante, d'avant la 1.8) n'est pas dans le bloc : elle se pose à part. Dans le fil du jeu.
+        // La fleur d'un pot n'est pas dans le bloc : posée à part, dans le fil du jeu.
         void fleurir() { pots.forEach((p, d) -> { if (Block.getId(w.getType(p).getBlock()) == 140) w.setTileEntity(p, ((net.minecraft.server.v1_8_R3.BlockFlowerPot) net.minecraft.server.v1_8_R3.Blocks.FLOWER_POT).a(w, d)); }); }
 
         void finir() { Lumiere.eclairer(touches.values()); }
     }
 
-    // Copie d'une zone neuve, pour la remettre à l'identique après un combat, quoi qu'il s'y soit passé
-    // (blocs posés, cassés, explosions, liquides).
     static final class Copie {
         final Map<Long, char[][]> troncons = new HashMap<>();
 

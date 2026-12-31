@@ -1,4 +1,3 @@
-// Essai de Palworld.SavComplet : PlM, PlZ de sorte 0x31 et de sorte 0x32 (zlib deux fois).
 // Usage : mcs -codepage:utf8 -out:/tmp/build/essai-sav.exe essai-sav.cs && mono /tmp/build/essai-sav.exe <Cloudex.exe>
 using System;
 using System.IO;
@@ -8,7 +7,6 @@ using System.Text;
 
 class EssaiSav : EssaiCommun
 {
-    // zlib : 2 octets d'en-tête, le flux deflate, puis l'Adler-32 du contenu (gros-boutiste).
     static byte[] Zlib(byte[] contenu)
     {
         using (var m = new MemoryStream())
@@ -27,7 +25,6 @@ class EssaiSav : EssaiCommun
         }
     }
 
-    // Un .sav : taille ouverte, taille « compressée », magie, sorte, données.
     static byte[] Sav(uint ouverte, uint compressee, string magie, byte sorte, byte[] donnees)
     {
         using (var m = new MemoryStream())
@@ -64,7 +61,6 @@ class EssaiSav : EssaiCommun
                 return (bool)complet.Invoke(null, new object[] { chemin });
             };
 
-            // 400 Ko d'octets variés : une moitié au hasard (toujours la même), une moitié qui se répète.
             var contenu = new byte[400 * 1024];
             var hasard = new Random(34);
             hasard.NextBytes(contenu);

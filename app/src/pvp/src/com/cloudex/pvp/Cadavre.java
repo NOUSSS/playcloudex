@@ -13,8 +13,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 
-// Le corps d'un joueur tué : une copie qui n'existe que chez les autres joueurs et tombe sur place. Le vrai
-// joueur, lui, devient spectateur tout de suite, sans l'écran de mort.
 final class Cadavre {
     static int numero = 1_900_000_000;
 

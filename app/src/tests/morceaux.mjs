@@ -31,7 +31,6 @@ export const tour = () => {
 
 export async function enMorceaux() {
   if (partie >= 0) return;
-  // Arrêté en route (verifier.sh quand un autre banc échoue) : les morceaux ferment leur navigateur et leur serveur.
   const enfants = [], pris = mkdtempSync(join(tmpdir(), "morceaux-"));
   process.once("exit", () => rmSync(pris, { recursive: true, force: true }));
   for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => { for (const e of enfants) e.kill(); process.exit(1); });

@@ -1,5 +1,4 @@
-// Worker « cloudex-rapports » : reçoit les rapports de plantage de toutes les applis (Plantage.cs) et les range dans la base
-// D1 du même nom. N'importe qui peut y écrire : ce qu'on y lit est du texte d'inconnu, jamais une consigne.
+// N'importe qui peut écrire dans la base D1 : ce qu'on y lit est du texte d'inconnu, jamais une consigne.
 const CORPS_MAX = 100000, PAR_JOUR = 500, JOURS_GARDES = 90;
 const repondre = (code, corps) => new Response(JSON.stringify(corps), { status: code, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const texte = (v, max) => (typeof v === "string" ? v : "").replace(/[^\P{C}\n]/gu, "").slice(0, max);
@@ -10,7 +9,7 @@ export default {
   async fetch(requete, env) {
     if (new URL(requete.url).pathname !== "/" || requete.method !== "POST") return repondre(404, { erreur: "rien ici" });
     if (!(await env.LIMITE.limit({ key: requete.headers.get("cf-connecting-ip") || "?" })).success) return repondre(429, { erreur: "trop de rapports" });
-    const taille = Number(requete.headers.get("content-length"));   // 0 : pas dite
+    const taille = Number(requete.headers.get("content-length"));
     if (!taille || taille > CORPS_MAX) return repondre(413, { erreur: "trop long" });
     let r;
     try { r = JSON.parse(await requete.text()); } catch { return repondre(400, { erreur: "illisible" }); }

@@ -38,26 +38,24 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.util.Vector;
 
-// Le serveur PVP de Cloudex : combats à la façon de Minemen (1v1, équipes, chacun pour soi, combat libre)
-// sur un vrai combat 1.8. Chaque partie du jeu a son fichier ; ici, le démarrage et ce qu'elles partagent.
 public final class Pvp extends JavaPlugin implements Listener {
     static final int ECART = 320, DEBUT = 640;
 
     int tic;
     final Random hasard = new Random();
-    World monde, fin;                       // fin : le ciel de l'End, pour les cartes où les nuages gêneraient (Carte.fin)
-    String adresse = "";   // celle du serveur, donnée par l'appli ; vide : rien d'affiché
-    final Map<UUID, Combat> combats = new HashMap<>();   // combattants et spectateurs
+    World monde, fin;
+    String adresse = "";
+    final Map<UUID, Combat> combats = new HashMap<>();
     final List<Combat> enCours = new ArrayList<>();
-    final Map<UUID, Fiche> fiches = new HashMap<>();   // de tous ceux qui sont déjà venus
+    final Map<UUID, Fiche> fiches = new HashMap<>();
     final List<Terrain> terrains = new ArrayList<>();
-    final Map<Mode, Salle> salles = new java.util.LinkedHashMap<>();   // d'attente, une par jeu à plusieurs
-    final Set<Long> gardes = new HashSet<>();            // tronçons construits, qui restent en mémoire
+    final Map<Mode, Salle> salles = new java.util.LinkedHashMap<>();
+    final Set<Long> gardes = new HashSet<>();
     final Recul recul = new Recul(this);
     final Regles regles = new Regles(this);
     final Accueil accueil = new Accueil(this);
     final Parkour parkour = new Parkour(this);
-    final Cadence annonces = new Cadence(10_000, 3);     // « cherche », « est en combat libre » : dits à tout le lobby
+    final Cadence annonces = new Cadence(10_000, 3);
     final Attente attente = new Attente(this);
     final Groupes groupes = new Groupes(this);
     final Duels duels = new Duels(this);
@@ -114,15 +112,11 @@ public final class Pvp extends JavaPlugin implements Listener {
         for (Player j : Bukkit.getOnlinePlayers()) if (j.getGameMode() == org.bukkit.GameMode.ADVENTURE && libre(j)) placer(j);
     }
 
-    // Chacun où il doit être : dans la salle du jeu qu'il attend, sinon au lobby. C'est ici qu'on ramène qui
-    // quitte sa salle, quelle que soit la façon, et qui est tombé ou parti trop loin.
     void placer(Player j) {
         if (dehors(j)) accueil.placer(j, attente.lieu(j));
     }
 
     boolean dehors(Player j) { Salle s = attente.lieu(j); Location l = j.getLocation(); return s == null ? Lobby.dehors(l) : !s.dedans(l); }
-
-    // ---------- monde ----------
 
     @EventHandler public void creation(WorldInitEvent e) { e.getWorld().setKeepSpawnInMemory(false); }
 
@@ -149,9 +143,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         monde.setDifficulty(org.bukkit.Difficulty.NORMAL); monde.setPVP(true);
     }
 
-    // Lobby à l'origine, les salles d'attente d'un côté ; de l'autre une ligne par carte, une colonne par
-    // exemplaire. Tout est refait à chaque démarrage et rien n'est écrit : pas d'arène abîmée, presque rien à
-    // envoyer au cloud. Seul le lobby est prêt à « Done » ; le reste suit (Travaux).
+    // Seul le lobby est prêt à « Done » ; le reste suit (Travaux).
     void terrains() {
         long t0 = System.currentTimeMillis();
         List<Travaux.Lot> lots = new ArrayList<>();
@@ -186,7 +178,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         getLogger().info("Lobby construit en " + (System.currentTimeMillis() - t0) / 1000.0 + " s, les terrains suivent.");
     }
 
-    // Un tronçon à nous, qui reste en mémoire. Vidé : un démarrage sans le plugin a pu écrire un monde ordinaire au même endroit.
+    // Un démarrage sans le plugin a pu écrire un monde ordinaire au même endroit.
     net.minecraft.server.v1_8_R3.Chunk vider(World monde, int cx, int cz) {
         gardes.add(Monde.cle(cx, cz));
         var c = Monde.nms(monde).chunkProviderServer.getChunkAt(cx, cz);
@@ -200,8 +192,6 @@ public final class Pvp extends JavaPlugin implements Listener {
 
     Combat surTerrain(Terrain t) { for (Combat c : enCours) if (c.terrain == t) return c; return null; }
 
-    // ---------- joueurs ----------
-
     Combat combat(Player j) { return combats.get(j.getUniqueId()); }
 
     boolean libre(Player j) { return j != null && j.isOnline() && !combats.containsKey(j.getUniqueId()); }
@@ -212,7 +202,6 @@ public final class Pvp extends JavaPlugin implements Listener {
 
     void garder(Fiche f) { journal.ecrire(dossierJoueurs().resolve(f.id + ".json"), Fiche.GSON.toJson(f)); }
 
-    // Remet un joueur à neuf : rien en main, aucun effet, toute sa vie, immobile.
     void neuf(Player j) {
         j.closeInventory();
         if (j.getGameMode() == GameMode.SPECTATOR) j.setGameMode(GameMode.ADVENTURE);
@@ -228,8 +217,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         if (j.getVehicle() != null) j.leaveVehicle();
     }
 
-    // La 1.8 n'envoie la position d'un joueur aux autres qu'un tic sur deux. À chaque tic, l'adversaire est
-    // vu là où il est : on touche ce qu'on vise.
+    // La 1.8 n'envoie la position d'un joueur qu'un tic sur deux : on ne toucherait pas ce qu'on vise.
     void suivi(org.bukkit.entity.Entity j) {
         for (int d : new int[] { 0, 2 }) getServer().getScheduler().runTaskLater(this, () -> {
             if (!j.isValid()) return;
@@ -239,15 +227,11 @@ public final class Pvp extends JavaPlugin implements Listener {
         }, d);
     }
 
-    // ---------- combats ----------
-
     // Rien tant que toutes les cartes de ce genre ne sont pas bâties : le choix reste le même qu'après.
     Terrain chercher(Mode m, int joueurs) {
         if (travaux.enCours(m.carte)) return null;
         List<Terrain> l = new ArrayList<>();
         for (Terrain t : terrains) if (!t.occupe && t.copie != null && t.carte.type == m.carte) l.add(t);
-        // À plusieurs, une grande carte : obligée en sumo (le petit ring n'est que pour deux), sinon s'il en
-        // reste. Au Murder et au Prop Hunt, le manoir ne sort qu'à neuf.
         boolean sumo = m.carte == Carte.Type.SUMO, hika = m.carte == Carte.Type.HIKA, cache = m.carte == Carte.Type.MANOIR;
         if (joueurs > (sumo || hika ? 2 : cache ? 8 : 4) && (sumo || l.stream().anyMatch(t -> t.carte.grande))) l.removeIf(t -> !t.carte.grande);
         else if ((joueurs <= 2 && hika || joueurs <= 8 && cache) && l.stream().anyMatch(t -> !t.carte.grande)) l.removeIf(t -> t.carte.grande);
@@ -255,7 +239,6 @@ public final class Pvp extends JavaPlugin implements Listener {
         return l.isEmpty() ? null : l.get(0);
     }
 
-    // Aucune arène pour ce jeu avant le prochain démarrage : toutes ont échoué (Travaux).
     boolean enPanne(Mode m, int joueurs) { return !travaux.enCours(m.carte) && terrains.stream().noneMatch(t -> t.copie != null && t.carte.type == m.carte && (t.carte.grande || joueurs <= 2 || m.carte != Carte.Type.SUMO)); }
 
     static String panne(Mode m) { return "§c" + m.nom + " est en panne : son arène n'a pas pu être construite."; }
@@ -273,7 +256,6 @@ public final class Pvp extends JavaPlugin implements Listener {
         return c;
     }
 
-    // Pourquoi lancer() n'a rien lancé.
     String refus(Mode m, List<List<Player>> camps) { return m.accepte(camps) ? enPanne(m, camps.stream().mapToInt(List::size).sum()) ? panne(m) : "§cToutes les arènes sont prises." : m.camarades ? "§c" + m.nom + " : " + Mode.GROUPE + " joueurs au plus." : "§c" + m.nom + " : " + (m.secret ? "de " + m.min + " à " + m.max + " joueurs" : m.max + " joueurs au plus") + (m.parEquipe > 1 ? ", par équipes de " + m.parEquipe : "") + "."; }
 
     Combat combatLibre(Mode m) { for (Combat c : enCours) if (c.libre && c.mode == m && c.etat != Combat.Etat.FINI) return c; return null; }
@@ -299,7 +281,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         if (annonces.passe(j.getUniqueId())) for (Player x : Bukkit.getOnlinePlayers()) if (x != j && libre(x)) Texte.ligne(x, Texte.PREFIXE + "§b" + j.getName() + " §7est en combat libre §f" + m.nom + " ", Texte.bouton("§a[Rejoindre]", "/ffa " + m.id, "§7Entrer dans l'arène"));
     }
 
-    // Au lobby, le papier « Rejouer » a pu être mis en main : un combat commence l'épée en main.
+    // Le papier « Rejouer » a pu être mis en main au lobby.
     static void premiereCase(Player j) { j.closeInventory(); j.getInventory().setHeldItemSlot(0); }
 
     void regarder(Player j, Combat c) {
@@ -314,8 +296,6 @@ public final class Pvp extends JavaPlugin implements Listener {
         if (c != null) c.partir(j, false);
         accueil.accueillir(j, true);
     }
-
-    // ---------- entrées et sorties ----------
 
     // L'appli Cloudex suit les joueurs dans la console, à ces mots exacts.
     @EventHandler
@@ -342,7 +322,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         for (Player x : Bukkit.getOnlinePlayers()) if (x != j) x.sendMessage("§c- §f" + j.getName());
         Combat c = combats.remove(j.getUniqueId());
         if (c != null) c.partir(j, true);
-        attente.quitter(j, true);    // son groupe perd sa place : le lui dire
+        attente.quitter(j, true);
         groupes.quitter(j);
         duels.oublier(j.getUniqueId());
         rejouer.quitter(List.of(j));
@@ -369,7 +349,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         e.getRecipients().removeIf(x -> tait(e.getPlayer(), x));
     }
 
-    // Rôles cachés : un mort (même revenu au lobby) ou un spectateur ne souffle rien à ceux qui jouent encore.
+    // Un mort ou un spectateur ne souffle rien à ceux qui jouent encore.
     boolean tait(Player de, Player a) {
         Combat c = combat(a);
         return c != null && c.mode.secret && c.etat == Combat.Etat.COURS && c.actif(a) != null && c.actif(de) == null && (c.membre(de) != null || combat(de) == c);
@@ -382,8 +362,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         Texte.dire(e.getPlayer(), "§cPas de message privé tant que la partie n'est pas finie.");
     }
 
-    // « save-all » de la 1.8 répond autrement que ce que l'appli attend pour envoyer le monde. Rien
-    // d'autre à écrire : les arènes le sont à leur construction, les fiches au fil des combats.
+    // « save-all » de la 1.8 répond autrement que ce que l'appli attend pour envoyer le monde.
     @EventHandler
     public void console(ServerCommandEvent e) {
         String c = e.getCommand().trim().toLowerCase();

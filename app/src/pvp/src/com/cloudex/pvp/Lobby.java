@@ -13,29 +13,24 @@ import org.bukkit.Material;
 import org.bukkit.block.banner.Pattern;
 import org.bukkit.block.banner.PatternType;
 
-// Le lobby : une île-port. On arrive sur la place, face au galion à quai ; le village et l'îlot du crâne
-// sont derrière, l'épave et le phare à droite (le parkour), un dragon tourne dans le ciel.
 final class Lobby {
     static final int RAYON = 100;
     static final int X = 0, Z = 0;
     static final double Y = Chantier.SOL + 1;
     static final float YAW = 0;
 
-    // Victoires, ELO, parkour : devant leur panneau.
     static final int[][] PANNEAUX = { { 12, 12 }, { -12, 12 }, { -17, 19 } };
 
-    // Leur hauteur : celui de l'ELO a une ligne par mode. Plus haut et non plus large : il cacherait l'arche du parkour.
+    // Plus large, il cacherait l'arche du parkour.
     static final int[] HAUTS = { 4, 7, 4 };
 
-    // Celui de l'ELO est loin du bois : le texte se tourne vers le joueur, et vu de biais ses longues lignes y entreraient.
+    // Vu de biais, ses longues lignes entreraient dans le bois.
     static Location classement(int n) { return new Location(org.bukkit.plugin.java.JavaPlugin.getPlugin(Pvp.class).monde, PANNEAUX[n][0] + .5, Y + HAUTS[n] - (n == 1 ? .8 : .9), PANNEAUX[n][1] - (n == 1 ? 1.8 : .4)); }
 
-    // Au-dessus de l'arche du parkour.
     static Location enseigne() { return new Location(org.bukkit.plugin.java.JavaPlugin.getPlugin(Pvp.class).monde, -10, Y + 10.2, 19.5); }
 
     static final int MER_Y = SOL - 3;
 
-    // Trop loin au large, ou tombé : on ramène sur la place.
     static boolean dehors(Location l) { return Math.hypot(l.getX() - X, l.getZ() - Z) > RAYON - 10 || l.getY() < MER_Y - 8; }
 
     static void construire(Chantier c) {
@@ -82,7 +77,6 @@ final class Lobby {
     private static void mer(Chantier c) {
         c.disque(0, MER_Y - 3, 0, RAYON - 3, (x, z, d) -> c.palette(x, z, .12, SABLE, SABLE, de(Material.GRAVEL), SABLE));
         for (int y = MER_Y - 2; y <= MER_Y; y++) c.disque(0, y, 0, RAYON - 3, EAU);
-        // Des coraux sous la surface.
         for (int k = 0; k < 60; k++) {
             double a = k * 2.4, r = 40 + k * 7 % 34; int x = (int) Math.round(Math.cos(a) * r), z = (int) Math.round(Math.sin(a) * r);
             B b = new B[] { laine(6), argile(1), laine(2), PRISMARINE, laine(4) }[k % 5];
@@ -90,7 +84,6 @@ final class Lobby {
         }
     }
 
-    // Plage en pente, herbe, allées.
     private static void ile(Chantier c) {
         c.disque(0, SOL, 0, 46, (x, z, d) -> {
             double r = 32 + c.relief(x * .06, z * .06) * 12 - 5, bord = r - d;
@@ -100,7 +93,6 @@ final class Lobby {
             return null;
         });
         for (int k = 14; k <= 33; k++) for (int i = -2; i <= 2; i++) { allee(c, i, -k, i); if (k <= 30) allee(c, i, k, i); if (k < 27) { allee(c, k, i, i); allee(c, -k, i, i); } }
-        // De la place au départ du parkour.
         for (int x = -19; x < -2; x++) for (int i = -1; i <= 1; i++) allee(c, x, 17 + i, i * 2);
         for (int x = -12; x < -8; x++) for (int z = 18; z < 21; z++) allee(c, x, z, 0);
     }
@@ -111,7 +103,6 @@ final class Lobby {
         c.bloc(x, SOL, z, c.palette(x, z, .5, de(Material.GRAVEL), PAVE, de(Material.STONE, 5), de(Material.GRAVEL), TERRE_SECHE));
     }
 
-    // La place : une rose des vents, une bordure bleue et blanche, une haie basse entre les quatre entrées.
     private static void place(Chantier c) {
         c.disque(0, SOL, 0, 15, (x, z, d) -> d > 14 ? BRIQUE : d > 13 ? (Math.floorMod((int) Math.round(Math.atan2(z, x) * 20 / Math.PI), 2) == 0 ? laine(11) : QUARTZ)
             : d < 7.6 && rose(x, z) ? (Math.abs(x) == Math.abs(z) ? OR : laine(11)) : d > 8 && d < 9 ? BRIQUE : c.palette(x, z, .3, Port.ANDESITE, de(Material.STONE, 5), Port.ANDESITE, BRIQUE));
@@ -127,7 +118,6 @@ final class Lobby {
         panneau(c, 0); panneau(c, 1);
     }
 
-    // Panneau de bois pour un classement, tourné vers la place.
     private static void panneau(Chantier c, int n) {
         int x = PANNEAUX[n][0], z = PANNEAUX[n][1], haut = HAUTS[n];
         for (int i = -3; i <= 3; i++) {
@@ -146,15 +136,12 @@ final class Lobby {
         Port.maison(c, 21, -13, -1, 0, 3, 6, 2, bleu, Material.BRICK_STAIRS, brique, de(Material.ANVIL));
         Port.maison(c, -20, -13, 1, 0, 3, 5, 1, rose, Material.DARK_OAK_STAIRS, CHENE_NOIR, null);
         Port.maison(c, 21, -25, 0, 1, 3, 5, 1, blanc, Material.ACACIA_STAIRS, ACACIA, null);
-        // Des lanternes pendues au-dessus de la ruelle.
         for (int z = -21, x = -5; x <= 5; x++) { int y = SOL + 8 + (int) Math.round(x * x * .07); c.bloc(x, y, z, Port.BARRIERE); if (Math.abs(x) == 3 || x == 0) c.bloc(x, y - 1, z, LUEUR); }
-        // La taverne met des tables dehors, la forge a son foyer.
         for (int x = -15; x <= -7; x += 8) { c.bloc(x, SOL + 1, -17, Port.BARRIERE_SAPIN); c.bloc(x, SOL + 2, -17, Material.WOOD_PLATE); for (int s = -1; s <= 1; s += 2) c.bloc(x + s, SOL + 1, -17, Port.marche(Material.SPRUCE_WOOD_STAIRS, s, 0, false)); }
         Port.tonneaux(c, -15, SOL + 1, -20 + 2, 2); Port.tonneaux(c, 16, SOL + 1, -19, 5); Port.caisses(c, 5, SOL + 1, -30);
         c.boite(19, SOL + 1, -17, 20, SOL + 1, -17, brique); c.bloc(19, SOL + 2, -17, Material.ANVIL);
         for (int s = -1; s <= 1; s += 2) banniere(c, s * 11 + 2, SOL + 7, -17, 0, 1, s < 0);
         banniere(c, -13, SOL + 7, -17, 0, 1, true); banniere(c, 9, SOL + 7, -17, 0, 1, false);
-        // Au bout de la ruelle : deux lampes et une barque tirée au sec.
         Port.lampadaire(c, -3, Port.sol(c, -3, -31), -31); Port.lampadaire(c, 3, Port.sol(c, 3, -31), -31);
         barque(c, -10, Port.sol(c, -10, -33), -33);
     }
@@ -172,29 +159,24 @@ final class Lobby {
     private static void plages(Chantier c) {
         Port.baleine(c, 35, -8);
         Port.feuDeCamp(c, 28, Port.sol(c, 28, 1), 1);
-        // Un trésor à moitié déterré, sous une croix rouge.
         int tx = -32, tz = 4;
         for (int i = -2; i <= 2; i++) for (int s = -1; s <= 1; s += 2) { int y = Port.sol(c, tx + i, tz + s * i) - 1; c.bloc(tx + i, y, tz + s * i, argile(14)); }
         int ty = Port.sol(c, tx, tz + 4); c.bloc(tx, ty, tz + 4, Material.CHEST, 5); c.bloc(tx, ty, tz + 5, OR); c.bloc(tx - 1, ty, tz + 4, Material.GOLD_PLATE); c.bloc(tx, ty, tz + 3, Material.WOOD_STEP, 1);
-        // La batterie, tournée vers la passe.
         for (int i = 0; i < 3; i++) { int x = 22 + i * 3, z = 24 - i * 4, y = Port.sol(c, x, z); Port.canon(c, x, y, z, 1, 0); for (int h = -1; h < 1; h++) { c.bloc(x + 1, y + h, z + 1, BRIQUE); c.bloc(x + 1, y + h, z - 1, BRIQUE); c.bloc(x + 1, y + h, z + 2, BRIQUE); } c.bloc(x + 1, y + 1, z + 2, Port.MURET); c.bloc(x - 2, y, z + 1, CHARBON); }
         for (int[] r : new int[][] { { 30, 13 }, { 26, -29 }, { -28, 14 }, { 14, 30 }, { -9, 34 }, { 33, -17 } }) { int y = Port.sol(c, r[0], r[1]); c.boule(r[0], y, r[1], 2.2, 1.6, 1.8, de(Material.STONE, 5), .15); }
     }
 
-    // Les îlots au large, l'îlot du crâne dans l'axe de la ruelle, des ailerons.
     private static void large(Chantier c) {
         for (int k = 0; k < 7; k++) {
             if (k == 3) continue;
             double a = Math.PI * (1.12 + k * .127); int x = (int) Math.round(Math.cos(a) * 78), z = (int) Math.round(Math.sin(a) * 78);
             c.boule(x, MER_Y, z, 8 + k % 3 * 2, 5 + k % 4 * 4, 8, PIERRE, .1); c.boule(x, MER_Y + 1, z, 9 + k % 3 * 2, 1.5, 9, SABLE, .2);
-            // De l'herbe et des arbres dessus.
             for (int i = -9; i <= 9; i++) for (int j = -8; j <= 8; j++) { int y = MER_Y + 20; while (y > MER_Y + 3 && c.vide(x + i, y, z + j)) y--; if (y > MER_Y + 3) { c.bloc(x + i, y, z + j, HERBE); if (c.alea(x + i, z + j) < .3) c.bloc(x + i, y + 1, z + j, Material.LONG_GRASS, 1); } }
             for (int q = 0; q < 3; q++) { int px = x + q * 4 - 4, pz = z + q % 2 * 5 - 2, y = MER_Y + 22; while (y > MER_Y && c.vide(px, y - 1, pz)) y--; c.palmier(px, y, pz, 6 + q, k + q); }
         }
         Port.aileron(c, 30, 45, 1, 0); Port.aileron(c, -34, 52, 0, 1); Port.aileron(c, -58, -36, 1, 0); Port.aileron(c, 20, -52, -1, 0);
     }
 
-    // Palmiers sur la plage, puis herbes, fleurs et buissons partout où c'est dégagé.
     private static void plantes(Chantier c) {
         for (int[] p : new int[][] { { -25, 13, 8 }, { -29, -4, 7 }, { 25, 14, 9 }, { 31, 8, 7 }, { 27, -7, 8 }, { 14, 26, 9 }, { 19, 30, 7 }, { -10, 31, 7 }, { -16, 35, 6 }, { 17, -32, 8 }, { -5, -34, 7 }, { 30, -21, 8 }, { 9, 33, 6 } }) {
             int y = Port.sol(c, p[0], p[1]);
@@ -213,8 +195,6 @@ final class Lobby {
         }
     }
 
-    // Le départ du parkour, fait pour se voir depuis la place : un chemin jaune, une grande arche jaune, et le
-    // panneau des temps.
     private static void entreeParkour(Chantier c) {
         for (int x = -11; x <= -3; x++) for (int z = 16; z <= 17; z++) { c.bloc(x, SOL, z, laine(4)); c.boite(x, SOL + 1, z, x, SOL + 3, z, Chantier.AIR); }
         for (int x = -11; x <= -10; x++) for (int z = 18; z <= 19; z++) { c.bloc(x, SOL, z, laine(4)); c.boite(x, SOL + 1, z, x, SOL + 3, z, Chantier.AIR); }
@@ -224,7 +204,6 @@ final class Lobby {
         panneau(c, 2);
     }
 
-    // Le ponton, de la plage au flanc du galion, sous son portique.
     private static void quai(Chantier c) {
         for (int z = 26; z <= 46; z++) for (int x = -4; x <= 4; x++) {
             c.bloc(x, SOL, z, Math.abs(x) == 4 ? CHENE_NOIR : z % 4 == 0 ? CHENE_NOIR : SAPIN);
@@ -244,7 +223,6 @@ final class Lobby {
         Port.grue(c, 8, SOL, 34, 1);
     }
 
-    // Ce qu'il y a sur le pont du galion : canons, écoutille, barre, escalier du gaillard.
     private static void pont(Chantier c, int cx, int y, int cz) {
         for (int i : new int[] { -9, -3, 6, 11 }) for (int s = -1; s <= 1; s += 2) if (i != -3 || s > 0) Port.canon(c, cx + i, y + 7, cz + s * 5, 0, s);
         for (int i = 7; i <= 10; i++) for (int j = -1; j <= 1; j++) c.bloc(cx + i, y + 7, cz + j, Material.TRAP_DOOR);
@@ -255,7 +233,6 @@ final class Lobby {
         Port.tonneaux(c, cx + 14, y + 7, cz - 3, 5); Port.caisses(c, cx - 7, y + 7, cz + 2); Port.tonneaux(c, cx - 1, y + 7, cz - 4, 3);
     }
 
-    // Le phare, sur son rocher : fût rayé, fenêtres, balcon porté par des consoles, lanterne vitrée.
     private static void phare(Chantier c, int x, int z) {
         for (int h = -6; h < 3; h++) { int y = h; c.disque(x, SOL + h, z, 6.6 - h * .35, (a, b, d) -> d < 4 ? null : c.palette(a + y, b - y, .4, PIERRE, de(Material.STONE, 5), PAVE, de(Material.MOSSY_COBBLESTONE))); }
         for (int h = -3; h < 34; h++) { int y = h; c.disque(x, SOL + h, z, 5 - h * .055, (a, b, d) -> Math.floorMod(y, 10) < 5 ? argile(14) : QUARTZ); }
@@ -267,7 +244,6 @@ final class Lobby {
         c.bloc(x, SOL + 44, z, OR); c.bloc(x, SOL + 45, z, Material.IRON_FENCE);
     }
 
-    // Le galion, de profil : la proue vers les x positifs. (x, y) : le milieu, à la ligne d'eau.
     static void galion(Chantier c, int cx, int y, int cz) {
         for (int i = -30; i <= 30; i++) {
             double t = i / 30.0, large = i > 12 ? 7.5 * Math.sqrt(Math.max(0, 1 - Math.pow((i - 12) / 18.5, 2))) : i < -22 ? 6.5 : 7.5;
@@ -284,14 +260,12 @@ final class Lobby {
                 }
             }
         }
-        // Coupée ouverte, au bout du ponton.
         for (int i = -1; i <= 1; i++) { c.bloc(cx + i, y + 7, cz - 7, Chantier.AIR); for (int k = 0; k < 4; k++) c.bloc(cx + i, y + 3 + k, cz - 11 + k, k < 3 ? de(Material.WOOD_STAIRS, 2) : PLANCHE); }
         for (int k = 0; k < 16; k++) { c.bloc(cx + 29 + k, y + 11 + k / 2, cz, Material.LOG, 1); if (k < 12) c.bloc(cx + 29 + k, y + 12 + k / 2, cz, SAPIN); }
         mature(c, cx - 15, y + 7, cz, 34, 10, false); mature(c, cx + 1, y + 6, cz, 44, 13, true); mature(c, cx + 16, y + 8, cz, 32, 9, false);
         for (int s = -1; s <= 1; s += 2) { c.bloc(cx - 29, y + 16, cz + s * 5, LUEUR); c.bloc(cx - 29, y + 17, cz + s * 5, CHENE_NOIR); }
     }
 
-    // Un mât, ses deux voiles gonflées vers la proue, sa hune et son pavillon.
     private static void mature(Chantier c, int x, int y, int z, int h, int large, boolean emblem) {
         for (int i = 0; i < h; i++) c.bloc(x, y + i, z, Material.LOG, 1);
         for (int v = 0; v < 2; v++) {

@@ -1,6 +1,5 @@
-// Essai de Box (Box.cs) contre la fausse box d'essai-box.mjs : ordre des méthodes, port exact, refus, et
-// Fermer laisse la box comme avant. Chaque délai d'une box muette dure de 2 à 10 s : les cas sont rangés en
-// groupes, à lancer ensemble, chacun avec sa fausse box.
+// Chaque délai d'une box muette dure de 2 à 10 s : les cas sont rangés en groupes, à lancer ensemble,
+// chacun avec sa fausse box.
 // Usage : node essai-box.mjs 19000 15351 18790 & mono essai-box.exe <Cloudex.exe> 19000 15351 18790 <groupe, de 1 à 7>
 using System;
 using System.Net;
@@ -22,7 +21,6 @@ class EssaiBox : EssaiCommun
     static void Regler(string json) { Requete("/reglage", json); }
     static string Etat() { return Requete("/etat", null); }
 
-    // Rend l'ouverture, ou le message de l'exception.
     static object Ouvrir(string proto, int externe)
     {
         try
@@ -146,7 +144,7 @@ class EssaiBox : EssaiCommun
 
     }
 
-    // Plus lente que la recherche de Box : seule celle de ConnexionDirecte l'entend.
+    // Plus lente que la recherche de Box.
     static void Lente()
     {
         Regler("{\"lente\":3500,\"pcp\":false,\"pmp\":false}");
@@ -157,8 +155,7 @@ class EssaiBox : EssaiCommun
         Cas("Box lente à répondre à la recherche : ouverte quand même, une seule fois", Champ(o, "Methode") == "upnp" && e.Split(new[] { "AddPortMapping" }, StringSplitOptions.None).Length == 2, o + " " + e);
     }
 
-    // L'appli écoute au port du serveur et le Worker (joué par essai-box.mjs) s'y connecte. « Faire » attend 10 s la
-    // vraie box de ce PC.
+    // « Faire » attend 10 s la vraie box de ce PC.
     static void Essayer(string groupe, int libre)
     {
         var essai = box.Assembly.GetType("Cloudex.EssaiBox");
@@ -199,7 +196,6 @@ class EssaiBox : EssaiCommun
         }
         if (groupe != "4") return;
 
-        // Cas montré à l'hôte selon ce que disent la box et le Worker.
         Func<string, string, string, bool, bool, string> cas = (raisonBox, ipBox, fai, joint6, vpn) =>
         {
             object c = Activator.CreateInstance(essai.GetNestedType("Constat"));

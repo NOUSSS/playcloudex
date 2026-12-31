@@ -15,8 +15,6 @@ const verifie = (n, c, d) => { if (c) { ok++; console.log("OK   ", n); } else { 
 const sha = (o) => createHash("sha256").update(o).digest("hex");
 const b64url = (o) => Buffer.from(o).toString("base64url");
 
-// ------------------------------------------------------------------ NBT et régions fabriqués
-
 const B = (v) => ({ t: 1, v }), L = (v) => ({ t: 4, v }), F = (v) => ({ t: 5, v }), LA = (v) => ({ t: 12, v });
 function typeDe(v) {
   if (v && v.t) return v.t;
@@ -47,7 +45,7 @@ function nbt(racine) {
   u8(10); chaine(""); valeur(10, racine);
   return Buffer.concat(morceaux);
 }
-// États de blocs tassés (4 bits au moins, sans chevauchement) : f(x, y, z) → indice de palette.
+// 4 bits au moins, sans chevauchement. f(x, y, z) : indice de palette.
 function tasser(taillePalette, f) {
   const bits = Math.max(4, Math.ceil(Math.log2(taillePalette))), parLong = Math.floor(64 / bits);
   const longs = new Array(Math.ceil(4096 / parLong)).fill(0n);
@@ -76,9 +74,7 @@ function region(chunks, date) {
   return Buffer.concat([tete, ...corps]);
 }
 
-// ------------------------------------------------------------------ faux Cloudflare
-
-const objets = new Map();   // clé → { octets, uploaded, customMetadata }
+const objets = new Map();
 const mettre = (k, v, meta, quand) => objets.set(k, { octets: Buffer.isBuffer(v) ? v : Buffer.from(typeof v === "string" ? v : JSON.stringify(v)), uploaded: new Date(quand || Date.now()), customMetadata: meta || {} });
 const SEAU = {
   async get(k) {
@@ -91,7 +87,6 @@ const SEAU = {
     return { objects: [...objets.keys()].filter((k) => k.startsWith(prefix)).sort().map((key) => ({ key, size: objets.get(key).octets.length, uploaded: objets.get(key).uploaded, customMetadata: objets.get(key).customMetadata })), truncated: false };
   },
 };
-// Un fichier du monde : gzippé sous son sha256, comme l'appli l'envoie.
 const fichier = (id, contenu) => { const b = Buffer.isBuffer(contenu) ? contenu : Buffer.from(typeof contenu === "string" ? contenu : JSON.stringify(contenu)); const h = sha(b); mettre(id + "/objets/" + h, gzipSync(b)); return { h, t: b.length }; };
 
 const NOUSS = "0a0b0c0d-1111-3222-8333-444455556666", MASQUE = "0badc0de-1111-3222-8333-444455556666";
@@ -104,7 +99,6 @@ mettre("registre/serveurs.json", { serveurs: {
 
 const maintenant = Date.now();
 const date1 = maintenant - 3 * 3600000, date2 = maintenant - 600000;
-// Section y 64..79 : sol de pierre à y 64, entonnoir (vers le bas) en 2 64 2, coffre en 1 65 1.
 const palette = [{ Name: "minecraft:air" }, { Name: "minecraft:stone" }, { Name: "minecraft:hopper", Properties: { facing: "down", enabled: "true" } }, { Name: "minecraft:chest", Properties: { facing: "north", type: "single" } }];
 const indice = (x, y, z) => (y === 0 ? (x === 2 && z === 2 ? 2 : 1) : y === 1 && x === 1 && z === 1 ? 3 : 0);
 const chunk = (avecCoffre) => ({
@@ -134,7 +128,7 @@ const avecRegions = (gen) => ({
   "usercache.json": fichier("principal", [{ uuid: NOUSS, name: "Kenzo92" }, { uuid: MASQUE, name: "DoubleCache" }]),
   "banned-players.json": fichier("principal", []),
   "world/level.dat": fichier("principal", gzipSync(nbt({ Data: { LevelName: "world", DataVersion: 4440, Version: { Name: "26.1", Id: 4440 }, DayTime: L(30000 + gen), Time: L(123456) } }))),
-  // Rangement 26.3 : règles de jeu par dimension, cartes à part.
+  // Rangement de la 26.3.
   "world/dimensions/minecraft/overworld/data/minecraft/game_rules.dat": fichier("principal", gzipSync(nbt({ DataVersion: 4440, data: { "minecraft:spawn_mobs": B(0), "minecraft:advance_time": B(1) } }))),
   "world/dimensions/minecraft/the_nether/data/minecraft/game_rules.dat": fichier("principal", gzipSync(nbt({ DataVersion: 4440, data: { "minecraft:nether_seule": B(1) } }))),
   "world/data/minecraft/maps/0.dat": fichier("principal", gzipSync(nbt({ DataVersion: 4440, data: { xCenter: 0, zCenter: 0 } }))),
@@ -157,7 +151,7 @@ mettre("principal/reperes.json", { reperes: [{ nom: "Base", type: "maison", dim:
 
 const etats = { principal: { generation: 2, majMonde: date2, parQui: "Kenzo92", hebergeur: { pseudo: "Kenzo92", depuis: date1, signal: Date.now(), etat: "enligne", joueurs: ["Kenzo92"] },
   reserve: { machine: "machine-secrete-41", pseudo: "Malo481", jusqua: Date.now() + 600000 }, coupure: { machine: "machine-secrete-42", pseudo: "Malo481", quand: date1, envoi: date1 } } };
-let rattrapage = null;   // { appels, fini } : cloudex-serveurs relit des heures de morts avant de répondre
+let rattrapage = null;   // { appels, fini }
 let iaAutorisee = true;
 const env = {
   SEAU, POIVRE: "poivre-du-banc",
@@ -170,7 +164,6 @@ const env = {
     return new Response("{}", { status: 404 });
   } },
 };
-// Gardien en mémoire (API de stockage des Durable Objects).
 const stock = new Map();
 let alarme = null;
 const storage = {
@@ -183,7 +176,6 @@ const storage = {
 const gardien = new Gardien({ storage }, env);
 env.GARDIEN = { idFromName: (n) => n, get: () => ({ fetch: (u, init) => gardien.fetch(new Request(u, init)) }) };
 
-// fetch du Worker : seulement les documents clients (CIMD) de ce banc.
 const DOC_AGENT = "https://agent.exemple.net/client.json";
 globalThis.fetch = async (u) => {
   const url = String(u && u.url ? u.url : u);
@@ -192,7 +184,7 @@ globalThis.fetch = async (u) => {
   throw new Error("réseau coupé dans le banc : " + url);
 };
 
-const O = "https://cloudex-mcp.banc", apresReponse = [];   // ce que le Worker finit une fois sa réponse partie
+const O = "https://cloudex-mcp.banc", apresReponse = [];
 async function appel(chemin, { methode = "GET", entetes = {}, corps, formulaire } = {}) {
   const init = { method: methode, headers: { "CF-Connecting-IP": "203.0.113.9", ...entetes } };
   if (formulaire) { init.body = new URLSearchParams(formulaire).toString(); init.headers["Content-Type"] = "application/x-www-form-urlencoded"; }
@@ -204,8 +196,6 @@ async function appel(chemin, { methode = "GET", entetes = {}, corps, formulaire 
   return { statut: r.status, j, texte, entetes: r.headers };
 }
 
-// ------------------------------------------------------------------ compte de l'appli
-
 let r = await appel("/compte/creer", { methode: "POST", corps: { appli: "appli-essai-0001", pseudo: "Kenzo92", codes: ["MAUVAIS-CODE"] } });
 verifie("compte : refusé sans code valable", r.statut === 403, r.j);
 r = await appel("/compte/creer", { methode: "POST", corps: { appli: "appli-essai-0001", pseudo: "Kenzo92", codes: ["abcd efgh jklm", "MAUVAIS"] } });
@@ -216,7 +206,6 @@ const tapee = sansAccent(phrase).toUpperCase().split(" ").join(" - ");
 r = await appel("/compte/synchro", { methode: "POST", corps: { phrase: tapee, appli: "appli-essai-0002", pseudo: "Malo", codes: [CODES.pal] } });
 verifie("synchro d'une 2e appli (phrase en majuscules sans accents) : 2 serveurs", r.statut === 200 && r.j.phrase === phrase && r.j.serveurs.map((s) => s.id).join() === "principal,pal", r.j);
 verifie("synchro : aucun code dans la réponse", !JSON.stringify(r.j).includes(CODES.pal) && r.j.codes === undefined, r.j);
-// PC réinstallé : la phrase rend les codes ; une appli déjà connue, sans plus aucun code, garde ce qu'elle avait rangé.
 r = await appel("/compte/retrouver", { methode: "POST", corps: { phrase, appli: "appli-essai-0002", codes: [] } });
 verifie("retrouver : les codes des 2 serveurs reviennent", r.statut === 200 && r.j.codes.length === 2 && r.j.codes.includes(CODES.pal) && r.j.serveurs.map((s) => s.id).join() === "principal,pal", r.j);
 r = await appel("/compte/retrouver", { methode: "POST", corps: { phrase: MOTS.slice(8, 12).join(" "), appli: "appli-essai-0002", codes: [] } });
@@ -229,8 +218,6 @@ verifie("phrase d'aucun compte : 404", r.statut === 404, r.j);
 r = await appel("/compte/synchro", { methode: "POST", corps: { phrase, appli: "x", codes: [] } });
 verifie("identifiant d'appli trop court : 400", r.statut === 400, r.j);
 
-// ------------------------------------------------------------------ métadonnées OAuth
-
 r = await appel("/.well-known/oauth-protected-resource/mcp");
 verifie("PRM : ressource = /mcp, serveur d'autorisation = l'origine", r.statut === 200 && r.j.resource === O + "/mcp" && r.j.authorization_servers[0] === O, r.j);
 r = await appel("/.well-known/oauth-authorization-server");
@@ -239,8 +226,6 @@ r = await appel("/mcp", { methode: "POST", corps: { jsonrpc: "2.0", id: 1, metho
 verifie("/mcp sans jeton : 401 avec resource_metadata", r.statut === 401 && /resource_metadata="https:\/\/cloudex-mcp\.banc\/\.well-known\/oauth-protected-resource\/mcp"/.test(r.entetes.get("WWW-Authenticate") || ""), r.entetes.get("WWW-Authenticate"));
 r = await appel("/mcp", { methode: "OPTIONS" });
 verifie("CORS : préflight", r.statut === 204 && r.entetes.get("Access-Control-Allow-Origin") === "*" && /Mcp-Method/.test(r.entetes.get("Access-Control-Allow-Headers")), r.statut);
-
-// ------------------------------------------------------------------ inscription et autorisation
 
 r = await appel("/oauth/inscription", { methode: "POST", corps: { client_name: "Evil", redirect_uris: ["javascript:alert(1)"] } });
 verifie("inscription : retour javascript: refusé", r.statut === 400, r.j);
@@ -304,8 +289,6 @@ r = await W.fetch(new Request(O + "/autoriser", { method: "POST", headers: { "Co
 verifie("ticket déjà servi : page expirée", r.status === 400 && /expiré/.test(await r.text()), r.status);
 const code = a.lien.searchParams.get("code");
 
-// ------------------------------------------------------------------ jetons
-
 r = await appel("/oauth/jeton", { methode: "POST", formulaire: { grant_type: "authorization_code", code, redirect_uri: RETOUR, client_id: claude, code_verifier: verificateur } });
 const jetons = r.j || {};
 verifie("échange du code (PKCE bon)", r.statut === 200 && /^cxa_/.test(jetons.access_token) && /^cxr_/.test(jetons.refresh_token) && jetons.token_type === "Bearer" && /no-store/.test(r.entetes.get("Cache-Control")), r.j);
@@ -319,8 +302,6 @@ verifie("le code est brûlé après un essai raté", r.statut === 400 && r.j.err
 b = await autoriserJusquauCode(phrase, ["principal"]);
 r = await appel("/oauth/jeton", { methode: "POST", formulaire: { grant_type: "authorization_code", code: b.lien.searchParams.get("code"), redirect_uri: "https://claude.ai/autre", client_id: claude, code_verifier: verificateur } });
 verifie("redirect_uri différent : invalid_grant", r.statut === 400 && r.j.error === "invalid_grant", r.j);
-
-// ------------------------------------------------------------------ MCP
 
 const ACCES = jetons.access_token;
 let id = 1;
@@ -381,7 +362,6 @@ t = await outil("joueur", { joueur: "kenzo92" });
 verifie("joueur : inventaire et stats, sans le coffre de l'Ender", !t.erreur && /netherite_sword/.test(t.texte) && /Temps de jeu/.test(t.texte) && !/dragon_egg/.test(t.texte) && /Morts récentes/.test(t.texte), t.texte);
 verifie("joueur : morts à jour, rien n'est dit en retard", !/en retard/.test(t.texte), t.texte);
 {
-  // Des heures de morts à relire : la fiche part avant, avec les morts déjà rangées, et dit qu'il peut en manquer.
   let finir;
   rattrapage = { appels: 0, fini: new Promise((f) => { finir = f; }) };
   mettre("principal/morts.json", { v: 1, derniere: 1, morts: [{ uuid: NOUSS, quand: date1, par: { "minecraft:spider": 1 } }] });
@@ -393,7 +373,6 @@ verifie("joueur : morts à jour, rien n'est dit en retard", !/en retard/.test(t.
   finir(); await Promise.all(apresReponse); rattrapage = null;
   const c = await outil("joueur", { joueur: "kenzo92" });
   verifie("joueur : rattrapage fini, les morts sont à jour", /Morts récentes : .*zombie/.test(c.texte) && !/en retard/.test(c.texte), c.texte);
-  // Une version de retard, ce qu'on trouve pendant une partie, et trois fiches demandées ensemble : aucune ne part sans la dernière mort.
   mettre("principal/morts.json", { v: 1, derniere: 1, morts: [] });
   rattrapage = { appels: 0, fini: new Promise((f) => setTimeout(f, 200)) };
   const trois = await Promise.all([1, 2, 3].map(() => outil("joueur", { joueur: "kenzo92" })));
@@ -432,7 +411,7 @@ verifie("chercher objet : coffre et joueur", !t.erreur && /Total trouvé : 17/.t
 t = await outil("chercher", { quoi: "objet", id: "dragon_egg" });
 verifie("chercher objet : jamais dans le coffre de l'Ender", !t.erreur && /Total trouvé : 0/.test(t.texte), t.texte);
 {
-  // Quarante joueurs de plus, dont un très gros : lus à plusieurs, six au plus (ce que Cloudflare ouvre par requête), rendus dans l'ordre.
+  // Six lus à la fois au plus : ce que Cloudflare ouvre par requête.
   const m = JSON.parse(objets.get("principal/mondes/2.json").octets), vraiGet = SEAU.get, uuid = (i) => "20000000-0000-4000-8000-0000000000" + (10 + i);
   for (let i = 0; i < 40; i++) m.fichiers["world/players/data/" + uuid(i) + ".dat"] = fichier("principal", gzipSync(nbt({ Inventory: [{ Slot: B(0), id: "minecraft:elytra", count: i + 1 }] })));
   const gros = m.fichiers["world/players/data/" + uuid(20) + ".dat"];
@@ -484,8 +463,6 @@ verifie("fichier : image rendue en image", !t.erreur && t.contenu.some((c) => c.
 t = await outil("pals", { serveur: "principal", joueur: "x", espece: "Anubis" });
 verifie("pals sur Minecraft : refusé proprement", t.erreur && /Palworld/.test(t.texte), t.texte);
 
-// ------------------------------------------------------------------ renouvellement, coupure, révocation
-
 r = await appel("/oauth/jeton", { methode: "POST", formulaire: { grant_type: "refresh_token", refresh_token: jetons.refresh_token, client_id: claude } });
 const jetons2 = r.j || {};
 verifie("renouvellement : nouveaux jetons", r.statut === 200 && jetons2.access_token && jetons2.access_token !== ACCES && jetons2.refresh_token !== jetons.refresh_token, r.j);
@@ -502,7 +479,6 @@ const jetons3 = r.j || {};
 r = await rpc("tools/list", null, { jeton: jetons3.access_token });
 verifie("après renouvellement : de nouveau servi", r.statut === 200 && r.j.result.tools.length === outils.length, r.j);
 
-// Changement de code par l'admin : le serveur disparaît du compte.
 const reg = JSON.parse(objets.get("registre/serveurs.json").octets);
 reg.serveurs.principal.code = "NOUV-EAUC-ODE1";
 mettre("registre/serveurs.json", reg);
@@ -516,7 +492,6 @@ decalage += 31000;
 r = await rpc("tools/call", { name: "serveurs", arguments: {} }, { jeton: jetons3.access_token });
 verifie("code changé : un autre PC du compte le reprend, seulement une fois qu'un PC du compte l'a", !tropTot && await autrePc(), tropTot);
 verifie("l'appli se resynchronise avec le nouveau code : de retour", /Survie Lagon/.test(r.j.result.content[0].text), r.j);
-// Synchro juste après un changement de code (registre encore gardé, moins de 30 s) : relu.
 for (const code of ["ENCO-REUN-AUTR", "NOUV-EAUC-ODE1"]) {
   await rpc("tools/call", { name: "serveurs", arguments: {} }, { jeton: jetons3.access_token });
   reg.serveurs.principal.code = code;
@@ -524,7 +499,6 @@ for (const code of ["ENCO-REUN-AUTR", "NOUV-EAUC-ODE1"]) {
   r = await appel("/compte/synchro", { methode: "POST", corps: { phrase, appli: "appli-essai-0001", pseudo: "Kenzo92", codes: [code] } });
   verifie("synchro aussitôt après le code " + code + " : registre relu, serveur dans le compte", r.statut === 200 && r.j.serveurs.some((x) => x.id === "principal"), r.j);
 }
-// Registre effacé de R2 : la synchro d'une appli ne vide pas le compte.
 objets.delete("registre/serveurs.json");
 const premier = (cle) => appel("/compte/creer", { methode: "POST", entetes: { "X-Admin": cle }, corps: { appli: "appli-essai-0009", pseudo: "Kenzo92", codes: [] } });
 r = await premier("cle-admin");
@@ -551,7 +525,6 @@ verifie("Couper : plus de renouvellement", r.statut === 400, r.j);
 r = await appel("/compte/couper", { methode: "POST", corps: { phrase: autre, agent: cible.id } });
 verifie("Couper avec une autre phrase : refusé", r.statut === 404, r.j);
 
-// Révocation (RFC 7009) d'un jeton de renouvellement : l'agent part.
 b = await autoriserJusquauCode(phrase, ["principal"]);
 r = await appel("/oauth/jeton", { methode: "POST", formulaire: { grant_type: "authorization_code", code: b.lien.searchParams.get("code"), client_id: claude, code_verifier: verificateur } });
 const jetons4 = r.j;
@@ -560,7 +533,6 @@ verifie("révocation : 200", r.statut === 200, r.statut);
 r = await rpc("tools/list", null, { jeton: jetons4.access_token });
 verifie("révocation : l'agent est coupé", r.statut === 401, r.statut);
 
-// Un ancien jeton de renouvellement qui revient après le délai coupe l'agent.
 b = await autoriserJusquauCode(phrase, ["principal"]);
 r = await appel("/oauth/jeton", { methode: "POST", formulaire: { grant_type: "authorization_code", code: b.lien.searchParams.get("code"), client_id: claude, code_verifier: verificateur } });
 const jetons5 = r.j;
@@ -572,8 +544,6 @@ r = await appel("/oauth/jeton", { methode: "POST", formulaire: { grant_type: "re
 verifie("ancien jeton de renouvellement : refusé après 2 min", r.statut === 400 && r.j.error === "invalid_grant", r.j);
 r = await appel("/oauth/jeton", { methode: "POST", formulaire: { grant_type: "refresh_token", refresh_token: jetons6.refresh_token } });
 verifie("ancien jeton revenu après 2 min : l'agent est coupé", r.statut === 400 && r.j.error === "invalid_grant", r.j);
-
-// ------------------------------------------------------------------ autres agents
 
 r = await appel("/oauth/inscription", { methode: "POST", corps: { client_name: "Claude Code (cloudex)", redirect_uris: ["http://localhost/callback"] } });
 const cc = r.j.client_id;
@@ -612,8 +582,6 @@ for (const [nom, retour, titre, statut = 201] of [
 r = await appel("/oauth/inscription", { methode: "POST", corps: { client_name: "x".repeat(200000), redirect_uris: ["https://site.exemple.net/r"] } });
 verifie("inscription de plus de 64 Ko : refusée", r.statut === 400, r.statut);
 
-// ------------------------------------------------------------------ pages, images, empreintes, ménage
-
 r = await appel("/");
 verifie("accueil : adresse MCP", r.statut === 200 && r.texte.includes(O + "/mcp"), r.statut);
 r = await W.fetch(new Request(O + "/jeux/minecraft.png"), env, {});
@@ -636,8 +604,6 @@ verifie("ménage : prochaine alarme dans un jour", alarme > Date.now() && alarme
 r = await appel("/compte/synchro", { methode: "POST", corps: { phrase, appli: "appli-essai-0001", codes: ["NOUV-EAUC-ODE1"] } });
 verifie("le compte, lui, reste", r.statut === 200 && r.j.agents.length === 0, r.j);
 
-// Trop de phrases fausses : le réseau qui les envoie est bloqué une heure, les autres non ; venues de
-// beaucoup de réseaux à la fois, tout le monde l'est 10 min, sauf un compte déjà ouvert depuis ce réseau.
 const fausse = (i) => MOTS[i % 50] + " " + MOTS[(i * 7) % 900] + " " + MOTS[(i * 13) % 900] + " " + MOTS[(i * 31) % 900];
 const depuis = (ip, ph) => appel("/compte/synchro", { methode: "POST", entetes: { "CF-Connecting-IP": ip }, corps: { phrase: ph, appli: "appli-essai-0001", codes: [] } });
 for (let i = 0; i < 20; i++) await depuis("192.88.99." + (i % 5), fausse(i));
@@ -662,7 +628,6 @@ decalage += 11 * 60000;
 r = await depuis("192.0.2.7", phrase);
 verifie("10 min plus tard : rouvert", r.statut === 200, r.j);
 
-// Phrase changée : l'ancienne, les autres PC et les agents n'ouvrent plus rien ; une réponse perdue redonne la même.
 {
   const changer = (graine) => appel("/compte/changer", { methode: "POST", corps: { phrase: vieille, graine, appli: "appli-essai-0101", pseudo: "Tom", codes: [CODES.pal] } });
   const vieille = (await appel("/compte/creer", { methode: "POST", corps: { appli: "appli-essai-0101", pseudo: "Tom", codes: [CODES.pal] } })).j.phrase;
@@ -672,7 +637,6 @@ verifie("10 min plus tard : rouvert", r.statut === 200, r.j);
   verifie("changer la phrase : 4 mots neufs, les serveurs de tous les PC, la même si on redemande", sans.statut === 400 && un.statut === 200 && un.j.phrase.split(" ").length === 4 && un.j.phrase !== vieille && un.j.codes.length === 2 && deux.j.phrase === un.j.phrase, [sans, un, deux]);
   verifie("phrase changée : l'ancienne n'ouvre plus aucun compte, même pour en changer", morte.statut === 404 && autre.statut === 404 && (await appel("/compte/synchro", { methode: "POST", corps: { phrase: un.j.phrase, appli: "appli-essai-0101", codes: [CODES.pal] } })).statut === 200, [morte, autre]);
 }
-// PC reconnu après une réinstallation : il reprend sa boîte ; ni un autre PC, ni une phrase changée depuis.
 {
   const poste = (c, corps) => appel("/compte/" + c, { methode: "POST", corps }), PC = "ab".repeat(32), boite = "Ym9pdGUtZXNzYWk=".repeat(3);
   const phrase = (await poste("creer", { appli: "appli-essai-0201", pseudo: "Tom", codes: [CODES.pal] })).j.phrase;

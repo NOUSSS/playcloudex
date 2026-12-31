@@ -1,12 +1,5 @@
-﻿// Partage des serveurs, côté cloud :
-// - Connexion : adresse du Worker (app\connexion.txt) et code d'accès du serveur affiché ;
-// - Nuage : appels au Worker et transfert des fichiers ;
-// - Arbre : un dossier synchronisé et son index (taille, date, sha256), pour ne pas tout relire ;
-// - SynchroServeur : le dossier d'un serveur ;
-// - MajAppli : la mise à jour de l'appli.
-//
-// Dans le cloud, chaque fichier est rangé par son sha256, en gzip. Un manifeste liste ceux d'une
-// « génération » du monde ; le Worker n'en accepte une que de celui qui tient le verrou.
+﻿// Chaque fichier est rangé par son sha256, en gzip. Le Worker n'accepte une génération du monde que de celui qui tient
+// le verrou.
 
 using System;
 using System.Collections;
@@ -36,7 +29,7 @@ namespace Cloudex
             return Serialiseur.DeserializeObject(Contenu(chemin)) as Dictionary<string, object>;
         }
 
-        // Un antivirus ou une synchro de dossier tient parfois un fichier une fraction de seconde.
+        // Un antivirus ou une synchro de dossier tient parfois un fichier un instant.
         static string Contenu(string chemin)
         {
             for (int essai = 1; ; essai++)
@@ -50,8 +43,8 @@ namespace Cloudex
 
         static bool Manque(Exception ex) { return ex is FileNotFoundException || ex is DirectoryNotFoundException; }
 
-        // Fichiers que rien ne peut refaire (compte, serveurs, clés). null : il n'y en a pas, ou il n'a pas pu être lu.
-        // Pas lu, Ecrire le refuse ensuite : ce que l'appli a en mémoire est vide et l'effacerait. Abîmé : gardé à côté.
+        // Fichiers que rien ne peut refaire (compte, serveurs, clés) : pas lu, Ecrire le refuse, sinon la mémoire vide
+        // l'effacerait. Abîmé : gardé à côté.
         static readonly HashSet<string> illisibles = new HashSet<string>(), abimes = new HashSet<string>();
         public static Dictionary<string, object> LirePrecieux(string chemin)
         {
@@ -71,7 +64,7 @@ namespace Cloudex
 
         public static bool Illisible(string chemin) { lock (illisibles) return illisibles.Contains(chemin); }
 
-        // Écrit dans un fichier temporaire puis remplace : un plantage ne laisse jamais un fichier à moitié écrit.
+        // Temporaire puis remplacement : un plantage ne laisse pas un fichier à moitié écrit.
         public static void Ecrire(string chemin, object valeur)
         {
             lock (illisibles)
@@ -111,7 +104,6 @@ namespace Cloudex
             return d != null && d.TryGetValue(cle, out valeur) ? valeur as Dictionary<string, object> : null;
         }
 
-        // Les objets d'une liste (ce qui n'en est pas un est ignoré).
         public static List<Dictionary<string, object>> Dicos(Dictionary<string, object> d, string cle)
         {
             var resultat = new List<Dictionary<string, object>>();
@@ -138,15 +130,13 @@ namespace Cloudex
 
     static class Connexion
     {
-        // Cle et Salon : connexion d'avant les codes d'accès, gardée pour la migration (voir Serveurs.cs).
+        // Cle et Salon : connexion d'avant les codes d'accès, gardée pour la migration (Serveurs.cs).
         public static string Url, Cle, Salon = "principal";
-        public static string Code;   // code d'accès du serveur affiché (null : aucun serveur)
+        public static string Code;
 
         public static bool Prete { get { return !string.IsNullOrEmpty(Url); } }
 
-        // Installation guidée (Installation.cs) : le nom workers.dev du compte qui l'héberge, tiré de
-        // https://cloudex.<nom>.workers.dev, reconnu même à plusieurs étages : l'appli n'en vient jamais (Versions.ParLeCloud).
-        // null : installation faite avec les scripts.
+        // null : installation par scripts.
         static readonly System.Text.RegularExpressions.Regex Guidee =
             new System.Text.RegularExpressions.Regex(@"^https://cloudex\.([a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63})*)\.workers\.dev$");
         public static string Installation { get { return InstallationDe(Url); } }
@@ -157,7 +147,7 @@ namespace Cloudex
             return m.Success ? m.Groups[1].Value : null;
         }
 
-        // Le même cloud, sous l'ancien ou le nouveau nom du Worker des scripts.
+        // Aussi sous l'ancien nom du Worker des scripts.
         public static bool MemeCloud(string url) { return MemeCloud(url, Url); }
         public static bool MemeCloud(string url, string autre)
         {
@@ -165,7 +155,7 @@ namespace Cloudex
             return neuf(url) == neuf(autre);
         }
 
-        // Le cloud d'une installation faite avec les scripts : son adresse vient du paquet, jamais d'un code tapé (AdresseDe).
+        // Son adresse vient du paquet, jamais d'un code tapé (AdresseDe).
         static readonly System.Text.RegularExpressions.Regex CompteWorkers =
             new System.Text.RegularExpressions.Regex(@"^[a-z0-9-]{1,63}\.workers\.dev$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         public static bool ParScripts
@@ -173,20 +163,17 @@ namespace Cloudex
             get { return Compte.Workers.Any(w => (Url ?? "").StartsWith("https://" + w, StringComparison.OrdinalIgnoreCase) && CompteWorkers.IsMatch(Url.Substring(8 + w.Length))); }
         }
 
-        // Le cloud d'où vient l'appli : lui seul lance ses serveurs ici sans question (ConfianceAFaire).
+        // Lui seul lance ses serveurs ici sans question (ConfianceAFaire).
         public static bool DOrigine { get { return ParScripts && Chemins.Groupe == null; } }
 
         public static string AdresseDe(string installation) { return "https://cloudex." + installation + ".workers.dev"; }
 
-        // Après l'« @ » d'un code ou d'un lien : l'installation, ou le site d'une installation faite avec les scripts
-        // (cloudex.exemple.fr). Vrai si c'est ici. Le site compte pour le cloud d'où vient l'appli ; ailleurs, c'est le
-        // site qui dit son cloud (DemanderAdresse).
+        // Un site ne vaut « ici » que pour le cloud d'où vient l'appli.
         public static bool Ici(string chez) { return chez == Installation || (chez != null && Installation == null && Chemins.Groupe == null && chez == Instance.Site); }
-        // Un nom à point n'est jamais une installation.
+        // Un nom d'installation n'a jamais de point.
         public static bool EstSite(string chez) { return chez != null && chez.IndexOf('.') >= 0; }
 
-        // Le cloud derrière un site : lui seul le sait, et ne le dit qu'à qui a un bon code. null : code refusé.
-        // Jamais l'adresse d'un programme : celui de ce PC ne vient pas de là (Groupes.UrlAppli).
+        // null : code refusé. Cette réponse ne doit jamais choisir le programme de ce PC (Groupes.UrlAppli).
         public static string DemanderAdresse(string site, string code)
         {
             var req = (HttpWebRequest)WebRequest.Create("https://" + site + "/api/cloud");
@@ -203,14 +190,12 @@ namespace Cloudex
             return url;
         }
 
-        // Ce qu'on donne à un pote : son Cloudex, tout neuf, ne sait pas encore chez qui aller. Le code
-        // (ou la phrase de compte) y est donc suivi de l'installation : ABCD-EFGH-JKMN@cloudex-7f3k2p.
+        // ABCD-EFGH-JKMN@cloudex-7f3k2p
         public static string Complet(string code)
         {
             return string.IsNullOrEmpty(code) || Installation == null ? code : code + "@" + Installation;
         }
 
-        // Le code d'un serveur : comme Complet, et suivi du site si l'installation est faite avec les scripts.
         public static string CodeComplet(string code)
         {
             return string.IsNullOrEmpty(code) || Installation != null || Instance.Site == null ? Complet(code) : code + "@" + Instance.Site;
@@ -218,7 +203,6 @@ namespace Cloudex
 
         public const string Refusee = "Cette invitation ne marche pas. Demande un nouveau lien à ton pote.";
 
-        // Le code, et l'installation ou le site (null s'il n'y en a pas) de ce qui a été tapé.
         public static string[] Separer(string texte)
         {
             var m = System.Text.RegularExpressions.Regex.Match((texte ?? "").Trim(), @"^(.*?)\s*@\s*([A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,5})$");
@@ -239,7 +223,6 @@ namespace Cloudex
             if (c.TryGetValue("salon", out v)) Salon = v;
         }
 
-        // Les lignes url, cle et salon d'un connexion.txt (celui de ce groupe ou d'un autre, Groupes.cs).
         public static Dictionary<string, string> LireFichier(string chemin)
         {
             var c = new Dictionary<string, string>();
@@ -259,17 +242,13 @@ namespace Cloudex
         }
     }
 
-    // Réglages de l'installation, donnés par le Worker dans /etat : Domaine des adresses de jeu
-    // (<serveur>.exemple.fr) et nom du Site. Gardés dans app\instance.txt ; null tant que le Worker ne les a
-    // jamais donnés.
     static class Instance
     {
         public static string Domaine, Site;
-        public static string Cloud;   // installation guidée : la version de ses Workers (Installation.Marque), une fois lue
+        public static string Cloud;
         static readonly System.Text.RegularExpressions.Regex Nom =
             new System.Text.RegularExpressions.Regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$");
 
-        // Le site noté dans un instance.txt (celui d'un autre groupe, Groupes.cs).
         public static string SiteDe(string fichier)
         {
             try { return File.ReadAllLines(fichier).Where(l => l.StartsWith("site=")).Select(l => Propre(l.Substring(5))).FirstOrDefault(); }
@@ -301,7 +280,6 @@ namespace Cloudex
             catch { }
         }
 
-        // On passe à une autre installation : son domaine et son site ne sont pas ceux d'avant.
         public static void Oublier()
         {
             Domaine = Site = SiteConfirme = Cloud = null;
@@ -309,10 +287,10 @@ namespace Cloudex
             try { File.Delete(Chemins.Instance); } catch { }
         }
 
-        // Le site que le cloud a donné pendant ce lancement : le seul à qui un ticket de connexion est confié.
+        // Donné par le cloud pendant ce lancement : le seul site à qui confier un ticket de connexion.
         public static string SiteConfirme;
 
-        // Le site vient de changer d'adresse (AdresseSite) : le cloud peut encore donner l'ancienne une demi-minute.
+        // Après un changement d'adresse, le cloud peut encore donner l'ancienne une demi-minute.
         static DateTime siteSur;
         public static void ChangerSite(string site)
         {
@@ -321,14 +299,13 @@ namespace Cloudex
             siteSur = DateTime.UtcNow.AddSeconds(60);
         }
 
-        // Le site d'un autre cloud, d'après lui ; null s'il ne le dit pas.
         public static string SiteDuCloud(string code, string cloud)
         {
             try { return Propre(Json.Texte(Nuage.Appeler("GET", "/etat", null, null, null, 15000, code, cloud).Donnees, "site")); }
             catch (Exception) { return null; }
         }
 
-        // Réponse de /etat : retient ce qu'elle donne (un ancien Worker ne donne rien : on garde ce qu'on a).
+        // Un ancien Worker ne donne rien : on garde ce qu'on a.
         public static void Retenir(Dictionary<string, object> etat)
         {
             Cloud = Json.Texte(etat, "version") ?? Cloud;
@@ -341,34 +318,30 @@ namespace Cloudex
             catch { }
         }
 
-        // Adresse de jeu d'un serveur (son sous-domaine) ; sans domaine connu, le sous-domaine seul.
         public static string Adresse(string sousDomaine)
         {
             return Domaine == null ? sousDomaine : sousDomaine + "." + Domaine;
         }
 
-        // Page du site (« petit-bois », « utilitaire »…), ou null sans site connu.
         public static string PageSite(string chemin)
         {
             return Site == null ? null : "https://" + Site + "/" + chemin;
         }
     }
 
-    // Ce PC : un identifiant tiré au hasard au premier lancement, le pseudo Minecraft du joueur et la
-    // phrase de son compte Cloudex (Compte.cs), secrète comme les codes.
+    // La phrase de compte est secrète comme les codes.
     class Moi
     {
         public string Machine, Pseudo, Pc;
         public string PseudoPalworld;   // pris de Steam ou tapé pour Palworld : jamais présenté à un serveur Minecraft
-        public string Lanceur;       // dernier pseudo lu dans le launcher (null : jamais lu)
-        public string Quitte;        // empreinte du compte d'avant, tant que le site ne sait pas que ce PC l'a quitté (Canal.cs)
-        public bool QuitteChange;    // ce compte d'avant n'est pas quitté mais remplacé (phrase changée) : le site le ferme pour tout le monde
-        public string Graine;        // changement de phrase demandé, sa réponse pas encore reçue (Compte.cs) : repris avec la même
-        public string Avant;         // empreinte de la phrase que celle-ci a remplacée : les permissions suivent
-        public bool Distance;   // lancement à distance autorisé (Fenetre.cs)
-        public List<string> AQuitter = new List<string>();   // phrases des comptes d'avant, tant que le cloud n'a pas confirmé le départ
+        public string Lanceur;
+        public string Quitte;        // empreinte du compte d'avant, tant que le site ne sait pas qu'il est quitté
+        public bool QuitteChange;    // remplacé (phrase changée) et pas quitté : le site le ferme pour tout le monde
+        public string Graine;        // phrase demandée sans réponse reçue (Compte.cs) : reprendre avec la même
+        public string Avant;         // empreinte de la phrase remplacée : les permissions suivent
+        public bool Distance;
+        public List<string> AQuitter = new List<string>();   // phrases des comptes quittés, tant que le cloud n'a pas confirmé
         string phrase;
-        // La phrase du compte dit aussi au Worker qui appelle (Droits.cs).
         public string Phrase { get { return phrase; } set { phrase = value; Nuage.Compte = Canal.Empreinte(value); Nuage.CompteAvant = Avant; } }
 
         public static Moi Charger()
@@ -390,8 +363,7 @@ namespace Cloudex
                 moi.Distance = Json.Vrai(d, "distance");
                 moi.AQuitter = Json.Textes(d, "aQuitter");
             }
-            // Ne vaut que pour ce PC et ce dossier : une copie donnée à un pote en tire un nouveau, sinon
-            // elle passerait pour ce PC-ci. La phrase du compte ne la suit pas non plus.
+            // Une copie du dossier donnée à un pote doit tirer un autre identifiant, sinon elle passerait pour ce PC.
             string ici = Empreinte();
             if (string.IsNullOrEmpty(moi.Machine) || moi.Pc != ici)
             {
@@ -405,8 +377,7 @@ namespace Cloudex
             return moi;
         }
 
-        // Le pseudo suit le launcher quand celui-ci en change ; tapé à la main, il tient jusque-là. La première
-        // lecture est seulement notée. Vrai : le pseudo vient de changer.
+        // Un pseudo tapé tient jusqu'à ce que le launcher change.
         public bool SuivreLanceur(string lu)
         {
             if (lu == null || lu == Lanceur) return false;
@@ -417,7 +388,6 @@ namespace Cloudex
             return suivre;
         }
 
-        // Le pseudo à donner à un serveur de ce jeu ; null s'il reste à trouver.
         public string PseudoPour(bool palworld)
         {
             string nom = palworld && !string.IsNullOrEmpty(PseudoPalworld) ? PseudoPalworld : Pseudo;
@@ -426,15 +396,14 @@ namespace Cloudex
 
         public void Nommer(string texte, bool palworld) { if (palworld) PseudoPalworld = texte; else Pseudo = texte; }
 
-        // La phrase d'un autre groupe de ce PC, ou null : pas encore de compte, dossier copié d'un autre PC, ou phrase en train de changer.
         public static string PhraseDe(string dossier)
         {
             var d = Json.Lire(Path.Combine(dossier, "app", "moi.json"));
             return d == null || Json.Texte(d, "pc") != Empreinte() || Json.Texte(d, "graine") != null ? null : Json.Texte(d, "phrase");
         }
 
-        // Ce PC à l'adresse MCP commune, le même dans tous ses groupes. Tiré au hasard et jamais dit à un cloud : qui le connaîtrait
-        // lirait ses autres comptes, et Machine se voit dans /etat. Une copie du dossier sur un autre PC en donne un autre.
+        // Tiré au hasard et jamais dit à un cloud : qui le connaîtrait lirait ses autres comptes (Machine, elle, se voit
+        // dans /etat). Une copie du dossier sur un autre PC en donne un autre (Empreinte).
         public static string AppliCommune()
         {
             string f = Path.Combine(Chemins.Racine, "app", "commun.txt");
@@ -458,7 +427,6 @@ namespace Cloudex
             return Nuage.Sha(octets).Substring(0, 16);
         }
 
-        // Faux : rien n'a été écrit.
         public bool Enregistrer()
         {
             try { Json.Ecrire(Chemins.Moi, new Dictionary<string, object> { { "machine", Machine }, { "pseudo", Pseudo }, { "pseudoPalworld", PseudoPalworld }, { "pc", Pc }, { "phrase", Phrase }, { "lanceur", Lanceur }, { "quitte", Quitte }, { "quitteChange", QuitteChange }, { "graine", Graine }, { "avant", Avant },
@@ -467,34 +435,29 @@ namespace Cloudex
         }
     }
 
-    // Le verrou n'est plus à nous : quelqu'un d'autre a repris le serveur entre-temps.
     class VerrouPerduException : Exception
     {
         public VerrouPerduException() : base("le serveur a été repris par quelqu'un d'autre") { }
     }
 
-    // Le Worker ne reconnaît pas le code d'accès (changé par l'admin, ou faux).
     class AccesRefuseException : Exception
     {
         public AccesRefuseException() : base("l'invitation de ce serveur ne marche plus") { }
         protected AccesRefuseException(string message) : base(message) { }
     }
 
-    // L'admin a supprimé le serveur de ce code : l'appli le retire de sa liste.
     class ServeurSupprimeException : AccesRefuseException
     {
         public readonly string Nom;
         public ServeurSupprimeException(string nom) : base("ce serveur a été supprimé par l'admin") { Nom = nom; }
     }
 
-    // Un fichier du monde, ou sa liste, n'est plus dans R2 : réessayer n'y changera rien, « Réparer » si (Reparation.cs).
     class FichierAbsentException : Exception
     {
         public FichierAbsentException(string message) : base(message) { }
     }
 
-    // La liste des serveurs (« registre ») ou tout le stockage (« seau ») a été effacé chez Cloudflare : aucun code
-    // n'est plus reconnu, et aucun n'est faux.
+    // Registre ou seau effacé chez Cloudflare : aucun code n'est reconnu, sans être faux.
     class CloudPerduException : Exception
     {
         public readonly string Quoi;
@@ -515,12 +478,10 @@ namespace Cloudex
         public PasEncoreException() : base("ton cloud ne répond pas encore. S'il vient d'être installé, attends deux minutes et recommence") { }
     }
 
-    // Le débit de la ligne dans un sens : octets passés pendant qu'au moins un gros transfert avance. Il ne sert qu'à choisir
-    // entre moins d'octets et moins de calcul.
     class Debit
     {
         const int Gros = 256 << 10, Assez = 1 << 20;   // en dessous, les tampons de Windows feraient croire à une ligne rapide
-        readonly long lente;   // octets par seconde
+        readonly long lente;
         readonly System.Diagnostics.Stopwatch chrono = new System.Diagnostics.Stopwatch();
         long octets;
         double ms;
@@ -529,7 +490,7 @@ namespace Cloudex
 
         public class Passage : IDisposable
         {
-            readonly Debit ligne;   // null : trop petit pour compter
+            readonly Debit ligne;
             public Passage(Debit ligne) { this.ligne = ligne; }
             public void Octets(long n) { if (ligne != null) lock (ligne.chrono) ligne.octets += n; }
             public void Dispose() { if (ligne != null) ligne.Fin(); }
@@ -548,11 +509,10 @@ namespace Cloudex
             {
                 if (--enCours > 0) return;
                 ms += chrono.Elapsed.TotalMilliseconds;
-                while (octets > 8 << 20) { octets /= 2; ms /= 2; }   // la ligne de tout à l'heure compte de moins en moins
+                while (octets > 8 << 20) { octets /= 2; ms /= 2; }
             }
         }
 
-        // null : pas encore su.
         public bool? Lente
         {
             get
@@ -568,27 +528,22 @@ namespace Cloudex
 
     static class Nuage
     {
-        // Chaque objet coûte au Worker un temps fixe, quelle que soit sa taille : c'est leur nombre à la fois
-        // qui fait la durée d'un envoi (deux fois plus vite à 8 qu'à 4). Program.Main règle le nombre de
-        // connexions en conséquence.
+        // Un temps fixe par objet au Worker : deux fois plus vite à 8 qu'à 4. Program.Main règle les connexions d'après lui.
         public const int Transferts = 8;
-        // Monde reçu d'avance (RecevoirDAvance) : personne n'attend, le reste du réseau passe avant.
         public const int TransfertsDAvance = 3;
 
-        // Fichiers lus et compressés de front avant l'envoi : la moitié des cœurs au plus, le serveur et le
-        // jeu tournent.
+        // La moitié des cœurs au plus : le serveur et le jeu tournent.
         public static readonly int Preparations = Math.Max(1, Math.Min(8, Environment.ProcessorCount / 2));
 
-        // En Ko, pour toute l'appli : .NET n'a pas de réglage par requête. Windows coupe une réponse d'erreur à 64 Ko, mono
-        // jamais, et le 409 de /monde cite chaque fichier qui manque : 67 octets pièce, 100 000 au plus (MANIFESTE_FICHIERS).
+        // En Ko, pour toute l'appli. Windows coupe une réponse d'erreur à 64 Ko, et le 409 de /monde cite chaque fichier qui
+        // manque : 67 octets pièce, 100 000 au plus (MANIFESTE_FICHIERS).
         static Nuage() { HttpWebRequest.DefaultMaximumErrorResponseLength = 8192; }
 
-        // Empreinte de la phrase du compte (X-Compte) : à qui sont les permissions. null : pas encore de compte.
+        // X-Compte : à qui sont les permissions.
         public static volatile string Compte, CompteAvant;
 
-        // Le code d'accès désigne le serveur ; X-Salon ne sert plus qu'à demander l'appli (« appli »).
-        // Sans code (installation d'avant les codes, ou admin), l'ancienne clé et le salon.
-        // « appli » : toujours le cloud d'où vient ce programme (Groupes.UrlAppli). cloud : celui d'un autre groupe.
+        // Sans code (installation d'avant, ou admin) : l'ancienne clé et X-Salon. « appli » : toujours le cloud d'où vient ce
+        // programme (Groupes.UrlAppli).
         static HttpWebRequest Requete(string methode, string chemin, string salon, int delai, string code = null, string cloud = null)
         {
             bool appli = salon == "appli";
@@ -605,8 +560,8 @@ namespace Cloudex
             return req;
         }
 
-        // Un Worker neuf n'est servi partout qu'au bout de deux minutes au plus (erreur 1042 dans la documentation de
-        // Cloudflare) : après une première bonne réponse, certaines tombent encore à côté. Jusque-là, on les refait.
+        // Un Worker neuf n'est servi partout qu'après deux minutes (erreur 1042) : même après une bonne réponse, refaire celles
+        // qui tombent à côté.
         public static DateTime NeufJusqua;
         public static int PauseNeuf = 500;
 
@@ -626,11 +581,11 @@ namespace Cloudex
             var req = Requete(methode, chemin, salon, delai, code, cloud);
             // La clé d'admin et le compte d'ici : jamais dans un autre cloud.
             bool ici = cloud == null && (salon != "appli" || Chemins.Groupe == null);
-            if (ici && admin == null && req.Headers["X-Code"] != null) admin = Admin.Cle;   // il a toutes les permissions du serveur
+            if (ici && admin == null && req.Headers["X-Code"] != null) admin = Admin.Cle;
             if (admin != null)
             {
                 req.Headers["X-Admin"] = admin;
-                req.Headers["X-Pc"] = Uri.EscapeDataString(Environment.MachineName);   // « PC administrateurs », sur le site
+                req.Headers["X-Pc"] = Uri.EscapeDataString(Environment.MachineName);
             }
             string compte = ici ? Compte : null, avant = CompteAvant;
             if (compte != null) req.Headers["X-Compte"] = compte;
@@ -647,7 +602,6 @@ namespace Cloudex
 
         const int ReponseMax = 256 << 20;   // la liste des fichiers d'un très gros monde tient largement dedans
 
-        // Une réponse trop longue, ou qui n'en finit pas, est coupée. secondes : pour toute la lecture (0 : sans limite).
         public static string LireTexte(Stream flux, int max, int secondes = 0)
         {
             var fin = DateTime.UtcNow.AddSeconds(secondes);
@@ -663,7 +617,6 @@ namespace Cloudex
             using (var lecteur = new StreamReader(recu, Encoding.UTF8)) return lecteur.ReadToEnd();
         }
 
-        // La réponse du Worker (JSON), y compris pour un code d'erreur.
         public static ReponseNuage Lire(HttpWebRequest req, int max = ReponseMax, int secondes = 0)
         {
             HttpWebResponse rep;
@@ -695,8 +648,7 @@ namespace Cloudex
             return reponse;
         }
 
-        // Même appel, en IPv4 ou en IPv6 au choix : le Worker voit alors l'adresse de ce PC par où les
-        // joueurs arriveraient (HttpWebRequest prend celle qu'il veut). null : ce PC n'a pas cette famille.
+        // Le Worker voit alors l'adresse par où les joueurs arriveraient. null : ce PC n'a pas cette famille.
         public static ReponseNuage AppelerPar(AddressFamily famille, string methode, string chemin, object corps, int delai, string code = null)
         {
             var u = new Uri(Connexion.Url + chemin);
@@ -710,7 +662,7 @@ namespace Cloudex
                     if (!connexion.AsyncWaitHandle.WaitOne(5000)) return null;
                     client.EndConnect(connexion);
                 }
-                catch (SocketException) { return null; }   // pas de route dans cette famille
+                catch (SocketException) { return null; }
                 client.ReceiveTimeout = client.SendTimeout = delai;
                 Stream flux = client.GetStream();
                 if (u.Scheme == "https")
@@ -735,10 +687,9 @@ namespace Cloudex
             }
         }
 
-        // Réponse HTTP/1.1 entière (corps en morceaux ou non).
         static ReponseNuage LireHttp(byte[] octets)
         {
-            string latin = Encoding.GetEncoding(28591).GetString(octets);   // un caractère par octet
+            string latin = Encoding.GetEncoding(28591).GetString(octets);
             int fin = latin.IndexOf("\r\n\r\n", StringComparison.Ordinal);
             var statut = System.Text.RegularExpressions.Regex.Match(latin, "^HTTP/1\\.[01] ([0-9]{3})");
             if (fin < 0 || !statut.Success) throw new IOException("réponse du cloud illisible");
@@ -762,20 +713,18 @@ namespace Cloudex
             return Comprendre(int.Parse(statut.Groups[1].Value), Encoding.UTF8.GetString(Encoding.GetEncoding(28591).GetBytes(corps)));
         }
 
-        // Durées en ms ; pas « const » : essai-reception.cs les raccourcit.
+        // Pas « const » : essai-reception.cs les raccourcit.
         static int Patience = 180000, Silence = 20000, SilenceLent = 90000, Insister = 60000;
         static int[] pauses = { 2000, 5000, 12000 };
 
-        // Ni câble ni Wi-Fi : aucune carte n'a de passerelle. GetIsNetworkAvailable compterait celles de VirtualBox ou Hyper-V.
+        // GetIsNetworkAvailable compterait les cartes de VirtualBox ou Hyper-V, qui n'ont pas de passerelle.
         static Func<bool> SansReseau = () =>
         {
             try { return !NetworkInterface.GetAllNetworkInterfaces().Any(i => i.OperationalStatus == OperationalStatus.Up && i.GetIPProperties().GatewayAddresses.Count > 0); }
-            catch (NetworkInformationException) { return true; }   // une carte s'en va pendant la question
+            catch (NetworkInformationException) { return true; }
         };
 
-        // Réessaie une opération réseau qui a échoué (coupure, délai dépassé…). « insister » : quand le cloud est
-        // injoignable, durée (ms) après le premier échec où l'on essaie encore, sauf si ce PC n'a plus de réseau du tout.
-        // Une erreur que le cloud répond garde ses quatre essais.
+        // insister : ms d'essais en plus, seulement si le cloud est injoignable.
         public static void Reessayer(Action action, int insister = 0, CancellationToken annulation = default(CancellationToken))
         {
             Stopwatch panne = null;
@@ -799,17 +748,14 @@ namespace Cloudex
             }
         }
 
-        // Le GZipStream de .NET Framework n'écrit rien pour un fichier vide, et le Worker refuse un gzip de 0
-        // octet : on envoie ce gzip vide complet.
+        // Le GZipStream de .NET Framework n'écrit rien pour un fichier vide, et le Worker refuse un gzip de 0 octet.
         static readonly byte[] GzipVide = { 0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0x0b, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
-        // Le corps d'un objet part par blocs : ReadWriteTimeout vaut alors pour chaque bloc (un envoi
-        // qui n'avance plus du tout est coupé au bout d'une minute), pas pour l'objet entier.
+        // Par blocs : ReadWriteTimeout vaut alors pour chaque bloc, pas pour l'objet entier.
         const int BlocEnvoi = 64 * 1024;
         const int DelaiBloc = 60000;
 
-        // Trois minutes, plus le temps d'envoyer à 8 Ko/s, une heure au plus : à délai fixe, un gros fichier
-        // de région ne passait jamais sur une ligne lente.
+        // À délai fixe, un gros fichier de région ne passerait jamais sur une ligne lente (8 Ko/s).
         public static int DelaiEnvoi(long taille)
         {
             return (int)Math.Min(3600000L, 180000L + taille / 8);
@@ -836,7 +782,7 @@ namespace Cloudex
                     for (int fait = 0, bloc; fait < gz.Length; fait += bloc)
                     {
                         bloc = Math.Min(Cadence.Bloc, gz.Length - fait);
-                        // Sous Windows, ce délai compte aussi l'écriture du corps : à la moitié, l'envoi reprend toute la ligne pour finir à temps.
+                        // Sous Windows, ce délai compte aussi l'écriture du corps : à la moitié, l'envoi reprend toute la ligne.
                         if (depuis.ElapsedMilliseconds < delai / 2) Cadence.Attendre(bloc);
                         flux.Write(gz, fait, bloc);
                         passage.Octets(bloc);
@@ -845,17 +791,16 @@ namespace Cloudex
             });
         }
 
-        // Un envoi qui prend toute la ligne montante fait attendre le jeu derrière lui dans la box. Tant que Joueurs n'est
-        // pas 0, il laisse au jeu 30 % de ce que la ligne vient de donner, et au moins Reserve par joueur ; débit pas encore connu : pas de limite.
+        // Un envoi qui prend toute la ligne montante fait attendre le jeu dans la box.
         public static class Cadence
         {
             public static volatile Func<int> Joueurs = () => 0;
-            const double Reserve = 200000, Plancher = 50000;   // octets par seconde : ce que prend un joueur qui explore, et le moins que l'envoi garde (ou 20 %)
-            const double Pause = 3;     // secondes sans rien écrire au début de la limite : ce qui attend déjà dans la box finit de partir
-            const double Fenetre = 5;   // secondes. Trois avant de limiter ; la première ne compte pas, elle remplit les tampons de Windows.
+            const double Reserve = 200000, Plancher = 50000;   // octets par seconde : un joueur qui explore ; le moins gardé par l'envoi
+            const double Pause = 3;     // secondes : ce qui attend déjà dans la box finit de partir
+            const double Fenetre = 5;   // secondes ; la première fenêtre ne compte pas, elle remplit les tampons de Windows
             static readonly System.Diagnostics.Stopwatch horloge = System.Diagnostics.Stopwatch.StartNew();
             static readonly object verrou = new object();
-            static double debut = -1, octets, debit, libre;   // debit : le meilleur vu sans limite, en octets par seconde
+            static double debut = -1, octets, debit, libre;
             static bool limitee;
             static int fenetres;
 
@@ -889,7 +834,6 @@ namespace Cloudex
                 if (attente > 0) Thread.Sleep((int)(attente * 1000));
             }
 
-            // Un autre envoi, peut-être sur une autre ligne : débit à remesurer.
             public static void Oublier() { lock (verrou) { debut = -1; debit = libre = 0; } }
         }
 
@@ -906,19 +850,16 @@ namespace Cloudex
                 }
         }
 
-        // Au-delà, refaire une région au Worker (et ici, à la réception) prend plus de temps que ses octets.
+        // Au-delà, refaire une région prend plus de temps que d'envoyer ses octets.
         static readonly Debit Montant = new Debit(12000000 / 8), Descendant = new Debit(40000000 / 8);
-        static volatile bool tronconsAbsents;   // Worker d'avant cette route : plus d'essai jusqu'à la fermeture
+        static volatile bool tronconsAbsents;   // Worker d'avant cette route
         public static int TronconsRefuses { get { return tronconsRefuses; } }
-        static int tronconsRefuses, refusDeSuite;   // région refaite fausse, Worker à bout ou muet : après trois de suite, plus d'essai non plus
+        static int tronconsRefuses, refusDeSuite;   // région refaite fausse, Worker à bout ou muet
         static void NoterTroncons(bool bons) { if (bons) refusDeSuite = 0; else { Interlocked.Increment(ref tronconsRefuses); Interlocked.Increment(ref refusDeSuite); } }
         const int RefusTroncons = 3, MoinsTroncons = 64 << 10;
         static bool TronconsUtiles(Debit ligne) { return !tronconsAbsents && refusDeSuite < RefusTroncons && ligne.Lente == true; }
         public static bool GarderRegions { get { return TronconsUtiles(Montant); } }
 
-        // Envoi d'une région par la différence de ses tronçons avec « ancien », la version « base_ » que le cloud a
-        // (Regions.PourTrajet) : bien moins d'octets que ses secteurs. Le Worker vérifie le sha256 de la région refaite ; faux s'il ne
-        // l'a pas prise, ou si elle n'y gagne rien.
         public static bool EnvoyerTroncons(string hash, string base_, string ancien, string fichier, out long envoyes)
         {
             envoyes = 0;
@@ -932,7 +873,7 @@ namespace Cloudex
                 byte[] vieux = File.ReadAllBytes(ancien), neuf = File.ReadAllBytes(fichier);
                 taille = neuf.Length;
                 if (OctetsChanges(vieux, neuf) < MoinsTroncons) return false;
-                Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;   // le jeu tourne
+                Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
                 corps = Regions.PourTrajet(vieux, neuf);
                 if (corps == null) return false;
             }
@@ -970,10 +911,9 @@ namespace Cloudex
             return n;
         }
 
-        // Une région dont ce PC a une autre version (« fichier », de sha256 « base_ ») : par la différence de leurs tronçons si la ligne
-        // est lente, sinon entière. La première part entière pour connaître la ligne, et les autres l'attendent AttenteLigne au plus.
+        // La première région part entière pour connaître la ligne ; les autres l'attendent.
         const int RegionTroncons = 1 << 20, AttenteLigne = 3000;
-        static int ligneEssayee;   // 1 : en cours, 2 : une région est arrivée, plus rien n'attend
+        static int ligneEssayee;
         public static void RecupererRegion(string hash, string base_, string relatif, string fichier, string destination, long taille, CancellationToken annulation, bool insister)
         {
             if (taille >= RegionTroncons && taille <= Regions.TailleTrajet && !tronconsAbsents && refusDeSuite < RefusTroncons && Descendant.Lente != false)
@@ -982,7 +922,7 @@ namespace Cloudex
                     using (var arret = CancellationTokenSource.CreateLinkedTokenSource(annulation))
                     using (new Timer(x => { if (Descendant.Lente == true) try { arret.Cancel(); } catch (ObjectDisposedException) { } }, null, 250, 250))
                     {
-                        int fin = 0;   // annulée ou ratée : la suivante essaiera la ligne
+                        int fin = 0;
                         try { RecupererObjet(hash, destination, null, taille, arret.Token, insister); fin = 2; return; }
                         catch (OperationCanceledException) { annulation.ThrowIfCancellationRequested(); }
                         finally { Volatile.Write(ref ligneEssayee, fin); }
@@ -995,7 +935,6 @@ namespace Cloudex
             RecupererObjet(hash, destination, null, taille, annulation, insister);
         }
 
-        // Faux, et rien d'écrit, si le Worker ne donne pas la différence ou si la région refaite n'a pas le bon sha256.
         static readonly SemaphoreSlim receptionsTroncons = new SemaphoreSlim(1);   // comme le Worker (mémoire)
         static bool RecupererTroncons(string hash, string base_, string relatif, string fichier, string destination, long taille, CancellationToken annulation)
         {
@@ -1026,7 +965,7 @@ namespace Cloudex
                     }
                 }
             }
-            catch (Exception) { if (!annulation.IsCancellationRequested) NoterTroncons(false); return false; }   // corps coupé
+            catch (Exception) { if (!annulation.IsCancellationRequested) NoterTroncons(false); return false; }
             finally { receptionsTroncons.Release(); }
             bool bonne = false;
             calculs.Wait(annulation);
@@ -1042,7 +981,7 @@ namespace Cloudex
             }
             catch (Exception)
             {
-                if (!bonne) NoterTroncons(false);   // la réponse n'est pas une différence
+                if (!bonne) NoterTroncons(false);
                 try { File.Delete(temporaire); }
                 catch { }
                 return false;
@@ -1050,16 +989,12 @@ namespace Cloudex
             finally { calculs.Release(); }
         }
 
-        // Envoi par différence d'une région (routeDifference dans le Worker) : seuls les secteurs de 4 Kio qui ont
-        // changé partent, et le Worker vérifie le sha256 du fichier refait. Il ne dit lesquels que si ce PC n'a plus les
-        // empreintes de la version d'avant. Faux s'il ne l'a pas pris : le fichier part alors en entier.
         public const int Secteur = 4096;
         const int DifferenceMax = 16 << 20;   // DIFFERENCE_MAX du Worker : au-delà, il refuse
         const int Empreinte = 8;   // octets gardés du sha256 de chaque secteur
-        static volatile bool differenceAbsente;   // Worker d'avant cette route : plus d'essai jusqu'à la fermeture
-        // Deux à la fois, comme le Worker (mémoire) ; les autres transferts continuent pendant ce temps.
+        static volatile bool differenceAbsente;   // Worker d'avant cette route
+        // Deux à la fois, comme le Worker (mémoire).
         static readonly SemaphoreSlim differences = new SemaphoreSlim(2);
-        // sha256 d'une région déjà passée ici → empreintes de ses secteurs, 20 Ko au plus chacune.
         static readonly Dictionary<string, byte[]> empreintesConnues = new Dictionary<string, byte[]>();
         const int EmpreintesGardees = 1000;
 
@@ -1075,7 +1010,6 @@ namespace Cloudex
             return changes;
         }
 
-        // « envoyes » : octets partis (empreintes et secteurs), pour le journal.
         public static bool EnvoyerDifference(string hash, string base_, string fichier, out long envoyes)
         {
             envoyes = 0;
@@ -1114,7 +1048,6 @@ namespace Cloudex
                         manquants.Add(i);
                     }
                 }
-                // Plus des trois quarts du fichier à envoyer : autant l'envoyer entier.
                 if (manquants.Count * 4L > n * 3L) return false;
                 // Nombre de secteurs, leurs numéros (entiers de 4 octets, gros-boutistes), puis leurs octets.
                 var tete = new byte[4 + 4 * manquants.Count];
@@ -1142,7 +1075,7 @@ namespace Cloudex
             finally { differences.Release(); }
         }
 
-        // Le Worker refuse quand il refait déjà deux fichiers (429, « occupe ») : nouvel essai un peu plus tard.
+        // 429 « occupe » : le Worker en refait déjà deux.
         static ReponseNuage Difference(string methode, string route, string hash, string base_, long taille, byte[] corps)
         {
             for (int essai = 1; ; essai++)
@@ -1167,16 +1100,12 @@ namespace Cloudex
             return Lire(req);
         }
 
-        // Un fichier du serveur affiché vient de manquer dans R2 : la fenêtre va compter ce qui manque.
         public static Action Absent = () => { };
 
-        // « taille » : celle du manifeste (-1 : pas vérifiée). Une région d'avant y est notée sans les zéros qui la
-        // complètent : la marge en tient compte.
+        // Une région d'avant est notée au manifeste sans les zéros qui la complètent.
         const long MargeTaille = 64 << 10;
 
-        // Télécharge un fichier et vérifie son sha256 avant de le mettre en place. « annulation » : le coupe en route ; ce qui
-        // est à moitié reçu (« .telechargement ») est effacé, « destination » pas touchée. « insister » : attendre la fin
-        // d'une panne d'une minute ; jamais pour ce dont on peut se passer.
+        // insister : jamais pour ce dont on peut se passer.
         public static void RecupererObjet(string hash, string destination, string salon, long taille = -1, CancellationToken annulation = default(CancellationToken), bool insister = false)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(destination));
@@ -1189,7 +1118,7 @@ namespace Cloudex
                     try { recu = RecevoirObjet(hash, temporaire, salon, annulation, taille < 0 ? long.MaxValue : taille + MargeTaille); }
                     catch (Exception)
                     {
-                        // Requête coupée par l'annulation : pas de nouvel essai (Reessayer attendrait).
+                        // Coupée par l'annulation : Reessayer attendrait pour rien.
                         if (annulation.IsCancellationRequested) throw new OperationCanceledException(annulation);
                         throw;
                     }
@@ -1204,15 +1133,14 @@ namespace Cloudex
             Remplacer(recu, destination);
         }
 
-        // Une connexion peut mourir sans le dire (Wi-Fi, box) ou se taire sur une ligne lente. Muette, elle garde sa
-        // Patience, et une autre demande aussi le fichier, puis s'efface si elle reprend ; bien plus tard si le reste
-        // arrive au compte-gouttes : elle lui prendrait du débit. Rend le fichier arrivé.
+        // Connexion muette : on la garde (Patience) et une seconde demande le fichier ; bien plus tard si le reste arrive au
+        // compte-gouttes, car elle lui prendrait du débit.
         const int OctetsParMsRapide = 100;
-        static long octets;   // reçus par toutes les connexions
+        static long octets;
         static string RecevoirObjet(string hash, string temporaire, string salon, CancellationToken annulation, long maxi)
         {
             string autre = temporaire + ".telechargement";
-            int vu = Environment.TickCount, silence = Silence, tour = Silence / 2 + 50;   // un peu plus : TickCount avance par crans
+            int vu = Environment.TickCount, silence = Silence, tour = Silence / 2 + 50;   // TickCount avance par crans
             bool fini = false, arrive = false;
             var verrou = new object();
             Task secours = null;
@@ -1256,7 +1184,6 @@ namespace Cloudex
             return autre;
         }
 
-        // « recoit » : appelé à la réponse, puis à chaque morceau.
         static void RecevoirPar(string hash, string temporaire, string salon, int silence, CancellationToken annulation, long maxi, Action recoit)
         {
             var req = Requete("GET", "/objet/" + hash, salon, silence);
@@ -1270,7 +1197,6 @@ namespace Cloudex
             }
         }
 
-        // Décompresse un objet dans « temporaire » ; erreur si le contenu n'a pas cette empreinte.
         public static void Deballer(Stream source, string hash, string temporaire, CancellationToken annulation, long maxi, Action<int> recoit = null)
         {
             string obtenu;
@@ -1309,18 +1235,14 @@ namespace Cloudex
             throw new FichierAbsentException("il manque un fichier dans le cloud");
         }
 
-        // Met un fichier en place. Si l'ancien est utilisé (l'exe ou une DLL de l'appli qui tourne),
-        // Windows refuse de le supprimer mais accepte de le renommer : il part en « .ancien ».
-        // Si le nouveau ne prend pas sa place (un antivirus le tient, par exemple), l'ancien y
-        // retourne : mieux vaut la version d'avant que plus de fichier du tout (sans l'exe, l'appli
-        // ne se relance plus, et MajAppli.Nettoyer efface les « .ancien » au lancement suivant).
+        // Windows refuse de supprimer un exe ou une DLL utilisés mais accepte de les renommer. Si le nouveau ne prend pas sa
+        // place (antivirus), l'ancien y retourne : sans l'exe l'appli ne se relance plus.
         public static void Remplacer(string source, string destination)
         {
             Remplacer(source, destination, File.Delete, File.Move);
         }
 
-        // Le même, avec ses deux gestes en paramètres : l'essai (tests/essai-remplacer.cs) peut ainsi
-        // jouer un fichier utilisé ou un déplacement refusé sans Windows.
+        // Gestes en paramètres : tests/essai-remplacer.cs les joue sans Windows.
         public static void Remplacer(string source, string destination, Action<string> supprimer, Action<string, string> deplacer)
         {
             string ancien = null;
@@ -1385,9 +1307,7 @@ namespace Cloudex
                 return Hex(sha.ComputeHash(flux));
         }
 
-        // En se fermant, Paper complète chaque région par des zéros jusqu'à un multiple de 4 Ko, ce qu'il ne
-        // fait pas en jeu : toutes repartaient en entier à l'arrêt. La copie partagée est donc toujours
-        // complétée. « chemin » : relatif ou complet, seule sa fin compte.
+        // Paper ne complète ses régions de zéros (multiple de 4 Ko) qu'en se fermant : sans ça, toutes repartiraient à l'arrêt.
         public static bool ACompleter(string chemin, long taille)
         {
             return taille >= 8192 && taille % 4096 != 0 && chemin.EndsWith(".mca", StringComparison.OrdinalIgnoreCase);
@@ -1406,7 +1326,6 @@ namespace Cloudex
             return complet;
         }
 
-        // sha256 de la copie partagée d'un fichier du dossier d'un serveur (voir ACompleter).
         public static string HacherPartage(string chemin)
         {
             using (var flux = new FileStream(chemin, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16))
@@ -1426,7 +1345,6 @@ namespace Cloudex
             }
         }
 
-        // Lance l'action sur plusieurs éléments à la fois (transferts) ; remonte la première erreur.
         public static void EnParallele<T>(IList<T> elements, int nombre, Action<T> action)
         {
             try
@@ -1442,8 +1360,8 @@ namespace Cloudex
 
     class Fichier
     {
-        public string H;   // sha256 du contenu
-        public long T;     // taille
+        public string H;
+        public long T;
     }
 
     class Manifeste
@@ -1515,14 +1433,12 @@ namespace Cloudex
         }
     }
 
-    // Un dossier synchronisé, avec le filtre de ce qui en fait partie et un index local
-    // (taille, date, sha256 de chaque fichier) pour ne rehacher que ce qui a changé.
     class Arbre
     {
         public readonly string Racine;
-        public char Separateur = '\\';   // celui du système pour l'appli elle-même, publiée aussi depuis Linux (MajAppli.Arbre)
+        public char Separateur = '\\';   // l'appli se publie aussi depuis Linux
         readonly string fichierIndex;
-        readonly Func<string, bool> dossierInclus, fichierInclus;   // chemins relatifs, séparés par « / »
+        readonly Func<string, bool> dossierInclus, fichierInclus;   // chemins relatifs en « / »
         Dictionary<string, Entree> index;
         readonly object verrou = new object();
 
@@ -1554,8 +1470,7 @@ namespace Cloudex
             return true;
         }
 
-        // Chemin venu d'un manifeste du cloud : refusé s'il sortirait du dossier (« .. », chemin absolu), ou si Windows
-        // l'écrirait ailleurs (point ou espace final).
+        // Chemin venu du cloud : refusé s'il sort du dossier, ou si Windows l'écrirait ailleurs (point ou espace final).
         public void Verifier(string relatif)
         {
             bool sur = relatif.Length > 0 && relatif.IndexOfAny(new[] { ':', '\\' }) < 0
@@ -1567,8 +1482,7 @@ namespace Cloudex
                 throw new Exception("chemin refusé dans le manifeste : " + relatif);
         }
 
-        // Retire d'un manifeste du cloud les chemins que cette version de l'appli ne partage pas
-        // (filtre changé depuis l'envoi). Renvoie leur nombre.
+        // Le filtre a pu changer depuis l'envoi.
         public int Filtrer(Manifeste m)
         {
             foreach (var relatif in m.Fichiers.Keys) Verifier(relatif);
@@ -1623,15 +1537,14 @@ namespace Cloudex
             }
         }
 
-        // État actuel du dossier : chemin → sha256 et taille. Sans hacher, un fichier modifié
-        // depuis l'index a H = null : Preparer le lit de toute façon et calcule son sha256.
+        // Sans hacher, un fichier modifié a H = null.
         public Dictionary<string, Fichier> Analyser(Action<long, long> progression, bool hacher = true)
         {
             lock (verrou)
             {
                 ChargerIndex();
-                // La date se demande fichier par fichier : NTFS ne la met à jour dans la liste du dossier (DirectoryInfo.GetFiles)
-                // qu'une fois le fichier refermé, et le jeu tient ses régions ouvertes.
+                // Date demandée fichier par fichier : NTFS ne la met à jour dans la liste du dossier qu'une fois le fichier refermé, et
+                // le jeu tient ses régions ouvertes.
                 var infos = Lister().Select(r => new KeyValuePair<string, FileInfo>(r, new FileInfo(Chemin(r))))
                     .Where(p => p.Value.Exists).ToList();
                 Func<KeyValuePair<string, FileInfo>, bool> aJour = p =>
@@ -1670,8 +1583,6 @@ namespace Cloudex
             }
         }
 
-        // sha256 d'un fichier du dossier (null s'il n'y est pas), repris de l'index tant que sa
-        // taille et sa date n'ont pas changé : pas de relecture des gros fichiers inchangés.
         public string Empreinte(string relatif)
         {
             lock (verrou)
@@ -1687,7 +1598,6 @@ namespace Cloudex
             }
         }
 
-        // Note dans l'index un fichier qu'on vient d'écrire (téléchargement), pour ne pas le rehacher.
         public void Noter(string relatif, string hash)
         {
             lock (verrou)
@@ -1708,40 +1618,34 @@ namespace Cloudex
         }
     }
 
-    // Fichiers préparés pour l'envoi : lus et compressés d'un coup (pendant que le serveur
-    // n'écrit pas), puis envoyés tranquillement.
     class Envoi
     {
         public Dictionary<string, Fichier> Fichiers;
-        public List<string> Objets = new List<string>();   // sha256 à envoyer (préparés dans app\envoi)
-        public string Dossier;                             // où sont les <sha256>.gz, si ce n'est pas app\envoi
-        // Reçoit ceux que le cloud n'a pas, pour les préparer ; rend ceux dont le contenu a changé d'empreinte.
+        public List<string> Objets = new List<string>();
+        public string Dossier;
+        // Rend ceux dont le contenu a changé d'empreinte.
         public Func<List<string>, Dictionary<string, Fichier>> AvantEnvoi;
-        // Régions dont le cloud a la version d'avant : sha256 → celui de cette version. Gardées telles
-        // quelles (<sha256>.brut) pour partir par différence (Nuage.EnvoyerDifference).
+        // sha256 → celui de la version d'avant.
         public Dictionary<string, string> Bases = new Dictionary<string, string>();
-        public bool EnJeu;   // envoi périodique, serveur allumé (tuiles de la carte dessinées moins souvent)
-        public long MsPreparation;   // lecture, empreintes et compression (journal des durées)
+        public bool EnJeu;
+        public long MsPreparation;
     }
 
-    // Le dossier d'un serveur : ce qui est partagé (monde, plugins, config) et la
-    // génération du cloud avec laquelle ce PC est à jour.
     class SynchroServeur
     {
         public readonly ServeurLocal Ici;
         public readonly Arbre Arbre;
-        public Manifeste Local;              // app\serveurs\<id>\manifeste.json
-        public bool EnvoiEnAttente;          // ce PC a hébergé sans finir d'envoyer le monde
-        public bool IgnorerChangements;      // changements locaux déjà mis de côté (conflit)
+        public Manifeste Local;
+        public bool EnvoiEnAttente;
+        public bool IgnorerChangements;
         public string DernierJeton;          // dernier verrou pris : le reprendre après un plantage
-        bool dernierEnvoiAbouti;             // cette session : rien de préparé n'est donc déjà dans le cloud
-        // Mondes que ce PC a voulu publier depuis la dernière réponse du cloud : l'un d'eux y est peut-être, sans qu'il le sache.
+        bool dernierEnvoiAbouti;
+        // Envoyés sans réponse du cloud : l'un d'eux y est peut-être.
         List<string> sansReponse = new List<string>();
         public Action<string, long, long> Progression = (t, f, n) => { };
         public Action<string> Journal = t => { };
 
-        // Re-générés par Paper au démarrage, propres à ce PC ou anciens : pas partagés. Palworld :
-        // backup/, les sauvegardes que le serveur dédié fait lui-même, restent sur le PC qui héberge.
+        // Régénérés par Paper, propres à ce PC ou anciens. backup/ : sauvegardes du serveur Palworld.
         static readonly string[] DossiersExclus =
         {
             "logs/", "crash-reports/", "debug/", "cache/", "libraries/", "versions/", ".cache/", ".paper/", ".fabric/",
@@ -1757,13 +1661,12 @@ namespace Cloudex
         {
             string nom = Path.GetFileName(relatif).ToLowerInvariant();
             if (nom == "session.lock" || nom == "server copy.jar") return false;
-            // .lock : verrous tenus par le serveur qui tourne (session.lock, inscription NetherNet de Geyser).
+            // .lock : tenus par le serveur qui tourne.
             foreach (var fin in new[] { ".tmp", ".log", ".log.gz", ".lck", ".lock", ".telechargement", ".ancien", ".partiel" })
                 if (nom.EndsWith(fin)) return false;
             return relatif.Contains("/") || !EstArchive(nom);
         }
 
-        // Posée à la main à côté du monde.
         public static bool EstArchive(string nom)
         {
             nom = nom.ToLowerInvariant();
@@ -1789,7 +1692,7 @@ namespace Cloudex
             catch { }
         }
 
-        // La fin d'un envoi l'écrit aussi, hors du fil de la fenêtre : la dernière valeur lue doit être la dernière écrite.
+        // La fin d'un envoi écrit aussi l'état, hors du fil de la fenêtre.
         readonly object verrouEtat = new object();
 
         public void SauverEtat()
@@ -1805,7 +1708,6 @@ namespace Cloudex
                 catch { }
         }
 
-        // Ce PC n'a plus de monde à lui : le prochain démarrage reprend celui du cloud (Place).
         public void Oublier()
         {
             IgnorerChangements = true;
@@ -1818,7 +1720,6 @@ namespace Cloudex
         {
             Local = m;
             Json.Ecrire(Ici.Manifeste, m.VersJson());
-            // Ce PC et le cloud ont le même monde : plus rien de local à mettre de côté.
             IgnorerChangements = false;
             lock (verrouEtat) sansReponse.Clear();
             SauverEtat();
@@ -1829,8 +1730,8 @@ namespace Cloudex
             return Nuage.Sha(string.Join("\n", fichiers.Select(f => f.Key.ToLowerInvariant() + " " + f.Value.H).OrderBy(l => l, StringComparer.Ordinal)));
         }
 
-        // La génération du cloud est peut-être un envoi de ce PC dont la réponse s'est perdue : le monde d'ici la continue.
-        // Sans ça, il passerait pour celui d'un autre, et la partie jouée ensuite serait mise de côté.
+        // Un envoi de ce PC a pu aboutir sans réponse : sans ça, le monde passerait pour celui d'un autre et la partie jouée
+        // ensuite serait mise de côté.
         public void Reconnaitre(long generation)
         {
             long connue = Local == null ? 0 : Local.Generation;
@@ -1849,14 +1750,12 @@ namespace Cloudex
             return Arbre.Analyser((fait, total) => Progression("Vérification des fichiers du serveur…", fait, total), hacher);
         }
 
-        // Un dossier « world » (Minecraft) ou le Level.sav d'un monde Palworld.
         public static bool AUnMonde(Dictionary<string, Fichier> fichiers)
         {
             return fichiers.Keys.Any(k => k.StartsWith("world/", StringComparison.OrdinalIgnoreCase)
                 || k.Equals("Level.sav", StringComparison.OrdinalIgnoreCase));
         }
 
-        // Ce PC a-t-il des changements qui ne sont pas dans la génération qu'il a reçue ou envoyée ?
         public bool ChangementsLocaux(Dictionary<string, Fichier> fichiers)
         {
             if (Local == null) return AUnMonde(fichiers);
@@ -1875,8 +1774,7 @@ namespace Cloudex
             return Manifeste.Depuis(r.Donnees);
         }
 
-        // Lit et compresse les fichiers que le cloud n'a pas encore. À faire pendant que le
-        // serveur n'écrit pas (arrêté, ou après « save-off » + « save-all flush »).
+        // Seulement quand le serveur n'écrit pas (arrêté, ou après « save-off » + « save-all flush »).
         public Envoi Preparer(Dictionary<string, Fichier> fichiers, HashSet<string> connus)
         {
             var chrono = System.Diagnostics.Stopwatch.StartNew();
@@ -1886,7 +1784,7 @@ namespace Cloudex
             var aLire = fichiers.Where(e => e.Value.H == null || !connus.Contains(e.Value.H)).Select(e => e.Key).ToList();
             long total = aLire.Sum(k => fichiers[k].T), fait = 0;
             var prepares = new HashSet<string>();
-            // Plusieurs fichiers à la fois : « envoi » et « prepares » ne se touchent que sous ce verrou.
+            // « envoi » et « prepares » ne se touchent que sous ce verrou.
             var verrou = new object();
             Nuage.EnParallele(aLire, Nuage.Preparations, relatif =>
             {
@@ -1899,9 +1797,8 @@ namespace Cloudex
                 bool aCompresser;
                 lock (verrou)
                 {
-                    // Le fichier a pu changer depuis l'analyse : on garde ce qu'on a vraiment lu.
+                    // Le fichier a pu changer depuis l'analyse.
                     envoi.Fichiers[relatif] = new Fichier { H = h, T = contenu.Length };
-                    // Un même contenu sous deux chemins n'est compressé qu'une fois, par le premier qui le lit.
                     aCompresser = !connus.Contains(h) && prepares.Add(h);
                 }
                 if (aCompresser)
@@ -1921,8 +1818,7 @@ namespace Cloudex
             return envoi;
         }
 
-        // Le sha256 de la version d'avant d'une région déjà dans le cloud, ou null (fichier entier). Pas les
-        // petites : l'aller-retour de plus ne gagnerait presque rien.
+        // Pas les petites régions : l'aller-retour ne gagnerait presque rien.
         string BaseDifference(string relatif, long taille, string h, HashSet<string> connus)
         {
             Fichier avant;
@@ -1931,8 +1827,7 @@ namespace Cloudex
             return avant.H;
         }
 
-        // Remplace des fichiers dans une génération du cloud sans toucher au dossier de ce PC, qui peut être
-        // en retard. « nouveaux » : chemin → fichier préparé à part (null : retiré du monde).
+        // Ne touche pas au dossier de ce PC, qui peut être en retard. null retire le fichier du monde.
         public Manifeste PublierRemplacements(Manifeste base_, Dictionary<string, string> nouveaux, string jeton, string pseudo)
         {
             if (Directory.Exists(Ici.Envoi)) Directory.Delete(Ici.Envoi, true);
@@ -1952,8 +1847,6 @@ namespace Cloudex
             return Publier(envoi, jeton, base_.Generation, pseudo, false);
         }
 
-        // « bases » : régions à envoyer par différence (<sha256>.brut, voir Envoi.Bases). Si le Worker
-        // ne la prend pas, la région est compressée et part en entier, comme les autres.
         void Envoyer(List<string> hashes, string dossier, Dictionary<string, string> bases)
         {
             Func<string, string> fichier = h =>
@@ -1992,8 +1885,6 @@ namespace Cloudex
                     + (Nuage.TronconsRefuses > refus ? " Différence des tronçons refusée " + (Nuage.TronconsRefuses - refus) + " fois." : ""));
         }
 
-        // Les régions envoyées par différence, telles que le cloud les a : la prochaine part par la différence de ses tronçons
-        // (Nuage.EnvoyerTroncons). Le temps d'une partie, sur une ligne lente seulement, et un dixième de la place libre au plus.
         const long PlaceEnvoyees = 128L << 20;
         string DejaEnvoyees { get { return Ici.Envoi + "-regions"; } }
 
@@ -2021,9 +1912,7 @@ namespace Cloudex
             catch (Exception) { }
         }
 
-        // Publie la nouvelle génération (aucune si rien n'a changé). Le Worker répond quels fichiers lui manquent : eux seuls
-        // partent, puis on republie. Après un envoi abouti, ce sont ceux qu'on a préparés : ils partent d'abord, sans
-        // demander. « dossierLocal » faux : le manifeste de ce PC ne change pas.
+        // Après un envoi abouti, les fichiers préparés partent sans demander au Worker ce qui lui manque.
         public Manifeste Publier(Envoi envoi, string jeton, long generationBase, string pseudo, bool dossierLocal = true)
         {
             if (dossierLocal && Local != null && Local.Generation == generationBase && Manifeste.Identiques(envoi.Fichiers, Local.Fichiers))
@@ -2073,7 +1962,6 @@ namespace Cloudex
                 Envoyer(absents, envoi.Dossier ?? Ici.Envoi, envoi.Bases);
             }
             if (!r.Ok) throw new Exception("le cloud a refusé le monde : " + r.Brut);
-            // Pour savoir où passe le temps d'un envoi (et d'un arrêt) : à relire dans journal-appli.txt.
             Journal("[Appli] Durées de l'envoi : préparation " + (envoi.MsPreparation / 1000.0).ToString("0.0") + " s, envoi et publication "
                 + (chrono.ElapsedMilliseconds / 1000.0).ToString("0.0") + " s (" + envoi.Objets.Count + " fichier(s)).");
             var m = new Manifeste
@@ -2092,13 +1980,12 @@ namespace Cloudex
             return m;
         }
 
-        // Tout en un, serveur arrêté : analyse, prépare, envoie, publie.
         public Manifeste EnvoyerTout(string jeton, long generationBase, Manifeste manifesteBase, string pseudo)
         {
             var chrono = System.Diagnostics.Stopwatch.StartNew();
             var fichiers = Analyser();
             var envoi = Preparer(fichiers, manifesteBase != null ? manifesteBase.Hashes() : new HashSet<string>());
-            envoi.MsPreparation = chrono.ElapsedMilliseconds;   // analyse comprise
+            envoi.MsPreparation = chrono.ElapsedMilliseconds;
             var m = Publier(envoi, jeton, generationBase, pseudo);
             OublierEnvoyees();
             return m;
@@ -2106,7 +1993,6 @@ namespace Cloudex
 
         string Reception { get { return Ici.Envoi + "-reception"; } }
 
-        // Fichiers d'une génération que ce PC n'a pas, et leurs contenus sans doublon.
         static List<KeyValuePair<string, Fichier>> ARecevoir(Dictionary<string, Fichier> fichiers, Manifeste m)
         {
             return m.Fichiers.Where(e =>
@@ -2121,7 +2007,6 @@ namespace Cloudex
             return aTelecharger.GroupBy(e => e.Value.H, StringComparer.OrdinalIgnoreCase).Select(g => g.OrderByDescending(e => e.Value.T).First().Value).ToList();
         }
 
-        // Régions à recevoir dont ce PC a une autre version : sha256 → chemin.
         static Dictionary<string, string> RegionsIci(List<KeyValuePair<string, Fichier>> aRecevoir, Dictionary<string, Fichier> fichiers)
         {
             var ici = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -2141,8 +2026,7 @@ namespace Cloudex
             else Nuage.RecupererObjet(f.H, recu, null, taille, annulation, insister);
         }
 
-        // Le premier temps de Recuperer seul, pendant que personne n'héberge : le monde n'est pas touché.
-        // Renvoie le nombre d'octets reçus ; « m » sert à MettreEnPlaceDAvance.
+        // Le monde n'est pas touché.
         public long RecevoirDAvance(long generation, CancellationToken annulation, out Manifeste m)
         {
             m = Telecharger(generation);
@@ -2152,9 +2036,8 @@ namespace Cloudex
             return RecevoirDAvance(fichiers, m, annulation);
         }
 
-        // Le second temps, aussitôt : garder les deux mondes jusqu'au prochain « Héberger » doublait la place
-        // prise. Seulement si le monde de ce PC est celui de sa dernière génération. Coupé au milieu,
-        // IgnorerChangements dit que ce mélange ne vient que du cloud.
+        // Seulement si le monde de ce PC est celui de sa dernière génération. IgnorerChangements : coupé au milieu, ce mélange ne
+        // vient que du cloud.
         public bool MettreEnPlaceDAvance(Manifeste m, CancellationToken annulation)
         {
             var fichiers = Arbre.Analyser(null);   // relu : la réception a pu durer
@@ -2166,14 +2049,14 @@ namespace Cloudex
             return true;
         }
 
-        // Chaque chemin compte, même quand plusieurs ont le même contenu (copié à chacun, à la plus grande taille annoncée).
+        // Chaque chemin compte, même à contenu égal : il est copié à chacun.
         void VerifierPlace(List<KeyValuePair<string, Fichier>> aRecevoir)
         {
             double total = aRecevoir.GroupBy(e => e.Value.H, StringComparer.OrdinalIgnoreCase).Sum(g => (double)g.Count() * Math.Max(0, g.Max(e => e.Value.T)));
-            if (Directory.Exists(Reception)) total -= new DirectoryInfo(Reception).GetFiles().Sum(f => f.Length);   // déjà là
+            if (Directory.Exists(Reception)) total -= new DirectoryInfo(Reception).GetFiles().Sum(f => f.Length);
             long libre;
             try { libre = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(Ici.Dossier))).AvailableFreeSpace; }
-            catch (Exception) { return; }   // disque réseau, dossier monté : pas su
+            catch (Exception) { return; }   // disque réseau : place inconnue
             if (total > libre) throw new Exception("pas assez de place sur le disque : il faut " + Math.Ceiling(total / 1073741824.0) + " Go libres");
         }
 
@@ -2184,7 +2067,6 @@ namespace Cloudex
             VerifierPlace(aRecevoir);
             var objets = Objets(aRecevoir);
             Directory.CreateDirectory(Reception);
-            // Restes d'une génération remplacée depuis : ils ne serviraient plus.
             var utiles = new HashSet<string>(objets.Select(f => f.H), StringComparer.OrdinalIgnoreCase);
             foreach (var chemin in Directory.GetFiles(Reception))
                 if (!utiles.Contains(Path.GetFileName(chemin)))
@@ -2200,8 +2082,7 @@ namespace Cloudex
             return recus + repris;
         }
 
-        // Met un contenu dans le dossier de réception, où il n'arrive qu'entier et vérifié : déjà là (essai annulé), repris d'une
-        // sauvegarde de ce PC (retour à une sauvegarde), sinon téléchargé.
+        // Rien n'arrive dans le dossier de réception qu'entier et vérifié.
         void Obtenir(Fichier f, Dictionary<string, string> ici, Dictionary<string, Fichier> fichiers, CancellationToken annulation, bool insister, ref long recus, ref long repris)
         {
             annulation.ThrowIfCancellationRequested();
@@ -2217,9 +2098,7 @@ namespace Cloudex
             if (Nuage.TronconsRefuses > avant) Journal("[Appli] Différence des tronçons refusée " + (Nuage.TronconsRefuses - avant) + " fois : régions reçues en entier.");
         }
 
-        // Met ce PC à jour avec une génération du cloud, en deux temps : tout est téléchargé à part
-        // (envoi-reception), ce qu'on peut annuler et reprendre, puis mis en place d'un coup par des
-        // renommages, sans annulation possible. Une panne n'est attendue que si « Annuler » peut couper l'attente.
+        // Tout est téléchargé avant : la mise en place, par des renommages, ne s'annule pas.
         public void Recuperer(Dictionary<string, Fichier> fichiers, Manifeste m, CancellationToken annulation = default(CancellationToken))
         {
             Recuperer(fichiers, m, annulation, Progression, annulation.CanBeCanceled);
@@ -2249,7 +2128,6 @@ namespace Cloudex
             DireRefus(refus);
             if (repris > 0) Journal("[Appli] Monde repris en partie des sauvegardes de ce PC : " + (repris >> 10) + " Ko, et " + (recus >> 10) + " Ko du cloud.");
 
-            // Mise en place. Un même contenu à plusieurs chemins : copié, le dernier déplacé.
             foreach (var groupe in aTelecharger.GroupBy(e => e.Value.H, StringComparer.OrdinalIgnoreCase))
             {
                 string recu = Path.Combine(reception, groupe.Key);
@@ -2282,9 +2160,7 @@ namespace Cloudex
         }
     }
 
-    // Après chaque génération, le Worker dessine d'avance les tuiles des régions envoyées (/tuiles/preparer
-    // rend ce qui reste). Un échec n'arrête rien : la page dessine ce qui manque. En jeu, une fois par
-    // MinutesEntrePreparations : une région où l'on joue change à chaque envoi.
+    // Un échec n'arrête rien : la page dessine ce qui manque.
     static class TuilesCarte
     {
         const int MinutesEntrePreparations = 10;
@@ -2342,7 +2218,6 @@ namespace Cloudex
                         int f = (int)Json.Nombre(r.Donnees, "faites");
                         var restants = Json.Textes(r.Donnees, "restants");
                         faites += f;
-                        // Aucun progrès sur ce lot (Worker trop occupé) : on laisse la page s'en charger.
                         if (f == 0 && restants.Count >= lot.Count) break;
                         reste = restants.Concat(reste.Skip(ParAppel)).ToList();
                         Thread.Sleep(200);
@@ -2354,16 +2229,12 @@ namespace Cloudex
         }
     }
 
-    // L'appli elle-même, publiée dans le cloud (« appli/<version>.json »). L'exe est aussi publié sous ses
-    // anciens noms (« Serveur Minecraft.exe », « Serveurs de jeu.exe ») : ces versions-là ne mettent à jour
-    // que l'exe de leur nom, puis passent sur l'actuel.
+    // Aussi publié sous ses anciens noms : ces versions-là ne mettent à jour que l'exe de leur nom.
     static class MajAppli
     {
         public const string NomExe = Chemins.NomAppli + ".exe";
         public static readonly string[] AnciensNomsExe = { "Serveurs de jeu.exe", "Serveur Minecraft.exe" };
-        // Appliquer efface de chaque PC ce que la version publiée n'a pas : sans l'un d'eux (dossier
-        // incomplet, antivirus), l'appli ne se lancerait plus chez personne. Publier refuse une telle
-        // version.
+        // Appliquer efface ce que la version publiée n'a pas : sans l'un d'eux, l'appli ne se lancerait plus.
         public static readonly string[] Indispensables =
         {
             NomExe, InterfaceAppli, "app/java/bin/java.exe",
@@ -2371,29 +2242,24 @@ namespace Cloudex
         };
         const string InterfaceAppli = "app/ui/index.html";
 
-        // Les fichiers indispensables absents d'une liste de chemins (« / », casse indifférente).
         public static List<string> Manquants(IEnumerable<string> chemins)
         {
             var presents = new HashSet<string>(chemins, StringComparer.OrdinalIgnoreCase);
             return Indispensables.Where(i => !presents.Contains(i)).ToList();
         }
 
-        // Nettement moins de fichiers que la version en ligne (plus d'un sur dix en moins) : le dossier
-        // de ce PC est sans doute incomplet (Java à moitié là, dossier de l'interface vidé…).
         public static bool ChuteNette(int ici, int enLigne)
         {
             return enLigne > 0 && (long)ici * 10 < (long)enLigne * 9;
         }
 
-        // Seulement l'exe et l'interface, qui existeront toujours : une liste plus longue bloquerait les
-        // mises à jour le jour où un fichier disparaît pour de bon.
+        // Seulement ce qui existera toujours : une liste plus longue bloquerait les mises à jour le jour où un fichier disparaît.
         public static List<string> ManquantsPourInstaller(IEnumerable<string> chemins)
         {
             var presents = new HashSet<string>(chemins, StringComparer.OrdinalIgnoreCase);
             return new[] { NomExe, InterfaceAppli }.Where(i => !presents.Contains(i)).ToList();
         }
 
-        // Cet exe tourne sous un ancien nom (raccourci, ou juste après la mise à jour qui l'a renommé).
         public static bool SousAncienNom()
         {
             string nom = Path.GetFileName(System.Windows.Forms.Application.ExecutablePath);
@@ -2430,21 +2296,17 @@ namespace Cloudex
             File.WriteAllText(Chemins.VersionAppli, version.ToString());
         }
 
-        // La dernière mise à jour est allée jusqu'au bout (Java…).
         public static bool Installee()
         {
             return VersionLocale() > 0 && File.Exists(Chemins.Java);
         }
 
-        // Supprime les vieux fichiers renommés lors d'une mise à jour précédente, et l'exe sous ses
-        // anciens noms une fois que celui du nom actuel a pris la main.
         public static void Nettoyer()
         {
             foreach (var ancien in AnciensNomsExe)
             {
                 string ancienExe = Path.Combine(Chemins.Racine, ancien);
                 if (SousAncienNom() || !File.Exists(ancienExe)) continue;
-                // Il peut finir de se fermer (redémarrage après la mise à jour) : renommé, il part au prochain lancement.
                 try { File.Delete(ancienExe); }
                 catch
                 {
@@ -2464,7 +2326,7 @@ namespace Cloudex
                 }
                 catch { }
             }
-            // Restes de l'ancien onglet Joueurs (client.jar de chaque version, skins) : plus rien ne les lit.
+            // Restes d'une appli d'avant : plus rien ne les lit.
             foreach (var reste in new[] { "minecraft", "skins" })
             {
                 try { Directory.Delete(Path.Combine(Chemins.Cache, reste), true); }
@@ -2472,20 +2334,17 @@ namespace Cloudex
             }
         }
 
-        // L'exe ou une DLL a été remplacé depuis le lancement, même par une mise à jour coupée ensuite.
         static bool programmeChange;
 
-        // Applique la version du cloud, ou celle de GitHub si elle a une étiquette (Versions.cs). Renvoie
-        // vrai s'il faut relancer l'appli (exe ou DLL changés).
         public static bool Appliquer(Dictionary<string, object> donnees, Action<string, long, long> progression)
         {
             var m = Manifeste.Depuis(donnees);
             long version = Json.Nombre(donnees, "version");
-            // Avant de toucher à quoi que ce soit : une version sans exe ou sans interface viderait ce PC.
+            // Une version sans exe ou sans interface viderait ce PC.
             var absents = ManquantsPourInstaller(m.Fichiers.Keys);
             if (absents.Count > 0)
                 throw new Exception("la version " + version + " du cloud est incomplète (sans " + string.Join(", ", absents) + ") : rien n'est changé sur ce PC");
-            foreach (var ancien in AnciensNomsExe) m.Fichiers.Remove(ancien);   // pour les versions d'avant les changements de nom, voir Publier
+            foreach (var ancien in AnciensNomsExe) m.Fichiers.Remove(ancien);   // pour les versions d'avant (Publier)
             var arbre = Arbre();
             int exclus = arbre.Filtrer(m);
             var locaux = arbre.Analyser((f, t) => progression("Vérification de l'appli…", f, t));
@@ -2498,7 +2357,7 @@ namespace Cloudex
             using (var paquet = etiquette == null || aTelecharger.Count == 0 ? null
                 : new Versions.Paquet(etiquette, aTelecharger.Any(e => e.Key.StartsWith("app/java/", StringComparison.OrdinalIgnoreCase)), progression))
             {
-                // Version 0 tant que tout n'est pas là : on n'héberge pas avec une appli à moitié installée.
+                // 0 tant que tout n'est pas là : on n'héberge pas avec une appli à moitié installée.
                 if (aTelecharger.Count > 0) NoterVersion(0);
                 long total = aTelecharger.Sum(e => e.Value.T), fait = 0;
                 Nuage.EnParallele(aTelecharger, Nuage.Transferts, e =>
@@ -2510,7 +2369,7 @@ namespace Cloudex
                     progression("Mise à jour de l'appli…", Interlocked.Add(ref fait, e.Value.T), total);
                 });
             }
-            // Jamais l'exe du nom actuel : une version publiée avant un changement de nom ne l'a pas.
+            // Une version publiée avant un changement de nom n'a pas l'exe du nom actuel.
             foreach (var relatif in locaux.Keys.Where(k => !m.Fichiers.ContainsKey(k) && !k.Equals(NomExe, StringComparison.OrdinalIgnoreCase)))
             {
                 try { File.Delete(arbre.Chemin(relatif)); }
@@ -2518,14 +2377,12 @@ namespace Cloudex
                 arbre.Noter(relatif, null);
             }
             arbre.SauverIndex();
-            // Des fichiers que cette version ne connaît pas : la nouvelle (relancée) les récupérera.
+            // Des fichiers inconnus de cette version : la nouvelle, relancée, les récupérera.
             if (exclus == 0) NoterVersion(version);
             return programmeChange;
         }
 
-        // « --publier-appli » : demande la clé d'admin (app\src\cle-admin.txt). malgreTout
-        // (« --moins-de-fichiers ») accepte nettement moins de fichiers que la version en ligne ; les
-        // indispensables restent exigés.
+        // « --moins-de-fichiers » (malgreTout) n'exempte pas les indispensables.
         public static void Publier(Action<string> journal, bool malgreTout = false)
         {
             var arbre = Arbre();
@@ -2534,10 +2391,9 @@ namespace Cloudex
             var manquants = Manquants(fichiers.Keys);
             if (manquants.Count > 0)
                 throw new Exception("il manque " + string.Join(", ", manquants) + " dans ce dossier (antivirus ? étape 7 de docs/installation-manuelle.md ?) : rien n'est publié");
-            // Cette clé est celle du cloud d'où vient l'appli, jamais celle d'une installation guidée.
             if (!Versions.ParLeCloud) throw new Exception("ce dossier ne suit pas le cloud qui publie l'appli : rien n'est publié");
             string admin = File.ReadAllText(Chemins.CleAdmin).Trim();
-            // Le même exe sous les anciens noms, les seuls que les versions 29 et d'avant mettent à jour.
+            // Les seuls noms que les versions 29 et d'avant mettent à jour.
             Fichier exe;
             if (fichiers.TryGetValue(NomExe, out exe))
                 foreach (var ancien in AnciensNomsExe) fichiers[ancien] = exe;

@@ -1,14 +1,9 @@
-// Icônes et composants de l'interface : pas de caractère façon emoji (←, →, ▼, ★,
-// ♂, ♥…), dont le rendu change d'un système à l'autre, mais une icône SVG ; pas de <datalist> ni de
-// champ numérique du navigateur, mais un composant maison. Les commentaires ne comptent pas.
-// Couleurs et boutons du site : dans site/commun.html seulement. Une page place un bouton et change sa taille ; elle ne le repeint pas.
-// L'interface locale (app/ui/index.html) a sa copie des couleurs, la même.
+// Règles de l'interface : icônes SVG et composants maison, couleurs et boutons du site dans site/commun.html seulement.
 // Usage : node verif-interface.mjs <dépôt>
 import { readFileSync, readdirSync } from "node:fs";
 const depot = process.argv[2];
 const pages = ["app/ui/index.html", "site/worker.js", ...readdirSync(depot + "/site").filter((n) => n.endsWith(".html")).map((n) => "site/" + n)];
-// Champs numériques d'avant la règle (création d'un serveur) : n'en ajouter aucun, retirer d'ici ceux
-// qui passent au composant maison.
+// Champs d'avant la règle : n'en ajouter aucun.
 const anciens = new Set(["creaJoueursMax", "creaVue", "creaSimulation", "creaSpawn"]);
 const EMOJI = /[\u2190-\u21FF\u2300-\u23FF\u25A0-\u27BF\u2B00-\u2BFF\u{1F000}-\u{1FAFF}]/u;
 const vide = (s) => s.replace(/[^\n]/g, " ");
@@ -23,13 +18,11 @@ for (const f of pages) {
     if (/<datalist\b|createElement\(["']datalist/.test(ligne)) dire(f, i, "<datalist> (composant maison)");
     if (/\.type\s*=\s*["']number["']/.test(ligne)) dire(f, i, "champ numérique du navigateur (composant maison)");
   });
-  // Sur toute la page : une balise peut tenir sur plusieurs lignes.
   for (const m of texte.matchAll(/<input\b[^>]*\btype=\\?["']?number\b[^>]*/g)) {
     const id = /\bid="([^"]+)"/.exec(m[0]);
     if (!id || !anciens.delete(id[1])) dire(f, texte.slice(0, m.index).split("\n").length - 1, "champ numérique du navigateur (composant maison)");
   }
 }
-// Clés : les listes de sept couleurs.
 // Les textes secondaires sont plus clairs sur le site, exprès : pas comparés.
 const COMMUNES = ["mur", "tableau", "puits", "survol", "filet", "bord", "texte", "ruban", "cle", "encre", "ok", "attente", "erreur"];
 const couleurs = (f) => {
@@ -47,7 +40,6 @@ for (const f of pages) {
 const styles = (f) => [...readFileSync(depot + "/" + f, "utf8").matchAll(/<style>[\s\S]*?<\/style>/g)].map((m) => ({ debut: m.index, css: m[0].replace(/\/\*[\s\S]*?\*\//g, vide) }));
 const noms = new Map([...styles(COMMUN)[0].css.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2]]));
 const parValeur = new Map([...noms].filter(([, v]) => /^(#|rgba)/.test(v)).reverse().map(([n, v]) => [v.toLowerCase(), n]));
-// La landing a sa police et ses marges.
 const PROPRES = { "site/index.html": ["--police", "--marge"] };
 const ALLURE = /^(background|color|border|box-shadow|text-shadow|opacity|filter|outline|transition|text-decoration|text-transform|letter-spacing)(-|$)|^font(-family|-weight|-style)?$/;
 const COMPOSANT = /(?<![\w-])(?:pl-)?bouton(?![\w-])/;
@@ -76,11 +68,10 @@ for (const f of pages.filter((f) => f.startsWith("site/") && f !== COMMUN)) {
     }
   }
 }
-// Les jeux montrés à la création d'un serveur PvP : ceux de sa page, sauf les retirés (Bedwars n'y est qu'une fois).
 const liste = (f, nom) => { const t = readFileSync(depot + "/site/" + f, "utf8"), d = t.indexOf("const " + nom + " = [") + nom.length + 9; return Function("return " + t.slice(d, t.indexOf("]" + (nom === "MODES_PVP" ? ".map" : ";"), d) + 1))(); };
 const montres = new Set(liste("gestion.html", "JEUX_PVP").map((j) => j[0])), page = new Set(liste("serveur.html", "MODES_PVP").filter((m) => !m[4] && m[0] !== "bedwarsduo").map((m) => m[1]));
 for (const n of [...montres].filter((x) => !page.has(x)).concat([...page].filter((x) => !montres.has(x)))) { console.log("ECHEC jeu PvP « " + n + " » : dans une seule des listes JEUX_PVP (gestion.html) et MODES_PVP (serveur.html)"); fautes++; }
-// Un ordre qui change quelque chose dit d'abord ce que ça entraîne, d'une fenêtre ou à l'écran : chaque ordre du site est rangé ici.
+// Un ordre qui change quelque chose dit d'abord ce que ça entraîne : chaque ordre du site est rangé ici.
 const DITS = new Set(("logicielChanger modsChanger modpackChanger reglagesChanger bedrock serveurSupprimer sauvegardeRevenir reparer memeJoueur bannir heberger arreter passer lienChanger adminRetirer "
   + "placeLiberer retours compteRejoindre consolesOuvrir distance droitsChanger").split(" "));
 const SANS_SUITE = new Set(("annulerPassage consolesAnnuler prendre renoncer laisserTourner diagnostic commande arretVide debannir expulser operateur retirer joueurGerer pseudo inviter codeAjouter compteCouper ouvrirIci ticketAppareil packInstaller creer creerAnnuler creerChezMoi "
@@ -90,8 +81,7 @@ for (const f of pages.filter((f) => f.startsWith("site/"))) {
   for (const m of texte.matchAll(/\b(?:ordre|ordreA|donner|agir|auPc)\((?:[\w.]+, )?((?:[\w.]+ \? )?"\w+"(?: : "\w+")?)/g)) for (const [, nom] of m[1].matchAll(/"(\w+)"/g))
     if (!DITS.has(nom) && !SANS_SUITE.has(nom)) dire(f, texte.slice(0, m.index).split("\n").length - 1, "ordre « " + nom + " » : dis ce qu'il entraîne avant de l'envoyer (Cloudex.confirmer), puis range-le dans DITS, ou dans SANS_SUITE s'il se défait d'un clic");
 }
-// Une phrase qui demande à la personne de faire ce que Cloudex peut faire seul. Celles-ci restent : ne rien ajouter sans raison,
-// retirer d'ici celles qui partent.
+// Phrases qui demandent à la personne ce que Cloudex peut faire seul : n'ajouter une exception qu'avec une raison.
 const A_FAIRE = /(?:[Rr]echarge|[Aa]ctualise) (?:la|ta) page|[Rr]econnecte-toi|[Cc]onnecte-toi de nouveau|\b(?:[Oo]uvre|[Rr]ouvre|[Ll]ance|[Rr]elance) Cloudex\b(?!\.(?:exe|zip)| toi-même)|\b[Oo]uvre-le(?: là-bas)?, puis/;
 const DEMANDEES = new Set([
   "Reconnecte-toi dans Minecraft, puis reviens ici.",

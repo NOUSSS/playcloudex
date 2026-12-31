@@ -1,9 +1,7 @@
-// Relais local du site, pour essayer la page d'un serveur dans l'appli (tout en un) hors de
-// l'appli : node app/src/navigateur/relais-site.mjs (port 8138), puis servir.mjs et
-// http://localhost:8137/?origineSite=http://localhost:8138. Il sert site/serveur.html du dépôt (qui
-// attend alors l'appli sur http://localhost:8137 au lieu de https://appli.survie), relaie le reste
-// au vrai site, et retire frame-ancestors. Les serveurs de l'hôte factice « palworld » et
-// « creatif » montrent les vraies pages de lagon-palworld et petit-bois. /utilitaire : site/utilitaire.html du dépôt (et /utilitaire/palworld.json, palworld-carte.json, minecraft.json : site/utilitaire-*.json).
+// Relais local du site, pour essayer la page d'un serveur dans l'appli hors de l'appli :
+// SITE=https://cloudex.exemple.fr node app/src/navigateur/relais-site.mjs (port 8138), puis servir.mjs et
+// http://localhost:8137/?origineSite=http://localhost:8138. Pages serveur et utilitaire : celles du dépôt ; le reste vient
+// du vrai site, sans frame-ancestors.
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -11,7 +9,6 @@ import { fileURLToPath } from "node:url";
 
 const page = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "site", "serveur.html");
 const ALIAS = { palworld: "lagon-palworld", creatif: "petit-bois" };
-// Le vrai site à relayer : SITE=https://cloudex.exemple.fr node relais-site.mjs
 const SITE = (process.env.SITE || "").replace(/\/+$/, "");
 if (!/^https:\/\/[a-z0-9.-]+$/.test(SITE)) { console.error("Donne l'adresse du site : SITE=https://cloudex.exemple.fr node relais-site.mjs"); process.exit(1); }
 const lire = (f) => readFileSync(join(dirname(page), f), "utf8").replace("<!-- {{COMMUN}} -->", () => readFileSync(join(dirname(page), "commun.html"), "utf8"));

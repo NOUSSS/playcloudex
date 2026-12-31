@@ -1,6 +1,5 @@
-// Essai de MondesSolo (Mondes.cs) : reconnaître une survie Minecraft, refuser ce qui casserait, la
-// copier sans y toucher. Mondes fabriqués ici (level.dat et un tronçon) ; un vrai monde en plus si donné.
-// Usage : mcs -codepage:utf8 -out:/tmp/build/essai-mondes.exe essai-mondes.cs && mono /tmp/build/essai-mondes.exe <Cloudex.exe> [monde]
+// Usage : mcs -codepage:utf8 -out:/tmp/build/essai-mondes.exe essai-mondes.cs
+//     && mono /tmp/build/essai-mondes.exe <Cloudex.exe> [monde]
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -20,7 +19,6 @@ class EssaiMondes : EssaiCommun
         catch (TargetInvocationException ex) { return ex.InnerException; }
     }
 
-    // NBT : gros-boutiste, nom puis valeur.
     static byte[] Etiquette(byte t, string nom, byte[] valeur)
     {
         return new[] { t }.Concat(Chaine(nom)).Concat(valeur).ToArray();
@@ -42,7 +40,6 @@ class EssaiMondes : EssaiCommun
             var o = Etiquette(10, "", Bloc(Etiquette(10, "Data", data)));
             z.Write(o, 0, o.Length);
         }
-        // Un tronçon (zlib) au secteur 2, avec un seul bloc dans sa palette.
         var m = new MemoryStream();
         m.Write(new byte[] { 0x78, 0x9c }, 0, 2);
         using (var z = new DeflateStream(m, CompressionMode.Compress, true))

@@ -1,6 +1,5 @@
-// Essai de MondeMinecraft (Cloudex.cs) : quels fichiers un retour à une sauvegarde remplace, avant et depuis
-// Minecraft 26.1.
-// Usage : mcs -codepage:utf8 -out:/tmp/build/essai-monde-minecraft.exe essai-monde-minecraft.cs && mono /tmp/build/essai-monde-minecraft.exe <Cloudex.exe>
+// Usage : mcs -codepage:utf8 -out:/tmp/build/essai-monde-minecraft.exe essai-monde-minecraft.cs
+//     && mono /tmp/build/essai-monde-minecraft.exe <Cloudex.exe>
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -16,8 +15,6 @@ class EssaiMondeMinecraft : EssaiCommun
         var methode = type.GetMethod("Remis");
         Func<string, IEnumerable<string>, bool> remis = (f, s) => (bool)methode.Invoke(null, new object[] { f, s });
 
-        // Le retour tel que le fait RevenirEtapes : on garde du monde actuel ce qui n'est pas remis,
-        // puis on prend dans la sauvegarde ce qui l'est.
         Func<string[], string[], string[]> retour = (actuel, sauvegarde) =>
             actuel.Where(f => !remis(f, sauvegarde)).Select(f => "actuel:" + f)
                 .Concat(sauvegarde.Where(f => remis(f, sauvegarde)).Select(f => "sauvegarde:" + f)).OrderBy(f => f).ToArray();
@@ -40,7 +37,6 @@ class EssaiMondeMinecraft : EssaiCommun
         Cas("« world_nether_copie/ » n'est pas « world_nether/ »", !remis("world_nether_copie/level.dat", new[] { "world_nether/level.dat" }));
         Cas("la casse des chemins ne compte pas", remis("World/level.dat", new[] { "world/LEVEL.DAT" }));
 
-        // Un plugin choisi sur le site crée la liste : une sauvegarde d'avant n'en a pas, à la même version du jeu.
         var fichier = type.Assembly.GetType("Cloudex.Fichier");
         Func<string[], object> manifeste = noms =>
         {

@@ -13,13 +13,13 @@
 // Déploiement : site\deployer.ps1.
 import page from "./index.html";
 import pageServeur from "./serveur.html";
-import pageListe from "./liste.html"; // accueil d'une installation guidée : ses serveurs
+import pageListe from "./liste.html";
 // Piloter depuis le site : morceaux de page (style et script) ajoutés aux pages à la place de {{PILOTE}}.
 import commun from "./commun.html";              // couleurs, polices et boutons de toutes les pages, à la place de {{COMMUN}}
-import morceauPilote from "./pilote.html";     // connexion, lien avec les PC du compte, menu, Héberger, console
-import morceauJoueurs from "./joueurs.html";   // expulser, bannir, nommer opérateur
-import morceauGestion from "./gestion.html";   // créer et régler un serveur, sauvegardes
-import morceauMods from "./mods.html";         // mods et plugins
+import morceauPilote from "./pilote.html";
+import morceauJoueurs from "./joueurs.html";
+import morceauGestion from "./gestion.html";
+import morceauMods from "./mods.html";
 import { fairePack, deSonProjet, ajouterAuZip } from "./pack.js";         // pack des potes (.mrpack)
 import morceauConsoles from "./consoles.html"; // jouer depuis une console
 import morceauPoste from "./poste.html";       // ce PC (box, pare-feu), Mon compte
@@ -27,8 +27,8 @@ import pageUtilitaire from "./utilitaire.html"; // /utilitaire : enchantements, 
 import donneesPalworld from "./utilitaire-palworld.json"; // module texte : pals, élevage, recettes (site/outils/releve-paldb.py)
 import cartePalworld from "./utilitaire-palworld-carte.json"; // module texte : zones des pals et repères (site/outils/releve-carte-palworld.py)
 import donneesMinecraft from "./utilitaire-minecraft.json"; // module texte : objets, recettes, sources (site/outils/releve-minecraft.py)
-import apercu from "./apercu.jpg"; // image des liens partagés (og:image), première vue du site en 1200 × 630
-import photoPvp from "./creation-pvp.jpg"; // le serveur PvP, dans « Nouveau serveur »
+import apercu from "./apercu.jpg";
+import photoPvp from "./creation-pvp.jpg";
 import mondeNormal from "./creation-monde-normal.jpg";
 import mondePlat from "./creation-monde-flat.jpg";
 import mondeAmplifie from "./creation-monde-amplified.jpg";
@@ -46,26 +46,19 @@ const CSP = [
   "frame-ancestors 'none'",
 ].join("; ");
 
-// Page d'un serveur : têtes et corps des joueurs Minecraft chez mc-heads.net (d'après leur uuid),
-// icônes des objets et noms français (fr_fr.json) chez assets.mcasset.cloud, d'après la version du monde.
 const MCASSET = "https://assets.mcasset.cloud";
-// Elle peut aussi s'afficher dans l'appli Cloudex (vue « Page », iframe de https://appli.survie, l'hôte
-// virtuel de WebView2), et nulle part ailleurs.
+// Affichable en iframe par l'appli (https://appli.survie, hôte virtuel de WebView2), et nulle part ailleurs.
 const CSP_SERVEUR = CSP.replace("img-src 'self' data:", "img-src 'self' data: https://mc-heads.net " + MCASSET + " https://cdn.modrinth.com")
   .replace("connect-src 'self'", "connect-src 'self' " + MCASSET + " https://api.modrinth.com https://fill.papermc.io")
   .replace("frame-ancestors 'none'", "frame-ancestors https://appli.survie");
 
-// Utilitaire : icônes et police du jeu chez mcasset ; s'affiche seule, dans l'appli (bouton livre du rail) ou dans la
-// page d'un serveur (menu, pilote.html).
 const CSP_UTILITAIRE = CSP.replace("img-src 'self' data:", "img-src 'self' data: " + MCASSET)
-  .replace("connect-src 'self'", "connect-src 'self' " + MCASSET)   // police du jeu (font/include/default.json)
+  .replace("connect-src 'self'", "connect-src 'self' " + MCASSET)
   .replace("frame-ancestors 'none'", "frame-ancestors 'self' https://appli.survie");
 
-// Accueil d'une installation guidée : têtes des joueurs, images du jeu, modpacks de Modrinth (création).
 const CSP_LISTE = CSP.replace("img-src 'self' data:", "img-src 'self' data: https://mc-heads.net " + MCASSET + " https://cdn.modrinth.com")
   .replace("connect-src 'self'", "connect-src 'self' https://api.modrinth.com https://fill.papermc.io");
 
-// Têtes des joueurs du menu « Mes serveurs » chez mc-heads.net, comme sur la page d'un serveur.
 const CSP_PAGE = CSP.replace("img-src 'self' data:", "img-src 'self' data: https://mc-heads.net");
 
 const ENTETES_PAGE = {
@@ -73,18 +66,16 @@ const ENTETES_PAGE = {
   "Cache-Control": "public, max-age=300",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
-  // Toujours en HTTPS (le code d'invitation et celui d'un serveur se tapent sur ces pages).
   "Strict-Transport-Security": "max-age=31536000",
 };
 
-// Les pages que la fenêtre Cloudex ouvre (« leger ») : elle garde leurs gros styles et scripts (/m/<empreinte>.js), et le cookie
-// « cloudex-m » dit lesquels elle a. Les autres restent dans la page : les demander à part retarderait le premier affichage. Un
-// navigateur ordinaire reçoit toujours la page entière. Arrêt d'urgence : false, et le site d'avant revient.
+// Fenêtre Cloudex (« leger ») : gros styles et scripts gardés à part (/m/), listés par le cookie « cloudex-m » ;
+// un navigateur ordinaire reçoit la page entière. Arrêt d'urgence : false.
 const ALLEGER = true;
 const GROS = 5000;
-const morceaux = new Map();   // empreinte -> { texte, js }
-// Page allégée : un morceau qui échoue, ou ne répond pas en 10 s (l'appli laisse 20 s au site), la recharge. Rechargée, une page est
-// toujours entière (servirPage), et « f » la garde entière un jour. stop() : des demandes sans réponse prennent toutes les connexions.
+const morceaux = new Map();
+// Un morceau en échec ou muet 10 s (l'appli laisse 20 s au site) recharge la page, alors entière ; « f » la garde
+// entière un jour. stop() : des demandes sans réponse prennent toutes les connexions.
 // Déjà « complete » : la personne a arrêté le chargement.
 const SECOURS = `<script>(() => {
   let rate = false;
@@ -98,8 +89,6 @@ const SECOURS = `<script>(() => {
   addEventListener("error", (e) => { if (/\\/m\\/\\w+\\.(js|css)$/.test(e.target.src || e.target.href || "")) revenir(); }, true);
   setTimeout(() => { if (document.readyState === "loading") revenir(); }, 10000);
 })();</script>`;
-// Page entière affichée dans la fenêtre Cloudex : ce qu'elle contenait est repris un par un, à la plus basse priorité, pour la
-// prochaine fois. Sans cookie, rien.
 const RETENIR = `<script>window.chrome && window.chrome.webview && addEventListener("load", () => setTimeout(async () => {
   const lire = () => (/(?:^|; )cloudex-m=([0-9a-f.]*)/.exec(document.cookie) || [])[1];
   const poser = (l) => { document.cookie = "cloudex-m=" + [...new Set(l)].slice(0, 24).join(".") + "; Path=/; Max-Age=31536000; Secure; SameSite=Lax"; return lire(); };
@@ -129,8 +118,8 @@ async function preparer(modele, leger) {
   return p;
 }
 
-// Seule porte des pages. Le navigateur n'y lance que les scripts écrits ici, reconnus à leur empreinte : du code glissé dans un nom
-// ou un message reste du texte. « modele » : la page d'avant tout contenu reçu, jamais celle qu'on envoie.
+// Seule porte des pages : seuls les scripts écrits ici, reconnus à leur empreinte, se lancent.
+// « modele » : la page d'avant tout contenu reçu, jamais celle qu'on envoie.
 const preparees = new Map();
 async function servirPage(req, modele, csp, { html = modele, leger = false, ...entetes } = {}) {
   const { permis, gros } = await preparer(modele, leger && ALLEGER), rechargee = /max-age=0|no-cache/.test(req.headers.get("Cache-Control") || "");
@@ -152,7 +141,7 @@ async function servirPage(req, modele, csp, { html = modele, leger = false, ...e
   return new Response(req.method === "HEAD" ? null : page, { headers: h });
 }
 
-// Un morceau. Inconnu, il est d'une autre version : jamais gardé, la page se recharge (SECOURS).
+// Morceau inconnu = d'une autre version : jamais gardé, la page se recharge (SECOURS).
 async function morceau(req, env, url) {
   const [, n] = /^\/m\/([0-9a-f]{12})\.(?:js|css)$/.exec(url.pathname) || [];
   for (const [nom, html] of [["serveur", pageServeur], ["liste", pageListe]]) if (ALLEGER && n && !morceaux.has(n)) await preparer(reglee(nom, html, env, url), true);
@@ -168,17 +157,15 @@ function json(objet, statut) {
   });
 }
 
-// Le code s'écrit comme on veut : minuscules, tirets ou espaces n'y changent rien.
 const normaliser = (s) => String(s || "").toUpperCase().replace(/[^0-9A-Z]/g, "");
 
-// Comparaison à temps constant (sur les empreintes, pour ne pas dépendre des longueurs).
+// Temps constant, sur les empreintes pour ne pas dépendre des longueurs.
 async function egal(a, b) {
   const enc = new TextEncoder();
   const [ha, hb] = await Promise.all([a, b].map((s) => crypto.subtle.digest("SHA-256", enc.encode(s))));
   return crypto.subtle.timingSafeEqual(ha, hb);
 }
 
-// Le code d'un serveur, même tapé à l'accueil (sans id).
 async function invite(req, env, id, code) {
   if (!env.JEU || !env.CLE_SITE) return false;
   try {
@@ -187,7 +174,6 @@ async function invite(req, env, id, code) {
   } catch (e) { return false; }
 }
 
-// Corps JSON d'une demande, lu par morceaux ; plus de 64 Ko : null, comme un corps illisible.
 async function corpsJson(req) {
   const decodeur = new TextDecoder();
   let texte = "", n = 0;
@@ -202,8 +188,7 @@ async function corpsJson(req) {
   } catch (e) { return null; }
 }
 
-// L'appli est publique : sans code (GET, ou POST sans « code »), elle part seule et demande l'invitation au premier lancement. Un
-// mauvais code est refusé, pour que la personne le sache avant d'installer.
+// Sans code, l'appli demande l'invitation au premier lancement ; un mauvais code est refusé avant l'installation.
 async function telecharger(req, env, url) {
   if (req.method !== "POST" && req.method !== "GET") return json({ erreur: "methode" }, 405);
   if (!env.SEAU) return json({ erreur: "absent" }, 404);   // installation guidée : Cloudex se prend dans ses versions publiques
@@ -216,7 +201,7 @@ async function telecharger(req, env, url) {
   if (code && !general && !(await invite(req, env, id, code))) return json({ erreur: "code" }, 403);
   const zip = await env.SEAU.get("Cloudex.zip");
   if (!zip) return json({ erreur: "absent" }, 503);
-  // Venu d'une invitation : le code part avec l'appli, qui s'ouvre sur ce serveur et l'héberge si c'était demandé (Cloudex.cs, LireInvitation).
+  // Lu par l'appli (Cloudex.cs, LireInvitation) : elle s'ouvre sur ce serveur et l'héberge si c'était demandé.
   const octets = !general && code ? ajouterAuZip(new Uint8Array(await new Response(zip.body).arrayBuffer()), "Cloudex/app/invitation.txt", String(code).replace(/@.*/s, "").trim().toUpperCase().replace(/[^0-9A-Z]+/g, "-") + (heberger === true ? "\nheberger" : "")) : null;
   return new Response(octets || zip.body, {
     headers: {
@@ -229,10 +214,7 @@ async function telecharger(req, env, url) {
   });
 }
 
-// ------------------------------------------------------------------ page d'un serveur
-//
-// https://<site>/<id>, sans code. Les /api/ passent tels quels aux routes publiques du Worker des serveurs
-// (/public/…). Les adresses <id>.<domaine> ne peuvent pas porter la page : elles visent la box de l'hôte.
+// Page : https://<site>/<id>. <id>.<domaine> vise la box de l'hôte, il ne peut pas la porter.
 const ID = /^[a-z0-9-]{1,40}$/;
 
 // Une demande d'un autre Worker (CF-Worker) : son adresse n'est pas celle d'un visiteur.
@@ -246,11 +228,8 @@ function connexion(req) {
 }
 const depasse = async (limite, cle) => !!limite && !(await limite.limit({ key: cle })).success;
 const trop = (req, env) => depasse(env.LIMITE_TABLEAU, connexion(req));
-// Une image relayée de plus pour ce visiteur (seulement quand elle n'est pas en cache).
 const tropImages = (req, env) => depasse(env.LIMITE_IMAGES || env.LIMITE_TABLEAU, ipVisiteur(req));
-// La page d'un serveur et l'aperçu de son lien (Discord ne lance pas le script de la page). Seulement ce qui
-// ne change pas : un aperçu n'est jamais remis à jour, donc ni image, ni couleur, ni qui héberge.
-// Toujours noindex.
+// Un aperçu de lien (Discord) n'est jamais remis à jour : ni image, ni couleur, ni qui héberge. Toujours noindex.
 const echapper = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 async function vueServeur(env, id) {
@@ -283,23 +262,20 @@ function pageDe(modele, id, s, url, adresse) {
     '<meta name="twitter:title" content="' + echapper(nom) + '">',
     '<meta name="twitter:description" content="' + echapper(desc) + '">',
   ].join("\n");
-  // L'état du serveur dans la page : le premier affichage n'attend pas /api/serveur.
   const etat = '<script type="application/json" id="etatServeur">' + JSON.stringify(s).replace(/</g, "\\u003c") + "</script>";
   return html.replace("<title>Serveur · Cloudex</title>", () => "<title>" + echapper(nom) + " · Cloudex</title>\n" + balises + "\n" + etat);
 }
-// L'adresse d'une page est l'identifiant du serveur ou son nom (serveurDeLaPage, cloudex-serveurs.js) ; la page, elle, ne se sert que de l'identifiant.
-const pagesConnues = new Map();   // adresse demandée -> { id, adresse }
+const pagesConnues = new Map();
 async function reponsePage(req, env, demandee, url) {
-  // Trop de demandes : la page sans son état, qu'elle ira lire elle-même. Une adresse jamais vue se demande quand même, pour savoir de quel serveur il s'agit.
+  // Trop de demandes : page sans son état. Une adresse jamais vue se demande quand même, pour savoir quel serveur c'est.
   const modele = reglee("serveur", pageServeur, env, url), s = req.method === "HEAD" || (await trop(req, env) && pagesConnues.has(demandee)) ? null : await vueServeur(env, demandee);
   if (s) pagesConnues.set(demandee, { id: s.id, adresse: s.adresse && !PAGES_RESERVEES.has(s.adresse) ? s.adresse : s.id });
-  const { id, adresse } = pagesConnues.get(demandee) || { id: demandee };   // sans adresse : la page demandera elle-même qui c'est
+  const { id, adresse } = pagesConnues.get(demandee) || { id: demandee };
   return servirPage(req, modele, CSP_SERVEUR, { leger: true, html: pageDe(modele, id, s, url, adresse), "X-Robots-Tag": "noindex" });
 }
 const PAGES_RESERVEES = new Set(["presentation", "telecharger", "api", "apercu.jpg", "creation-pvp.jpg", "index.html", "utilitaire", "entrer"]);
 
-// Absente à la source (404, 410) : c'est une réponse, gardée 24 h. Le reste peut être passager : 502 sans
-// rien garder, pour que la prochaine demande réessaie.
+// 404 et 410 sont une réponse, gardée 24 h ; le reste peut être passager : 502 sans rien garder.
 function sansImage(statut) {
   return statut === 404 || statut === 410
     ? new Response(null, { status: 404, headers: { "Cache-Control": "public, max-age=86400" } })
@@ -325,9 +301,7 @@ async function imageRelayee(req, env, cle, source, sorte, pour) {
   return reponse;
 }
 
-// Icône d'un bloc dessiné en 3D : le rendu du wiki Minecraft (« Invicon_<nom anglais>.png »), relayé parce
-// que le wiki refuse d'être affiché ailleurs. Gardé 30 jours ; seul un défaut de cache compte dans la limite
-// des images.
+// Relayé : le wiki refuse d'être affiché ailleurs. Seul un défaut de cache compte dans la limite des images.
 const NOM_ICONE = /^[A-Za-z0-9_'().,!-]{1,80}$/;
 function icone(req, env, url) {
   const nom = url.searchParams.get("nom") || "";
@@ -336,19 +310,16 @@ function icone(req, env, url) {
   return imageRelayee(req, env, cle, "https://minecraft.wiki/images/Invicon_" + encodeURIComponent(nom) + ".png", "image/png", "tableau de bord Minecraft");
 }
 
-// Icône d'un pal et tuiles de la carte de Palpagos (8192 px, 512 px par tuile, z 0 à 4), chez paldb.cc,
-// gardées 30 jours. Seul un défaut de cache compte dans la limite des images.
 const PALDB = "https://cdn.paldb.cc/image/";
 const ID_PAL = /^[A-Za-z][A-Za-z0-9_]{0,60}$/;
 const imagePaldb = (req, env, cle, chemin) => imageRelayee(req, env, cle, PALDB + chemin, "image/webp", "page d'un serveur Palworld");
 function iconePal(req, env, url) {
   const id = url.searchParams.get("id") || "";
   if (!ID_PAL.test(id)) return new Response(null, { status: 400 });
-  // Les pals de l'île de Yakushima ont leurs icônes dans un sous-dossier.
   const dossier = /^Yakushima/.test(id) ? "Yakushima/" : "";
   return imagePaldb(req, env, new Request(url.origin + "/api/pal?id=" + id), "Pal/Texture/PalIcon/Normal/" + dossier + "T_" + id + "_icon_normal.webp");
 }
-// Icônes des objets et quelques images de l'interface du jeu. p=2 : icônes nommées T_icon_item_… chez paldb.
+// p=2 : icônes nommées T_icon_item_… chez paldb.
 function objetPalworld(req, env, url) {
   const id = url.searchParams.get("id") || "", p2 = url.searchParams.get("p") === "2";
   if (!ID_PAL.test(id)) return new Response(null, { status: 400 });
@@ -358,9 +329,7 @@ function objetPalworld(req, env, url) {
 const UI_PALWORLD = { element: [/^0[0-8]$/, "Pal/Texture/UI/InGame/T_Icon_element_s_"], travail: [/^(0\d|1[0-2])$/, "Pal/Texture/UI/InGame/T_icon_palwork_"],
   rang: [/^0[1-5]$/, "Pal/Texture/UI/Main_Menu/T_icon_skillstatus_rank_arrow_"], symbole: [/^0[0-8]$/, "Pal/Texture/UI/Main_Menu/T_Icon_element_"],
   motif: [/^02$/, "Pal/Texture/UI/Main_Menu/T_prt_pal_skill_base_"],
-  // Repères de la carte de l'Utilitaire (boussole du jeu) et pal Alpha.
   boussole: [/^(dungeon|FTtower|EnemyCamp|tower|TreasureMap_01|Bounty)$/, "Pal/Texture/UI/InGame/T_icon_compass_"], ennemi: [/^strong$/, "Pal/Texture/UI/InGame/T_icon_enemy_"],
-  // Ateliers des recettes (T_icon_buildObject_…, « BlastFurnace_2 »).
   atelier: [/^[A-Za-z][A-Za-z0-9_]{0,40}$/, "Pal/Texture/BuildObject/PNG/T_icon_buildObject_"] };
 function uiPalworld(req, env, url) {
   const sorte = url.searchParams.get("sorte") || "", n = url.searchParams.get("n") || "";
@@ -371,21 +340,17 @@ function uiPalworld(req, env, url) {
 function tuilePalworld(req, env, url) {
   const [z, x, y] = ["z", "x", "y"].map((k) => Number(url.searchParams.get(k)));
   if (![z, x, y].every(Number.isInteger) || z < 0 || z > 4 || x < 0 || y < 0 || x >= 2 ** z || y >= 2 ** z) return new Response(null, { status: 400 });
-  // carte=arbre : la carte de l'Arbre-Monde (treemap8 chez paldb, mêmes niveaux et tuiles).
   const arbre = url.searchParams.get("carte") === "arbre";
   return imagePaldb(req, env, new Request(url.origin + "/api/carte-palworld?z=" + z + "&x=" + x + "&y=" + y + (arbre ? "&carte=arbre" : "")),
     (arbre ? "treemap8" : "map8") + "/z" + z + "x" + x + "y" + y + ".webp");
 }
 
-// Une écriture ne vient que de la page elle-même (corps en JSON, même origine) : une page piégée ouverte par
-// un joueur connecté changerait sinon les repères à sa place.
+// JSON et même origine seulement : une page piégée changerait les repères à la place d'un joueur connecté.
 function ecritureDeLaPage(req, url) {
   const type = (req.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
   return type === "application/json" && req.headers.get("Origin") === "https://" + url.host;
 }
 
-// Repères de la carte : changés depuis la page avec le code du serveur, passé au Worker des serveurs
-// (route /reperes, en-tête X-Code). 10 essais par minute et par IP, comme le code d'invitation.
 async function reperes(req, env, url) {
   if (!ecritureDeLaPage(req, url)) return json({ ok: false, erreur: "origine" }, 400);
   if (!env.JEU) return json({ erreur: "indisponible" }, 503);
@@ -407,9 +372,7 @@ async function reperes(req, env, url) {
   }
 }
 
-// Image de la carte (rendue par cloudex-serveurs). L'empreinte (h) est dans l'adresse : gardée une
-// semaine, et seul un défaut de cache compte dans la limite des images. Une empreinte périmée ou inventée
-// reçoit l'image du moment, sans qu'elle soit gardée.
+// L'empreinte (h) est dans l'adresse : gardée une semaine ; périmée ou inventée, l'image du moment, non gardée.
 async function tuile(req, env, url) {
   const id = url.searchParams.get("id") || "", dim = url.searchParams.get("dim") || "";
   const rx = url.searchParams.get("rx") || "", rz = url.searchParams.get("rz") || "", h = url.searchParams.get("h") || "";
@@ -431,7 +394,6 @@ async function tuile(req, env, url) {
   }
 }
 
-// La page demande si ce visiteur peut changer les repères sans code (serveur de son compte).
 async function droitReperes(req, env, url) {
   const id = url.searchParams.get("id") || "";
   if (!env.JEU || !env.CLE_SITE || !ID.test(id)) return json({ reconnu: false });
@@ -444,8 +406,6 @@ async function droitReperes(req, env, url) {
   }
 }
 
-// « Mes serveurs » : ceux où la connexion du visiteur est reconnue. Sans le secret CLE_SITE : liste vide, et
-// le menu ne s'affiche pas.
 const mesServeurs = async (req, env) => { const l = await siensDe(req, env); return l ? json(l) : json({ erreur: "serveurs" }, 502); };
 async function siensDe(req, env) {
   if (!env.CLE_SITE || !env.JEU) return { serveurs: [] };
@@ -458,10 +418,7 @@ async function siensDe(req, env) {
   }
 }
 
-// ------------------------------------------------------------------ le compte et le lien avec ses PC
-//
-// Tout se passe dans cloudex-serveurs (canal.js) ; ici, seulement le témoin de connexion, dans un cookie que le
-// script de la page ne peut pas lire. « __Host- » : jamais posé par un autre sous-domaine.
+// Cookie illisible par le script de la page ; « __Host- » : jamais posé par un autre sous-domaine.
 const COOKIE = "__Host-cloudex";
 const temoin = (req) => (new RegExp("(?:^|;\\s*)" + COOKIE + "=([0-9a-f.]{129})(?:;|$)").exec(req.headers.get("Cookie") || "") || [])[1] || "";
 const poserCookie = (v, duree) => COOKIE + "=" + v + "; Path=/; Max-Age=" + duree + "; Secure; HttpOnly; SameSite=Lax";
@@ -469,7 +426,6 @@ const versJeu = (req, env, chemin, init = {}) => env.JEU.fetch(new Request("http
   headers: { "x-site-cle": env.CLE_SITE, "x-ip-visiteur": ipVisiteur(req), "x-session": temoin(req), "x-appareil": (req.headers.get("User-Agent") || "").slice(0, 400), "content-type": "application/json",
     ...(env.CLE_SITE_AVANT ? { "x-cle-avant": env.CLE_SITE_AVANT } : {}), ...init.headers } }));   // CLE_SITE renouvelée : canal.js, retrouverCompte
 
-// Le pack des potes d'un serveur moddé, au nom du serveur : /api/pack/<id>.mrpack. Sans extension : ce que la page en montre.
 async function pack(req, env, url) {
   const id = (/^\/api\/pack\/([^/.]+)(?:\.mrpack)?$/.exec(url.pathname) || [])[1] || "";
   if (!ID.test(id) || !env.JEU) return json({ erreur: "absent" }, 404);
@@ -480,13 +436,13 @@ async function pack(req, env, url) {
   if (p.modpack && !deSonProjet(p.modpack)) return json({ erreur: "absent" }, 404);
   p.pack = p.pack.filter(deSonProjet);
   if (!url.pathname.endsWith(".mrpack")) return json({ mods: p.pack.map(({ projet, titre, joueurs }) => ({ projet, titre, joueurs })), modpack: p.modpack });
-  // Un modpack a déjà son fichier chez Modrinth. Les mods en plus n'y sont pas : la page les donne à ajouter.
+  // Un modpack a déjà son fichier chez Modrinth, sans les mods en plus : la page les donne à ajouter.
   if (p.modpack) return Response.redirect(p.modpack.url, 302);
   return new Response(fairePack(p), { headers: { "Content-Type": "application/x-modrinth-modpack+zip", "Content-Disposition": 'attachment; filename="' + id + '.mrpack"', "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex" } });
 }
 
-// false : la fenêtre Cloudex garde son interface d'avant (retour en arrière immédiat, sans republier
-// l'appli). « admin » : le site seulement chez l'admin ; une installation guidée le montre à tous quand même.
+// false : la fenêtre Cloudex reprend son interface d'avant, sans republier l'appli.
+// « admin » : le site seulement chez l'admin ; une installation guidée le montre quand même.
 const FENETRE = true;
 
 async function compte(req, env, url) {
@@ -502,7 +458,6 @@ async function compte(req, env, url) {
     try { return json(await (await versJeu(req, env, "/site/compte")).json(), 200); }
     catch (e) { return json({ erreur: "serveurs" }, 502); }
   }
-  // Les connexions au site de ce compte (écran Sécurité, poste.html).
   if (url.pathname === "/api/compte/securite" && req.method === "GET") {
     try { const r = await versJeu(req, env, "/site/compte/securite"); return json(await r.json(), r.status); }
     catch (e) { return json({ erreur: "serveurs" }, 502); }
@@ -516,7 +471,6 @@ async function compte(req, env, url) {
   }
   const corps = await corpsJson(req);
   if (!corps || typeof corps !== "object") return json({ ok: false, erreur: "corps" }, 400);
-  // Une phrase ou un code tapés : 10 essais par minute et par IP, comme le code d'invitation.
   if ((url.pathname === "/api/compte/entrer" || corps.code !== undefined) && await depasse(env.LIMITE, "compte:" + connexion(req))) return json({ ok: false, erreur: "trop" }, 429);
   try {
     if (url.pathname === "/api/adresses") {
@@ -562,14 +516,12 @@ const PAGE_ENTRER = `<!doctype html>
 <style>*{box-sizing:border-box}body{margin:0;background:var(--puits);color:var(--texte);font:14px/20px var(--police)}</style>
 </head><body data-entrer><svg width="0" height="0" style="position:absolute" aria-hidden="true">${/<symbol id="logo"[^]*?<\/symbol>/.exec(pageServeur)?.[0] || ""}</svg><!-- {{PILOTE}} --></body></html>`;
 
-// Installation guidée (Installation.cs) : le site s'appelle cloudex-web.<installation>.workers.dev. Son
-// accueil est la liste de ses serveurs, pas la landing. null : installation faite avec les scripts.
+// Installation guidée (Installation.cs) : site cloudex-web.<installation>.workers.dev. null : faite avec les scripts.
 function installation(env) {
   const m = /^cloudex-web\.([a-z0-9-]{1,63})\.workers\.dev$/.exec(env.SITE || "");
   return m ? m[1] : null;
 }
 
-// Tous les serveurs de l'installation guidée, null si le Worker des serveurs ne répond pas.
 async function tousLesServeurs(env) {
   try {
     const r = await env.JEU.fetch(new Request("https://cloudex-serveurs/site/serveurs", { headers: { "x-site-cle": env.CLE_SITE } }));
@@ -579,9 +531,7 @@ async function tousLesServeurs(env) {
     return null;
   }
 }
-// La liste est dans la page : le premier affichage n'attend pas /api/serveurs.
 async function accueilListe(req, env, url) {
-  // Installation guidée : tous ses serveurs. Sinon, seulement ceux de ce visiteur.
   const chez = installation(env);
   const liste = req.method === "HEAD" || await trop(req, env) ? null : await (chez ? tousLesServeurs(env) : siensDe(req, env));
   const modele = reglee("liste", pageListe, env, url);
@@ -591,8 +541,7 @@ async function accueilListe(req, env, url) {
   return servirPage(req, modele, CSP_LISTE, { leger: true, html, "Cache-Control": chez ? "no-cache" : "private, no-store", "X-Robots-Tag": "noindex" });
 }
 
-// Où est le cloud de ces serveurs : un Cloudex qui en suit un autre l'apprend du site, avec le code d'un serveur
-// d'ici (Connexion.DemanderAdresse).
+// Un Cloudex qui suit un autre cloud l'apprend du site, avec le code d'un serveur d'ici (Connexion.DemanderAdresse).
 async function cloud(req, env) {
   const chez = installation(env), adresse = env.CLOUD || (chez && "https://cloudex." + chez + ".workers.dev"), code = req.headers.get("X-Code") || "";
   if (!adresse || !env.JEU) return json({ erreur: "absent" }, 404);
@@ -634,7 +583,6 @@ async function api(req, env, url) {
   if (!ID.test(id)) return json({ erreur: "absent" }, 404);
   // UUID de Minecraft, ou UID d'un joueur de Palworld (32 chiffres hexadécimaux).
   if (route === "/public/joueur" && !/^([0-9a-f-]{36}|[0-9a-f]{32})$/.test(uuid)) return json({ erreur: "uuid" }, 400);
-  // Les pals d'un joueur de Palworld d'une espèce (fenêtre d'un pal du Paldex de sa fiche).
   const espece = url.searchParams.get("espece") || "";
   if (route === "/public/pals" && (!/^[0-9a-f]{32}$/.test(uuid) || !/^[A-Za-z][A-Za-z0-9_]{0,60}$/.test(espece))) return json({ erreur: "parametres" }, 400);
   let suite = "";
@@ -653,8 +601,7 @@ async function api(req, env, url) {
   }
 }
 
-// Les pages avec leurs réglages, une fois par isolat. Une installation guidée répond à workers.dev et, si la
-// personne l'a voulu, sur son domaine : chaque page garde le nom demandé.
+// Une installation guidée répond à workers.dev et à son domaine : chaque page garde le nom demandé.
 const pagesReglees = new Map();
 function reglee(nom, html, env, url) {
   const hote = installation(env) ? url.host : env.SITE || url.host, cle = nom + " " + hote;
@@ -662,7 +609,6 @@ function reglee(nom, html, env, url) {
   if (r === undefined) {
     const site = String(hote).replace(/^https?:\/\//, "").replace(/\/+$/, "");
     const domaine = String(env.DOMAINE || site.split(".").slice(-2).join("."));
-    // EXEMPLE : un serveur montré en exemple sur la landing (« Voir une vraie page ») ; sans lui, pas de bouton.
     const exemple = /^[a-z0-9-]{1,40}$/.test(env.EXEMPLE || "") ? env.EXEMPLE : "";
     const chez = installation(env);
     r = html.replace("<!-- {{COMMUN}} -->", () => commun).replace("<!-- {{PILOTE}} -->", () => [morceauPilote, morceauJoueurs, morceauGestion, morceauMods, morceauPoste, morceauConsoles].join("\n")).replaceAll("{{SITE}}", site).replaceAll("{{DOMAINE}}", domaine).replaceAll("{{CHEZ}}", chez ? "@" + chez : "");
@@ -697,7 +643,6 @@ export default {
       });
     }
     if (url.pathname === "/index.html") return Response.redirect(url.origin + "/", 301);
-    // Données de l'Utilitaire : ne changent qu'avec un nouveau relevé (redéploiement), gardées 1 jour.
     const donneesUtilitaire = { "/utilitaire/palworld.json": donneesPalworld, "/utilitaire/palworld-carte.json": cartePalworld, "/utilitaire/minecraft.json": donneesMinecraft };
     if (Object.hasOwn(donneesUtilitaire, url.pathname)) {
       const d = donneesUtilitaire[url.pathname];

@@ -8,7 +8,7 @@ packetLimiter:
 worlds:
   default:
     smoothTeleportation: false
-    # Le plugin garde lui-même ce qui compte (fiches) ; les arènes ne sont écrites qu'à leur construction.
+    # Le plugin garde lui-même les fiches.
     disablePlayerData: true
     disableChunkSaving: true
     disableEntityAi: true

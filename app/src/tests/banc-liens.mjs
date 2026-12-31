@@ -4,11 +4,10 @@ import { readFileSync } from "node:fs";
 const depot = process.argv[2];
 const cs = readFileSync(depot + "/app/src/Cloudex.cs", "utf8");
 const debut = cs.indexOf("void OuvrirLien(string url)");
-// Filtre en deux morceaux autour du domaine de l'installation (Instance.Domaine), ici exemple.fr.
 const m = debut < 0 ? null : /Regex\.IsMatch\(url \?\? "", @"(\^https:[^"]+)" \+ Regex\.Escape\(Instance\.Domaine\)\s*\+ @"([^"]+)"\)/.exec(cs.slice(debut, debut + 1500));
 if (!m) { console.log("ECHEC filtre d'OuvrirLien introuvable dans Cloudex.cs"); process.exit(1); }
 const filtre = new RegExp(m[1] + "exemple\\.fr" + m[2]);
-// Comme la page : encodeURIComponent, plus les cinq signes qu'il laisse passer.
+// Comme la page.
 const encoder = (nom) => encodeURIComponent(nom).replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
 const cas = [
   [true, "https://lagon.exemple.fr"],

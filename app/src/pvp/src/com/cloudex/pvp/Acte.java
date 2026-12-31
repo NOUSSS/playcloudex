@@ -10,13 +10,10 @@ import java.util.List;
 import java.util.function.Consumer;
 import org.bukkit.Material;
 
-// Une partie d'une carte de Deathrun, sur sa propre île : un portail y mène, un autre en part. Le constructeur
-// d'un acte ajoute à la piste, étape par étape, le chemin, ses pièges et ce qu'il faut bâtir autour.
 abstract class Acte {
-    static final int ECART = 200;          // d'une île à l'autre
-    static final int PAS = 52, BOUT = 47;  // d'une place à la suivante, et le portail au bout de l'étape
+    static final int ECART = 200;
+    static final int PAS = 52, BOUT = 47;
 
-    // De quoi est faite une architecture. sol, mur : au choix, bloc par bloc.
     record Style(B[] sol, B[] mur, B bord, B pilier, B grille, B lampe, B accent, Material marche) { }
 
     static final B AIR = Chantier.AIR, FEU = de(Material.FIRE), LAVE = de(Material.STATIONARY_LAVA), ROUGE = argile(14), BARREAU = de(Material.IRON_FENCE), ACIER = de(Material.IRON_BLOCK), REDSTONE = de(Material.REDSTONE_BLOCK);
@@ -24,7 +21,7 @@ abstract class Acte {
     final Piste p;
     final int dx;
     Style s;
-    int fond;                              // jusqu'où descendent les piliers
+    int fond;
 
     Acte(Piste p, int dx) { this.p = p; this.dx = dx; }
 
@@ -34,14 +31,12 @@ abstract class Acte {
 
     static int[] pt(int u, int h, int v) { return new int[] { u, h, v }; }
 
-    // Une montée (ou une descente) de dh blocs, étalée de v0 à v1.
     static Profil pente(int v0, int v1, int dh) { return v -> v <= v0 ? 0 : v >= v1 ? dh : (int) Math.round(dh * (v - v0) / (double) (v1 - v0)); }
 
     static final Profil PLAT = v -> 0;
 
     static B choix(Chantier c, B[] l, int x, int y, int z) { return l[(int) (Chantier.alea(c.graine + y * 37L, x, z) * l.length)]; }
 
-    // Une étape tout droit, avec son portail au bout ; l : où il est.
     void droite(Bati r, int l, Profil h, int demi) {
         List<int[]> c = new ArrayList<>();
         for (int v = 0; v < l; v += 3) c.add(pt(0, h.en(v), v));
@@ -52,9 +47,6 @@ abstract class Acte {
         decor(k -> portail(r.a(0, h.en(l), l).sur(k), s, 2, 4));
     }
 
-    // ---------- morceaux ----------
-
-    // Le chemin : dallage, bordure, escaliers là où il monte, piliers tous les « pile » blocs (0 : aucun).
     void sol(Chantier c, Bati r, Profil h, int demi, int v0, int v1, int pile, boolean garde) {
         Bati b = r.sur(c);
         for (int v = v0; v <= v1; v++) {
@@ -71,12 +63,10 @@ abstract class Acte {
         }
     }
 
-    // Un pilier sous le chemin, évasé en haut.
     void pilier(Bati b, int v, int h, int demi) {
         for (int k = h; b.y + k > fond; k--) { int l = Math.max(1, demi + 1 - (h - k)); for (int u = -l; u <= l; u++) for (int o = 0; o <= 1; o++) if (l < 2 || Math.abs(u) < l || h - k < 3) b.bloc(u, k, v + o, Math.abs(u) == l ? s.bord : choix(b.c, s.mur, u, k, v)); }
     }
 
-    // Deux murs le long du chemin, à demi + 1 ; « fenetres » : ajourés entre les pilastres.
     void murs(Chantier c, Bati r, Profil h, int demi, int v0, int v1, int haut, boolean fenetres) {
         Bati b = r.sur(c);
         for (int v = v0; v <= v1; v++) for (int q = -1; q <= 1; q += 2) {
@@ -86,7 +76,6 @@ abstract class Acte {
         }
     }
 
-    // Un plafond ; ajoure : des poutres seulement, tous les six blocs.
     void plafond(Chantier c, Bati r, Profil h, int demi, int v0, int v1, int haut, boolean ajoure) {
         Bati b = r.sur(c);
         for (int v = v0; v <= v1; v++) {
@@ -96,7 +85,6 @@ abstract class Acte {
         }
     }
 
-    // Une place ronde où l'on change de direction, quatre lampadaires, un pied qui s'affine.
     void place(int x, int y, int z, int rayon) {
         Style s = this.s; int fond = this.fond;
         decor(c -> {
@@ -107,7 +95,6 @@ abstract class Acte {
         });
     }
 
-    // La scène de fin : au large, tournée vers cette île.
     void podium(int y, Style s) { p.podium = r(0, y, 125, 3); p.scene = s; }
 
     static void portail(Bati b, Style s, int demi, int haut) {
@@ -118,10 +105,9 @@ abstract class Acte {
         b.boite(-demi, haut + 1, 0, demi, haut + 1, 0, OBSIDIENNE).boite(-demi, haut + 2, 0, demi, haut + 2, 0, s.bord).bloc(0, haut + 2, 0, s.accent).bloc(0, haut + 3, 0, s.accent).boite(-demi, 0, 0, demi, 0, 0, OBSIDIENNE);
     }
 
-    // Une bande de couleur au sol, là où passe un piège.
     void marque(Chantier c, Bati r, Profil h, int demi, int v0, int v1, B b) { for (int v = v0; v <= v1; v++) r.sur(c).boite(-demi, h.en(v), v, demi, h.en(v), v, b); }
 
-    // Une île : son relief est donné en chaque point. haut[0] : la surface, haut[1] : le dessous.
+    // en(...) rend { la surface, le dessous }.
     interface Relief { int[] en(int x, int z, double m); }
     static void ile(Chantier c, int dx, int bord, Relief f, B dessus, B sous, B roche) {
         for (int x = -92; x <= 92; x++) for (int z = -92; z <= 92; z++) {
@@ -132,6 +118,5 @@ abstract class Acte {
         }
     }
 
-    // La forme de l'île : 0 au centre, 1 au bord, bosselée.
     static double contour(Chantier c, int x, int z, double rayon) { double a = Math.abs(x) / rayon, b = Math.abs(z) / rayon; return Math.pow(Math.pow(a, 4) + Math.pow(b, 4), .25) + (c.bruit(x * .1 + 70, z * .1) - .5) * .12; }
 }

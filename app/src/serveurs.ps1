@@ -184,7 +184,6 @@ if ($PublierFichiers -or $Publiee -or $SansPublication) {
     return
 }
 
-# Adresses : on part de celles déjà enregistrées et on remplace ce qui est donné.
 $avant = $registre.serveurs.$Id
 $adresses = [ordered]@{}
 if ($avant -and $avant.adresses) { foreach ($p in $avant.adresses.PSObject.Properties) { $adresses[$p.Name] = $p.Value } }

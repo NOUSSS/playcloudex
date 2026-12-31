@@ -1,4 +1,3 @@
-// Banc Palworld du Worker : un vrai monde publié comme le ferait l'appli, puis lu par /public/joueurs.
 // Usage : node --import <wasm-loader.mjs> banc-palworld.mjs <dépôt>/app/src/worker/cloudex-serveurs.js <dossier du monde>
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -48,7 +47,6 @@ verifie("/serveur donne le mot de passe aux détenteurs du code", r.statut === 2
 r = await appel("/public/serveur?id=palworld");
 verifie("vue publique sans mot de passe", r.statut === 200 && !JSON.stringify(r.j).includes(s.palworld.motDePasse), r.j);
 
-// Monde : chaque fichier gzippé sous le sha256 de son contenu, comme l'appli.
 const fichiers = {};
 function parcourir(rel) {
   for (const e of readdirSync(join(dossier, rel), { withFileTypes: true })) {
@@ -84,7 +82,6 @@ verifie("paldex de nouss : 113 espèces", par.nouss && par.nouss.paldex.length =
 verifie("aucune clé du monde ni mot de passe", !JSON.stringify(j).includes(s.palworld.motDePasse) && !JSON.stringify(j).includes(s.code), "");
 verifie("la liste ne porte pas les fiches", !("fiches" in j) && !JSON.stringify(j).includes("inventaire"), Object.keys(j));
 
-// Fiche d'un joueur (/public/joueur) : pals comme en jeu, inventaire, statut.
 r = await appel("/public/joueur?id=palworld&uuid=AB04E333000000000000000000000000");
 const f = r.j || {};
 verifie("fiche de nouss", r.statut === 200 && f.uid === "AB04E333000000000000000000000000", r.statut);
@@ -103,7 +100,6 @@ r = await appel("/public/joueur?id=palworld&uuid=0000000000000000000000000000000
 verifie("joueur inconnu : 404", r.statut === 404, r.statut);
 verifie("fiche sans code ni mot de passe", !JSON.stringify(f).includes(s.palworld.motDePasse) && !JSON.stringify(f).includes(s.code), "");
 
-// Paldex de la fiche : combien de chaque espèce, aptitudes au travail, pals d'une espèce (/public/pals).
 const jn = (j.joueurs || []).find((x) => x.uid === "AB04E333000000000000000000000000") || {};
 verifie("liste : pals possédés par espèce (bases comprises)", jn.possedes && jn.possedes.GhostDragon >= 1 && Object.values(jn.possedes).reduce((a, b) => a + b, 0) > jn.pals, [jn.pals, jn.possedes && Object.values(jn.possedes).reduce((a, b) => a + b, 0)]);
 verifie("liste : aptitudes au travail des espèces", j.travaux && /^(\d\d\d)+$/.test(j.travaux.Anubis || ""), j.travaux && j.travaux.Anubis);
@@ -116,7 +112,7 @@ r = await appel("/public/pals?id=palworld&uuid=AB04E333000000000000000000000000&
 verifie("espèce invalide refusée", r.statut === 400, r.statut);
 r = await appel("/public/pals?id=palworld&uuid=00000000000000000000000000000000&espece=GhostDragon");
 verifie("pals d'un joueur inconnu : 404", r.statut === 404, r.statut);
-// SORTIE_JSON=<fichier> : garde la réponse (données des aperçus de la page).
+// Données des aperçus de la page.
 if (process.env.SORTIE_JSON) (await import("node:fs")).writeFileSync(process.env.SORTIE_JSON, JSON.stringify(j));
 console.log(ko ? ko + " échec(s)" : "tout est bon (" + ok + ")");
 process.exit(ko ? 1 : 0);

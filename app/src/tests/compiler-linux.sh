@@ -7,7 +7,6 @@ D="$1"; B="$2"; O="${3:-/tmp/build/Cloudex.exe}"; A=/usr/lib/mono/4.8-api
 mkdir -p "$(dirname "$O")"; cd "$D/app/src"
 # mcs laisse passer ce que le csc de Windows (C# 5) refuse : await dans un catch, $"…", ?., nameof.
 python3 "$(dirname "$0")/verif-csharp5.py" .
-# Ressources en gzip, comme compiler.ps1.
 RES="$(mktemp -d)"
 MODULES=$(RES="$RES" node -e 'const { readFileSync, writeFileSync } = require("fs");
 const p = JSON.parse(readFileSync("worker/installation.json", "utf8"));

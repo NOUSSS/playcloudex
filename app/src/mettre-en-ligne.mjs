@@ -22,7 +22,6 @@ const git = (...a) => execFileSync("git", a, { maxBuffer: 1 << 28, stdio: ["igno
 const sha = (o) => createHash("sha256").update(o).digest("hex");
 const arret = (m) => { console.error(m); process.exit(1); };
 
-// Part avec le code : lit un Worker en ligne, octet pour octet.
 const COMMUN = `
   const sha = async (o) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", o))].map((x) => x.toString(16).padStart(2, "0")).join("");
   const comptes = [];
@@ -48,7 +47,7 @@ const COMMUN = `
 
 const code = (worker, corps) => console.log(`async () => {\n  const W = ${JSON.stringify(worker)};${COMMUN}\n${corps}\n}`);
 
-// Lignes à remplacer, de la dernière à la première : [première ligne, combien, texte neuf].
+// De la dernière à la première : [première ligne, combien, texte neuf].
 function retouches(avant, apres, chemin) {
   const lignes = git("diff", "-U0", "--no-color", "--no-ext-diff", "--text", avant, apres, "--", chemin).toString("utf8").split("\n");
   const faites = [];
@@ -87,7 +86,7 @@ if (!lecture) {
   if (!noms.length) noms.push(...Object.keys(vu)); // un seul fichier, écrit autrement dans le script
   const principal = ps1.match(/main_module\s*=\s*'([^']+)'/)[1];
 
-  // Réglages que le script de mise en ligne pose toujours : sans l'un d'eux, le Worker s'en passe en silence.
+  // Sans l'un d'eux, le Worker s'en passe en silence.
   const poses = ["date " + ps1.match(/compatibility_date\s*=\s*'([^']+)'/)[1]];
   for (const m of (ps1.match(/compatibility_flags\s*=\s*@\(([^)]*)\)/)?.[1] || "").matchAll(/'([^']+)'/g)) poses.push("drapeau " + m[1]);
   for (const m of ps1.matchAll(/^\s*@\{ type = '(\w+)'; name = '(\w+)';(.*)$/gm)) {

@@ -1,5 +1,4 @@
-// Le calcul des tronçons d'une région (../regions.js) : zlib d'origine au niveau 6, celui de Java, et la comparaison de
-// deux versions d'un tronçon décompressé, comme Regions.Comparer dans l'appli.
+// zlib d'origine au niveau 6, celui de Java ; comparaison comme Regions.Comparer dans l'appli.
 #include "zlib.h"
 
 #define EXPORT(nom) __attribute__((export_name(nom)))

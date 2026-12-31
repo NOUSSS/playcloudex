@@ -1,11 +1,5 @@
-// Joueurs sur console : elles ne savent pas taper une adresse. MCXboxBroadcast (extension de Geyser,
-// https://github.com/MCXboxBroadcast/Broadcaster) publie une partie Xbox Live avec un compte Microsoft propre
-// au serveur, que ses amis voient dans l'onglet « Amis ». Elle relaie leur demande à la signalisation de
-// Geyser, puis le jeu passe comme pour les autres joueurs Bedrock.
-//
-// Mise en place par l'admin (« Ouvrir aux consoles »), elle voyage avec le monde, compte compris. Au premier
-// lancement, elle écrit dans le journal un code à entrer sur microsoft.com/link : seul l'admin le voit, pour
-// que personne ne relie son propre compte. Le pseudo Xbox part au registre (route /dns, champ « console »).
+// MCXboxBroadcast (extension de Geyser) : son compte Microsoft, propre au serveur, voyage avec le monde.
+// Seul l'admin voit le code de microsoft.com/link, pour que personne ne relie son propre compte.
 
 using System;
 using System.Collections.Generic;
@@ -25,16 +19,13 @@ namespace Cloudex
         public const string Annule = Dossier + "annule.txt";
         const string Versions = "https://api.github.com/repos/MCXboxBroadcast/Broadcaster/releases/latest";
 
-        // « To sign in, use a web browser to open the page https://www.microsoft.com/link and enter the code XXXX to authenticate. »
         public static readonly Regex CodeConnexion = new Regex(@"^To sign in, use a web browser to open the page (https://\S+) and enter the code ([A-Za-z0-9-]{4,16}) to authenticate");
         // Pour cacher le code à qui n'est pas l'admin : volontairement large, sur toute la ligne.
         public static readonly Regex CodeAMasquer = new Regex(@"enter the code \S+ to authenticate");
-        // « Successfully authenticated as Pseudo (2535…) with 3/1000 friends »
         public static readonly Regex Connecte = new Regex(@"^Successfully authenticated as (.+?) \(\d+\) with");
         public static readonly Regex Invisible = new Regex(@"^The privacy setting 'Others can see if you're online' is set to 'Only Me'");
         public static readonly Regex AgeAVerifier = new Regex(@"^Authentication failed due to the account requiring age verification");
 
-        // L'en-tête d'une ligne de l'extension porte son étiquette.
         public static bool Dit(string enTete) { return enTete.Contains("[mcxboxbroadcast] "); }
 
         public static bool Installee(string dossier)
@@ -47,7 +38,6 @@ namespace Cloudex
             return empreinte(Fichier) != null && empreinte(Annule) == null;
         }
 
-        // Tout ce que l'extension a mis dans le monde, parmi ces chemins du cloud.
         public static List<string> Traces(IEnumerable<string> chemins)
         {
             string jar = Fichier.Replace('\\', '/'), dossier = Dossier.Replace('\\', '/');
@@ -61,7 +51,7 @@ namespace Cloudex
             File.WriteAllText(f, "Ouverture aux consoles annulée.\n");
         }
 
-        // Serveur éteint. Vrai si une annulation attendait. La marque part en dernier : un fichier encore pris sera retenté.
+        // Serveur éteint seulement. La marque part en dernier : un fichier encore pris sera retenté.
         public static bool FinirAnnulation(string dossier)
         {
             string marque = Path.Combine(dossier, Annule);
@@ -78,8 +68,7 @@ namespace Cloudex
             return portJava + 1;
         }
 
-        // Port de la signalisation de Geyser, qui ne peut pas partager celui de Java, donné aussi à
-        // l'extension. Avec une adresse (portBedrock), elle est déjà sur ce port.
+        // La signalisation de Geyser ne peut pas partager le port de Java ; avec portBedrock, elle est déjà sur ce port.
         public static string ArgumentsJava(string dossier, int portJava, int portBedrock = 0)
         {
             if (!Installee(dossier)) return "";
@@ -89,7 +78,6 @@ namespace Cloudex
         }
 
         // Remis à chaque lancement : sinon l'extension retire les amis qui n'ont pas joué depuis 15 jours.
-        // Elle complète le reste du fichier elle-même.
         public static void Regler(string dossier)
         {
             if (!Installee(dossier)) return;
@@ -108,7 +96,6 @@ namespace Cloudex
             if (apres != avant) File.WriteAllText(f, apres, new UTF8Encoding(false));
         }
 
-        // Dernière version publiée sur GitHub, avec l'empreinte que GitHub donne (« sha256:… »).
         public static Plugins.AFaire Derniere()
         {
             var r = Web.LireJson(Versions);

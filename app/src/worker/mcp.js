@@ -1,51 +1,36 @@
-// Worker « cloudex-mcp » : un agent compatible MCP lit les mondes et l'état des serveurs d'un compte,
-// et y construit si l'admin y autorise l'IA (outils : mcp-outils.js).
-//
-// Compte : une phrase de 4 mots (mcp-mots.js) créée par l'appli, qui y range ses serveurs à chaque synchro.
-// Un code changé par l'admin coupe l'accès à son serveur.
-// Agent : OAuth 2.1 avec PKCE, client par inscription sans état (DCR, client_id « cx_… ») ou par document
-// (CIMD, client_id https). La page /autoriser le montre et demande la phrase une fois.
 // Tout est dans le Durable Object Gardien, en empreintes seulement : ni phrase, ni code, ni jeton en clair.
-//
-// Liaisons (deployer-mcp.ps1) : SEAU, COORD et JEU (seau, Coordinateur et routes /public/ de cloudex-serveurs),
-// GARDIEN, LIMITE et LIMITE_OUTILS (débit), secret POIVRE (clé des empreintes : ne jamais le changer, tous
-// les comptes en dépendent).
+// Ne jamais changer le secret POIVRE (clé des empreintes) : tous les comptes en dépendent.
 import { MOTS } from "./mcp-mots.js";
 import { LOGOS, agentDe } from "./mcp-agents.js";
 import { IMAGES, ICONES } from "./mcp-images.js";
 import { lireBorne } from "./mcp-monde.js";
 import { lireRegistre, normaliserCode, NOMS_JEU, listeOutils, appelerOutil, INSTRUCTIONS } from "./mcp-outils.js";
 
-const VERSIONS_ANCIENNES = ["2025-11-25", "2025-06-18", "2025-03-26"];   // avec initialize
-const VERSION_SANS_ETAT = "2026-07-28";                                   // sans initialize (_meta)
+const VERSIONS_ANCIENNES = ["2025-11-25", "2025-06-18", "2025-03-26"];
+const VERSION_SANS_ETAT = "2026-07-28";
 const VERSIONS = [VERSION_SANS_ETAT, ...VERSIONS_ANCIENNES];
 const CLE_VERSION = "io.modelcontextprotocol/protocolVersion";
 const CLE_SERVEUR = "io.modelcontextprotocol/serverInfo";
 const SERVEUR = { name: "cloudex", title: "Cloudex", version: "1.0.0" };
-// Nom, site et icône que l'agent peut afficher pour le connecteur (MCP 2025-11-25 et suivants).
 const infoServeur = (o) => ({ ...SERVEUR, websiteUrl: o + "/", icons: [{ src: o + "/icone.png", mimeType: "image/png", sizes: ["256x256"] }] });
-const DUREE_LISTES = 3600000;   // ms : les agents peuvent garder la liste des outils une heure
+const DUREE_LISTES = 3600000;   // ms
 
-const DUREE_ACCES = 3600;                    // s, jeton d'accès
-const DUREE_RENOUVELLEMENT = 90 * 86400;     // s, jeton de renouvellement (agent pas revenu : retiré)
-const DUREE_CODE = 600000;                   // ms, code d'autorisation et ticket de la page
+const DUREE_ACCES = 3600;                    // s
+const DUREE_RENOUVELLEMENT = 90 * 86400;     // s
+const DUREE_CODE = 600000;                   // ms
 const GRACE_ROTATION = 120000;               // ms, ancien jeton de renouvellement encore accepté
 const JETON_SERVI = 30 * 86400000;           // ms, ancien jeton de renouvellement encore reconnu
-const APPLI_OUBLIEE = 180 * 86400000;        // ms, appli plus synchronisée : ses serveurs ne comptent plus
+const APPLI_OUBLIEE = 180 * 86400000;        // ms
 // Phrases fausses avant de bloquer : celles d'un réseau en une heure (lui seul est bloqué), et celles de tout
 // le monde en 10 min (attaque depuis beaucoup de réseaux).
 const ECHECS_RESEAU = 20;
 const ECHECS_MAX = 1000;
 const ECHECS_RESEAU_CONNU = 200;   // d'un réseau où le compte s'est déjà ouvert
-const APPLIS_MAX = 50;              // PC gardés par compte, les derniers synchronisés
-const RESEAUX_COMPTE = 8;   // réseaux gardés par compte (empreintes)
-const AGENTS_MAX = 50;             // par compte ; au-delà, celui qui sert le moins récemment est retiré
-const RENOUVELLEMENTS_JOUR = 500;  // par agent : un jeton d'accès dure une heure
+const APPLIS_MAX = 50;
+const RESEAUX_COMPTE = 8;
+const AGENTS_MAX = 50;
+const RENOUVELLEMENTS_JOUR = 500;
 
-// ------------------------------------------------------------------ outils communs
-
-// L'adresse MCP de tous les Cloudex (commun.js) : elle lit chaque cloud par ses routes /commun/.
-// Ce cloud y porte le nom de l'installation, ou COMMUN (deployer-mcp.ps1).
 const ADRESSE_COMMUNE = "https://mcp.playcloudex.com";
 const INSTALLATION = /^https:\/\/cloudex-agents\.([a-z0-9-]{1,63})\.workers\.dev$/;
 const nomCommun = (env, o) => (INSTALLATION.exec(o) || [])[1] || env.COMMUN || null;
@@ -61,8 +46,7 @@ function deB64url(t) {
 export const sha256 = async (t) => hex(await crypto.subtle.digest("SHA-256", octetsDe(t)));
 const aleatoire = (n) => b64url(crypto.getRandomValues(new Uint8Array(n)));
 
-// Empreinte d'une phrase ou d'un code : HMAC avec le secret POIVRE (sans lui, deviner une phrase à
-// partir de la base serait possible hors ligne).
+// HMAC avec le secret POIVRE : sans lui, deviner une phrase à partir de la base serait possible hors ligne.
 const clesHmac = new Map();
 async function empreinte(env, t) {
   let cle = clesHmac.get(env.POIVRE);
@@ -83,7 +67,6 @@ export function json(corps, statut = 200, entetes = {}) {
 }
 const SANS_CACHE = { "Cache-Control": "no-store", Pragma: "no-cache" };
 
-// Limite de débit (liaison ratelimit) ; sans liaison (banc), pas de limite.
 export async function limite(liaison, cle) {
   if (!liaison) return true;
   try { return (await liaison.limit({ key: cle })).success; } catch (e) { return true; }
@@ -99,8 +82,6 @@ function cors(reponse) {
   return r;
 }
 
-// ------------------------------------------------------------------ phrases de compte
-
 const sansAccent = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const INDEX_MOTS = new Map(MOTS.map((m, i) => [sansAccent(m), i]));
 
@@ -113,8 +94,7 @@ function nouvellePhrase() {
   return mots;
 }
 
-// Phrase tapée (accents, majuscules, séparateurs libres ; « @cloudex-7f3k2p » à la fin : le cloud où
-// elle vit, que l'appli ajoute à la copie) : { mots (forme de la liste), cle } ou { erreur }.
+// « @cloudex-7f3k2p » à la fin : le cloud où la phrase vit, que l'appli ajoute à la copie.
 export function lirePhrase(texte) {
   const bouts = sansAccent(String(texte || "").slice(0, 300).replace(/@.*$/s, "")).split(/[^a-z]+/).filter(Boolean);
   if (bouts.length !== 4) return { erreur: "Il faut les 4 mots de ta phrase." };
@@ -124,8 +104,8 @@ export function lirePhrase(texte) {
 }
 const empreintePhrase = (env, p) => empreinte(env, "phrase:" + p.cle);
 
-// Le compte tel que cloudex-serveurs le connaît (X-Compte, empreintePhrase de canal.js) : ses permissions y tiennent. Chiffré avec
-// POIVRE : l'empreinte seule laisserait retrouver la phrase hors ligne.
+// Le compte tel que cloudex-serveurs le connaît (X-Compte, empreintePhrase de canal.js) : ses permissions y tiennent.
+// Chiffré avec POIVRE : l'empreinte seule laisserait retrouver la phrase hors ligne.
 const cleBoite = async (env) => crypto.subtle.importKey("raw", await crypto.subtle.digest("SHA-256", octetsDe("boite:" + env.POIVRE)), "AES-GCM", false, ["encrypt", "decrypt"]);
 async function fermerBoite(env, p) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -143,9 +123,6 @@ async function phraseSuivante(env, p, graine) {
   return h.match(/.{4}/g).map((x) => parseInt(x, 16)).filter((n) => n < plafond).slice(0, 4).map((n) => MOTS[n % MOTS.length]);
 }
 
-// ------------------------------------------------------------------ serveurs d'un compte
-
-// Empreinte du code actuel de chaque serveur du registre (refaite quand le registre change).
 let empreintesCache = { registre: null, parId: null };
 async function empreintesCodes(env, frais) {
   const registre = await lireRegistre(env, frais);
@@ -160,7 +137,6 @@ async function empreintesCodes(env, frais) {
   return { registre, empreintes: empreintesCache.parId };
 }
 
-// Codes envoyés par l'appli → { id: empreinte } des serveurs qu'ils ouvrent.
 async function serveursDesCodes(env, codes) {
   const voulues = [];
   for (const code of (Array.isArray(codes) ? codes : []).slice(0, 200)) {
@@ -179,8 +155,6 @@ async function serveursDesCodes(env, codes) {
   return r;
 }
 
-// Serveurs que le compte peut lire : ceux de ses applis récentes dont le code n'a pas changé, sauf
-// les exclus de l'agent ; dans l'ordre du registre.
 function permisDe(compte, exclus, registre, empreintes) {
   const vus = new Set(), depuis = Date.now() - APPLI_OUBLIEE;
   for (const a of Object.values(compte.applis || {})) {
@@ -202,9 +176,7 @@ export async function gardien(env, action, donnees) {
   return r.json();
 }
 
-// Ce que la page d'autorisation et le protocole demandent au compte ; l'adresse commune a le sien (commun.js).
 const CE_CLOUD = {
-  // { erreur (« trop » : trop d'essais) } ou { mots, serveurs } ; le ticket ouvre l'étape suivante de la page.
   async ouvrir(env, texte, reseau, ticket) {
     const p = lirePhrase(texte);
     if (p.erreur) return p;
@@ -223,8 +195,6 @@ async function serveursLus(env, compte) {
   const { registre, empreintes } = await empreintesCodes(env);
   return permisDe(compte, [], registre, empreintes).map((id) => decrireServeur(registre, id));
 }
-
-// ------------------------------------------------------------------ clients OAuth (agents)
 
 const BOUCLES = ["localhost", "127.0.0.1", "[::1]"];
 const SCHEMAS_INTERDITS = ["javascript:", "data:", "file:", "blob:", "about:", "vbscript:", "ftp:", "ws:", "wss:", "filesystem:", "view-source:", "chrome:", "intent:", "mailto:", "tel:", "sms:",
@@ -257,15 +227,13 @@ function memeRetour(enregistre, demande) {
 const nomPropre = (n) => String(n || "").replace(/[\p{Cc}\p{Cf}<>]/gu, "").trim().slice(0, 60);
 const logoPropre = (l) => (typeof l === "string" && /^https:\/\//.test(l) && l.length < 400 ? l : null);
 
-const FORMULAIRE_MAX = 65536, MCP_MAX = 1024 * 1024;   // octets d'un corps reçu
-// Corps d'une réponse ou d'une requête en texte, ou null s'il dépasse max octets.
+const FORMULAIRE_MAX = 65536, MCP_MAX = 1024 * 1024;
 export async function texteBorne(r, max) {
   if (!r.body) return "";
   const o = await lireBorne(r.body, max);
   return o && new TextDecoder().decode(o);
 }
 
-// client_id → { id, nom, logo, retours, cimd } ou null.
 const documentsClients = new Map();
 async function clientDe(clientId) {
   if (typeof clientId !== "string" || !clientId || clientId.length > 4000) return null;
@@ -319,7 +287,7 @@ function metadonnees(chemin, o) {
   return json({ error: "not_found" }, 404);
 }
 
-// Inscription d'un client (RFC 7591), sans rien garder : le client_id porte nom, retours et logo.
+// Sans rien garder (RFC 7591) : le client_id porte nom, retours et logo.
 async function inscription(requete, env) {
   if (!(await limite(env.LIMITE, "inscription:" + ipDe(requete)))) return json({ error: "slow_down", error_description: "Trop d'inscriptions : réessaie dans une minute." }, 429);
   let d;
@@ -337,8 +305,6 @@ async function inscription(requete, env) {
   if (l) r.logo_uri = l;
   return json(r, 201, SANS_CACHE);
 }
-
-// ------------------------------------------------------------------ pages (autorisation, accueil)
 
 const CSS = `*{box-sizing:border-box}
 html{background:#1d1b19}
@@ -438,7 +404,6 @@ const enTete = (qui) => `<div class="logos">${logoAgent(qui, 48)}${LIEN}${LOGO_C
 const CHAMPS_DEMANDE = ["client_id", "redirect_uri", "state", "code_challenge", "code_challenge_method", "scope", "resource", "response_type"];
 const caches = (demande) => CHAMPS_DEMANDE.filter((k) => demande[k]).map((k) => `<input type="hidden" name="${k}" value="${h(demande[k])}">`).join("");
 
-// Où la phrase se trouve (Mon compte du site, poste.html).
 const CHEMIN = `<p class="chemin">${LOGO_CLOUDEX(18, 24)}Cloudex<i></i>Mon compte<i></i>Sécurité</p>`;
 
 function pagePhrase(qui, demande, { erreur, phrase } = {}) {
@@ -493,8 +458,6 @@ function pageAccueil(o) {
 ${CHEMIN}`);
 }
 
-// ------------------------------------------------------------------ autorisation (OAuth)
-
 function urlRetour(retour, champs) {
   const u = new URL(retour);
   for (const [k, v] of Object.entries(champs)) if (v != null && v !== "") u.searchParams.set(k, v);
@@ -509,8 +472,8 @@ async function autoriser(requete, env, o, source) {
   else params = new URLSearchParams(await texteBorne(requete, FORMULAIRE_MAX) || "");
   const lire = (k) => { const v = params.get(k); return typeof v === "string" ? v.slice(0, 4000) : null; };
 
-  // Agent et adresse de retour d'abord : s'ils sont faux, rien ne repart vers l'agent. Un document
-  // client (https) se télécharge : borné par IP.
+  // Agent et retour d'abord : s'ils sont faux, rien ne repart vers l'agent. Un document client (https) se télécharge :
+  // borné par IP.
   if (/^https:/i.test(lire("client_id") || "") && !documentsClients.has(lire("client_id")) && !(await limite(env.LIMITE, "document:" + ipDe(requete))))
     return pageErreur("Trop d'essais d'un coup", "Attends une minute, puis relance la connexion depuis l'agent.");
   const client = await clientDe(lire("client_id"));
@@ -601,8 +564,6 @@ async function routeRevoquer(requete, env) {
   return new Response(null, { status: 200, headers: SANS_CACHE });
 }
 
-// ------------------------------------------------------------------ MCP
-
 // Jeton d'accès → { agent, appeler } (gardé 30 s : « Couper » prend effet en 30 s au plus).
 const sessions = new Map();
 async function sessionDe(requete, env, source) {
@@ -646,7 +607,6 @@ function nomEnTete(v) {
   try { return new TextDecoder().decode(deB64url(m[1])); } catch (e) { return null; }
 }
 
-// Protocole 2026-07-28 : sans état, version et client dans _meta de chaque requête.
 async function traiterSansEtat(m, params, version, requete, env, session) {
   if (version !== undefined && version !== VERSION_SANS_ETAT)
     return { statut: 400, corps: rpcErreur(m.id, -32022, "Version du protocole non prise en charge.", { supported: VERSIONS, requested: version }) };
@@ -673,7 +633,6 @@ async function traiterSansEtat(m, params, version, requete, env, session) {
   }
 }
 
-// Protocoles 2025 : initialize puis requêtes ; aucune session à garder (tout est en lecture).
 async function traiterAvecInit(m, params, requete, env, session) {
   const ok = (r) => ({ corps: rpcResultat(m.id, r) });
   switch (m.method) {
@@ -696,8 +655,8 @@ async function traiterAvecInit(m, params, requete, env, session) {
 
 async function traiterMessage(m, requete, env, session) {
   if (!m || typeof m !== "object" || Array.isArray(m) || m.jsonrpc !== "2.0") return { statut: 400, corps: rpcErreur(m && m.id, -32600, "Requête JSON-RPC invalide.") };
-  if (typeof m.method !== "string") return {};          // réponse du client à une requête : rien à faire
-  if (!("id" in m)) return {};                          // notification (initialized, cancelled…)
+  if (typeof m.method !== "string") return {};
+  if (!("id" in m)) return {};
   const params = m.params && typeof m.params === "object" && !Array.isArray(m.params) ? m.params : {};
   const meta = params._meta && typeof params._meta === "object" ? params._meta : null;
   const version = meta ? meta[CLE_VERSION] : undefined;
@@ -722,8 +681,6 @@ async function routeMcp(requete, env, o, source) {
   return r.corps ? json(r.corps, r.statut || 200) : new Response(null, { status: 202 });
 }
 
-// ------------------------------------------------------------------ API de l'appli (Mon compte)
-
 // POST /compte/creer { appli, codes } ; /compte/synchro { phrase, appli, codes } ;
 // /compte/retrouver, comme synchro, rend en plus les codes des serveurs (PC réinstallé), jamais aux agents ;
 // /compte/couper { phrase, agent } ; /compte/quitter { phrase, appli } ; /compte/changer { phrase, graine, appli,
@@ -737,7 +694,6 @@ async function reponseCompte(env, o, mots, r, avecCodes) {
     phrase: mots.join(" "), mcp: (chez ? ADRESSE_COMMUNE : o) + "/mcp",
     ...(avecCodes ? { codes: ids.map((id) => registre.serveurs[id].code) } : {}),
     serveurs: ids.map((id) => decrireServeur(registre, id)),
-    // Logos montrés à côté de « ajoute un connecteur » dans l'appli.
     exemples: ["claude", "chatgpt", "cursor"].map((k) => ({ nom: LOGOS[k].nom, logo: { couleur: LOGOS[k].couleur, d: LOGOS[k].d } })),
     agents: (r.agents || []).concat(chez ? await agentsCommuns(env, chez, r.compte) : []).map((a) => {
       const l = a.qui && a.qui.cle && LOGOS[a.qui.cle];
@@ -750,8 +706,6 @@ async function reponseCompte(env, o, mots, r, avecCodes) {
   }, 200, SANS_CACHE);
 }
 
-// ------------------------------------------------------------------ adresse commune (commun.js)
-
 // Ce que l'adresse commune garde pour lire ce compte, sans la phrase. La changer l'annule.
 const jetonCommun = async (env, compte) => compte.id + "." + (await empreinte(env, "commun:" + compte.id + ":" + (compte.avant || "")));
 
@@ -760,7 +714,6 @@ async function appelerCommune(action, corps) {
   if (!r.ok) throw new Error("adresse commune : " + r.status);
   return JSON.parse(await texteBorne(r, MCP_MAX));
 }
-// Les agents reliés là-bas à ce compte. Pas de réponse : ceux d'ici seulement, le compte s'ouvre quand même.
 async function agentsCommuns(env, chez, compte) {
   try {
     const { agents } = await appelerCommune("agents", { chez, jeton: await jetonCommun(env, compte) });
@@ -769,7 +722,7 @@ async function agentsCommuns(env, chez, compte) {
 }
 
 // POST /commun/ouvrir { phrase, passe } ; /commun/serveurs { jeton } ; /commun/outil { jeton, nom, arguments, exclus, chez, agent }.
-const comptesCommuns = new Map();   // jeton → { jusqua, compte }, 30 s comme une session
+const comptesCommuns = new Map();
 async function routeCommun(action, requete, env, o) {
   if (!env.POIVRE) return json({ erreur: "indisponible" }, 503);
   let d;
@@ -846,7 +799,6 @@ async function routeCompte(action, requete, env, o) {
   let r;
   const reseau = reseauDe(requete);
   if (action === "synchro" || action === "retrouver") r = await gardien(env, action, { phrase, site, reseau, appli, pc, serveurs: await serveursDesCodes(env, d.codes) });
-  // { chez, jeton } de ce compte, pour l'adresse commune (Compte.Relier).
   else if (action === "commun") r = await gardien(env, "lire", { phrase, reseau });
   else if (action === "couper") {
     const chez = nomCommun(env, o), [, commun] = /^commun:(.+)$/.exec(String(d.agent || "")) || [];
@@ -869,14 +821,10 @@ async function routeCompte(action, requete, env, o) {
   return reponseCompte(env, o, p.mots, r, action === "retrouver" || action === "changer");
 }
 
-// ------------------------------------------------------------------ entrée du Worker
-
 const imagesOctets = {};
 
-// env.apresReponse(promesse) laisse un travail finir une fois la réponse partie, dans le Worker comme dans le Gardien.
 const avecSuite = (env, contexte) => ({ ...env, apresReponse: (p) => contexte.waitUntil(p) });
 
-// « autres » : les routes de ce Worker-ci ; sa réponse, ou rien.
 export const entree = (source, autres) => ({
   async fetch(requete, envNu, contexte) {
     const env = avecSuite(envNu, contexte);
@@ -899,7 +847,6 @@ export const entree = (source, autres) => ({
         const octets = imagesOctets[image[1]] || (imagesOctets[image[1]] = deB64url(IMAGES[image[1]]));
         return new Response(octets, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=86400" } });
       }
-      // Icône de Cloudex : lue aussi par les agents et les services d'icônes, depuis d'autres sites.
       if (Object.hasOwn(ICONES, chemin) && (requete.method === "GET" || requete.method === "HEAD")) {
         const octets = imagesOctets[chemin] || (imagesOctets[chemin] = deB64url(ICONES[chemin].base64));
         return new Response(requete.method === "HEAD" ? null : octets, { headers: {
@@ -927,23 +874,20 @@ export default entree(CE_CLOUD, async (chemin, requete, env, o) => {
   return (await objetCalcul(env, (/"jeton":"([^"]+)"/.exec(corps) || [])[1] || "")).fetch("https://calcul/commun/outil", { method: "POST", body: corps });
 });
 
-// ------------------------------------------------------------------ Gardien (Durable Object)
-
-// Un seul exemplaire (« comptes »). Clés : p:<empreinte phrase> → id du compte ; c:<id> → compte
-// { id, cree, avant (empreinte de la phrase d'avant), site (fermerBoite ; absent tant que la phrase n'est pas revenue), applis: { <appli>: { quand, serveurs: { id: empreinte du code } } }, agents, reseaux } ;
-// m:<PC> → { boite, compte, phrase (empreinte) } ; g:<id> → agent { id, compte, client, qui, exclus, cree, vu } ; o:<code> code d'autorisation ; t:<ticket>
-// page d'autorisation en cours ; a:<jeton> accès ; r:<jeton> renouvellement ; e:<réseau> dates de ses phrases
-// fausses. Codes, tickets, jetons et réseaux : par leur empreinte.
+// Un seul exemplaire (« comptes »). Phrases, codes, tickets, jetons et réseaux : par leur empreinte ; site : chiffré (fermerBoite).
+// p:<phrase> → id ; c:<id> → { id, cree, avant (phrase), site (absent tant que la phrase n'est pas revenue), applis: { <appli>: { quand,
+// serveurs: { id: code } } }, agents, reseaux } ; m:<PC> → { boite, compte, phrase } ; g:<id> → agent { id, compte, client, qui, exclus, cree,
+// vu } ; o:<code> autorisation ; t:<ticket> page en cours ; a:<jeton> accès ; r:<jeton> renouvellement ; e:<réseau> phrases fausses (dates).
 export class Gardien {
   constructor(etat, env) {
     this.etat = etat;
     this.st = etat.storage;
     this.env = avecSuite(env, etat);
-    this.echecs = [];                 // dates des phrases fausses (tout le monde)
+    this.echecs = [];
     this.alarmeVue = false;
   }
 
-  // Phrases fausses de ce réseau depuis une heure. Rangées : l'objet peut s'endormir entre deux essais.
+  // Rangées : l'objet peut s'endormir entre deux essais.
   async echecsDe(cle) {
     const maintenant = Date.now();
     if (this.echecs.length && this.echecs[0] < maintenant - 600000) this.echecs = this.echecs.filter((t) => t >= maintenant - 600000);
@@ -1150,7 +1094,6 @@ export class Gardien {
     }
   }
 
-  // Tout ce qui est rangé sous ce préfixe, par pages : jamais tout en mémoire.
   async *pages(prefixe) {
     for (let apres; ;) {
       const page = [...(await this.st.list({ prefix: prefixe, limit: 1000, ...(apres ? { startAfter: apres } : {}) }))];
@@ -1160,7 +1103,6 @@ export class Gardien {
     }
   }
 
-  // Ménage quotidien : jetons, codes et tickets expirés ; agents sans jeton de renouvellement vivant.
   async alarm() {
     const maintenant = Date.now();
     const vivants = new Set();

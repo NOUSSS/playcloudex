@@ -10,22 +10,17 @@ import org.bukkit.Sound;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 
-// Dé à coudre : chacun son tour saute du plongeoir, de plus en plus haut ; là où il tombe, l'eau devient un
-// bloc. Toucher un bloc coûte une vie, tomber dans un trou d'une seule case en rend une.
 final class DeACoudre extends Jeu {
-    // Les réglages du mode. Durées en tics (20 par seconde).
     static final int VIES = 3;
-    static final int TEMPS = 15 * 20;           // pour se lancer
-    static final int VOL = 8 * 20;              // pour toucher l'eau ou un bloc, une fois parti
-    static final int CONSTAT = 8, PAUSE = 16;   // du choc au retour en tribune, puis avant le suivant
-    static final int FOND = 4;                  // profondeur du bassin
-    static final int TRIBUNE = Chantier.SOL + 5;   // le plancher où l'on attend
-    // Le plongeoir : 25 blocs, puis 10 de plus tous les 3 tours de table, jusqu'à 55.
+    static final int TEMPS = 15 * 20;
+    static final int VOL = 8 * 20;
+    static final int CONSTAT = 8, PAUSE = 16;
+    static final int FOND = 4;
+    static final int TRIBUNE = Chantier.SOL + 5;
     static final int ETAGES = 4, MONTEE = 10, TOURS = 3;
     static int planche(int etage) { return Chantier.SOL + 25 + etage * MONTEE; }
-    static final int GRADIN = 9;                // la tribune commence à cette distance du centre
+    static final int GRADIN = 9;
 
-    // Le bassin selon le nombre de joueurs : une dizaine de cases chacun. La carte est bâtie avec le plus grand.
     static final double RAYON_MAX = 5.1;
     static double rayon(int joueurs) { return joueurs <= 2 ? 2.9 : joueurs == 3 ? 3.2 : joueurs <= 5 ? 3.7 : joueurs == 6 ? 4.2 : joueurs <= 8 ? 4.5 : RAYON_MAX; }
 
@@ -35,15 +30,14 @@ final class DeACoudre extends Jeu {
     private Combat.Combattant sauteur;
     private Etape etape = Etape.PAUSE;
     private int reste, tour = -1;
-    private int tournee, etage;      // tours de table finis ; d'où l'on saute
-    private boolean parti;           // il a quitté la planche
-    private Location avant;          // où il était au tic d'avant
-    private Block touche;            // la case d'eau où il est tombé ; null : raté
+    private int tournee, etage;
+    private boolean parti;
+    private Location avant;
+    private Block touche;
     private String rate = "";
 
     DeACoudre(Combat c) { super(c); ordre.addAll(c.combattants.values()); amenager(); }
 
-    // Les cases en trop deviennent de la margelle.
     private void amenager() {
         double r = rayon(ordre.size());
         int n = (int) RAYON_MAX;
@@ -59,7 +53,6 @@ final class DeACoudre extends Jeu {
 
     private static boolean eau(Block b) { return b.getType() == Material.STATIONARY_WATER || b.getType() == Material.WATER; }
 
-    // En tribune, face au bassin, de part et d'autre du plongeoir d'en face.
     @Override Location depart(Combat.Combattant m) {
         int n = c.equipes.size();
         double a = Math.toRadians(90 + (m.equipe.n - (n - 1) / 2.0) * Math.min(24, 220.0 / n)), r = GRADIN + 2.2, x = Math.cos(a) * r, z = Math.sin(a) * r;
@@ -68,24 +61,20 @@ final class DeACoudre extends Jeu {
 
     @Override void commencer() {
         amenager();
-        for (Combat.Combattant m : ordre) m.vies = c.mode.vies;   // un défi peut avoir plusieurs manches
+        for (Combat.Combattant m : ordre) m.vies = c.mode.vies;
         Collections.shuffle(ordre, c.pvp.hasard);
         tour = -1; tournee = etage = 0; sauteur = null; etape = Etape.PAUSE; reste = PAUSE;
     }
-
-    // ---------- pendant la partie ----------
 
     @Override void tic() {
         surveiller();
         if (etape == Etape.PAUSE) { if (--reste <= 0) suivant(); return; }
         Player j = sauteur.joueur();
-        // Parti pendant son tour. Déjà dans l'eau, son bloc reste.
         if (j == null || c.actif(j) != sauteur) { if (touche != null) poser(); pause(); return; }
         if (etape == Etape.CONSTAT) { if (--reste <= 0) conclure(j); return; }
         sauter(j);
     }
 
-    // Personne d'autre que le sauteur ne quitte la tribune.
     private void surveiller() {
         for (Combat.Combattant m : ordre) {
             Player j = m.joueur();
@@ -120,7 +109,6 @@ final class DeACoudre extends Jeu {
         for (Player p : c.presents()) if (p != j) Texte.barre(p, sauteur.equipe.couleur + sauteur.nom + " §7saute" + (c.membre(p) == prochain ? " §8· §fprépare-toi" : ""));
     }
 
-    // Seule la planche d'où l'on saute est sortie : les autres gêneraient la chute.
     private void monter() {
         etage++;
         for (int x = -1; x <= 1; x++) for (int z = -6; z <= -4; z++) {
@@ -161,10 +149,9 @@ final class DeACoudre extends Jeu {
 
     private void constater() { etape = Etape.CONSTAT; reste = CONSTAT; }
 
-    // La case d'eau libre en ce point, ou null.
     private Block case_(double x, double z) { Block b = c.terrain.monde.getBlockAt((int) Math.floor(x), Chantier.SOL, (int) Math.floor(z)); return eau(b) ? b : null; }
 
-    // Arrêté sur quelque chose. Un seul coin du corps sur un bloc suffit, comme dans le jeu.
+    // Un seul coin du corps sur un bloc suffit, comme dans le jeu.
     private boolean pose(Player j, Location l) {
         if (((org.bukkit.entity.Entity) j).isOnGround()) return true;
         if (l.getY() - Math.floor(l.getY()) > .02) return false;
@@ -176,7 +163,7 @@ final class DeACoudre extends Jeu {
     private void conclure(Player j) {
         if (touche == null) { c.mourir(sauteur, j, true); pause(); return; }
         boolean de = seule(touche);
-        // Revenu en tribune avant que le bloc n'apparaisse : il ne se retrouve pas dedans.
+        // Avant que le bloc n'apparaisse : il se retrouverait dedans.
         c.placer(sauteur, j, false);
         Location l = touche.getLocation().add(.5, 1.2, .5);
         poser();
@@ -193,7 +180,6 @@ final class DeACoudre extends Jeu {
 
     private void pause() { etape = Etape.PAUSE; reste = PAUSE; sauteur = null; touche = null; }
 
-    // Fermée de ses quatre côtés, par des blocs ou par le bord.
     private static boolean seule(Block b) { return !eau(b.getRelative(1, 0, 0)) && !eau(b.getRelative(-1, 0, 0)) && !eau(b.getRelative(0, 0, 1)) && !eau(b.getRelative(0, 0, -1)); }
 
     private void poser() { colonne(touche.getX() - c.terrain.ox, touche.getZ() - c.terrain.oz, Material.WOOL, sauteur.equipe.teinture.getWoolData()); }
@@ -204,7 +190,6 @@ final class DeACoudre extends Jeu {
         return false;
     }
 
-    // Plus une goutte, ou trop long : celui à qui il reste le plus de vies.
     private void departager() {
         Combat.Combattant premier = null; boolean egaux = false;
         for (Combat.Combattant m : ordre) if (m.present && m.vivant) { if (premier == null || m.vies > premier.vies) { premier = m; egaux = false; } else if (m.vies == premier.vies) egaux = true; }
@@ -214,7 +199,7 @@ final class DeACoudre extends Jeu {
 
     @Override void tempsEcoule() { departager(); }
 
-    // Une chute hors de son tour (tombé de la tribune malgré tout) ne coûte rien.
+    // Une chute hors de son tour ne coûte rien.
     @Override boolean revient(Combat.Combattant m) { return m != sauteur || --m.vies > 0; }
 
     @Override String chute(Combat.Combattant m) { return m == sauteur ? rate : super.chute(m); }
@@ -225,7 +210,7 @@ final class DeACoudre extends Jeu {
             boolean vit = m.present && m.vivant;
             l.add((m == sauteur ? "§f» " : "") + (vit ? m.equipe.couleur + m.nom + " §c" + (m.vies <= 4 ? "❤".repeat(Math.max(0, m.vies)) : "❤ " + m.vies) : "§8§m" + m.nom));
         }
-        // Quinze lignes au plus en 1.8, et l'en-tête d'un spectateur en prend plus.
+        // Quinze lignes au plus en 1.8.
         return moi == null && l.size() > 8 ? l.subList(0, 8) : l;
     }
 }

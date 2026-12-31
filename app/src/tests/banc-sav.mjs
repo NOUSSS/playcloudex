@@ -11,7 +11,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const [, , depot, troisieme, quatrieme] = process.argv;
 const MO = 1 << 20;
 
-// ---------------------------------------------------------------- fabrication de fichiers
 const u8 = (n) => Buffer.from([n]);
 const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n >>> 0); return b; };
 const u64 = (n) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b; };
@@ -26,16 +25,14 @@ const tableau = (nom, type, taille, contenu) => prop(nom, "ArrayProperty", taill
 const gvas = (proprietes) => Buffer.concat([u32(0x53415647), u32(3), u32(0), u32(0), Buffer.alloc(10), fstr("x"), u32(0), u32(0), fstr("x"), proprietes, AUCUNE]);
 // Un .sav : taille ouverte, taille compressée, « PlZ » ou « PlM », sorte, données.
 const sav = (annonce, magie, donnees) => new Uint8Array(Buffer.concat([u32(annonce), u32(donnees.length), Buffer.from(magie, "latin1"), u8(0x31), donnees]));
-// Un .sav « PlZ » de sorte 0x32 (anciennes versions du jeu) : zlib deux fois, et la taille
-// « compressée » de l'en-tête est celle d'après la première décompression.
+// Sorte 0x32 (anciennes versions du jeu) : zlib deux fois ; la taille « compressée » est celle d'après la première
+// décompression.
 const savAncien = (contenu) => { const une = deflateSync(contenu);
   return new Uint8Array(Buffer.concat([u32(contenu.length), u32(une.length), Buffer.from("PlZ", "latin1"), u8(0x32), deflateSync(une)])); };
-// 200 Ko d'octets au hasard, toujours les mêmes : rien à gagner à les compresser, donc le fichier
-// compressé deux fois est plus long que sa taille « compressée » annoncée.
+// Incompressible : compressé deux fois, le fichier dépasse sa taille « compressée » annoncée.
 const hasard = () => { const b = Buffer.alloc(200 * 1024); let x = 34;
   for (let i = 0; i < b.length; i++) { x = (Math.imul(x, 1103515245) + 12345) >>> 0; b[i] = x >>> 16; }
   return b; };
-// zlib de « mo » Mo de zéros, sans jamais les garder en mémoire.
 async function bombe(mo) {
   const d = createDeflate(), morceaux = [], zero = Buffer.alloc(MO);
   d.on("data", (c) => morceaux.push(c));
@@ -44,14 +41,13 @@ async function bombe(mo) {
   await once(d, "end");
   return Buffer.concat(morceaux);
 }
-// Le plus de mémoire que ce processus a occupé, en Mo.
 const memoire = () => Math.round(process.resourceUsage().maxRSS / 1024);
 const refus = async (promesse, motif) => {
   try { await promesse; return "accepté au lieu d'être refusé"; }
   catch (e) { return motif.test(String(e && e.message)) ? null : "refusé, mais pas pour la bonne raison : " + (e && e.message); }
 };
 
-// ---------------------------------------------------------------- les cas (null = réussi, sinon ce qui cloche)
+// null = réussi, sinon ce qui cloche
 const CAS = {
   "fichier de 5 octets : refusé": async (pal) =>
     refus(pal.ouvrirSav(new Uint8Array(5)), /./),
@@ -110,7 +106,6 @@ const lireVraiMonde = async (pal, dossier) => {
   return w.joueurs.length > 0 && w.pals && w.pals.total > 0 ? null : "monde lu sans joueur ou sans pal";
 };
 
-// ---------------------------------------------------------------- un cas, dans son processus
 if (troisieme === "--cas") {
   const pal = await import(pathToFileURL(resolve(depot, "app/src/worker/palworld.js")).href);
   let r;
@@ -120,7 +115,6 @@ if (troisieme === "--cas") {
   process.exit(0);
 }
 
-// ---------------------------------------------------------------- tous les cas
 let ok = 0, ko = 0;
 const lancer = (nom, argument) => {
   const p = spawnSync(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), depot, "--cas", argument], { encoding: "utf8", timeout: 30000 });

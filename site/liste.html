@@ -16,9 +16,7 @@
   }
 </script>
 <style>
-  /* Accueil : tous les serveurs d'une installation guidée. Sinon (body[data-prive], posé par worker.js) :
-     ceux du compte connecté ou de la
-     connexion reconnue, et le lien d'invitation. Règles visuelles : DESIGN.md et site/DESIGN.md. */
+  /* body[data-prive], posé par worker.js : hors installation guidée, seulement les serveurs de ce visiteur. */
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; scrollbar-color: var(--bord) var(--mur); scrollbar-gutter: stable; }
   body { margin: 0; background: var(--mur); color: var(--texte); font: 14px/20px var(--police); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; overflow-x: clip; }
@@ -44,14 +42,12 @@
   .tete div { flex: 1; min-width: 0; }
   .tete svg { flex: none; width: 16px; height: 16px; }
   .nom { display: block; font: 800 15px/20px var(--dymo); font-stretch: 125%; overflow-wrap: anywhere; }
-  /* Toute la carte mène à la page du serveur, où se trouve l’adresse. */
   .nom::after { content: ""; position: absolute; inset: 0; }
   .etat { color: var(--texte-2); font-size: 13px; line-height: 18px; }
   .etat b { color: var(--ok); font-weight: 600; }
   .joueurs { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; color: var(--texte-2); font-size: 13px; }
   .joueurs img { width: 24px; height: 24px; border-radius: 2px; image-rendering: pixelated; background: var(--survol); }
   .joueurs span { margin-left: 4px; }
-  /* Sans serveur, pour qui peut en créer (gestion.html, poserPret). */
   .pret { display: none; justify-items: center; gap: 20px; padding: 96px 0; text-align: center; }
   .pret svg:not(.ge-ico) { width: 56px; height: 77px; }
   .pret h2 { margin: 0; font-size: 24px; line-height: 32px; }
@@ -69,13 +65,13 @@
   .porte input { flex: 1 1 180px; min-width: 0; height: 40px; padding: 0 12px; background: var(--puits); border: 2px solid var(--bord); border-radius: 4px; color: var(--texte); font: 16px var(--police); }
   .porte input::placeholder { color: var(--texte-3); }
   .porte input:focus { outline: 0; border-color: var(--cle); }
-  .inconnu .pl-entrer { display: none; }   /* le même bouton, en grand dessous */
+  .inconnu .pl-entrer { display: none; }
   .porte .erreur { color: var(--erreur); }
   .porte ol { margin: 0; padding-left: 20px; color: var(--texte-2); } .porte li { padding: 4px 0; list-style: decimal; }
 
   @media (max-width: 600px) {
     .haut { padding-top: 16px; padding-bottom: 12px; }
-    nav { width: 100%; margin-left: 0; order: 1; } .haut .pl-moi { margin-left: auto; }   /* le compte reste à côté du logo */
+    nav { width: 100%; margin-left: 0; order: 1; } .haut .pl-moi { margin-left: auto; }
     .porte form .bouton { flex: 1 1 100%; }
   }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -158,7 +154,6 @@
     const liste = enLigne(s) ? s.hebergeur.joueurs : [];
     if (!liste.length) return null;
     const p = el("p", "joueurs");
-    // Palworld n'a pas de tête à montrer d'après un nom.
     if (s.jeu !== "minecraft") { p.textContent = liste.length + nb + "joueur" + (liste.length > 1 ? "s" : ""); return p; }
     for (const nom of liste.slice(0, TETES)) {
       const img = el("img"); img.alt = img.title = nom; img.width = img.height = 24;
@@ -171,7 +166,6 @@
   function carte(s, maintenant) {
     const li = el("li", "carte"), tete = el("div", "tete"), textes = el("div"), nom = el("a", "nom", s.nom || s.id);
     nom.href = "/" + encodeURIComponent(s.id);
-    // Pas de point devant l'état : « En ligne » en vert suffit.
     const etat = el("p", "etat"), mot = motEtat(s, maintenant);
     if (enLigne(s)) etat.append(el("b", "", "En ligne"), mot.slice("En ligne".length)); else etat.textContent = mot;
     textes.append(nom, etat);
@@ -181,7 +175,6 @@
     return li;
   }
 
-  // Une carte n'est refaite que si ce qu'elle montre a changé : ni clignotement, ni lien qui perd le focus.
   const cartes = new Map();
   function afficher(d) {
     const maintenant = d.maintenant || Date.now();
@@ -201,7 +194,6 @@
     if (prive) montrerPortes(!ordre.length);
     ul.dataset.lue = "1"; document.dispatchEvent(new Event("cloudex-liste"));
   }
-  // Personne de reconnu : se connecter, ou le lien d'invitation. Avec des serveurs, « Télécharger » montre seulement comment installer.
   let telecharge = false;
   let compteLu = false;
   function montrerPortes(inconnu) {
@@ -219,7 +211,6 @@
       if (!r.ok) throw new Error(r.status);
       afficher(await r.json()); lu = true;
     } catch (e) {
-      // Une lecture ratée garde ce qui est affiché.
       if (!lu) { $("vide").textContent = "Impossible de lire les serveurs. Nouvel essai dans un instant."; $("vide").hidden = false; }
     }
   }

@@ -43,7 +43,6 @@ class Nbt {
   }
 }
 
-// Le chunk d'une case : { minutes, sections: Map Y -> octets de block_states } ; null s'il n'y en a pas d'entier.
 function chunk(brut) {
   if (!brut || brut[4] !== 2) return null;
   const n = new Nbt(inflateSync(brut.subarray(5), { maxOutputLength: CHUNK_MAX }));
@@ -74,7 +73,7 @@ function etat(p) {
 }
 
 const AIR = { palette: [{ cle: "air", nom: "air" }], indice: () => 0 };
-// Les blocs d'une section : palette, et l'indice de chacun dans l'ordre du jeu (y, z, x).
+// Indices dans l'ordre du jeu (y, z, x).
 function section(octets) {
   if (!octets) return AIR;
   const n = new Nbt(octets), palette = [];
@@ -106,7 +105,6 @@ function caseDe(region, i) {
   return n < 1 || debut + 4 + n > region.length ? null : region.subarray(debut, debut + 4 + n);
 }
 
-// Une ligne de JSON sans le chemin de la région, ou null si rien n'a changé. « avant » : null pour une région neuve.
 export function comparerRegions(avant, apres) {
   const p = [], rangs = new Map(), n = [], t = [], b = {};
   let illisibles = 0, notes = 0;
@@ -131,7 +129,6 @@ export function comparerRegions(avant, apres) {
           const ex = x.palette[x.indice(k)], ez = z.palette[z.indice(k)];
           if (ex.cle === ez.cle) continue;
           const rx = rang(ex), rz = rang(ez), fin = l.length;
-          // Même changement que le bloc juste avant : la suite s'allonge.
           if (fin && k === suivant && l[fin - 2] === rx && l[fin - 1] === rz) l[fin - 3]++;
           else l.push(k - suivant, 1, rx, rz);
           suivant = k + 1;

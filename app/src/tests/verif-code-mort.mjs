@@ -1,12 +1,9 @@
-// Ce qui ne sert plus ou existe en double, lu dans les sources sans rien lancer : un nom que rien n'appelle, une fonction
-// recopiée dans un autre fichier, un message que personne n'écoute. Un échec dit quoi faire.
 // EN_DOUBLE range les copies encore là : la liste ne fait que rétrécir.
 // Usage : node verif-code-mort.mjs <dépôt>
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 const depot = process.argv[2];
 const tous = (dossier, fin) => !existsSync(depot + "/" + dossier) ? [] : readdirSync(depot + "/" + dossier, { withFileTypes: true }).flatMap((e) =>
   e.isDirectory() ? (/^(node_modules|target|outils|refonte)$/.test(e.name) ? [] : tous(dossier + "/" + e.name, fin)) : fin.test(e.name) ? [dossier + "/" + e.name] : []);
-// Un nom cité seulement dans un commentaire ne sert à rien.
 const lire = (f) => readFileSync(depot + "/" + f, "utf8").replace(/\r\n/g, "\n").replace(/\/\*[^*]*(?:\*(?!\/)[^*]*)*\*\/|(^|\s)\/\/ .*$/gm, "$1").replace(/data:[\w/+-]+;base64,[\w+/=]+/g, "").replace(/\n( *)struct \w+\n\1\{\n[^]*?\n\1\}/g, "");   // structures dictées par Windows
 const lus = (liste) => new Map(liste.map((f) => [f, lire(f)]));
 let fautes = 0;
@@ -17,7 +14,6 @@ const cs = lus(tous("app/src", /\.cs$/).filter((f) => !estEssai(f)));
 const js = lus([...tous("app/src", /\.m?js$/), ...tous("site", /\.(m?js|html)$/), ...tous("app/ui", /\.(js|html)$/)].filter((f) => !/\.min\.|\/ooz/.test(f)));
 const java = lus(tous("app/src", /\.java$/));
 
-// ---------- noms que rien n'appelle ----------
 function morts(sources, declarations) {
   const compte = new Map(), r = [];
   for (const s of sources.values()) for (const [m] of s.matchAll(/[A-Za-z_$][\w$]*/g)) compte.set(m, (compte.get(m) || 0) + 1);
@@ -32,7 +28,6 @@ dire("C# : rien d'inutilisé", vivants(morts(cs, [/^ {4,12}(?:(?:public|private|
 dire("JavaScript : rien d'inutilisé", vivants(morts(js, [/\bfunction\*? (\w+)\(/g, /^ *(?:export )?(?:const|let) (\w+) = /gm])), RETIRER);
 dire("Java : rien d'inutilisé", vivants(morts(java, [/(?<!@EventHandler[^\n]*\n(?: *@[^\n]*\n)*)^ {4}(?:(?:public|private|protected|static|final) )*(?!return|new|record|class|enum|interface)[\w<>\[\],.?]+ (\w+)(?=\(| = )/gm])), RETIRER);
 
-// ---------- messages et ordres que personne n'écoute ----------
 const local = js.get("app/ui/index.html"), pages = [...js].filter(([f]) => f.startsWith("site/")).map((x) => x[1]).join("\n"), code = [...cs.values()].join("\n");
 const noms = (s, r) => [...new Set([...s.matchAll(r)].map((m) => m[1]))], cite = (s, x) => new RegExp('"' + x + '\\\\?"').test(s);
 const recus = noms(code.slice(code.indexOf("void MessageRecu(")).split("\n        }\n")[0], /\n {16}case "(\w+)":/g), ordres = noms(code, /\bordres\["(\w+)"\] =/g);
@@ -45,7 +40,6 @@ const sourds = [
   ...noms(pages, /\bordre\("(\w+)"/g).filter((x) => !ordres.includes(x)).map((x) => "le site demande « " + x + " », ordre inconnu de l'appli")];
 dire("messages et ordres (" + (recus.length + ordres.length) + ")", recus.length > 40 && ordres.length > 40 ? sourds : ["rien trouvé : la façon de les déclarer a changé"], "retire celui qui ne sert plus, ou écris l'autre bout");
 
-// ---------- fonctions recopiées ----------
 const EN_DOUBLE = new Set(`
   worker/cloudex-serveurs.js dossierMonde = worker/mcp-monde.js dossierMonde
   site/gestion.html comparer = site/utilitaire.html comparer
@@ -70,7 +64,6 @@ const EN_DOUBLE = new Set(`
   plugin/src/main/java/com/cloudex/cloudex/Cloudex.java console = pvp/src/com/cloudex/pvp/Garde.java console
 `.trim().split(/\n */));
 const encore = new Set();
-// La même fonction dans deux fichiers : une correction n'en change qu'une. `source` : ce qui les réunirait.
 function copies(sources, debut) {
   const vus = new Map();
   for (const [f, s] of sources) for (const m of s.matchAll(debut)) {

@@ -22,8 +22,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 
-// Le serveur accepte les comptes crackés, donc Mojang ne donne pas les skins : on va chercher celui du
-// compte qui porte ce pseudo. Gardé d'une fois sur l'autre ; un pseudo sans compte garde Steve.
+// Le serveur accepte les comptes crackés : Mojang ne donne pas les skins, on prend celui du compte qui porte ce pseudo.
 final class Skins implements Listener {
     // Pas un record : le Gson de la 1.8 ne sait pas en relire un.
     static final class Skin {
@@ -49,7 +48,7 @@ final class Skins implements Listener {
         String nom = e.getName().toLowerCase();
         Skin s = connus.get(nom);
         if (s == null) s = chercher(nom, 2);
-        else if (System.currentTimeMillis() - s.date > 6 * 3600_000L) fil.execute(() -> chercher(nom, 6));   // le nouveau sert à la prochaine entrée
+        else if (System.currentTimeMillis() - s.date > 6 * 3600_000L) fil.execute(() -> chercher(nom, 6));
         if (s == null || s.valeur == null) return;
         PlayerProfile p = e.getPlayerProfile();
         p.setProperty(new ProfileProperty("textures", s.valeur, s.signature));

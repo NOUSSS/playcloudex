@@ -7,7 +7,6 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw "essai refusé : seulement sur une machine jetable de GitHub" }
 
-# Deux dossiers : deux PC différents pour Cloudex.
 # Pas Expand-Archive, bien plus lent dans ce PowerShell.
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 foreach ($pc in 'pc1', 'pc2') { [IO.Compression.ZipFile]::ExtractToDirectory($Zip, (Join-Path $Travail $pc)) }
@@ -27,7 +26,6 @@ if (-not $version) {
 }
 Write-Host "WebView2 : $version"
 
-# La page de connexion de Cloudflare, jouée par essai-windows.mjs : son nom mène ici, avec un certificat d'ici.
 $pfx = Join-Path $Travail 'connexion.pfx'
 $mot = [Guid]::NewGuid().ToString('N')
 $secret = ConvertTo-SecureString $mot -AsPlainText -Force
@@ -47,8 +45,7 @@ foreach ($navigateur in 'Microsoft\Edge', 'Google\Chrome') {
     New-ItemProperty $regles -Name AutoLaunchProtocolsFromOrigins -Value '[{"protocol":"cloudex","allowed_origins":["*"]}]' -Force | Out-Null
 }
 
-# Cloudex ouvre ses pages dans le navigateur habituel. Ici, quel qu'il soit : l'Edge que pilote essai-windows.mjs, reconnu
-# à son dossier de données. Sans --do-not-de-elevate, Edge se relance sans les droits d'administrateur, à côté de lui.
+# Sans --do-not-de-elevate, Edge se relance sans les droits d'administrateur, à côté de celui que pilote essai-windows.mjs.
 $edge = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe').'(default)'
 $ouvrir = '"{0}" --user-data-dir="{1}" --do-not-de-elevate --single-argument %1' -f $edge, (Join-Path $Travail 'edge')
 $applis = Get-Item 'HKLM:\SOFTWARE\RegisteredApplications'

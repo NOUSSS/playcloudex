@@ -33,9 +33,8 @@ import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
-// Ce que ni les statistiques du jeu ni le monde ne disent : qui pose et casse où, qui joue près de qui, dans quels biomes, les morts, les
-// noms donnés, combien de messages (jamais leur texte). Un fichier par lancement et par jour dans plugins/Cloudex/journal : il part avec le
-// monde, et le Worker le range pour de bon (rangerJournal) : un champ s'ajoute, ne se renomme pas.
+// Jamais le texte des messages, seulement leur nombre. Les fichiers partent avec le monde et le Worker les range pour de bon
+// (rangerJournal) : un champ s'ajoute, ne se renomme pas.
 final class Journal implements Listener {
     static final class Fiche {
         String nom;
@@ -86,7 +85,7 @@ final class Journal implements Listener {
             Fiche f = fiche(j);
             Location l = j.getLocation(), avant = places.put(j.getUniqueId(), l);
             f.minutes++;
-            if (l.equals(avant)) f.immobile++;   // ni bougé ni tourné la tête
+            if (l.equals(avant)) f.immobile++;
             f.biomes.merge(court(l.getBlock().getBiome().getKey().toString()), 1, Integer::sum);
             for (Player k : ici)
                 if (k != j && k.getWorld() == j.getWorld() && k.getLocation().distanceSquared(l) < PRES * PRES) f.pres.merge(k.getUniqueId().toString(), 1, Integer::sum);
@@ -182,7 +181,6 @@ final class Journal implements Listener {
         } catch (IOException e) { plugin.getLogger().warning("Journal des joueurs pas écrit : " + e.getMessage()); }
     }
 
-    // Déjà rangés par le Worker depuis longtemps.
     void menage() {
         String limite = jour(System.currentTimeMillis()).minusDays(JOURS_GARDES).toString();
         try (Stream<Path> l = Files.isDirectory(dossier) ? Files.list(dossier) : Stream.empty()) {

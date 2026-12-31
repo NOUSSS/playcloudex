@@ -1,6 +1,5 @@
-// Essai des réglages d'un serveur (Reglages.cs) : ce qui vient de la page ou d'un autre PC est vérifié avant
-// d'entrer dans server.properties ou dans une commande, et le pseudo se lit dans les lanceurs.
-// Usage : mcs -langversion:5 -codepage:utf8 -out:/tmp/build/essai-reglages.exe essai-reglages.cs && mono /tmp/build/essai-reglages.exe <Cloudex.exe>
+// Usage : mcs -langversion:5 -codepage:utf8 -out:/tmp/build/essai-reglages.exe essai-reglages.cs
+//     && mono /tmp/build/essai-reglages.exe <Cloudex.exe>
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -22,7 +21,6 @@ class EssaiReglages : EssaiCommun
         return d;
     }
 
-    // Les réglages acceptés, ou null.
     static Dictionary<string, object> Lire(params object[] paires)
     {
         var a = new object[] { D(paires), "Mon serveur", null };
@@ -42,7 +40,6 @@ class EssaiReglages : EssaiCommun
         return (string)jeu.GetMethod("Desechapper", Tout).Invoke(null, new object[] { brute });
     }
 
-    // Le pseudo suit le launcher, pas l'inverse.
     static void Lanceur(Assembly exe)
     {
         var type = exe.GetType("Cloudex.Moi");
@@ -55,7 +52,6 @@ class EssaiReglages : EssaiCommun
         taper("AlaMain");
         Cas("pseudo : retapé à la main, il tient", lu("kenzo93", false, "AlaMain"));
 
-        // Joueur Palworld : son nom Steam ne passe jamais pour un pseudo Minecraft.
         Func<bool, string> pour = palworld => (string)type.GetMethod("PseudoPour").Invoke(moi, new object[] { palworld });
         Action<string, bool> nommer = (nom, palworld) => type.GetMethod("Nommer").Invoke(moi, new object[] { nom, palworld });
         Cas("pseudo : celui de Minecraft vaut aussi pour Palworld", pour(false) == "AlaMain" && pour(true) == "AlaMain");
@@ -70,7 +66,6 @@ class EssaiReglages : EssaiCommun
         Cas("Steam : nom sans lettre latine, deux comptes sans dernier, aucun : rien", steam(compte("龙猫", "1")) == null && steam(compte("Tom", "0") + compte("Lina", "0")) == null && steam("") == null);
     }
 
-    // Un joueur passe sous un nouveau pseudo (MemeJoueur.cs).
     static void Transfert(Assembly exe)
     {
         const string A = "0a1b2c3d-1111-3222-8333-444455556666", B = "f0e0d0c0-7777-3888-9999-aaaabbbbcccc", C = "12345678-1234-3234-8234-123456789012";
@@ -124,7 +119,6 @@ class EssaiReglages : EssaiCommun
         Cas("transfert : personnage illisible, rien n'est rendu", (refus(A, B) ?? "").Contains("illisible"));
     }
 
-    // Bannir et nommer opérateur, serveur éteint (CanalJoueurs.cs) : ce qui part dans le monde du cloud.
     static void JoueursEteint(Assembly exe)
     {
         const string A = "0a1b2c3d-1111-3222-8333-444455556666", B = "f0e0d0c0-7777-3888-9999-aaaabbbbcccc";
@@ -147,7 +141,6 @@ class EssaiReglages : EssaiCommun
         Cas("serveur éteint : liste illisible, elle n'est pas remplacée", refuse && monde["ops.json"] == "[{\"uuid\":");
     }
 
-    // Mise à jour d'un serveur PvP (Pvp.cs) : le plugin le plus récent gagne, ce que le groupe a choisi reste.
     static void Pvp(Assembly exe)
     {
         var pvp = exe.GetType("Cloudex.ServeurPvp");
@@ -220,7 +213,6 @@ class EssaiReglages : EssaiCommun
         Cas("PvP : une ligne avant la 1.21.9, une règle du jeu depuis",
             Ecrire(avant, "1.21.8", "pvp", false).Contains("pvp=false") && Ecrire(avant, "26.3", "pvp", false).Contains("pvp=true"));
 
-        // Palworld : un monde importé garde tous ses réglages, sauf ceux qu'on change.
         var palworld = exe.GetType("Cloudex.ReglagesPalworld");
         const string importe = "[/Script/Pal.PalGameWorldSettings]\r\nOptionSettings=(ExpRate=20.000000,ServerDescription=\"a, (b)\",DropItemMaxNum=1234,DeathPenalty=All)\r\n";
         var voulus = new Dictionary<string, object>();

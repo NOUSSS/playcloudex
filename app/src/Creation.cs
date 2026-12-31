@@ -1,10 +1,4 @@
-﻿// Création d'un serveur, réservée à l'admin (sa clé n'est que sur son PC, app\src\cle-admin.txt) :
-// 1. le Worker vérifie l'identifiant et le sous-domaine, sans rien enregistrer ;
-// 2. Paper et les plugins sont téléchargés dans serveurs\<id>.creation, sha256 vérifiés ;
-// 3. un premier lancement crée le monde et les réglages ;
-// 4. le dossier prend sa place, puis le Worker enregistre le serveur (voir PlacerPuisEnregistrer).
-// Palworld : le serveur dédié est installé (SteamCMD), puis le monde est importé (copié, jamais déplacé) ou
-// créé par un premier lancement.
+﻿// Palworld : un monde importé est copié, jamais déplacé.
 
 using System;
 using System.Collections;
@@ -26,9 +20,8 @@ namespace Cloudex
 {
     static class Admin
     {
-        public static string Cle;   // null : ce PC n'est pas celui de l'admin
+        public static string Cle;
 
-        // Installation guidée : la clé de ce PC (Installation.cs) ; sinon celle du dossier des sources.
         public static void Charger()
         {
             Cle = null;
@@ -40,7 +33,6 @@ namespace Cloudex
         }
     }
 
-    // Téléchargements depuis les sites des autres (PaperMC, GeyserMC, Modrinth…). Un site en panne est nommé dans l'erreur.
     static class Web
     {
         static readonly string[][] Services =
@@ -56,7 +48,6 @@ namespace Cloudex
             return s != null ? s[1] : hote;
         }
 
-        // Muet, coupé ou en erreur chez lui. Une demande refusée (404…) n'est pas une panne.
         static WebException Dire(string url, WebException ex)
         {
             var r = ex.Response as HttpWebResponse;
@@ -101,7 +92,6 @@ namespace Cloudex
             return d;
         }
 
-        // Un POST en JSON ; renvoie la réponse.
         public static string Envoyer(string url, string json)
         {
             var req = Requete(url, 60000);
@@ -144,7 +134,6 @@ namespace Cloudex
             }
         }
 
-        // Le fichier n'est mis en place que si son sha256 est celui annoncé par le site.
         public static void Fichier(string url, string destination, string sha256, Action<long, long> progression, CancellationToken annulation)
         {
             if (string.IsNullOrEmpty(url) || string.IsNullOrEmpty(sha256)) throw new Exception("adresse ou empreinte manquante pour " + Path.GetFileName(destination));
@@ -167,8 +156,7 @@ namespace Cloudex
         const string Api = "https://fill.papermc.io/v3/projects/paper";
         public static readonly Regex VersionFinale = new Regex(@"^\d+(\.\d+){1,2}$");
 
-        // Versions finales (ni pré-version ni rc) depuis la 1.21, la plus récente d'abord :
-        // le Java 25 de l'appli ne fait pas forcément tourner les plus anciennes.
+        // Depuis la 1.21 seulement : le Java 25 de l'appli ne fait pas forcément tourner les plus anciennes.
         public static List<string> Versions()
         {
             var groupes = Json.Dico(Web.LireJson(Api), "versions");
@@ -200,9 +188,8 @@ namespace Cloudex
             return 0;
         }
 
-        // La plus récente version dont Paper a un build stable, null si aucune. Pas la plus récente tout
-        // court : Geyser met des semaines à la suivre et plante d'ici là, alors que ViaVersion laisse entrer
-        // les Minecraft plus récents. Une version dont les builds ne se lisent pas (deux essais) est passée.
+        // Pas la plus récente tout court : Geyser met des semaines à la suivre et plante d'ici là (ViaVersion laisse entrer
+        // les Minecraft plus récents).
         public static string Conseillee(List<string> versions)
         {
             var duree = Stopwatch.StartNew();   // l'écran de création attend cette réponse : 40 s au plus en tout
@@ -220,7 +207,6 @@ namespace Cloudex
             return null;
         }
 
-        // Dernier build de la version : adresse et sha256 du jar, numéro et canal du build.
         public static string[] Build(string version)
         {
             var v = Web.LireJson(Api + "/versions/" + version);
@@ -231,23 +217,20 @@ namespace Cloudex
             return new[] { Json.Texte(jar, "url"), Json.Texte(Json.Dico(jar, "checksums"), "sha256"), Json.Texte(b, "id"), Json.Texte(b, "channel") };
         }
 
-        // Paper remis au dernier build STABLE de SA version de Minecraft avant chaque lancement (failles qui
-        // font planter ou ramer), jamais une autre version : le monde n'est pas converti. Seul un server.jar
-        // reconnu comme un build plus ancien est remplacé : ni un alpha mis à la main, ni un autre logiciel.
-        // Pas sur un serveur sans les plugins de Cloudex (« test ») ni marqué Plugins.Garder.
+        // Jamais une autre version (le monde n'est pas converti). Seul un server.jar reconnu comme un build plus ancien
+        // est remplacé : ni un alpha mis à la main, ni un autre logiciel ; ni « test » ni un serveur marqué Plugins.Garder.
         public class DernierBuild
         {
             public Plugins.AFaire Jar;        // null : pas de build stable, ou Fill injoignable
             public List<string> Suite;        // sha256 des builds de la version, du premier à celui-là
-            public List<DateTime> Sorties;    // leur date de sortie
+            public List<DateTime> Sorties;
             public DateTime Lu;
         }
 
         static readonly Dictionary<string, DernierBuild> derniers = new Dictionary<string, DernierBuild>();
         static readonly object verrou = new object();
 
-        // Au plus 5 s d'attente au démarrage. Un échec est retenu aussi (Jar null) : pas de nouvel
-        // essai avant la vérification de l'heure suivante (Relire).
+        // Un échec est retenu aussi (Jar null) : pas de nouvel essai avant la vérification de l'heure suivante (Relire).
         public static DernierBuild Lire(string version)
         {
             DernierBuild d;
@@ -294,7 +277,6 @@ namespace Cloudex
             return string.IsNullOrEmpty(d.Jar.Url) || d.Jar.Sha256.Length != 64 ? null : d;
         }
 
-        // Un server.jar disparu (Reparation.cs) : ce build-là, sinon le dernier stable de la même version.
         public static string Retrouver(string version, string sha256, string destination, CancellationToken annulation)
         {
             foreach (var b in Val.Liste(Json.Serialiseur.DeserializeObject(Web.Texte(Api + "/versions/" + version + "/builds"))).OfType<Dictionary<string, object>>())
@@ -310,9 +292,6 @@ namespace Cloudex
             return destination;
         }
 
-        // Le build à mettre dans ce serveur, ou null (déjà au dernier, version inconnue, jar pas
-        // reconnu). Ce qui a été lu pendant l'heure (Relire) suffit : le démarrage n'attend Fill
-        // qu'au premier lancement de cette version depuis l'ouverture de l'appli.
         public static Plugins.AFaire MiseAJour(string dossier)
         {
             string version = PreGeneration.VersionPaper(dossier);
@@ -327,7 +306,6 @@ namespace Cloudex
 
         static readonly Dictionary<string, string> empreintes = new Dictionary<string, string>();
 
-        // Relue seulement si le fichier a changé : un lancement la demande plusieurs fois.
         public static string Empreinte(string dossier)
         {
             var jar = new FileInfo(Path.Combine(dossier, "server.jar"));
@@ -339,7 +317,7 @@ namespace Cloudex
             return h;
         }
 
-        // Ce build fait-il avancer ce serveur, ou est-ce déjà le sien ? null : PaperMC pas lu.
+        // null : PaperMC pas lu.
         public static bool? Convient(string dossier, string build)
         {
             DernierBuild d;
@@ -351,7 +329,6 @@ namespace Cloudex
             return ici >= 0 && d.Suite.IndexOf(build) > ici;
         }
 
-        // Depuis combien d'heures il manque un build à ce serveur, d'après ce que MiseAJour vient de lire.
         public static double HeuresDeRetard(string dossier)
         {
             DernierBuild d;
@@ -359,7 +336,6 @@ namespace Cloudex
             return (DateTime.UtcNow - d.Sorties[d.Suite.IndexOf(Empreinte(dossier)) + 1]).TotalHours;
         }
 
-        // Avec la vérification des plugins, toutes les heures : les versions déjà lues sont relues.
         public static void Relire()
         {
             List<string> versions;
@@ -369,8 +345,7 @@ namespace Cloudex
             catch (Exception ex) { Program.JournalFichier("[Appli] Réserve de Paper pas rangée : " + ex.Message); }
         }
 
-        // Réserve des jars de Paper, à part de celle des plugins, dont le ménage ne sait pas quels builds
-        // servent encore. Un jar qui n'est plus le dernier part au bout de 7 jours.
+        // À part de la réserve des plugins, dont le ménage ne sait pas quels builds de Paper servent encore.
         public static string Reserve { get { return Path.Combine(Chemins.Cache, "paper"); } }
 
         public static void Menage()
@@ -384,8 +359,7 @@ namespace Cloudex
         }
     }
 
-    // Réglages choisis dans le dialogue de création. Tout est vérifié ici : rien de ce qui vient
-    // de la page n'entre tel quel dans server.properties ni dans une commande de la console.
+    // Tout est vérifié ici : rien de ce qui vient de la page n'entre tel quel dans server.properties ni dans la console.
     class ReglagesServeur
     {
         public string Mode = "survival", Difficulte = "normal", TypeMonde = "normal", Graine = "", Description = "", Sol = "classic_flat";
@@ -424,7 +398,7 @@ namespace Cloudex
             r.Graine = Texte(d, "graine", 64);
             r.Description = Texte(d, "description", 100);
             r.Hardcore = Oui(d, "hardcore", r.Hardcore);
-            if (r.Hardcore) r.Difficulte = "hard";   // Minecraft l'impose de toute façon
+            if (r.Hardcore) r.Difficulte = "hard";
             r.Structures = Oui(d, "structures", r.Structures);
             r.Pvp = Oui(d, "pvp", r.Pvp);
             r.GarderInventaire = Oui(d, "garderInventaire", r.GarderInventaire);
@@ -458,7 +432,6 @@ namespace Cloudex
             return v.Length > max ? v.Substring(0, max) : v;
         }
 
-        // Booléen de la page, ou « true »/« false » de l'option de test --creer.
         static bool Oui(Dictionary<string, object> d, string cle, bool defaut)
         {
             string v = Json.Texte(d, cle);
@@ -471,7 +444,6 @@ namespace Cloudex
             return int.TryParse(Json.Texte(d, cle), out n) ? Math.Max(min, Math.Min(max, n)) : defaut;
         }
 
-        // Pseudos Java, en liste ou séparés par des virgules, des espaces ou des retours à la ligne.
         static List<string> Pseudos(Dictionary<string, object> d, string cle)
         {
             object v;
@@ -488,7 +460,6 @@ namespace Cloudex
         // jeu, plus des lignes de server.properties.
         static bool ReglesDepuis1219(string version) { return Paper.Comparer(version, "1.21.9") >= 0; }
 
-        // Lignes de server.properties, en plus de l'écoute (fixée par la création).
         public string Proprietes(string nomServeur, string version)
         {
             var lignes = new List<string>
@@ -511,9 +482,8 @@ namespace Cloudex
             return string.Join("\n", lignes) + "\n";
         }
 
-        // Règles de jeu à régler par la console : nom pour cette version (snake_case depuis 1.21.11), valeur.
-        // Les quatre de 1.21.9 sont toujours données, leur défaut n'étant pas celui de server.properties ;
-        // les autres si elles diffèrent du défaut.
+        // snake_case depuis 1.21.11. Les quatre de 1.21.9 sont toujours données : leur défaut n'est pas celui de
+        // server.properties.
         public List<string[]> Regles(string version)
         {
             bool snake = Paper.Comparer(version, "1.21.11") >= 0;
@@ -538,26 +508,26 @@ namespace Cloudex
     class Creation
     {
         public string Id, Nom, Version;
-        public string Jeu;                                     // « palworld » ; sinon Minecraft
-        public string SourcePalworld;                          // Palworld : dossier d'un monde à importer (null : monde neuf)
-        public string MondePalworld;                           // … son identifiant, une fois choisi
-        public string SourceMinecraft;                         // Minecraft : dossier d'une survie à importer (null : monde neuf), voir Mondes.cs
+        public string Jeu;
+        public string SourcePalworld;
+        public string MondePalworld;
+        public string SourceMinecraft;
         string origine;                                        // … son empreinte, gardée au registre : le même monde n'est pas importé deux fois
-        public bool Joignable;                                 // joignable d'Internet, à une adresse
-        public bool Bedrock = true;                            // joueurs Bedrock : Geyser et Floodgate installés
-        public List<ModeFun> Modes = new List<ModeFun>();      // Minecraft, monde neuf
-        public string ModpackProjet, ModpackVersion;           // Minecraft, monde neuf : modpack de Modrinth, à la place de Paper
-        public string Domaine;                                 // … le domaine choisi (installation guidée), null : celui des réglages
+        public bool Joignable;
+        public bool Bedrock = true;
+        public List<ModeFun> Modes = new List<ModeFun>();
+        public string ModpackProjet, ModpackVersion;
+        public string Domaine;                                 // null : celui des réglages
         public string Adresse { get { return Domaine != null ? Id + "." + Domaine : Instance.Adresse(Id); } }
         public ReglagesServeur Reglages = new ReglagesServeur();
-        public Dictionary<string, object> ReglagesPartie;      // Palworld : ceux d'un monde neuf (clés de ReglagesPalworld), null : ceux du jeu
-        public readonly List<string> Remarques = new List<string>();   // réglages qui n'ont pas pris
-        public string Code;                                    // code d'accès, une fois enregistré
+        public Dictionary<string, object> ReglagesPartie;      // null : ceux du jeu
+        public readonly List<string> Remarques = new List<string>();
+        public string Code;
         public Action<string, string, long, long> Etape;       // étape, texte, fait, total
         public CancellationToken Annulation;
-        public Action<ConversionCoop, Dictionary<string, object>> Conversion;   // partie en coop : la vue la convertit
+        public Action<ConversionCoop, Dictionary<string, object>> Conversion;
 
-        public const int PortLocal = 25005;   // comme Survie Lagon ; un PC n'héberge qu'un serveur à la fois
+        public const int PortLocal = 25005;   // Le même pour tous : un PC n'héberge qu'un serveur à la fois.
         public static readonly Regex IdValide = new Regex(@"^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?\z");
 
         // Identifiant de serveur donné par un cloud : il nomme des dossiers de ce PC. Null s'il n'a pas la bonne forme.
@@ -568,11 +538,10 @@ namespace Cloudex
         }
 
         public bool Palworld { get { return Jeu == "palworld"; } }
-        public bool Pvp;                                       // serveur PvP (Pvp.cs) : ni version, ni réglages, ni Bedrock au choix
+        public bool Pvp;
 
         string Dossier { get { return Path.Combine(Chemins.Serveurs, Id); } }
 
-        // Tout se passe ici, hors de la fenêtre. Renvoie la réponse du Worker (serveur enregistré).
         public Dictionary<string, object> Lancer()
         {
             if (Admin.Cle == null) throw new Exception("seul l'admin peut créer un serveur");
@@ -674,8 +643,8 @@ namespace Cloudex
             return r.Donnees;
         }
 
-        // Dans cet ordre : enregistré d'abord, un serveur dont le dossier ne se déplaçait pas devenait
-        // impossible à recréer. Si l'enregistrement échoue, le dossier retourne de côté.
+        // Le dossier prend sa place avant l'enregistrement : sinon un déplacement raté rendrait le serveur impossible à recréer.
+        // Si l'enregistrement échoue, le dossier retourne de côté.
         public static void PlacerPuisEnregistrer(string temp, string dossier, Action enregistrer)
         {
             MettreEnPlace(temp, dossier);
@@ -709,11 +678,10 @@ namespace Cloudex
             }
         }
 
-        // Monde Palworld : toujours avec une adresse (le jeu se joint en UDP).
         Dictionary<string, object> CreerPalworld()
         {
             Joignable = true;
-            string compteSteam = null;   // partie en coop : celui de l'hôte
+            string compteSteam = null;
             var partie = new Dictionary<string, object>();
             if (SourcePalworld == null && ReglagesPartie != null && !ReglagesPalworld.Verifier(ReglagesPartie, partie)) throw new Exception("réglage hors des limites");
             Etape("verif", "Vérification du nom et de l'adresse…", 0, 0);
@@ -759,7 +727,6 @@ namespace Cloudex
                 {
                     Etape("lancement", "Premier lancement du serveur dédié (création du monde)…", 0, 0);
                     global::Cloudex.Palworld.PremierLancement(temp, MondePalworld, Nom, t => { }, Annulation);
-                    // Lus au démarrage seulement : le premier hébergement les prend.
                     if (partie.Count > 0) File.WriteAllBytes(Path.Combine(temp, ReglagesPalworld.Fichier), ReglagesPalworld.Avec(null, partie));
                 }
                 if (!File.Exists(Path.Combine(temp, "Level.sav"))) throw new Exception("pas de Level.sav dans le monde créé");
@@ -800,11 +767,10 @@ namespace Cloudex
             if (Pvp) corps["genre"] = ServeurPvp.Genre;
             if (Joignable) corps["dns"] = Id;
             if (Joignable && Domaine != null) corps["domaine"] = Domaine;
-            if (Joignable) corps["relais"] = "libre";   // le premier emplacement libre (ses deux ports)
+            if (Joignable) corps["relais"] = "libre";
             return corps;
         }
 
-        // Refus du Worker (création, adresse donnée) : le message à afficher.
         public static void Verifier(ReponseNuage r)
         {
             if (r.Ok) return;
@@ -831,7 +797,6 @@ namespace Cloudex
             }
         }
 
-        // Un site lent ou coupé une fois ne fait pas rater la création.
         void Insister(Action action)
         {
             Nuage.Reessayer(() =>
@@ -854,7 +819,6 @@ namespace Cloudex
             Insister(() => paper = Paper.Build(Version));
             liste.Add(new Plugins.AFaire { Nom = "Paper " + Version + " build " + paper[2] + (paper[3] == "STABLE" ? "" : " (" + paper[3] + ")"), Url = paper[0], Sha256 = paper[1], Fichier = "server.jar" });
             var plugins = ChercherPlugins(f => Bedrock || !(Plugins.DeBedrock(f) || f == Consoles.Fichier));
-            // Chunky seulement s'il est fait pour cette version de Paper (les autres suivent Paper de près).
             liste.AddRange(plugins.Where(p => p.Fichier != PreGeneration.Plugin || (p.VersionsPaper != null && p.VersionsPaper.Contains(Version))));
             var manquants = new List<string>(plugins.Muets);
             for (int i = 0; i < liste.Count; i++)
@@ -867,8 +831,6 @@ namespace Cloudex
             RemettreAPlusTard(temp, manquants);
         }
 
-        // Paper suffit à faire marcher le serveur : un site de plugins en panne ne l'empêche pas de se créer. Un second
-        // essai, puis tant pis pour cette fois.
         Plugins.Releve ChercherPlugins(Func<string, bool> voulu)
         {
             var r = Plugins.Demander(voulu);
@@ -919,7 +881,6 @@ namespace Cloudex
             if (via.Contains(@"plugins\ViaVersion.jar")) Remarques.Add(Plugins.SansVia(Version));
         }
 
-        // ViaVersion laisse entrer les Minecraft d'aujourd'hui ; l'appli le tient à jour comme sur les autres serveurs.
         void PreparerPvp(string temp)
         {
             Etape("telechargement", "Recherche du serveur PvP…", 0, 0);
@@ -943,15 +904,14 @@ namespace Cloudex
             File.WriteAllText(Path.Combine(temp, "server.properties"),
                 "server-ip=127.0.0.1\nserver-port=" + PortLocal + "\nenable-query=false\nenable-rcon=false\n" +
                 Reglages.Proprietes(Nom, Version), new UTF8Encoding(false));
-            Performances.MarquerSimulation(temp);   // choisie par l'admin : l'appli n'y touche plus
+            Performances.MarquerSimulation(temp);
             if (Bedrock) PoserConfigGeyser(temp);
         }
 
         public static void PoserConfigGeyser(string dossier)
         {
-            // Geyser complète le reste lui-même, et n'écoute jamais sur toutes les adresses (pas de fenêtre
-            // du pare-feu). Premier lancement en RakNet, pour ne pas s'inscrire chez Warden d'ici ;
-            // ReglerGeyser passe ensuite à NetherNet.
+            // Jamais sur toutes les adresses (fenêtre du pare-feu). Premier lancement en RakNet, pour ne pas s'inscrire chez
+            // Warden d'ici.
             string geyser = Path.Combine(dossier, @"plugins\Geyser-Spigot");
             Directory.CreateDirectory(geyser);
             File.WriteAllText(Path.Combine(geyser, "config.yml"),
@@ -971,8 +931,6 @@ namespace Cloudex
             return sb.ToString();
         }
 
-        // Paper crée le monde et les réglages des plugins, puis s'arrête : un serveur qui ne
-        // démarre pas échoue ici, avant d'être enregistré, plutôt que chez un joueur.
         void PremierLancement(string temp, ListeMods mods)
         {
             bool importe = SourceMinecraft != null;
@@ -994,7 +952,7 @@ namespace Cloudex
             };
             var pret = new ManualResetEventSlim();
             var dernieres = new Queue<string>();
-            var reponses = new List<string>();   // ce que dit la console une fois le serveur prêt
+            var reponses = new List<string>();
             bool sansBedrock = false;
             using (var p = new Process { StartInfo = infos })
             {
@@ -1056,8 +1014,6 @@ namespace Cloudex
             "Game ?rule |Unknown dimension|Incorrect argument for command|Unknown or incomplete command|a server operator|Nothing changed|" +
             "That player does not exist|to the whitelist|already whitelisted");
 
-        // Règles de jeu, opérateurs et liste blanche passent par la console, Paper lancé. Ce qui
-        // n'a pas pris (pseudo inconnu chez Mojang, règle absente de cette version) va dans Remarques.
         void AppliquerReglages(StreamWriter entree, List<string> reponses, object verrou)
         {
             var regles = Reglages.Regles(Version);
@@ -1081,8 +1037,7 @@ namespace Cloudex
                 try { entree.WriteLine(c); }
                 catch { }
             }
-            // Les pseudos sont vérifiés chez Mojang, un par un : on attend tant que les réponses
-            // arrivent, et on n'abandonne qu'après 20 s sans nouvelle (5 min au plus en tout).
+            // Paper vérifie les pseudos chez Mojang un par un : on attend tant que les réponses arrivent.
             int recues, avant = -1;
             var calme = DateTime.Now;
             var plafond = DateTime.Now.AddMinutes(5);
@@ -1107,11 +1062,9 @@ namespace Cloudex
                     Remarques.Add(j + " n'est pas dans la liste blanche (pseudo inconnu chez Mojang ?)");
         }
 
-        // Réglages de Geyser, remis à la création, à chaque lancement et quand l'adresse est connue. Vrai si
-        // le fichier a changé. annonce : « ip:port » de la box où jouer en UDP, ou null pour garder celle
-        // déjà écrite. portBedrock : Geyser l'écoute en TCP (signalisation, qui ne peut pas partager le port
-        // de Java) et en UDP (jeu) ; Warden reste en plus (mode hybrid) pour qui a gardé l'ancienne adresse.
-        // reseau : Geyser écoute aussi le réseau de la box, sinon seulement ce PC.
+        // annonce : « ip:port » UDP de la box, null garde celle écrite. portBedrock : signalisation TCP (elle ne peut pas
+        // partager le port de Java) et jeu UDP ; Warden reste (hybrid) pour qui a l'ancienne adresse.
+        // reseau : écoute aussi le réseau de la box, sinon seulement ce PC.
         public static bool ReglerGeyser(string dossier, string annonce, int portBedrock = 0, bool reseau = false)
         {
             string f = Path.Combine(dossier, @"plugins\Geyser-Spigot\config.yml");
@@ -1125,11 +1078,9 @@ namespace Cloudex
             // Depuis Bedrock 26.60, les clients ne parlent plus que NetherNet.
             y.Regler("bedrock/transport", "nethernet");
             y.Regler("bedrock/webrtc-port", "0");   // NetherNet sur le port du jeu
-            // Consoles (Consoles.cs) : sans port de l'emplacement, il faut une signalisation locale (port
-            // de Java + 1) vers laquelle MCXboxBroadcast relaie les joueurs.
+            // Sans port de l'emplacement, les consoles (Consoles.cs) exigent une signalisation locale (port de Java + 1).
             y.Regler("bedrock/signaling/mode", propre || Consoles.Installee(dossier) ? "hybrid" : "nxs");
-            // Sans adresse annoncée, Geyser trouverait par STUN celle de la box, sans savoir si le port
-            // y est ouvert : ainsi, il attend celle que le Worker a jointe pour démarrer NetherNet.
+            // Sans adresse annoncée, Geyser prendrait par STUN celle de la box sans savoir si le port y est ouvert.
             y.Regler("bedrock/signaling/stun-discovery", "false");
             y.Regler("advanced/nxs/stun-discovery", "false");
             if (annonce != null)
@@ -1147,16 +1098,11 @@ namespace Cloudex
         }
     }
 
-    // Réglages de performance d'un serveur Minecraft : Paper tient presque tout sur un seul cœur, et
-    // l'hébergeur joue sur le même PC. Pour mesurer un lag : /spark, déjà dans Paper.
     static class Performances
     {
-        // G1 réglé comme le recommande Paper (« Aikar flags »), sauf G1RSetUpdatingPauseIntervalMillis,
-        // retiré de Java 25, et AlwaysPreTouch, qui prendrait d'avance toute la mémoire du PC.
+        // Flags d'Aikar sans G1RSetUpdatingPauseIntervalMillis (retiré de Java 25) ni AlwaysPreTouch (prendrait toute la RAM).
         // IgnoreUnrecognizedVMOptions : un réglage retiré par un Java futur n'empêche pas le lancement.
-        // UseCompactObjectHeaders : 9 % de mémoire en moins.
-        // Le tas part petit et rend ce qu'il n'utilise plus : 864 Mo au repos au lieu de 2430, aussi vite.
-        // ZGC et Shenandoah montaient à 5 et 6 Go pendant le même travail.
+        // Tas petit au départ et rendu au repos (864 Mo au lieu de 2430) ; ZGC et Shenandoah montent à 5 et 6 Go.
         public const string ArgumentsJava = "-XX:+IgnoreUnrecognizedVMOptions -XX:+UseG1GC -XX:+ParallelRefProcEnabled " +
             "-XX:MaxGCPauseMillis=200 -XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC -XX:G1NewSizePercent=30 " +
             "-XX:G1MaxNewSizePercent=40 -XX:G1HeapRegionSize=8M -XX:G1ReservePercent=20 -XX:G1HeapWastePercent=5 " +
@@ -1164,32 +1110,27 @@ namespace Cloudex
             "-XX:SurvivorRatio=32 -XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1 -XX:+UseCompactObjectHeaders " +
             "-XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30 -XX:G1PeriodicGCInterval=30000";
 
-        // Distance de simulation d'un nouveau serveur, et plafond donné une fois aux serveurs d'avant.
         public const int Simulation = 8;
 
-        // Dans le dossier du serveur (il voyage avec le monde) : la distance de simulation a déjà
-        // été choisie à la création ou ramenée à Simulation ; l'appli n'y touche plus.
+        // Voyage avec le monde : la distance de simulation est déjà choisie ou ramenée, l'appli n'y touche plus.
         public const string Marque = "cloudex-simulation.txt";
 
-        // Projectiles et orbes gardés au plus par tronçon (valeurs de la doc de Paper). Pas les perles de
-        // l'Ender : une chambre de stase en garde beaucoup au même endroit.
+        // Pas les perles de l'Ender : une chambre de stase en garde beaucoup au même endroit.
         static readonly string[][] LimitesEntites =
         {
             new[] { "arrow", "16" }, new[] { "experience_orb", "16" }, new[] { "snowball", "8" },
             new[] { "fireball", "8" }, new[] { "small_fireball", "8" }
         };
 
-        // Objets au sol : 25 min avant de disparaître au lieu de 5. Jamais plus de 32767 : l'âge s'enregistre
-        // sur 16 bits et repartirait en négatif (-32768 = objet éternel). Une valeur plus grande mise à la
-        // main est gardée.
+        // Jamais plus de 32767 : l'âge s'enregistre sur 16 bits (-32768 = objet éternel).
+        // Une valeur plus grande mise à la main est gardée.
         public const int DisparitionObjets = 30000;
 
-        // Écriture automatique du monde par Paper, en ticks (2 min ; 5 min par défaut).
+        // En ticks : 2 min, contre 5 par défaut.
         public const int EcritureMonde = 2400;
 
-        // Tronçons par seconde envoyés à chaque joueur : avec les défauts de Paper (100 et 75), on attend
-        // 7,6 s en arrivant, contre 2,6 s ici. Pas « sans limite » : la connexion d'un hôte en ADSL ou en 4G
-        // sature. Des valeurs mises à la main sont gardées.
+        // Les défauts de Paper (100 et 75) font attendre 7,6 s en arrivant (2,6 s ici). Pas sans limite : une connexion ADSL
+        // ou 4G sature. Des valeurs mises à la main sont gardées.
         static readonly string[][] DebitTroncons =
         {
             new[] { "chunk-loading-basic/player-max-chunk-send-rate", "75", "300" },
@@ -1227,8 +1168,7 @@ namespace Cloudex
                 new UTF8Encoding(false));
         }
 
-        // Objets au sol et activité des villageois et animaux, là où cette version de Paper les range.
-        // Une clé absente (autre version) n'est pas ajoutée.
+        // Une clé absente (autre version de Paper) n'est pas ajoutée.
         static bool ReglerEntites(ConfigYaml y, string disparition, string activation, List<string> faits)
         {
             bool change = false;
@@ -1241,8 +1181,7 @@ namespace Cloudex
                 faits.Add("objets au sol gardés " + (DisparitionObjets / 1200) + " min au lieu de " +
                     (int.TryParse(v, out actuel) && actuel > 0 ? Math.Round(actuel / 1200.0, 1) + " min" : v));
             }
-            // 0 = toujours actifs : au-delà de 32 blocs d'un joueur (défaut de Paper), les fermes
-            // s'arrêtaient. Celles notées en repère restent en plus chargées par le plugin Cloudex.
+            // 0 = toujours actifs : avec le défaut de Paper (32 blocs), les fermes s'arrêtent loin des joueurs.
             foreach (var type in new[] { "villagers", "animals" })
             {
                 string a = y.Valeur(activation + type);
@@ -1256,8 +1195,7 @@ namespace Cloudex
             return change;
         }
 
-        // Avant chaque lancement. Renvoie ce qui a changé, pour le journal. Les options de Paper
-        // n'existent qu'après son premier lancement (config\paper-world-defaults.yml).
+        // Les options de Paper n'existent qu'après son premier lancement (config\paper-world-defaults.yml).
         public static List<string> Regler(string dossier)
         {
             var faits = new List<string>();
@@ -1286,12 +1224,10 @@ namespace Cloudex
                 string avant = File.ReadAllText(f, Encoding.UTF8);
                 var y = new ConfigYaml(avant);
                 foreach (var l in LimitesEntites) y.Regler("chunks/entity-per-chunk-save-limit/" + l[0], l[1]);
-                // Pas plus vite que le chargement des tronçons, en élytre surtout.
                 y.Regler("chunks/prevent-moving-into-unloaded-chunks", "true");
                 y.Regler("environment/optimize-explosions", "true");
-                // Entonnoirs : Paper ne prévient plus les plugins de chaque objet déplacé (gros gain). Seuls
-                // ceux de protection ou de registre en ont besoin : remis dès qu'un plugin qui n'est pas de
-                // Cloudex arrive.
+                // true coupe l'événement de chaque objet déplacé (gros gain), dont les plugins de protection ou de registre ont
+                // besoin : seulement avec les nôtres.
                 y.Regler("hopper/disable-move-event", SeulementNosPlugins(dossier) ? "true" : "false");
                 ReglerEntites(y, "entities/spawning/item-despawn-rate", "entities/activation-range/", faits);
                 string apres = y.Texte();
@@ -1323,8 +1259,7 @@ namespace Cloudex
                 if (ReglerEntites(y, "world-settings/default/item-despawn-rate", "world-settings/default/entity-activation-range/", faits))
                     File.WriteAllText(spigot, y.Texte(), new UTF8Encoding(false));
             }
-            // Écriture du monde toutes les 2 min au lieu de 5 (bukkit.yml, en ticks) : une coupure de courant
-            // ne perd que ça. Une valeur plus courte mise à la main est gardée.
+            // Une valeur plus courte mise à la main est gardée.
             string bukkit = Path.Combine(dossier, "bukkit.yml");
             if (File.Exists(bukkit))
             {
@@ -1345,19 +1280,15 @@ namespace Cloudex
         }
     }
 
-    // Chunky génère d'avance un carré autour de 0, 0, seulement quand personne n'est connecté
-    // (SuivrePreGeneration). Sa tâche (plugins\Chunky\tasks) voyage avec le monde : un autre PC la reprend.
-    // Marque garde la liste des chunks qui existaient avant, pour que la carte du site ne montre pas les
-    // autres.
-    // En deux temps, car un monde neuf prenait 1,3 Go sur les 10 gratuits de Cloudflare : petit carré, puis
-    // le grand quand un joueur arrive à son bord (AuBord). Un monde commencé avant garde le grand, noté dans
-    // sa marque.
+    // Seulement quand personne n'est connecté. La tâche de Chunky et Marque (chunks d'avant, cachés de la carte du site)
+    // voyagent avec le monde. Petit carré d'abord (un monde neuf prenait 1,3 des 10 Go gratuits de Cloudflare), le grand
+    // quand un joueur arrive au bord (AuBord) ; un monde commencé avant garde le grand, noté dans sa marque.
     static class PreGeneration
     {
         public const string Projet = "Chunky";
         public const string Plugin = @"plugins\Chunky.jar";
-        public const int Rayon = 3000;       // carré de 6 000 blocs de côté
-        public const int RayonNeuf = 1500;   // quatre fois moins de terrain
+        public const int Rayon = 3000;
+        public const int RayonNeuf = 1500;
         // Chunky laisse des chunks à moitié faits jusqu'à une dizaine de chunks dehors : au-delà, et par
         // dizaines, c'est un joueur.
         const int Marge = 256, ChunksAuBord = 64;
@@ -1376,7 +1307,6 @@ namespace Cloudex
                 .Any(f => Path.GetFileName(f).StartsWith("chunky", StringComparison.OrdinalIgnoreCase));
         }
 
-        // Version de Paper du server.jar (« 26.2 »), lue dans la liste de paperclip ; null si inconnue.
         public static string VersionPaper(string dossier)
         {
             try
@@ -1395,8 +1325,7 @@ namespace Cloudex
             catch { return null; }
         }
 
-        // Avant chaque lancement : Chunky en anglais (l'appli lit ses messages), sans sa progression
-        // toutes les secondes dans la console, et sans repartir seul au démarrage.
+        // En anglais : l'appli lit les messages de Chunky.
         public static bool Regler(string dossier)
         {
             if (!Installe(dossier)) return false;
@@ -1413,7 +1342,6 @@ namespace Cloudex
             return true;
         }
 
-        // « finie », « en-pause » (tâche de Chunky à reprendre) ou « a-lancer ».
         public static string Etat(string dossier)
         {
             var m = LireMarque(dossier);
@@ -1423,7 +1351,6 @@ namespace Cloudex
             return tache ?? "a-lancer";
         }
 
-        // La tâche de Chunky pour ce carré : « finie », « en-pause », ou null (aucune, ou un autre carré).
         static string EtatTache(string dossier, int voulu)
         {
             string t = Chemin(dossier, Tache);
@@ -1452,7 +1379,6 @@ namespace Cloudex
             return Directory.Exists(neuf) ? neuf : Path.Combine(monde, "region");
         }
 
-        // Le carré de ce monde ; sans marque, celui d'un monde neuf.
         static int RayonDe(Dictionary<string, object> marque)
         {
             int r = marque == null ? 0 : (int)Json.Nombre(marque, "rayon");
@@ -1513,9 +1439,8 @@ namespace Cloudex
             return n >= ChunksAuBord;
         }
 
-        // La liste des chunks qui existent déjà, prise juste avant une tâche. Un agrandissement n'y ajoute
-        // que ce qui est hors du premier carré et de sa marge. Un monde déjà exploré au-delà du petit carré a
-        // le grand tout de suite.
+        // Un agrandissement n'ajoute que ce qui est hors du premier carré et de sa marge. Un monde déjà exploré au-delà du
+        // petit carré a le grand tout de suite.
         public static void Photographier(string dossier)
         {
             var m = LireMarque(dossier);
@@ -1556,8 +1481,7 @@ namespace Cloudex
             Json.Ecrire(Path.Combine(dossier, Marque), m);
         }
 
-        // Motif « region » : une région finie avant la suivante. Avec l'anneau par défaut, chaque arrêt en
-        // laissait des dizaines à moitié faites, renvoyées au cloud à chaque étape.
+        // Motif « region » : l'anneau par défaut laisse à chaque arrêt des dizaines de régions à moitié faites, renvoyées au cloud.
         public static string[] Commandes(string etat, int rayon)
         {
             return etat == "en-pause" ? new[] { "chunky continue" }
@@ -1565,37 +1489,28 @@ namespace Cloudex
         }
     }
 
-    // Démarrage plus rapide de Paper (cache AOT de Java 25) : 11,1 s → 6,0 s jusqu'au « Done ». Fabriqué à
-    // part, serveur arrêté, avec un serveur jetable sur 127.0.0.1 (Entrainer, puis Fabriquer) : pendant un
-    // vrai hébergement, l'enregistrement triplait le lancement et échouait dès que la partie durait. Une
-    // minute environ, une fois par version de Paper ; interrompu, il reprend à l'étape où il en était.
-    // Il reste sur ce PC (app\serveurs\<id>\aot), jamais dans le cloud. Un cache qui ne colle plus est ignoré
-    // par Java. Paper est lancé sans paperclip, sinon le gain tombe de moitié, et seulement une fois sa
-    // version extraite par paperclip (versions\ et libraries\) : le premier lancement d'une version reste
-    // « -jar server.jar ».
+    // Cache AOT de Java 25, fabriqué serveur arrêté avec un serveur jetable : pendant un hébergement, l'enregistrement
+    // triple le lancement et échoue. Reste sur ce PC (app\serveurs\<id>\aot), jamais dans le cloud. Paper est lancé sans
+    // paperclip (sinon le gain tombe de moitié), une fois sa version extraite (versions\, libraries\).
     static class DemarrageRapide
     {
         public class Lancement
         {
-            public string Arguments;       // à la place de « -jar server.jar »
-            public string Configuration;   // enregistrement dont on tire le cache (null : rien à faire)
+            public string Arguments;
+            public string Configuration;   // null : rien à faire
             public string Cache;
             public string Classpath;
-            public string Note;            // pour le journal
+            public string Note;
             public string Cle, DossierAot;
             public Dictionary<string, string> Empreintes;   // jars de versions\ et libraries\ : leur sha256, noté dans server.jar
         }
 
-        // Un enregistrement écrit des centaines d'avertissements (classes non retenues) qui noieraient la
-        // console.
         const string Silence = "-Xlog:aot*=off -Xlog:cds*=off ";
-        // À la fabrication : seulement les erreurs (sur la sortie standard), pour dire au journal ce qui a raté.
         const string ErreursSeules = "-Xlog:aot*=error -Xlog:cds*=error ";
         const int EchecsMax = 2;
         // « 3 » : ni les échecs ni les enregistrements des noms d'avant ne comptent.
         const string FinEchecs = ".echecs3", FinEnregistrement = ".aotconf3";
 
-        // Une liste d'un server.jar : quelques Ko.
         public static string Lire(ZipArchive zip, string nom)
         {
             var e = zip.GetEntry(nom);
@@ -1603,8 +1518,8 @@ namespace Cloudex
             using (var flux = e.Open()) return new UTF8Encoding(false).GetString(Flux.Lire(flux, 1 << 20)).TrimStart('\uFEFF');
         }
 
-        // Le jar extrait par paperclip est-il celui de ce server.jar ? Même nom d'une version de Paper à
-        // l'autre : son sha256 est noté à côté du cache, pour ne pas relire 50 Mo à chaque lancement.
+        // Même nom d'une version de Paper à l'autre : son sha256 est noté à côté du cache, pour ne pas relire 50 Mo à
+        // chaque lancement.
         static bool JarAJour(string chemin, string attendu, string dossierAot)
         {
             var info = new FileInfo(chemin);
@@ -1622,9 +1537,7 @@ namespace Cloudex
             return true;
         }
 
-        // Comment lancer Paper : null pour « -jar server.jar ». « jvm » : réglages qui doivent être les mêmes
-        // à l'enregistrement, à la fabrication du cache et à son usage. Configuration et Cache : à fabriquer
-        // plus tard.
+        // « jvm » : les mêmes à l'enregistrement, à la fabrication du cache et à son usage. null : « -jar server.jar ».
         public static Lancement Preparer(string dossier, string dossierAot, string java, string jvm)
         {
             string jar = Path.Combine(dossier, "server.jar");
@@ -1636,7 +1549,6 @@ namespace Cloudex
                 bibliotheques = Lire(zip, "META-INF/libraries.list");
                 principale = (Lire(zip, "META-INF/main-class") ?? "").Trim();
             }
-            // Pas un paperclip (autre serveur, ou format changé) : lancement habituel.
             if (versions == null || bibliotheques == null || !Regex.IsMatch(principale, @"^[A-Za-z0-9_.$]+$")) return null;
             var chemins = new List<string>();
             var empreintes = new Dictionary<string, string>();
@@ -1662,7 +1574,6 @@ namespace Cloudex
             if (!JarAJour(Path.Combine(dossier, chemins[0].Replace('/', Path.DirectorySeparatorChar)), shaVersion, dossierAot)) return null;
 
             string classpath = string.Join(Path.PathSeparator.ToString(), chemins.Select(c => c.Replace('/', Path.DirectorySeparatorChar)));
-            // Le cache vaut pour ce Paper, ce Java (fichier release et taille de ses modules) et ces réglages.
             string racineJava = Path.GetDirectoryName(Path.GetDirectoryName(java));
             string release = "", modules = "";
             try { release = File.ReadAllText(Path.Combine(racineJava, "release")); }
@@ -1670,7 +1581,6 @@ namespace Cloudex
             try { modules = new FileInfo(Path.Combine(racineJava, "lib", "modules")).Length.ToString(); }
             catch { }
             string cle = Nuage.Sha(versions + "|" + bibliotheques + "|" + principale + "|" + release + "|" + modules + "|" + jvm).Substring(0, 16);
-            // Deux échecs (cache pas fabriqué, ou serveur arrêté avant d'être prêt) : lancement habituel.
             if (Echecs(dossierAot, cle) >= EchecsMax) return null;
             var lancement = new Lancement { Classpath = classpath, Cle = cle, DossierAot = dossierAot, Empreintes = empreintes };
             lancement.Cache = Path.Combine(dossierAot, "paper-" + cle + ".aot");
@@ -1699,7 +1609,6 @@ namespace Cloudex
             catch { }
         }
 
-        // Un essai de fabrication ; « detail » : ce que Java a répondu s'il a échoué.
         static bool Creer(string dossier, string java, string jvm, Lancement l, string partiel, string options, CancellationToken annul, out string detail)
         {
             detail = "";
@@ -1743,7 +1652,6 @@ namespace Cloudex
             catch { }
         }
 
-        // Attend « fini » (secondes au plus). Trop long ou annulé : le processus est arrêté.
         public static bool Attendre(Process p, Func<bool> fini, int secondes, CancellationToken annul)
         {
             var limite = DateTime.UtcNow.AddSeconds(secondes);
@@ -1760,7 +1668,6 @@ namespace Cloudex
 
         public static void Copier(string de, string vers)
         {
-            // Partagé : la synchro peut remplacer le fichier pendant ce temps.
             using (var e = new FileStream(de, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             using (var s = File.Create(vers)) e.CopyTo(s);
             File.SetLastWriteTimeUtc(vers, File.GetLastWriteTimeUtc(de));
@@ -1769,8 +1676,7 @@ namespace Cloudex
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         public static extern bool CreateHardLink(string lien, string fichier, IntPtr securite);
 
-        // Les jars de Paper sans les recopier (lien physique) ; ailleurs que sur NTFS, une copie. Java
-        // compare leur taille et leur date à celles de l'enregistrement : la copie garde la date.
+        // Lien physique (copie hors NTFS). Java compare taille et date des jars à l'enregistrement : la copie garde la date.
         public static void Lier(string de, string vers)
         {
             Directory.CreateDirectory(vers);
@@ -1786,9 +1692,8 @@ namespace Cloudex
             if (!lie) Copier(de, vers);
         }
 
-        // Le serveur jetable : les jars du vrai, réglages par défaut. Seule la configuration de Geyser est
-        // reprise, sans rien qui l'identifie : ni clé Floodgate, ni inscription chez Warden, ni extensions.
-        // bStats coupé.
+        // De Geyser, seule la configuration est reprise, sans rien qui l'identifie (ni clé Floodgate, ni inscription Warden,
+        // ni extensions) ; bStats coupé.
         public static void MonterEssai(string dossier, string essai, string vrais = null)
         {
             if (Directory.Exists(essai)) Directory.Delete(essai, true);
@@ -1870,7 +1775,6 @@ namespace Cloudex
             File.WriteAllText(f, y.Texte(), new UTF8Encoding(false));
         }
 
-        // Un tour du serveur jetable : lancé, prêt, arrêté. « detail » : ce qui a raté.
         static bool Tour(string essai, string java, string arguments, CancellationToken annul, out string detail)
         {
             detail = "";
@@ -1904,7 +1808,6 @@ namespace Cloudex
             }
         }
 
-        // Le serveur jetable, vérifié. Renvoie pourquoi il n'est pas monté (null : il l'est).
         static string MonterVerifie(string dossier, string essai, Lancement l, string plugins)
         {
             MonterEssai(dossier, essai, plugins);
@@ -1920,15 +1823,13 @@ namespace Cloudex
             throw new InvalidDataException(faux + " n'est pas celui de Paper");
         }
 
-        // Comme paperclip : les jars pris sont ceux que ce server.jar annonce. Rend le premier qui ne l'est pas.
         public static string JarFaux(string dossier, Lancement l)
         {
             return l.Empreintes.Where(e => !string.Equals(Nuage.HacherFichier(Path.Combine(dossier, e.Key.Replace('/', Path.DirectorySeparatorChar))), e.Value, StringComparison.OrdinalIgnoreCase))
                 .Select(e => e.Key).FirstOrDefault();
         }
 
-        // Démarre une fois le serveur jetable avec le cache. « on » : Java refuse de partir si le cache ne va pas, au lieu de s'en passer.
-        // Renvoie ce qui a raté (null : il a démarré).
+        // « on » : Java refuse de partir si le cache ne va pas, au lieu de s'en passer.
         public static string Essayer(string dossier, string java, string jvm, Lancement l, CancellationToken annul, string plugins)
         {
             string essai = Path.Combine(l.DossierAot, "essai"), detail;
@@ -1942,7 +1843,7 @@ namespace Cloudex
             return PasFabrique(l, detail);
         }
 
-        // Java relit tout le cache et dit s'il est entier : abîmé (courant coupé), il le ferait planter en plein lancement.
+        // Un cache abîmé (courant coupé) ferait planter Java en plein lancement.
         public static bool CacheSain(string dossier, string java, string jvm, Lancement l)
         {
             using (var p = Process.Start(new ProcessStartInfo(java, jvm + " -XX:AOTMode=on -XX:+VerifySharedSpaces " + l.Arguments + " --version") { WorkingDirectory = dossier, UseShellExecute = false, CreateNoWindow = true }))
@@ -1952,15 +1853,12 @@ namespace Cloudex
             }
         }
 
-        // Enregistre ce que Paper charge, avec un serveur jetable (voir en haut). Rien si c'est déjà fait.
-        // Renvoie ce qui a raté (null : l'enregistrement est là). Annulé : OperationCanceledException.
         // plugins : ceux du serveur, quand « dossier » n'a que Paper (ProchainPaper).
         public static string Entrainer(string dossier, string java, string jvm, Lancement l, CancellationToken annul, string plugins = null)
         {
             if (File.Exists(l.Configuration)) return null;
             string essai = Path.Combine(l.DossierAot, "essai"), monte = Path.Combine(essai, "monte.txt"), detail;
             string partiel = l.Configuration + ".partiel";
-            // Un enregistrement d'avant (120 Mo) ne servira plus.
             foreach (var f in Directory.GetFiles(l.DossierAot, "paper-*.aotconf*"))
                 try { File.Delete(f); } catch { }
             string commun = jvm + " -Dterminal.jline=false -Dterminal.ansi=false ";
@@ -1993,8 +1891,6 @@ namespace Cloudex
                 (Echecs(l.DossierAot, l.Cle) >= EchecsMax ? " : plus d'essai pour cette version de Paper" : " : nouvel essai plus tard");
         }
 
-        // Tire le cache de l'enregistrement, en tâche de fond et sans passer devant le reste du PC.
-        // Renvoie ce qu'il faut dire au journal (null : rien à faire).
         public static string Fabriquer(string dossier, string java, string jvm, Lancement l, CancellationToken annul)
         {
             var conf = new FileInfo(l.Configuration);
@@ -2006,8 +1902,7 @@ namespace Cloudex
             if (conf.Length < (1 << 20)) detail = "enregistrement incomplet";
             else
             {
-                // Si la table de types déborde quand même, sans la liaison d'avance des classes elle n'y va
-                // pas, mais c'est plus lent.
+                // Second essai : la table de types déborde parfois avec la liaison d'avance des classes. Sans elle, c'est plus lent.
                 reussi = Creer(dossier, java, jvm, l, partiel, "", annul, out detail)
                     || Creer(dossier, java, jvm, l, partiel, "-XX:-AOTClassLinking ", annul, out detail);
             }
@@ -2032,20 +1927,18 @@ namespace Cloudex
         }
     }
 
-    // Le premier lancement d'un nouveau build de Paper se fait sans cache (DemarrageRapide), bien plus lentement. Il est donc préparé à
-    // part (aot\prochain) quand l'appli ne fait rien : extrait, son cache fait, démarré une fois avec. Le build d'ici sert en
-    // attendant, jamais plus de HeuresAttente après la sortie de celui qui lui manque : il corrige des failles.
+    // Un nouveau build est préparé à part (aot\prochain) pendant que l'appli ne fait rien ; celui d'ici sert en
+    // attendant, jamais plus de HeuresAttente après la sortie du suivant : il corrige des failles.
     static class ProchainPaper
     {
         const int HeuresAttente = 24;
-        const long PlaceLibre = 3L << 30;   // la préparation ne prend jamais les derniers Go du PC
-        static readonly object verrou = new object();   // la préparation et la pose touchent aux mêmes fichiers
+        const long PlaceLibre = 3L << 30;
+        static readonly object verrou = new object();
 
         static string Serveur(string dossierAot) { return Path.Combine(dossierAot, "prochain", "serveur"); }
         static string Aot(string dossierAot) { return Path.Combine(dossierAot, "prochain", "aot"); }
         static string Essaye(string dossierAot) { return Path.Combine(Aot(dossierAot), "essaye.txt"); }
 
-        // A démarré à l'essai, avec ces réglages de Java.
         static bool Pret(DemarrageRapide.Lancement l, string dossierAot)
         {
             string f = Essaye(dossierAot);
@@ -2065,8 +1958,7 @@ namespace Cloudex
             if (Directory.Exists(d)) Directory.Delete(d, true);
         }
 
-        // En tâche de fond ; rend ce qu'il faut dire au journal. Coupé, il reprend à l'étape où il en était. occupe : un nouveau
-        // build est là, le cache de celui d'ici ne vaut plus la peine.
+        // occupe : un nouveau build est là, le cache de celui d'ici ne vaut plus la peine.
         public static string Preparer(string dossier, string dossierAot, string java, string jvm, CancellationToken annul, out bool occupe)
         {
             occupe = false;
@@ -2077,7 +1969,6 @@ namespace Cloudex
                 var paper = suivi ? Paper.MiseAJour(dossier) : null;
                 if (paper == null)
                 {
-                    // Plus suivi, retiré par PaperMC, ou déjà en service ici.
                     if (pret != "" && (!suivi || Paper.Convient(dossier, pret) == false
                         || (pret == Paper.Empreinte(dossier) && DemarrageRapide.Preparer(dossier, dossierAot, java, jvm) != null))) Effacer(dossierAot);
                     else occupe = deja && Avance(dossier, dossierAot);
@@ -2106,7 +1997,7 @@ namespace Cloudex
                 {
                     ExtrairePaper(dossier, serveur, java, annul);
                     l = DemarrageRapide.Preparer(serveur, aot, java, jvm);
-                    if (l == null) return null;   // pas extrait, ou abandonné
+                    if (l == null) return null;
                 }
                 occupe = true;
                 Program.JournalFichier("[Appli] " + paper.Nom + " : démarrage rapide préparé avant de le mettre.");
@@ -2124,7 +2015,6 @@ namespace Cloudex
                 rate = DemarrageRapide.Essayer(serveur, java, jvm, l, annul, plugins);
                 if (rate != null) return rate;
                 File.WriteAllLines(Essaye(dossierAot), new[] { l.Cle, Paper.Empreinte(dossier) });
-                // Le cache du build d'ici ne servira plus, ni son serveur jetable s'il a été coupé : un seul à la fois sur le disque.
                 try
                 {
                     foreach (var f in Directory.GetFiles(dossierAot, "paper-*.aot")) File.Delete(f);
@@ -2136,8 +2026,7 @@ namespace Cloudex
             }
         }
 
-        // Paperclip seul, sans lancer le serveur. Ce que ce PC a déjà est repris : le jar de Mojang et les bibliothèques, presque toutes
-        // les mêmes d'un build à l'autre. Seulement à la bonne empreinte : paperclip récrirait les autres, qui sont aussi celles du serveur.
+        // Bibliothèques reprises à la bonne empreinte seulement : paperclip récrirait les autres, qui sont aussi celles du serveur.
         static void ExtrairePaper(string dossier, string serveur, string java, CancellationToken annul)
         {
             string cache = Path.Combine(serveur, "cache"), liste;
@@ -2160,8 +2049,8 @@ namespace Cloudex
             Directory.Delete(cache, true);
         }
 
-        // Au lancement : met le build préparé, s'il est prêt et entier, et rend son nom. Le cache retient la date des jars : ils sont repris
-        // tels quels, pas réextraits. server.jar en dernier : coupé avant, paperclip réextrait l'ancien.
+        // Les jars sont repris tels quels (le cache retient leur date), server.jar en dernier : coupé avant, paperclip
+        // réextrait l'ancien.
         public static string Poser(string dossier, string dossierAot, string java, string jvm)
         {
             if (!Monitor.TryEnter(verrou)) return null;
@@ -2201,7 +2090,6 @@ namespace Cloudex
             finally { Monitor.Exit(verrou); }
         }
 
-        // Garder encore le build de ce serveur ? Seulement s'il a son cache, et si le suivant vient de sortir.
         public static bool Attendre(string dossier, string dossierAot, string java, string jvm)
         {
             double heures = Paper.HeuresDeRetard(dossier);
@@ -2211,14 +2099,13 @@ namespace Cloudex
         }
     }
 
-    // Les plugins de tous les serveurs, avec l'empreinte donnée par leur site. ViaBackwards : Geyser en a
-    // besoin quand il vise une version de Java plus récente que Paper.
+    // ViaBackwards : Geyser en a besoin quand il vise une version de Java plus récente que Paper.
     static class Plugins
     {
         public class AFaire
         {
             public string Nom, Url, Sha256, Fichier;
-            public List<string> VersionsPaper;   // versions de Paper annoncées par Hangar (null : pas vérifié)
+            public List<string> VersionsPaper;   // null : pas vérifié
         }
 
         static readonly string[][] Geyser = { new[] { "geyser", "Geyser-Spigot.jar" }, new[] { "floodgate", "floodgate-spigot.jar" } };
@@ -2246,17 +2133,13 @@ namespace Cloudex
                 + " ; ça se réglera tout seul à un prochain hébergement, dès qu'il sera mis à jour";
         }
 
-        // Dans le dossier plugins d'un serveur : l'appli n'y met plus à jour aucun plugin.
         public const string Garder = "NE-PAS-METTRE-A-JOUR.txt";
 
-        // Gardées 50 min, pour ne pas réinterroger GeyserMC et Hangar à chaque fois : moins que l'heure entre
-        // deux vérifications, que chacune relise.
+        // 50 min : moins que l'heure entre deux vérifications, pour que chacune relise.
         static Releve enCache;
         static DateTime cacheDu;
         static readonly object verrouCache = new object();
 
-        // memeVieux, au lancement : le réseau seulement si l'appli n'a encore rien vérifié. Un site muet est redemandé au
-        // bout de 9 min.
         public static Releve DerniersEnCache(bool memeVieux = false)
         {
             lock (verrouCache)
@@ -2264,8 +2147,6 @@ namespace Cloudex
             return Derniers(memeVieux ? SecondesSitesAuLancement : SecondesSites);
         }
 
-        // Plugins installés en retard. « empreinte » donne le sha256 d'un fichier du serveur, ou null s'il
-        // n'y est pas. Rien quand le serveur garde ses versions (Garder).
         public static List<AFaire> EnRetard(Func<string, string> empreinte, List<AFaire> derniers)
         {
             var liste = new List<AFaire>();
@@ -2278,12 +2159,10 @@ namespace Cloudex
             return liste;
         }
 
-        // Ce que les sites ont répondu. Muets : les plugins dont on ne sait rien cette fois, leur site ne répondant pas.
         public class Releve : List<AFaire>
         {
             public readonly List<string> Muets = new List<string>();
             public bool SansGeyser { get { return this.Count(DeBedrock) < Geyser.Length; } }
-            // Vérifiés à l'instant, sans ceux repris du relevé d'avant.
             public List<AFaire> Frais { get { return this.Where(p => !Muets.Contains(p.Fichier)).ToList(); } }
         }
 
@@ -2302,15 +2181,12 @@ namespace Cloudex
             return liste;
         }
 
-        // Tous les sites à la fois, et chacun pour soi : celui qui est en panne ne prive que de ses plugins, et l'attente
-        // ne dépasse pas « secondes ». voulu : les fichiers dont on a besoin, les autres sites ne sont pas interrogés.
         public static Releve Demander(Func<string, bool> voulu, int secondes = SecondesSites, Action aussi = null)
         {
             var sources = new List<KeyValuePair<string, Func<AFaire>>>();
             foreach (var g in Geyser) { var p = g; sources.Add(new KeyValuePair<string, Func<AFaire>>(@"plugins\" + p[1], () => ChezGeyser(p))); }
             // Chunky (PreGeneration) : installé d'office par MettreAJour, les autres seulement mis à jour.
             foreach (var v in Via.Concat(new[] { PreGeneration.Projet })) { var p = v; sources.Add(new KeyValuePair<string, Func<AFaire>>(@"plugins\" + p + ".jar", () => ChezHangar(p))); }
-            // Extension des consoles (Consoles.cs), mise à jour seulement là où elle est installée.
             sources.Add(new KeyValuePair<string, Func<AFaire>>(Consoles.Fichier, Consoles.Derniere));
             sources.RemoveAll(s => !voulu(s.Key));
 
@@ -2360,8 +2236,8 @@ namespace Cloudex
             };
         }
 
-        // Dans plugins\, voyage avec le monde : les ViaVersion et ViaBackwards qui n'ont pas pu être pris à la création, un par
-        // ligne. MettreAJour les ajoute. Geyser et Floodgate passent par le registre (ReglerBedrock).
+        // Voyage avec le monde : un par ligne, les ViaVersion et ViaBackwards pas pris à la création (Geyser et Floodgate :
+        // au registre, ReglerBedrock).
         public const string AAjouter = "cloudex-a-ajouter.txt";
 
         public static void NoterAAjouter(string dossier, IEnumerable<string> fichiers)
@@ -2380,8 +2256,7 @@ namespace Cloudex
             return Via.Select(v => v + ".jar").Where(v => noms.Contains(v)).Select(v => @"plugins\" + v).ToList();
         }
 
-        // Versions de Paper qu'une version de plugin sur Hangar dit prendre en charge, null si elle
-        // n'en dit rien. DeserializeObject rend les tableaux en object[], jamais en ArrayList.
+        // DeserializeObject rend les tableaux en object[], jamais en ArrayList.
         public static List<string> VersionsPaper(Dictionary<string, object> version)
         {
             var plateformes = Json.Dico(version, "platformDependencies");
@@ -2390,8 +2265,6 @@ namespace Cloudex
             return Val.Liste(paper).Select(x => Convert.ToString(x)).ToList();
         }
 
-        // Serveur aux plugins de Cloudex (Geyser ou ViaVersion), qui ne garde pas ses versions : ni
-        // « test » (Paper seul) ni un serveur marqué Garder.
         public static bool AMettreAJour(string dossier)
         {
             string plugins = Path.Combine(dossier, "plugins");
@@ -2401,8 +2274,6 @@ namespace Cloudex
             return connus.Any(n => File.Exists(Path.Combine(plugins, n)));
         }
 
-        // Nouvelles versions téléchargées d'avance dans app\cache\plugins (une par empreinte), dès qu'elles
-        // sortent : GeyserMC et Hangar sont parfois très lents, et le démarrage ne les attend plus.
         static readonly object verrouPrecharge = new object();
 
         public static string EnReserve(AFaire p)
@@ -2410,8 +2281,6 @@ namespace Cloudex
             return Path.Combine(p.Fichier == "server.jar" ? Paper.Reserve : Path.Combine(Chemins.Cache, "plugins"), p.Sha256.ToLowerInvariant() + ".jar");
         }
 
-        // Télécharge dans la réserve les versions données qui n'y sont pas encore, et retire celles
-        // qui ne sont plus les dernières. Un seul préchargement à la fois. Rend les noms de ce qui n'a pas pu être pris.
         public static List<string> Precharger(IEnumerable<AFaire> aPrendre, Releve derniers)
         {
             var rates = new List<string>();
@@ -2443,8 +2312,8 @@ namespace Cloudex
             return rates;
         }
 
-        // Copie depuis la réserve, sinon false. Sans le verrou du préchargement, qui peut être en plein
-        // téléchargement : une copie ratée laisse ce plugin pour plus tard, sans .tmp dans le monde.
+        // Sans le verrou du préchargement, qui peut être en plein téléchargement : une copie ratée attend, sans .tmp dans
+        // le monde.
         static bool DepuisReserve(AFaire p, string chemin)
         {
             if (string.IsNullOrEmpty(p.Sha256)) return false;
@@ -2471,7 +2340,6 @@ namespace Cloudex
             }
         }
 
-        // Les deux plugins qui laissent entrer les joueurs Bedrock : l'un ne va pas sans l'autre.
         public static bool DeBedrock(string fichier) { return Geyser.Any(g => fichier == @"plugins\" + g[1]); }
         public static bool DeBedrock(AFaire p) { return DeBedrock(p.Fichier); }
         public static bool DeVia(string fichier) { return Via.Any(v => fichier == @"plugins\" + v + ".jar"); }
@@ -2483,8 +2351,7 @@ namespace Cloudex
             return la.Count > 0;
         }
 
-        // Bedrock au choix (InfosServeur.Bedrock), avant de lancer le serveur. Retirés, leurs réglages et leurs clés restent :
-        // les joueurs Bedrock retrouvent tout si on les remet. Pas encore téléchargés : au prochain démarrage (« plusTard »).
+        // Retirés, leurs réglages et leurs clés restent : les joueurs Bedrock retrouvent tout si on les remet.
         public static List<string> ReglerBedrock(string dossier, bool? voulu, List<AFaire> plusTard)
         {
             var faits = new List<string>();
@@ -2512,9 +2379,7 @@ namespace Cloudex
             return faits;
         }
 
-        // Remet les plugins à leur dernière version avant de lancer : Geyser doit suivre chaque version de Bedrock, et ViaVersion la version de
-        // Java que vise Geyser. Seulement ce qui est déjà dans la réserve ; le reste (« plusTard ») est téléchargé pendant la partie. Renvoie
-        // les plugins remplacés. dossierAot et jvm : ceux de DemarrageRapide, pour un nouveau Paper.
+        // Seulement ce qui est déjà dans la réserve : le lancement n'attend pas, le reste (plusTard) vient pendant la partie.
         public static List<string> MettreAJour(string dossier, List<AFaire> plusTard, string dossierAot = null, string jvm = null)
         {
             var faits = new List<string>();
@@ -2540,8 +2405,6 @@ namespace Cloudex
                 attendus.Remove(f);
             }
             NoterAAjouter(dossier, attendus);
-            // Chunky, pour pré-générer le monde : ajouté aux serveurs qui ont les plugins de Cloudex, si
-            // Hangar le dit fait pour leur version de Paper.
             var chunky = derniers.FirstOrDefault(p => p.Fichier == PreGeneration.Plugin);
             if (chunky != null && !PreGeneration.Installe(dossier) && chunky.VersionsPaper != null
                 && chunky.VersionsPaper.Contains(PreGeneration.VersionPaper(dossier) ?? ""))
@@ -2549,8 +2412,6 @@ namespace Cloudex
                 if (DepuisReserve(chunky, Path.Combine(dossier, chunky.Fichier))) faits.Add(chunky.Nom + " (pré-génération du monde)");
                 else plusTard.Add(chunky);
             }
-            // Paper lui-même : dernier build stable de sa version (failles de plantage corrigées).
-            // Fill (PaperMC) injoignable : le serveur part avec son Paper, les plugins restent à jour.
             try
             {
                 var paper = Paper.MiseAJour(dossier);
@@ -2560,7 +2421,7 @@ namespace Cloudex
                     if (pret != null)
                     {
                         faits.Add(pret);
-                        paper = Paper.MiseAJour(dossier);   // un build encore plus neuf ?
+                        paper = Paper.MiseAJour(dossier);
                     }
                 }
                 if (paper != null && dossierAot != null && File.Exists(EnReserve(paper)) && ProchainPaper.Attendre(dossier, dossierAot, Chemins.Java, jvm))
@@ -2576,14 +2437,11 @@ namespace Cloudex
         }
     }
 
-    // Plugin Paper maison (app/src/plugin). Il voyage dans l'exe et part dans plugins\ avant chaque
-    // lancement. Le code du serveur lui arrive par Variables, jamais écrit dans le monde, qui voyage chez
-    // chacun.
+    // Le code du serveur arrive au plugin par Variables, jamais écrit dans le monde, qui voyage chez chacun.
     static class PluginCloudex
     {
         public const string Fichier = @"plugins\Cloudex.jar";
 
-        // Met le plugin de cette version de l'appli dans le serveur. true : fichier posé ou remplacé.
         // toujours : même sur un serveur que l'appli ne tient pas à jour (connexion directe : la garde).
         public static bool Installer(string dossier, bool toujours = false)
         {
@@ -2607,11 +2465,10 @@ namespace Cloudex
                 Directory.CreateDirectory(Path.GetDirectoryName(f));
                 File.WriteAllText(f, s.Code);
             }
-            catch (IOException) { }                   // la garde garde le code du lancement
+            catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
 
-        // Ce que le plugin lit au démarrage (variables d'environnement de Java).
         public static void Variables(ProcessStartInfo infos, InfosServeur s, string jeton = null)
         {
             if (s == null || string.IsNullOrEmpty(s.Code) || string.IsNullOrEmpty(Connexion.Url)) return;
@@ -2623,15 +2480,14 @@ namespace Cloudex
             infos.EnvironmentVariables["CLOUDEX_SERVEUR"] = s.Id;
             infos.EnvironmentVariables["CLOUDEX_NOM"] = s.Nom ?? s.Id;
             string adresse = Json.Texte(s.Adresses, "java");
-            if (!string.IsNullOrEmpty(adresse)) infos.EnvironmentVariables["CLOUDEX_ADRESSE"] = adresse;   // serveur PvP : affichée en jeu
+            if (!string.IsNullOrEmpty(adresse)) infos.EnvironmentVariables["CLOUDEX_ADRESSE"] = adresse;
             string site = Instance.PageSite(s.Id);
             if (site != null) infos.EnvironmentVariables["CLOUDEX_SITE"] = site;
         }
     }
 
-    // Quelques clés du config.yml de Geyser, sans bibliothèque YAML : clés imbriquées par l'indentation (2
-    // espaces depuis la config v10, 4 avant), listes en « - x » ou « [x, y] ». Geyser réécrit le fichier à sa
-    // façon : seules les valeurs comptent. Chemins de clés en « a/b/c ».
+    // Sans bibliothèque YAML. Retrait de 2 espaces depuis la config v10 de Geyser, 4 avant. Geyser réécrit le fichier à
+    // sa façon : seules les valeurs comptent.
     class ConfigYaml
     {
         readonly List<string> lignes;
@@ -2661,7 +2517,6 @@ namespace Cloudex
                 Ecrire(chemin, "[" + string.Join(", ", valeurs.Select(v => "\"" + v + "\"")) + "]");
         }
 
-        // Valeur d'une clé, sans guillemets ; null si la clé manque.
         public string Valeur(string chemin)
         {
             int i = Trouver(chemin);
@@ -2685,7 +2540,6 @@ namespace Cloudex
             return l;
         }
 
-        // Chaque valeur de « modele », là où elle est différente. Pas les listes. Vrai si quelque chose a changé.
         public bool Reprendre(ConfigYaml modele)
         {
             bool change = false;
@@ -2724,7 +2578,6 @@ namespace Cloudex
             return i;
         }
 
-        // Ligne de la clé, ou -1.
         int Trouver(string chemin)
         {
             var pile = new List<KeyValuePair<int, string>>();
@@ -2740,8 +2593,6 @@ namespace Cloudex
             return -1;
         }
 
-        // Fin (exclue) de ce qui dépend de la clé de la ligne i : les lignes plus en retrait,
-        // et les éléments de liste au même retrait.
         int FinBloc(int i)
         {
             int r = Retrait(lignes[i]), fin = i + 1;
@@ -2765,7 +2616,6 @@ namespace Cloudex
                 lignes[i] = m.Groups[1].Value + m.Groups[2].Value + ": " + valeur;
                 return;
             }
-            // Clé absente : sous son plus proche parent présent, à la fin de son bloc.
             var parties = chemin.Split('/');
             int k = parties.Length - 1, parent = -1;
             for (; k > 0; k--)

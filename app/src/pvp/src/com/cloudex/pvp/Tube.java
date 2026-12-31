@@ -4,16 +4,15 @@ import com.cloudex.pvp.Chantier.B;
 import java.util.HashMap;
 import java.util.Map;
 
-// Un long corps rond qui passe par des points donnés (dragon, baleine).
 final class Tube {
     // Couleur selon le côté, la hauteur, la distance depuis le début et le rayon.
     interface Peau { B en(double s, double u, double l, double r); }
     interface Rayon { double en(double t); }
 
     final Chantier c;
-    final double[][] fil;      // un point tous les demi-blocs environ
-    final double[] long_;      // distance depuis le début
-    Rayon rayon = t -> 1;      // t : de 0 à 1 le long du corps
+    final double[][] fil;
+    final double[] long_;
+    Rayon rayon = t -> 1;
 
     Tube(Chantier c, double[]... p) {
         this.c = c;
@@ -40,7 +39,6 @@ final class Tube {
 
     private record Case(double d, int i) { }
 
-    // Chaque bloc prend la couleur du point du fil le plus proche. Rend le repère de chaque point.
     Sculpture[] construire(Peau peau) {
         Map<Long, Case> cases = new HashMap<>();
         for (int i = 0; i < fil.length; i++) {

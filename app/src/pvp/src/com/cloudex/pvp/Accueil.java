@@ -14,7 +14,6 @@ import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
-// Le lobby : où l'on arrive, ce qu'on a en main, les classements.
 final class Accueil {
     final Pvp pvp;
     final Map<UUID, Map<Integer, Consumer<Player>>> actions = new HashMap<>();
@@ -63,7 +62,6 @@ final class Accueil {
             j.updateInventory();
             return;
         }
-        // Dans un groupe, le chef choisit pour tous.
         if (g == null || pvp.groupes.chef(j)) objet(j, a, 0, Material.COMPASS, 0, "§b§lJouer", x -> pvp.menus.jouer(x));
         objet(j, a, 3, Material.BLAZE_POWDER, 0, "§c§lDéfier", x -> pvp.menus.joueurs(x, "§8Défier", y -> pvp.libre(y) && (pvp.groupes.de(y) == null || pvp.groupes.de(y) != pvp.groupes.de(x)), "§aClic : choisir le mode", (p, y) -> pvp.menus.defi(p, y)));
         objet(j, a, 4, Material.CAKE, 0, "§d§lGroupe", x -> pvp.menus.groupe(x));
@@ -80,14 +78,13 @@ final class Accueil {
         j.updateInventory();
     }
 
-    // Gris tant qu'on n'est pas prêt, vert ensuite ; un second clic annule. Sans éclat : il le rendrait violet.
+    // Sans éclat d'enchantement : il rendrait l'objet violet.
     void objetPret(Player j, Map<Integer, Consumer<Player>> a, int s) {
         boolean pret = pvp.attente.pret(j);
         objet(j, a, s, Material.INK_SACK, pret ? 10 : 8, pret ? "§a§lPrêt §7· clic pour annuler" : "§e§lMettre prêt", pvp.attente::basculerPret);
     }
 
-    // Emmène dans une salle d'attente, « Prêt » en main, ou ramène au lobby (null). Un clic déjà parti vers
-    // l'objet d'avant n'agit pas sur le nouveau.
+    // Un clic déjà parti vers l'objet d'avant ne doit pas agir sur le nouveau.
     void placer(Player j, Salle s) {
         pvp.parkour.oublier(j.getUniqueId());
         j.setFallDistance(0);
@@ -105,8 +102,7 @@ final class Accueil {
     }
 
     void clic(Player j) {
-        // Un même clic arrive parfois deux fois (sur un bloc, puis dans l'air), et un bouton tenu, tous les
-        // 4 tics : une fois suffit. Tenu depuis le combat (épée levée), il ne déclenche rien.
+        // Un même clic arrive parfois deux fois (sur un bloc, puis dans l'air), et un bouton tenu, tous les 4 tics.
         long ici = System.currentTimeMillis();
         Long avant = clics.put(j.getUniqueId(), ici);
         if (avant != null && ici - avant < 300) return;
@@ -116,8 +112,6 @@ final class Accueil {
     }
 
     void oublier(UUID u) { actions.remove(u); clics.remove(u); }
-
-    // ---------- classements ----------
 
     void classements() {
         for (ArmorStand s : textes) s.remove();
@@ -129,7 +123,6 @@ final class Accueil {
         List<String> t = new ArrayList<>(List.of("§b§lVICTOIRES"));
         for (int i = 0; i < 5; i++) t.add(ligne(i, i < v.size() && v.get(i).total(x -> x.victoires) > 0 ? v.get(i).nom : null, i < v.size() ? v.get(i).total(x -> x.victoires) + "" : ""));
         texte(Lobby.classement(0), t);
-        // Le meilleur de chaque mode classé : seuls ceux qui ont une file donnent de l'ELO.
         t = new ArrayList<>(List.of("§b§lMEILLEUR ELO PAR MODE"));
         for (Mode m : Mode.TOUS) if (!m.partie()) t.add("§b" + m.nom + " " + l.stream().filter(f -> elo(f, m) >= 0).max(java.util.Comparator.comparingInt(f -> elo(f, m))).map(f -> "§7· §f" + f.nom + " §e" + elo(f, m)).orElse("§7-"));
         texte(Lobby.classement(1), t, 4.9 / (t.size() - 1));
@@ -138,7 +131,6 @@ final class Accueil {
         for (Salle a : pvp.salles.values()) if (a.prete) enseignes(a);
     }
 
-    // Dans une salle d'attente : le nom du jeu, et les meilleurs temps de son parkour.
     void enseignes(Salle a) {
         texte(a.nom(pvp.monde), List.of("§f§l" + a.mode.nom.toUpperCase(), "§7" + a.mode.resume));
         List<String> r = temps(pvp.fiches.values().stream().filter(Fiche::nommee).toList(), a.parcours, 3);
@@ -146,10 +138,8 @@ final class Accueil {
         texte(a.enseigne(pvp.monde).add(0, r.size() * .3, 0), r);
     }
 
-    // Son ELO dans ce mode ; -1 : aucun combat classé.
     static int elo(Fiche f, Mode m) { Fiche.Bilan b = f.modes.get(m.id); return b == null || b.classes == 0 ? -1 : b.elo; }
 
-    // Les meilleurs temps d'un parkour.
     static List<String> temps(List<Fiche> tous, Parcours p, int n) {
         List<Fiche> l = tous.stream().filter(f -> f.record(p) > 0).sorted(java.util.Comparator.comparingLong(f -> f.record(p))).toList();
         List<String> t = new ArrayList<>(List.of("§b§lPARKOUR"));

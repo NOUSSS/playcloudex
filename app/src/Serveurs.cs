@@ -1,8 +1,3 @@
-// Plusieurs serveurs dans la même appli :
-// - InfosServeur / MesServeurs : ceux que ce PC connaît, un par code entré (app\serveurs.json) ;
-// - ServeurLocal : où vivent leurs fichiers sur ce PC ;
-// - Migration : passage de l'ancien rangement (un seul serveur, clé partagée) à celui-ci.
-
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -14,21 +9,18 @@ namespace Cloudex
     {
         public string Id, Nom, Code;
         public Dictionary<string, object> Adresses = new Dictionary<string, object>();
-        // Il a une adresse : celui qui héberge y reçoit les joueurs chez lui (Direct.cs). Sinon, il n'est
-        // joignable que depuis le PC qui héberge. Clé « relais » de serveurs.json, son nom d'origine.
+        // Clé « relais » de serveurs.json, son nom d'origine.
         public bool Joignable;
-        public string Jeu;    // « palworld » (Palworld.cs) ; sinon Minecraft
-        // Palworld : identifiant du monde (le même sur tous les PC) et mot de passe que les joueurs tapent en
-        // entrant.
+        public string Jeu;
         public string Monde, MotDePasse;
-        // Joueurs Bedrock, choisi sur le site : faux retire Geyser et Floodgate au démarrage, vrai les met, null laisse comme c'est.
+        // null : laisser comme c'est.
         public bool? Bedrock;
-        // Retours en arrière : 0, désactivés ; sinon les jours de versions que le cloud garde (1 : les dernières heures). null : cloud d'avant.
+        // 0 : désactivés ; sinon les jours de versions gardés. null : cloud d'avant.
         public int? Retours;
-        public string Genre;   // « pvp » dès la création (Pvp.cs) ; un serveur PvP d'avant ne l'a que dans son état
+        public string Genre;   // un serveur PvP d'avant ne l'a que dans son état
 
         public bool Palworld { get { return Jeu == "palworld"; } }
-        // Un jeu que Cloudex ne fait plus tourner : jamais dans la liste, sinon il serait lancé comme un Minecraft.
+        // Un jeu inconnu serait lancé comme un Minecraft.
         public bool JeuConnu { get { return Jeu == null || Jeu == "minecraft" || Palworld; } }
 
         public static InfosServeur Depuis(Dictionary<string, object> d)
@@ -70,7 +62,6 @@ namespace Cloudex
             };
         }
 
-        // Réponse du Worker (/serveur ou /migration) : nom, jeu, adresses et ports à jour.
         public void MajDepuis(Dictionary<string, object> d)
         {
             Nom = Json.Texte(d, "nom") ?? Nom ?? Id;
@@ -105,9 +96,9 @@ namespace Cloudex
     static class MesServeurs
     {
         public static readonly List<InfosServeur> Liste = new List<InfosServeur>();
-        public static string Dernier;   // serveur affiché à la fermeture : rouvert au lancement suivant
-        public static bool Apercu;      // --apercu : liste d'exemples, jamais écrite sur la vraie
-        public static bool Perdue;      // fichier absent, abîmé ou tenu : le compte rend les serveurs (RangerCompte)
+        public static string Dernier;
+        public static bool Apercu;      // exemples : jamais écrits sur la vraie liste
+        public static bool Perdue;      // absent, abîmé ou tenu : le compte rend les serveurs (RangerCompte)
 
         public static void Charger()
         {
@@ -125,7 +116,7 @@ namespace Cloudex
 
         public static void Enregistrer()
         {
-            if (Apercu || Perdue && Liste.Count == 0) return;   // une liste vide écrite passerait pour des serveurs quittés
+            if (Apercu || Perdue && Liste.Count == 0) return;   // une liste vide passerait pour des serveurs quittés
             try
             {
                 Json.Ecrire(Chemins.ListeServeurs, new Dictionary<string, object>
@@ -141,7 +132,6 @@ namespace Cloudex
             return Liste.FirstOrDefault(s => s.Id == id);
         }
 
-        // Un code pour un serveur déjà connu (code changé par l'admin) remplace l'ancien.
         public static void Ajouter(InfosServeur s)
         {
             int i = Liste.FindIndex(x => x.Id == s.Id);
@@ -149,15 +139,13 @@ namespace Cloudex
             {
                 bool neuf = Liste[i].Code != s.Code;
                 Liste[i] = s;
-                if (neuf) PluginCloudex.RangerCode(s);   // la garde du serveur en marche
+                if (neuf) PluginCloudex.RangerCode(s);
             }
             else Liste.Add(s);
             Enregistrer();
         }
     }
 
-    // Les fichiers d'un serveur sur ce PC : serveurs\<id> (le serveur Paper, synchronisé avec le
-    // cloud), app\serveurs\<id> (état propre à ce PC) et sauvegardes\<id>.
     class ServeurLocal
     {
         public string Id, Dossier, Sauvegardes, Index, Manifeste, EtatLocal, Envoi, Ports, ResteAllume;
@@ -175,10 +163,10 @@ namespace Cloudex
                 Manifeste = Path.Combine(etat, "manifeste.json"),
                 EtatLocal = Path.Combine(etat, "etat.json"),
                 Envoi = Path.Combine(etat, "envoi"),
-                Ports = Path.Combine(etat, "relais.json"),   // ses deux ports (java, bedrock), donnés par le Worker
-                ResteAllume = Path.Combine(etat, "reste-allume.txt")   // là : pas d'arrêt automatique du serveur vide sur ce PC
+                Ports = Path.Combine(etat, "relais.json"),   // java, bedrock
+                ResteAllume = Path.Combine(etat, "reste-allume.txt")   // présent : pas d'arrêt automatique
             };
-            // Ancien rangement pas encore déplacé (voir Migration) : on travaille dessus tel quel.
+            // Pas encore déplacé (Migration) : on travaille dessus tel quel.
             if (Migration.AncienRangement(id))
             {
                 l.Dossier = Migration.AncienServeur;
@@ -202,15 +190,13 @@ namespace Cloudex
     {
         public static readonly string AncienServeur = Path.Combine(Chemins.RacineGroupe, "serveur");
 
-        // Avant les codes d'accès, le seul serveur de ce PC (celui de « salon= » dans
-        // app\connexion.txt) était dans « serveur », et son état dans app\*.json.
+        // Avant les codes d'accès, le seul serveur (« salon= » de connexion.txt) était dans « serveur », son état dans app\*.json.
         public static bool AncienRangement(string id)
         {
             return id == Connexion.Salon && Directory.Exists(AncienServeur) && !Directory.Exists(Path.Combine(Chemins.Serveurs, id));
         }
 
-        // Le dossier est seulement renommé, rien n'est recopié. Si Windows refuse (fichier ouvert), on
-        // réessaie au prochain lancement.
+        // Windows peut refuser (fichier ouvert) : nouvel essai au prochain lancement.
         public static void Locale(Action<string> journal)
         {
             string id = Connexion.Salon;
@@ -238,7 +224,6 @@ namespace Cloudex
                 string envoi = Path.Combine(Chemins.AppGroupe, "envoi");
                 try { if (Directory.Exists(envoi)) Directory.Move(envoi, Path.Combine(etat, "envoi")); }
                 catch { }
-                // Les sauvegardes du monde suivent leur serveur.
                 string sauvegardes = Path.Combine(Chemins.Sauvegardes, id);
                 if (Directory.Exists(Chemins.Sauvegardes))
                 {
@@ -248,7 +233,7 @@ namespace Cloudex
                         try { File.Move(zip, Path.Combine(sauvegardes, Path.GetFileName(zip))); }
                         catch { }
                     }
-                    // Sauvegardes sans doublons (SauvegardesLocales) faites avant le rangement.
+                    // Sauvegardes faites avant ce rangement.
                     foreach (var sous in new[] { "points", "objets" })
                     {
                         string de = Path.Combine(Chemins.Sauvegardes, sous);

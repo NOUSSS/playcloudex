@@ -1,11 +1,12 @@
 // Faux Cloudflare pour essai-installation.cs, avec le vrai Worker cloudex-serveurs, un faux deSEC (/desec) et de
-// fausses versions GitHub (/releases). Une mise à jour y est tenue comme chez Cloudflare : sans keep_bindings
-// les secrets sont perdus, et une migration déjà faite est refusée.
-//   POST /essai/regler   { r2, mail, panne, comptes, etranger, clic, muet } : refus à venir (nombre de fois), Worker
-//                        dont l'envoi échoue une fois, comptes, Worker d'un autre déjà là, debrancher : débranchements refusés, debranche : plus aucun nom sur un Worker, effacer : Worker supprimé à la main, clic : le
-//                        lien du mail de deSEC est cliqué, muet : pas de statistiques du compte
+// fausses versions GitHub (/releases). Comme chez Cloudflare : sans keep_bindings les secrets sont perdus, et une
+// migration déjà faite est refusée.
+//   POST /essai/regler   refus à venir (nombre de fois) : r2, mail, debrancher, pasEncore ; panne : Worker dont l'envoi
+//                        échoue une fois ; comptes ; muet : pas de statistiques ; clic : lien du mail de deSEC cliqué ;
+//                        etranger : Worker d'un autre déjà là ; effacer : Worker supprimé à la main ; sansSeau ;
+//                        debranche : plus aucun nom sur un Worker
 //   POST /essai/publier?nom=…   fichier de la dernière version publiée
-//   GET  /essai/etat     scripts, seaux, appels qui écrivent, adresse, crons, registre, desec
+//   GET  /essai/etat     tout ce que le faux Cloudflare a reçu
 // Usage : node --import wasm-loader.mjs essai-installation.mjs <port> <cloudex-serveurs.js>
 import http from "node:http";
 import { createHash } from "node:crypto";
@@ -16,9 +17,7 @@ const sha = (o, forme = "hex") => createHash("sha256").update(o).digest(forme);
 const regle = { r2: 0, mail: 0, panne: null, comptes: [{ id: "c1", name: "Kenzo" }] };
 const scripts = new Map(), seaux = new Set(), ecritures = [], crons = {}, codes = new Map();
 let sousDomaine = null, acces = null, renouvellement = null, serie = 0;
-// L'accord DNS du Worker : ses jetons vivent à part de ceux de l'appli.
 const dns = { acces: null, renouvellement: null }, zones = [{ id: "a".repeat(32), name: "kenzo-jeux.com" }, { id: "b".repeat(32), name: "exemple.fr" }];
-// Noms branchés sur un Worker, et entrées DNS déjà là (comme chez Cloudflare : refus sans « override »).
 let branches = [], dejaLa = new Set(["mail.exemple.fr"]);
 const desec = { captcha: 0, comptes: {}, sessions: {}, jetons: {} };
 
@@ -56,7 +55,6 @@ function jetonsDns() {
   return { statut: 200, corps: { access_token: dns.acces, refresh_token: dns.renouvellement, expires_in: 3600, token_type: "bearer" } };
 }
 
-// deSEC : comptes activés par le lien du mail, jetons d'API sans droit d'écriture hors de leurs règles.
 function deSEC(req, url, texte) {
   const p = url.pathname.replace(/^\/desec/, ""), m = req.method, d = texte ? JSON.parse(texte) : {}, jeton = (req.headers.authorization || "").replace("Token ", "");
   const rendre = (corps, statut = 200) => ({ statut, corps });
@@ -146,7 +144,7 @@ async function api(req, url, corps) {
     for (const [k, v] of f) if (k !== "metadata") modules[k] = { sha: sha(Buffer.from(await v.arrayBuffer())), type: v.type };
     if (!modules[meta.main_module]) return refus(400, 10021, "module principal absent");
     scripts.set(nom, { modules, liaisons: meta.bindings.filter((l) => l.type !== "secret_text"), secrets: { ...gardes, ...Object.fromEntries(meta.bindings.filter((l) => l.type === "secret_text").map((l) => [l.name, l.text])) }, classes: meta.migrations?.new_sqlite_classes || scripts.get(nom)?.classes || [] });
-    if (instances.size) instances.clear();   // un Worker renvoyé repart
+    if (instances.size) instances.clear();
     return bon({});
   }
   if (!scripts.has(nom)) return refus(404, 10007, "This Worker does not exist on your account.");
@@ -178,7 +176,6 @@ http.createServer(async (req, res) => {
     res.writeHead(f ? 200 : 404); return res.end(f);
   } else if (url.pathname === "/essai/etat") r = { statut: 200, corps: { pasEncore: regle.pasEncore || 0, scripts: Object.fromEntries(scripts), seaux: [...seaux], ecritures, sousDomaine, crons, renouvellement, dns, branches, desec, registre: objets.get("registre/serveurs.json") } };
   else if (url.pathname === "/oauth2/auth") {
-    // La page de Cloudflare, acceptée d'office : rend le code que le navigateur porterait à l'appli.
     const code = "code-" + ++serie; codes.set(code, Object.fromEntries(url.searchParams));
     r = { statut: 200, corps: { code } };
   } else if (url.pathname === "/oauth2/token") {
@@ -191,7 +188,7 @@ http.createServer(async (req, res) => {
     else r = { statut: 400, corps: { error: "invalid_grant" } };
   } else if (url.pathname.startsWith("/desec/")) r = deSEC(req, url, corps.toString());
   else if (url.pathname.startsWith("/nom/")) {
-    // Un nom branché montre le site au 2e essai (certificat) ; « autre… » : un autre site répond à sa place.
+    // 525 au 1er essai : le certificat tarde. « autre… » : un autre site répond à sa place.
     const nom = url.pathname.slice(5), b = branches.find((x) => x.hostname === nom);
     r = nom.startsWith("autre") ? { statut: 200, corps: { bonjour: 1 } } : b && b.vu ? { statut: 200, corps: { serveurs: [] } } : { statut: 525, corps: {} };
     if (b) b.vu = true;

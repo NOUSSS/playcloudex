@@ -35,18 +35,13 @@ if ($existants -notcontains $reglages.worker) { throw "$($reglages.worker) doit 
 $meta = [ordered]@{
     main_module        = 'mcp.js'
     compatibility_date = '2026-06-01'
-    # node:zlib (inflateSync) pour les chunks des régions.
     # global_fetch_strictly_public : appelé par cloudex-commun, il doit pouvoir le rappeler sur son domaine.
     compatibility_flags = @('nodejs_compat', 'global_fetch_strictly_public')
     bindings           = @(
         @{ type = 'r2_bucket'; name = 'SEAU'; bucket_name = $reglages.seau },
-        # Le Coordinateur de chaque serveur (qui héberge, qui joue), tenu par cloudex-serveurs.
         @{ type = 'durable_object_namespace'; name = 'COORD'; class_name = 'Coordinateur'; script_name = $reglages.worker },
-        # Routes /public/ de cloudex-serveurs (morts, joueurs Palworld, pals), sans passer par Internet.
         @{ type = 'service'; name = 'JEU'; service = $reglages.worker },
-        # Comptes, agents reliés et jetons (empreintes seulement).
         @{ type = 'durable_object_namespace'; name = 'GARDIEN'; class_name = 'Gardien' },
-        # Phrases, inscriptions et jetons par IP ; appels d'outils par agent.
         @{ type = 'ratelimit'; name = 'LIMITE'; namespace_id = '1097'; simple = @{ limit = 30; period = 60 } },
         @{ type = 'ratelimit'; name = 'LIMITE_OUTILS'; namespace_id = '1098'; simple = @{ limit = 120; period = 60 } }
     )

@@ -36,8 +36,8 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 
-// L'agent d'un joueur (MCP) voit le monde en direct et y construit. Un lien permanent avec le Worker (/ia/lien, LienJeu dans
-// canal.js), que seul l'hôte peut ouvrir (jeton de sa place) ; le Worker vérifie les permissions avant d'envoyer un ordre.
+// Lien permanent avec le Worker (/ia/lien, LienJeu dans canal.js), que seul l'hôte peut ouvrir (jeton de sa place) ;
+// le Worker vérifie les permissions avant d'envoyer un ordre.
 // Reçu : { n, quoi, … } ; rendu : { n, ok, … } ou { n, ok: false, texte }.
 final class Ia {
     static final int REPONSE_MAX = 900_000, ORDRE_MAX = 1_000_000;
@@ -67,8 +67,6 @@ final class Ia {
         WebSocket l = lien;
         if (l != null) l.abort();
     }
-
-    // ---------- le lien ----------
 
     void ouvrir() {
         String code = plugin.code;
@@ -170,8 +168,6 @@ final class Ia {
         };
     }
 
-    // ---------- lire ----------
-
     World monde(JsonObject m) {
         World w = plugin.fermes.monde(Cloudex.texte(m, "dim"));
         if (w == null) throw new Refus("Cette dimension n'existe pas sur ce serveur.");
@@ -191,7 +187,7 @@ final class Ia {
         boolean a(int x, int y, int z) { return x >= x1 && x <= x2 && y >= y1 && y <= y2 && z >= z1 && z <= z2; }
     }
 
-    // Les tronçons de la zone, chargés sans bloquer le jeu ; ceux qui n'existent pas encore restent absents. Rendu sur le fil du serveur.
+    // Les tronçons qui n'existent pas encore sont absents.
     CompletableFuture<Map<Long, Chunk>> troncons(World w, Zone z) { return troncons(plugin, w, z.x1, z.z1, z.x2, z.z2); }
 
     static CompletableFuture<Map<Long, Chunk>> troncons(Cloudex plugin, World w, int x1, int z1, int x2, int z2) {
@@ -268,7 +264,6 @@ final class Ia {
     CompletableFuture<JsonObject> entites(JsonObject m) {
         World w = monde(m);
         Zone z = Zone.de(m, w);
-        // « *zombie* » : l'étoile vaut n'importe quoi.
         String type = Cloudex.texte(m, "type").isEmpty() ? ".*" : java.util.regex.Pattern.quote(Cloudex.texte(m, "type")).replace("*", "\\E.*\\Q");
         int max = m.has("max") ? Math.min(LISTE_MAX, m.get("max").getAsInt()) : LISTE_MAX;
         return troncons(w, z).thenApply(lus -> {
@@ -294,7 +289,6 @@ final class Ia {
         });
     }
 
-    // Le NBT en texte que rend une commande « data get ».
     static String donnees(String commande) {
         String[] lu = { null };
         CommandSender qui = Bukkit.createCommandSender(c -> {
@@ -341,8 +335,6 @@ final class Ia {
         o.addProperty("tps", Math.round(Math.min(20, plugin.getServer().getTPS()[0]) * 10) / 10.0);
         return o;
     }
-
-    // ---------- octets ----------
 
     static String compresser(byte[] b) {
         ByteArrayOutputStream s = new ByteArrayOutputStream();

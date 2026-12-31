@@ -1,9 +1,3 @@
-// Place et mémoire regagnées quand l'appli ne fait rien et qu'aucun jeu n'est ouvert (JeuOuvert) :
-// - compression transparente de Windows (Compression) ;
-// - jars de Paper communs à deux serveurs gardés une seule fois (Jumeler) ;
-// - anciennes versions des régions réduites à leurs différences (Reduire) ;
-// - page de la fenêtre réduite endormie (EndormirVue).
-
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -16,9 +10,7 @@ using System.Windows.Forms;
 
 namespace Cloudex
 {
-    // Le « compact /exe » de Windows : invisible pour les programmes, et le premier qui ouvre le fichier en
-    // écriture le remet tel quel. Java passe de 179 à 54 Mo, le cache de Paper de 189 à 37, sans ralentir le
-    // lancement.
+    // Compression transparente : le premier qui ouvre le fichier en écriture le remet tel quel.
     static class Compression
     {
         public const uint Lzx = 1, Xpress16K = 3;   // Lzx : le plus petit ; Xpress16K : deux fois plus rapide à faire
@@ -36,11 +28,8 @@ namespace Cloudex
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         static extern uint GetCompressedFileSizeW(string chemin, out uint haut);
 
-        // Fichiers que Windows n'a pas su réduire (déjà compressés, tenus par un autre programme) : pas
-        // réessayés avant le prochain lancement de l'appli.
         static readonly HashSet<string> refuses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        // Place vraiment prise sur le disque.
         public static long SurDisque(string chemin)
         {
             uint haut, bas = GetCompressedFileSizeW(chemin, out haut);
@@ -48,7 +37,6 @@ namespace Cloudex
             return ((long)haut << 32) | bas;
         }
 
-        // Compresse un fichier ; renvoie les octets gagnés (0 : déjà fait, refusé, ou pas de NTFS).
         public static long Compacter(string chemin, uint algorithme)
         {
             try
@@ -61,7 +49,6 @@ namespace Cloudex
                 long avant = SurDisque(chemin);
                 var reglage = new Reglage { Algorithme = algorithme };
                 int r;
-                // Partagé en tout : un programme qui en a besoin pendant ce temps n'est pas refusé.
                 using (var flux = new FileStream(chemin, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                     r = WofSetFileDataLocation(flux.SafeFileHandle, FournisseurFichier, ref reglage, (uint)Marshal.SizeOf(typeof(Reglage)));
                 if (r != 0) { lock (refuses) refuses.Add(cle); return 0; }
@@ -74,10 +61,8 @@ namespace Cloudex
         }
     }
 
-    // Ce que l'exe embarque (Workers, site, plugin, convertisseur) y est en gzip (compiler.ps1).
     static class Ressources
     {
-        // null si cette version de l'exe ne l'a pas.
         public static byte[] Lire(string nom)
         {
             using (var flux = typeof(Ressources).Assembly.GetManifestResourceStream(nom + ".gz"))
@@ -169,7 +154,6 @@ namespace Cloudex
 
         static string Marque(string app) { return Path.Combine(app, "site-affiche.txt"); }
 
-        // Le site s'est affiché aujourd'hui dans la fenêtre, et il voit ce PC.
         public static void NoterSite(string app = null, DateTime? quand = null)
         {
             string jour = (quand ?? DateTime.Now).ToString("yyyy-MM-dd");
@@ -224,7 +208,6 @@ namespace Cloudex
             return Directory.EnumerateFiles(dossier, motif, SearchOption.AllDirectories);
         }
 
-        // Tout ce qui se compresse dans cette installation, avec sa méthode.
         public static IEnumerable<KeyValuePair<string, uint>> ACompacter(string app, string serveurs, DateTime maintenant)
         {
             foreach (var d in new[] { "java", "palserver", "steamcmd" })
@@ -241,8 +224,7 @@ namespace Cloudex
                     yield return new KeyValuePair<string, uint>(f, Compression.Xpress16K);
         }
 
-        // Rend les octets gagnés. Trois fois plus de pause que de travail, pour n'occuper qu'un cœur en
-        // moyenne.
+        // Trois fois plus de pause que de travail, pour n'occuper qu'un cœur en moyenne.
         public static long Passer(string app, string serveurs, CancellationToken annul)
         {
             long gagnes = 0;
@@ -256,10 +238,8 @@ namespace Cloudex
             return gagnes;
         }
 
-        // Les jars de Paper qu'un autre serveur a déjà : un seul fichier pour les deux (lien physique), à la
-        // date de l'autre. Pas une fois le cache de démarrage fait : Java y a noté la date des jars. Pas
-        // versions\ non plus : paperclip y réécrit le jar sur place, donc celui des deux serveurs. Rend les
-        // octets gagnés.
+        // Pas une fois le cache de démarrage fait : Java y a noté la date des jars. Pas versions\ non plus :
+        // paperclip y réécrit le jar sur place, donc celui des deux serveurs.
         public static long Jumeler(string dossier, IEnumerable<string> autres)
         {
             long gagnes = 0;
@@ -279,7 +259,7 @@ namespace Cloudex
                     try
                     {
                         File.Delete(lien);
-                        if (!DemarrageRapide.CreateHardLink(lien, g, IntPtr.Zero)) return gagnes;   // pas de NTFS
+                        if (!DemarrageRapide.CreateHardLink(lien, g, IntPtr.Zero)) return gagnes;
                         Nuage.Remplacer(lien, f);
                         gagnes += new FileInfo(f).Length;
                     }
@@ -300,7 +280,6 @@ namespace Cloudex
         Task allegement;
         DateTime prochainJeuOuvert;
 
-        // Un jeu s'ouvre pendant un travail de fond : il s'arrête, et reprendra une fois le jeu fermé.
         void CederAuJeu(DateTime t)
         {
             bool allege = allegement != null && !allegement.IsCompleted;
@@ -336,8 +315,7 @@ namespace Cloudex
             }, TaskCreationOptions.LongRunning);
         }
 
-        // Avant de toucher au monde ou de lancer un serveur. On n'attend pas un gros fichier de Palworld
-        // (2 s).
+        // Avant de toucher au monde ou de lancer un serveur.
         async Task ArreterAllegement()
         {
             if (allegement == null || allegement.IsCompleted) return;
@@ -345,11 +323,8 @@ namespace Cloudex
             if (await Task.WhenAny(allegement, Task.Delay(500)) != allegement) Program.JournalFichier("[Appli] Allègement : dernier fichier encore en cours, pas attendu.");
         }
 
-        // ---------------------------------------------------------------- fenêtre réduite
-
-        // Réduite, la page s'endort et Windows reprend sa mémoire (146 → 15 Mo au plus) ; elle revient en
-        // 20 ms, contre 2,2 s si on la fermait. Pendant ce temps, « etat » et la console l'attendent ici, le
-        // reste chez WebView2.
+        // Endormie plutôt que fermée : la page revient en 20 ms au lieu de 2,2 s. Pendant ce temps, « etat » et la console
+        // l'attendent ici, le reste chez WebView2.
         const int SecondesAvantVeille = 10;
         System.Windows.Forms.Timer minuteurVeille;
         bool vueEndormie;
@@ -366,16 +341,14 @@ namespace Cloudex
                 minuteurVeille.Tick += (o, e) => EndormirVue();
             }
             minuteurVeille.Enabled = reduite;
-            if (vue == null) return;   // rangée près de l'horloge (Fenetre.cs)
-            if (vue.Visible == reduite) vue.Visible = !reduite;   // visible : WebView2 la réveille
+            if (vue == null) return;
+            if (vue.Visible == reduite) vue.Visible = !reduite;
             if (reduite || !vueEndormie) return;
             vueEndormie = false;
             EnvoyerEtat();
             EnvoyerConsole();
         }
 
-        // À chaque tour du minuteur tant qu'elle est réduite : rechargée ou relancée entre-temps, elle se
-        // rendort. Pas pendant une création, que la page suit.
         async void EndormirVue()
         {
             if (vueEndormie || vue == null || !(pageprete || sitePret) || creationEnCours) return;

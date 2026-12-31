@@ -1,5 +1,4 @@
-// Essai du rapport de plantage (Plantage.Tri) : rien de ce qui désigne quelqu'un ne reste dans les lignes du journal, et
-// ce qui sert à comprendre la panne y reste. Usage : essai-plantage.exe <Cloudex.exe> [journal à trier]
+// Usage : essai-plantage.exe <Cloudex.exe> [journal à trier]
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -42,7 +41,6 @@ class EssaiPlantage : EssaiCommun
         string sorti = string.Join("\n", trie(new string[0], entrees));
         foreach (var p in prives) Cas("caché sans être connu : " + p, !Regex.IsMatch(sorti, @"(?<!\w)" + Regex.Escape(p) + @"(?!\w)", RegexOptions.IgnoreCase), sorti);
 
-        // « Monde » et « Serveur » sont aussi des mots de Cloudex : cachés parce que l'appli les connaît, ou que la ligne dit qui c'est.
         Cas("un pseudo connu, même mot courant", !trie(new[] { "Monde" }, new[] { h + "[Appli] Monde est parti." })[0].Contains("Monde"));
         Cas("un pseudo que le journal désigne", !string.Join("", trie(new string[0], new[] { h + "[Appli] Serveur est refusé sur Lagunéa : expulsé.", h + "[Appli] Serveur, Kévinou" })).Contains("Serveur"));
 

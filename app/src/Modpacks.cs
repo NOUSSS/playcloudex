@@ -1,9 +1,4 @@
-﻿// Modpacks de Modrinth (.mrpack) : un zip dont modrinth.index.json nomme les fichiers à prendre, avec leurs empreintes, et
-// dont « overrides » apporte les réglages. Le serveur et chaque joueur lisent le même.
-// Format : https://support.modrinth.com/en/articles/8802351-modrinth-modpack-format-mrpack
-//
-// Côté serveur, les mods entrent dans la liste (Mods.cs, DuPack) ; les réglages posés sont notés dans
-// cloudex-modpack.json, qui voyage avec le monde.
+﻿// Format : https://support.modrinth.com/en/articles/8802351-modrinth-modpack-format-mrpack
 
 using System;
 using System.Collections.Generic;
@@ -20,7 +15,7 @@ namespace Cloudex
     {
         public string Projet, Version, Numero, Titre, Url, Sha512;
         public long Taille;
-        public string Joueurs;         // « requis », « envie » ou « non », comme un mod
+        public string Joueurs;
 
         public static Modpack Depuis(Dictionary<string, object> d)
         {
@@ -41,7 +36,6 @@ namespace Cloudex
             };
         }
 
-        // Le .mrpack, pris une fois par PC. Rangé comme un mod, sous son empreinte.
         public string Telecharger(Action<long, long> progression, CancellationToken annulation)
         {
             return Modrinth.Telecharger(new ModServeur { Titre = Titre, Url = Url, Sha512 = Sha512 }, progression, annulation);
@@ -57,7 +51,6 @@ namespace Cloudex
         public bool EstMod { get { return Chemin.StartsWith("mods/") && Modrinth.NomSur(Chemin.Substring(5)); } }
     }
 
-    // Un .mrpack ouvert. Tout chemin qui sortirait du dossier du jeu, et toute adresse hors de la liste de Modrinth, le font refuser.
     class ContenuPack : IDisposable
     {
         public const string Index = "modrinth.index.json";
@@ -106,14 +99,13 @@ namespace Cloudex
 
         public static bool AdresseSure(string url) { return url != null && Hotes.IsMatch(url); }
 
-        // Relatif, sans remonter, et sans rien que Windows lirait autrement (« C: », « con », point ou espace final).
+        // Refuse aussi ce que Windows lirait autrement (« C: », « con », point ou espace final).
         public static bool CheminSur(string c)
         {
             return !string.IsNullOrEmpty(c) && c.Length <= 220 && !Regex.IsMatch(c, "[\\\\:*?\"<>|\\x00-\\x1f]")
                 && c.Split('/').All(p => p != "" && !p.EndsWith(".") && !p.EndsWith(" ") && !Regex.IsMatch(p, @"^(con|prn|aux|nul|com\d|lpt\d)(\.|$)", RegexOptions.IgnoreCase));
         }
 
-        // Les fichiers apportés par le zip lui-même : « overrides », puis ceux de ce côté, qui l'emportent. Un nom que Windows refuse est laissé.
         public Dictionary<string, ZipArchiveEntry> Apportes(bool serveur)
         {
             var r = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
@@ -132,20 +124,19 @@ namespace Cloudex
         public const string Fichier = "cloudex-modpack.json";
         public const string Minimum = "1.21";
 
-        // Rien de tout ça ne sert à un serveur : images, menus, et le monde d'exemple de Cobblemon (100 Mo) dans config/yosbr.
+        // config/yosbr : 100 Mo dans Cobblemon, inutiles à un serveur.
         static readonly string[] DuClient =
         {
             "resourcepacks/", "shaderpacks/", "screenshots/", "saves/", "logs/", "cache/", "dynamic-resource-pack-cache/", "mods/", "world/", "libraries/", "versions/",
             "config/fancymenu/", "config/yosbr/", "config/defaultoptions/", "config/modpack_defaults/", "config/customsplashscreen/", "configureddefaults/"
         };
 
-        // Un réglage du pack posé chez le serveur ? Jamais à la racine : c'est là que sont ceux de Cloudex (server.properties…).
+        // Jamais à la racine : les réglages de Cloudex y sont (server.properties…).
         public static bool PourServeur(string chemin)
         {
             return chemin.Contains("/") && chemin.Length <= 150 && !DuClient.Any(d => chemin.StartsWith(d, StringComparison.OrdinalIgnoreCase));
         }
 
-        // La version d'un pack chez Modrinth, relue d'après les seuls identifiants reçus du site.
         public static Modpack Lire(string projet, string version)
         {
             if (!Modrinth.IdentifiantSur(projet) || !Modrinth.IdentifiantSur(version)) throw new Exception("modpack inconnu");
@@ -162,11 +153,10 @@ namespace Cloudex
             if (!Regex.IsMatch(m.Sha512, "^[0-9a-f]{128}$")) throw new Exception(m.Titre + " n'a pas de fichier utilisable");
             string cote = Json.Texte(Modrinth.Appel("v3/version/" + version) as Dictionary<string, object>, "environment");
             if (cote == "client_only") throw new Exception(m.Titre + " ne sert que chez les joueurs, pas sur un serveur");
-            m.Joueurs = cote == "server_only" || cote == "dedicated_server_only" ? "non" : null;   // sinon : d'après ses mods (Changer)
+            m.Joueurs = cote == "server_only" || cote == "dedicated_server_only" ? "non" : null;
             return m;
         }
 
-        // La liste du serveur avec ce pack. Les mods ajoutés à côté restent s'ils existent là ; ceux d'un pack d'avant partent.
         public static ListeMods Changer(ListeMods avant, Modpack pack, ContenuPack contenu, ICollection<string> presents, List<string> perdus)
         {
             var l = avant.Copie();
@@ -182,7 +172,6 @@ namespace Cloudex
             return l;
         }
 
-        // Met sur le serveur, parmi les mods du pack, ce dont ceux-là ont besoin.
         public static void AvecBesoins(List<ModServeur> mods, IEnumerable<ModServeur> depuis)
         {
             var aVoir = new Queue<ModServeur>(depuis.ToList());
@@ -207,14 +196,14 @@ namespace Cloudex
                 {
                     Projet = Json.Texte(v, "project_id") ?? "pack:" + nom, Version = Json.Texte(v, "id"), Numero = Json.Texte(v, "version_number"),
                     Titre = Path.GetFileNameWithoutExtension(nom), Fichier = nom, Url = f.Url, Taille = f.Taille, Sha1 = f.Sha1, Sha512 = f.Sha512, DuPack = true,
-                    // Bien des packs disent tous leurs mods « serveur », même Sodium : la fiche du mod tranche.
+                    // Bien des packs disent « serveur » même Sodium : la fiche du mod tranche.
                     Serveur = f.Serveur && cote != "client_only", Joueurs = !f.Client ? "non" : cote == "client_and_server" ? "requis" : "option",
                     Besoins = Json.Dicos(v, "dependencies").Where(d => Json.Texte(d, "dependency_type") == "required").Select(d => Json.Texte(d, "project_id")).Where(p => p != null).ToList()
                 };
                 r.Add(m);
             }
-            // Fabric refuse de démarrer sans ce dont un mod du serveur a besoin, même marqué « client » (Athena dans Cobbleverse), et
-            // ignore seul un mod du client. NeoForge ne l'ignore pas : Sodium l'arrêterait.
+            // Fabric refuse de démarrer sans une dépendance d'un mod du serveur, même marquée « client », et ignore un mod du
+            // client. NeoForge ne l'ignore pas : Sodium l'arrêterait.
             if (contenu.Logiciel == "fabric") AvecBesoins(r, r.Where(m => m.Serveur));
             foreach (var e in contenu.Apportes(true).Where(e => e.Key.StartsWith("mods/") && Modrinth.NomSur(e.Key.Substring(5))))
             {
@@ -229,7 +218,7 @@ namespace Cloudex
             return r;
         }
 
-        // Un mod apporté par le zip n'a pas d'adresse : sur un PC qui ne l'a plus, il est repris dans le .mrpack.
+        // Un mod apporté par le zip n'a pas d'adresse : il ne se reprend que dans le .mrpack.
         public static void Reprendre(ListeMods l, CancellationToken annulation)
         {
             if (l.Modpack == null || l.Mods.All(m => m.Url != null || !m.Serveur || Modrinth.EnReserve(m.Sha512))) return;
@@ -238,10 +227,6 @@ namespace Cloudex
                     Modrinth.Ranger(PaquetPvp.Contenu(e.Value));
         }
 
-        // ---------- réglages ----------
-
-        // Les réglages du pack pour ce côté : ceux du zip, et les fichiers de l'index qui ne sont pas des mods (datapacks).
-        // Écrits dans « temp » : chemin → fichier.
         public static Dictionary<string, string> Extraire(ContenuPack contenu, bool serveur, string temp, Action<string, long, long> suivre, CancellationToken annulation)
         {
             var r = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -265,8 +250,7 @@ namespace Cloudex
             return r;
         }
 
-        // Ce qui change entre deux versions du pack : fichier à poser, ou null à retirer. Un réglage que le pack n'a pas
-        // changé reste comme le serveur ou le joueur l'a laissé.
+        // null : à retirer. Ce que le pack n'a pas changé reste comme le joueur l'a laissé.
         public static Dictionary<string, string> Changements(Dictionary<string, string> avant, Dictionary<string, string> fichiers, out Dictionary<string, string> notes)
         {
             notes = fichiers.ToDictionary(f => f.Key, f => Nuage.Sha(File.ReadAllBytes(f.Value)), StringComparer.OrdinalIgnoreCase);
@@ -293,7 +277,6 @@ namespace Cloudex
             }));
         }
 
-        // Un serveur neuf : le pack entier dans « dossier », avant son premier lancement.
         public static ListeMods Installer(string dossier, Modpack pack, ContenuPack contenu, Action<string, long, long> suivre, CancellationToken annulation)
         {
             var perdus = new List<string>();
@@ -315,7 +298,6 @@ namespace Cloudex
             return l;
         }
 
-        // Faux : chemin trop long pour Windows.
         public static bool Copier(string de, string vers)
         {
             if (vers.Length >= 248) return false;
@@ -325,7 +307,7 @@ namespace Cloudex
         }
     }
 
-    // Java 21 pour les mods d'avant Minecraft 26.1 : avec le Java 25 de l'appli, Cobblemon refuse de démarrer et les gros packs plantent.
+    // Avant Minecraft 26.1 : avec le Java 25 de l'appli, Cobblemon refuse de démarrer et les gros packs plantent.
     static class Java21
     {
         const string Url = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jre_x64_windows_hotspot_21.0.13.1_2.zip";
@@ -338,7 +320,6 @@ namespace Cloudex
 
         public static string Pour(ListeMods l) { return Faut(l) && (l.Modpack != null || File.Exists(Exe)) ? Exe : Chemins.Java; }
 
-        // Une fois par PC (50 Mo), à la création ou au premier hébergement d'un tel serveur.
         public static void Preparer(ListeMods l, Action<string, long, long> suivre, CancellationToken annulation)
         {
             if (!Faut(l) || File.Exists(Exe)) return;
@@ -347,7 +328,6 @@ namespace Cloudex
             try { Web.Fichier(Url, zip, Sha256, (fait, total) => suivre("Java 21, une seule fois…", fait, total), annulation); }
             catch (Exception ex)
             {
-                // Sans modpack, il tournait déjà avec le Java de l'appli.
                 if (l.Modpack != null || annulation.IsCancellationRequested) throw;
                 Program.JournalFichier("[Appli] Java 21 pas téléchargé, le serveur garde Java 25 : " + ex.Message);
                 return;

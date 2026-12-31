@@ -1,12 +1,10 @@
-<!-- Jouer sur console (Minecraft) : le guide des joueurs et, chez l'admin, la mise en place du compte Xbox du serveur
-     (Consoles.cs, ordres consolesLire et consolesOuvrir). Morceau ajouté après poste.html, dont il reprend les styles « po- ». -->
+<!-- Morceau ajouté après poste.html, dont il reprend les styles « po- ». -->
 <style>
   #coConsole { display: inline-flex; align-items: center; gap: 10px; margin-top: 8px; }
   .co-logos { display: inline-flex; align-items: center; gap: 8px; } .co-logos svg { width: 16px; height: 16px; }
   .pl-fen .co-logos.grands { gap: 16px; margin: 4px 0 20px; } .co-logos.grands svg { width: 28px; height: 28px; }
   .co-guide { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
   .co-guide li { display: grid; grid-template-rows: auto 1fr; gap: 10px; color: var(--texte); line-height: 20px; }
-  /* L'écran du jeu, en schéma : ses mots français (« Amis », « Ajouter un ami », « Amis à rejoindre »), pas une copie. */
   .co-ecran { display: flex; flex-direction: column; gap: 8px; height: 148px; padding: 8px; overflow: hidden; background: #313233; border: 2px solid #1e1e1f; border-radius: 4px; color: #fff; font: 600 12px/16px var(--police); }
   .co-ecran > small { color: #d0d1d4; font-size: 12px; }
   .co-onglets { display: grid; grid-template-columns: 1fr 1fr; margin: -8px -8px 0; background: #48494a; text-align: center; }
@@ -41,7 +39,6 @@
   const bouton = (texte, style, clic) => { const b = el("button", { type: "button", class: "pl-bouton " + (style || ""), texte }); b.addEventListener("click", () => clic(b)); return b; };
   const lien = (texte, adresse, style) => el("a", { class: "pl-bouton " + (style || ""), href: adresse, target: "_blank", rel: "noopener", texte });
 
-  // ---------- où en est ce serveur ----------
   const consoles = () => { const e = C.ctx().etat; return (e && e.consoles) || {}; };
   const compte = () => S.console() || consoles().compte || null;
   // Le PC de l'admin, seul à annoncer ces ordres. Ni Palworld, ni PvP, ni monde moddé : Geyser n'y est pas.
@@ -50,7 +47,6 @@
     return !!(p && p.ouvert && p.sait.includes("consolesOuvrir") && (d.jeu || "minecraft") === "minecraft" && !S.pvp() && (!logiciel || logiciel === "paper"));
   }
 
-  // ---------- comment entrer ----------
   function guide(nom) {
     const d = S.donnees() || {}, icone = document.getElementById("iconeServeur");
     const image = el("img", { alt: "", src: icone && icone.naturalWidth ? icone.src : "/api/icone?nom=Grass_Block" });
@@ -67,7 +63,6 @@
   const ALERTES = { invisible: "Le compte du serveur cache qu’il est en ligne, ses amis ne le voient pas. Sur xbox.com, dans Confidentialité, laisse tout le monde voir quand il est en ligne.",
     age: "Le compte du serveur doit faire vérifier son âge sur xbox.com. Sans ça, le serveur peut rester invisible." };
 
-  // ---------- mise en place, chez l'admin ----------
   let ouverte = null, lu = null, erreur = "", lance = 0, ajoutVu = false, voulu = false, annule = false, dessine = "";
   // Le registre garde le pseudo même si l'extension a quitté le monde (retour à une ancienne sauvegarde).
   const partie = () => !!lu && !lu.impossible && !lu.installees && !consoles().installees;
@@ -81,7 +76,7 @@
     try { await C.ctx().ordre("consolesOuvrir", {}, 70000); lance = Date.now(); } catch (e) { lance = 0; erreur = e.message; }
     montrer();
   }
-  // Rien n'est encore relié : ce que la première étape a ajouté repart. Un Cloudex d'avant ne sait pas le faire.
+  // Un Cloudex d'avant ne sait pas annuler.
   const annulable = () => { const p = C.ctx().pc; return !!p && !compte() && p.sait.includes("consolesAnnuler"); };
   async function annuler(b) {
     b.disabled = true; b.textContent = "Annulation…"; erreur = ""; lance = 0; voulu = false; annule = true;
@@ -112,7 +107,6 @@
       non && el("p", { class: "po-erreur", texte: non }), erreur && el("p", { class: "po-erreur", role: "alert", texte: erreur }));
   }
 
-  // ---------- la fenêtre ----------
   function montrer() {
     if (!ouverte || annule) return;
     const nom = compte(), e = C.ctx().etat || {}, co = consoles();
@@ -135,8 +129,6 @@
     if (peutOuvrir()) lire();
   }
 
-  // ---------- suivi ----------
-  // Le bouton de la dernière visite, par serveur : là dès le premier affichage, il ne pousse pas la page en arrivant.
   const CLE = "cloudex-consoles";
   const gardes = () => { try { return JSON.parse(localStorage.getItem(CLE)) || {}; } catch (e) { return {}; } };
   let garde = gardes()[S.id];
@@ -161,17 +153,17 @@
     if (oui || sur) garder(oui ? (nom ? "Jouer sur console" : "Ouvrir aux consoles") : undefined);
     if (!oui && !garde) { if (b) b.remove(); }
     else {
-      if (!b) { b = el("button", { type: "button", id: "coConsole", class: "pl-bouton", clic: ouvrir }, logos(), el("span")); document.getElementById("rejoindre").append(b); document.documentElement.classList.add("po-membre"); }   // sur téléphone aussi
+      if (!b) { b = el("button", { type: "button", id: "coConsole", class: "pl-bouton", clic: ouvrir }, logos(), el("span")); document.getElementById("rejoindre").append(b); document.documentElement.classList.add("po-membre"); }
       const mot = relier ? "Relier le compte console" : garde;
       if (b.lastChild.textContent !== mot) b.lastChild.textContent = mot;
     }
-    // Le code n'attend pas qu'on le cherche, mais seulement si on l'a demandé d'ici : un serveur neuf en a un aussi, à chaque démarrage.
+    // Ouvert seul que si demandé d'ici : un serveur neuf a aussi un code à chaque démarrage.
     if (voulu && relier && co.connexion.code !== codeVu) { codeVu = co.connexion.code; if (!ouverte && !document.querySelector("dialog[open]")) ouvrir(); }
     montrer();
   }
   setInterval(suivre, 500);
   document.addEventListener("cloudex-pcs", suivre);
-  new MutationObserver(suivre).observe(document.getElementById("adresses"), { childList: true });   // arrive en même temps que l'adresse
+  new MutationObserver(suivre).observe(document.getElementById("adresses"), { childList: true });
   suivre();
 })();
 </script>

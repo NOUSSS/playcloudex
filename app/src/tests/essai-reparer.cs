@@ -1,5 +1,3 @@
-// Essai de « Réparer » (Reparation.cs) sur l'exe compilé par mcs, contre le vrai Worker servi en local
-// (worker-local.mjs, R2 en mémoire) : des fichiers y sont effacés comme à la main, puis réparés.
 // Usage (essais-mono.sh) : mono essai-reparer.exe <Cloudex.exe> <port du Worker local> <dossier de travail>
 using System;
 using System.Collections;
@@ -48,7 +46,6 @@ class EssaiReparer : EssaiCommun
         return d;
     }
 
-    // Un PC : son dossier, ce qu'il sait de sa dernière génération, ses sauvegardes.
     class Pc
     {
         public string Nom, Racine, Sauvegardes;
@@ -75,7 +72,6 @@ class EssaiReparer : EssaiCommun
             return Cloud("POST", "/prendre", new Dictionary<string, object> { { "machine", Nom }, { "pseudo", Nom }, { "sait", new[] { "logiciel" } } }).TryGetValue("jeton", out j) ? (string)j : null;
         }
         public static void Rendre(string jeton) { Cloud("POST", "/liberer", new Dictionary<string, object> { { "jeton", jeton } }); }
-        // Une partie : ces fichiers changent, puis tout le dossier part.
         public long Jouer(Dictionary<string, byte[]> changes)
         {
             foreach (var c in changes) if (c.Value == null) File.Delete(Chemin(c.Key)); else Poser(c.Key, c.Value);
@@ -89,7 +85,6 @@ class EssaiReparer : EssaiCommun
         {
             Faire(Synchro, "Recuperer", Faire(Synchro, "Analyser", true), Faire(Synchro, "Telecharger", Generation()), System.Threading.CancellationToken.None);
         }
-        // Une partie mise de côté, du dossier tel qu'il est.
         public void Sauver()
         {
             // Creer écrit ses chemins avec « \ » : sous Linux, une copie à plat le lui donne.
@@ -110,7 +105,6 @@ class EssaiReparer : EssaiCommun
     static int Manques() { object n; return Cloud("GET", "/etat", null).TryGetValue("manques", out n) ? Convert.ToInt32(n) : 0; }
     static void Effacer(string id, byte[] contenu) { Local("POST", "/essai/effacer?cle=" + id + "/objets/" + Sha(contenu)); }
 
-    // Ce que fait la fenêtre : les exacts, le plan, et la publication si « accepter ».
     static object rep, plan;
     static bool pvp;
     static bool Reparer(Pc pc, bool palworld, bool accepter)
@@ -161,7 +155,6 @@ class EssaiReparer : EssaiCommun
         pote.Recevoir();
         Cas("monde envoyé et reçu, rien ne manque", g1 > 0 && Manques() == 0 && File.Exists(pote.Chemin(r0)));
 
-        // 0. « Libérer » la place de ce PC (Place) : seulement ce que le cloud a, entier, et tout en revient.
         string codeIci = (string)codes["essai"];
         Func<string> refusPlace = () => (string)Statique("Place", "Refus", pote.Synchro, codeIci);
         pote.Poser("joueur-ancien.zip", Hasard(50, 9));
@@ -187,14 +180,12 @@ class EssaiReparer : EssaiCommun
         Cas("libérer : le monde revient du cloud à l'identique", v1.All(f => File.ReadAllBytes(pote.Chemin(f.Key)).SequenceEqual(f.Value)) && refusPlace() == null);
         File.Delete(pote.Chemin("joueur-ancien.zip"));
 
-        // 1. Effacé dans R2, encore dans le dossier de ce PC, sous un index qui dit autre chose.
         Effacer("essai", ancienne);
         File.SetLastWriteTimeUtc(hote.Chemin(r0), DateTime.UtcNow.AddDays(-1));
         Statique("Reparation", "Demander", null, null);
         Cas("fichier effacé : /etat le dit (" + Manques() + ")", Manques() == 1);
         Cas("fichier effacé, présent sur ce PC : remis à l'identique, même génération", Reparer(hote, false, false) && Exacts == 1 && Generation() == g1 && Manques() == 0);
 
-        // 2. Ce PC n'a plus ce contenu que dans une sauvegarde, par différence avec la suivante.
         var regions = T("Regions");
         var a = Region(regions, 1); var b = Region(regions, 2);
         long g2 = hote.Jouer(new Dictionary<string, byte[]> { { r0, a } });
@@ -208,7 +199,6 @@ class EssaiReparer : EssaiCommun
         Cas("fichier gardé seulement par différence dans une sauvegarde : remis à l'identique", difference && Reparer(hote, false, false) && Exacts == 1 && Generation() == g2 && Manques() == 0);
         Directory.Delete(hote.Sauvegardes, true);
 
-        // 3. Ce PC ne l'a nulle part, une génération d'avant oui : recul, et le poi de la zone part avec.
         hote.Jouer(new Dictionary<string, byte[]> { { r0, b } });
         Effacer("essai", b);
         long g3 = Generation();
@@ -220,7 +210,6 @@ class EssaiReparer : EssaiCommun
         pote.Recevoir();
         Cas("recul accepté : la zone est celle d'avant, son poi est à refaire", File.ReadAllBytes(pote.Chemin(r0)).SequenceEqual(a) && !File.Exists(pote.Chemin(poi0)));
 
-        // 4. Aucune copie nulle part.
         hote.Recevoir();
         var neuve = Hasard(40960, 10); var enfer = Hasard(40960, 11); var fiche = Hasard(500, 12);
         hote.Jouer(new Dictionary<string, byte[]> { { r1, neuve }, { poi1, Hasard(8192, 13) }, { nether, enfer }, { joueur, fiche } });
@@ -233,7 +222,6 @@ class EssaiReparer : EssaiCommun
         pote.Recevoir();
         Cas("perte acceptée : le reste du monde est là", !File.Exists(pote.Chemin(r1)) && !File.Exists(pote.Chemin(poi1)) && File.ReadAllBytes(pote.Chemin(r0)).SequenceEqual(a));
 
-        // Une fiche de joueur : son enregistrement juste avant passe devant une génération plus ancienne.
         hote.Recevoir();
         hote.Jouer(new Dictionary<string, byte[]> { { joueur, Hasard(500, 14) } });
         var fiche2 = Hasard(500, 15); var avantFiche = Hasard(500, 16);
@@ -243,7 +231,6 @@ class EssaiReparer : EssaiCommun
         pote.Recevoir();
         Cas("fiche de joueur : reprise de son .dat_old", rendue && File.ReadAllBytes(pote.Chemin(joueur)).SequenceEqual(avantFiche));
 
-        // 5. Ce que le jeu refait, et level.dat repris de level.dat_old : sans rien demander.
         hote.Recevoir();
         var lvl = Hasard(600, 20); var vieux = Hasard(600, 21); var p2 = Hasard(8192, 22);
         hote.Jouer(new Dictionary<string, byte[]> { { niveau, lvl }, { niveau + "_old", vieux }, { poi0, p2 } });
@@ -252,7 +239,6 @@ class EssaiReparer : EssaiCommun
         pote.Recevoir();
         Cas("level.dat vient de level.dat_old", File.ReadAllBytes(pote.Chemin(niveau)).SequenceEqual(vieux));
 
-        // 6. La liste de la génération courante effacée.
         hote.Recevoir();
         long g6 = Generation();
         Local("POST", "/essai/effacer?cle=essai/mondes/" + g6 + ".json");
@@ -264,7 +250,6 @@ class EssaiReparer : EssaiCommun
         Cas("liste effacée, PC sans monde : le monde entier recule, à accepter", !Reparer(vide, false, false) && Lire(plan, "Monde") != null && Generation() == g6);
         Cas("liste effacée, PC qui l'a encore : republiée sans perte", Reparer(hote, false, false) && Generation() == g6 + 1 && Manques() == 0);
 
-        // Serveur PvP : son plugin est dans l'appli.
         hote.Recevoir();
         var plugin = (byte[])Lire(Statique("ServeurPvp", "DeLExe"), "Jar");
         hote.Jouer(new Dictionary<string, byte[]> { { "plugins/PVP.jar", plugin } });
@@ -273,7 +258,6 @@ class EssaiReparer : EssaiCommun
         Cas("plugin PvP effacé : remis par l'appli", Reparer(pote, false, false) && Manques() == 0 && Exacts == 1);
         pvp = false;
 
-        // 7. Palworld : les .sav ne se mélangent jamais entre deux parties.
         code.SetValue(null, codes["palm"]);
         var pal = new Pc("pal", "palm");
         var palVide = new Pc("palvide", "palm");
@@ -291,7 +275,6 @@ class EssaiReparer : EssaiCommun
         palVide.Recevoir();
         Cas("Palworld : le monde d'avant, entier", File.ReadAllBytes(palVide.Chemin("Level.sav")).SequenceEqual(l1) && File.ReadAllBytes(palVide.Chemin(fichePal)).SequenceEqual(Hasard(300, 32)));
 
-        // 8. La liste des serveurs effacée, puis refaite avec ceux de ce PC ; puis tout le stockage.
         code.SetValue(null, codes["essai"]);
         T("Admin").GetField("Cle", Tout).SetValue(null, "admin-essai");
         var liste = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(T("InfosServeur")));

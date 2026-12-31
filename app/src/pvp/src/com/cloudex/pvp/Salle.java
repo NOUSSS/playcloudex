@@ -12,13 +12,10 @@ import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.inventory.ItemStack;
 
-// La salle d'attente d'un jeu à plusieurs. Chaque Mode.partie a la sienne, bâtie d'après sa place dans
-// Mode.TOUS : un nouveau jeu n'a rien à faire. Qui y est se lit dans Attente ; Pvp.placer y amène et en
-// ramène.
 final class Salle {
-    static final int RAYON = 28, MUR = 19;    // ce qu'on garde en mémoire ; le pied de la roche
+    static final int RAYON = 28, MUR = 19;
     static final double Y = SOL + 1;
-    static final int JAMAIS = Short.MAX_VALUE;    // délai de ramassage d'un objet de décor
+    static final int JAMAIS = Short.MAX_VALUE;
     private static final int MER_Y = Lobby.MER_Y, HAUT = SOL + 25;
     // Ni jaune ni vert : ce sont les couleurs du parkour.
     private static final int[] COULEURS = { 14, 11, 1, 10, 9, 6, 3, 12, 2 };
@@ -38,7 +35,7 @@ final class Salle {
     final Mode mode;
     final int ox, oz, couleur;
     final Parcours parcours;
-    boolean prete;    // bâtie (Travaux)
+    boolean prete;
 
     Salle(Mode mode, int n, int ox, int oz) {
         this.mode = mode; this.ox = ox; this.oz = oz;
@@ -52,17 +49,13 @@ final class Salle {
         return l;
     }
 
-    // Sur le ponton, face à la voile et au nom du jeu ; pas tous au même endroit, on se verrait de l'intérieur.
     Location lieu(World w) { return new Location(w, ox + .5 + (Math.random() - .5) * 5, Y, oz - 2.5 - Math.random() * 2, 0, -8); }
 
     Location nom(World w) { return new Location(w, ox + .5, Y + 3.3, oz + 3.5); }
 
-    // Au-dessus de l'arche du parkour, avec les meilleurs temps.
     Location enseigne(World w) { return new Location(w, ox - 7.5, Y + 6.9, oz + 6); }
 
     boolean dedans(Location l) { return Math.hypot(l.getX() - ox, l.getZ() - oz) < MUR + 5 && l.getY() > MER_Y - 5 && l.getY() < HAUT + 3; }
-
-    // ---------- construction ----------
 
     void construire(Chantier c) {
         roche(c);
@@ -78,7 +71,6 @@ final class Salle {
         verdure(c);
     }
 
-    // Où commence la roche, à cette hauteur et dans cette direction : bosselée, et refermée vers le haut.
     private static double mur(Chantier c, int x, int y, int z) {
         double a = Math.atan2(z, x), h = y - SOL;
         return MUR + (c.bruit(Math.cos(a) * 3 + 20, Math.sin(a) * 3 + y * .16) - .5) * 4 - Math.max(0, h - 17) * .55;
@@ -94,7 +86,6 @@ final class Salle {
                 c.bloc(x, y, z, c.palette(x + y, z - y, .22, PIERRE, Port.ANDESITE, PIERRE, de(Material.STONE, 5), PAVE, de(Material.MOSSY_COBBLESTONE)));
             }
         }
-        // Des coraux et de la lumière au fond.
         for (int k = 0; k < 26; k++) {
             double a = k * 2.4, r = 8 + k * 5 % 10; int x = (int) Math.round(Math.cos(a) * r), z = (int) Math.round(Math.sin(a) * r);
             if (k % 3 == 0) c.bloc(x, MER_Y - 3, z, MER); else c.boule(x, MER_Y - 3, z, 1.5, 1.3, 1.5, new B[] { laine(6), argile(1), laine(2), laine(10) }[k % 4], .4);
@@ -112,7 +103,6 @@ final class Salle {
         }
     }
 
-    // Une plage à gauche du ponton : un palmier, un feu, des caisses.
     private static void plage(Chantier c) {
         for (int x = 4; x <= 20; x++) for (int z = -5; z <= 14; z++) {
             double d = Math.hypot((x - 15.5) / 8.5, (z - 4) / 8.0) + c.bruit(x * .3, z * .3) * .25;
@@ -133,18 +123,14 @@ final class Salle {
             int x = (int) Math.round(Math.cos(k * Math.PI / 4 + .39) * 6), z = (int) Math.round(Math.sin(k * Math.PI / 4 + .39) * 6);
             for (int y = MER_Y - 2; y < SOL; y++) c.bloc(x, y, z, Material.LOG, 1);
         }
-        // Le chemin jaune, jusqu'au départ du parkour.
         for (int x = -8; x <= -3; x++) for (int z = 5; z <= 6; z++) c.bloc(x, SOL, z, laine(4));
         for (int x = -8; x <= -5; x++) for (int z : new int[] { 4, 7 }) c.bloc(x, SOL, z, CHENE_NOIR);
         Port.lampadaire(c, -5, SOL + 1, -4); Port.lampadaire(c, 5, SOL + 1, -4); Port.lampadaire(c, 5, SOL + 1, 4);
-        // Des échelles pour remonter de l'eau.
         for (int s = -1; s <= 1; s += 2) for (int y = MER_Y - 1; y <= SOL; y++) c.bloc(s * 2, y, s < 0 ? -7 : 7, Port.echelle(0, s));
         for (int y = MER_Y - 1; y < SOL; y++) { c.bloc(-2, y, -6, CHENE_NOIR); c.bloc(2, y, 6, CHENE_NOIR); }
-        // Le socle où tourne l'objet du jeu.
         c.bloc(0, SOL + 1, 3, BRIQUE); c.bloc(0, SOL + 2, 3, Material.STEP, 5);
     }
 
-    // Une grande voile à la couleur du jeu, tendue entre deux mâts devant la roche.
     private void voile(Chantier c) {
         int z = 14;
         for (int s = -1; s <= 1; s += 2) { for (int y = MER_Y - 2; y < SOL + 15; y++) c.bloc(s * 7, y, z, Material.LOG, 1); c.bloc(s * 7, SOL + 15, z, LUEUR); }
@@ -162,7 +148,6 @@ final class Salle {
         for (int z = 3; z <= 8; z++) c.bloc(-8, SOL + 6, z, laine(z % 2 == 0 ? 11 : 4));
     }
 
-    // Une corniche dans la roche, où finit le parkour : un coffre, de l'or, une lanterne.
     private void arrivee(Chantier c) {
         Parcours.Marche m = parcours.marches.get(parcours.marches.size() - 1);
         for (int x = m.x() + m.l(); x <= MUR + 3; x++) for (int z = m.z() - 2; z <= m.z() + m.p() + 1; z++) {
@@ -174,7 +159,6 @@ final class Salle {
         c.bloc(fx, m.y() + 1, fz, Material.CHEST, 4); c.bloc(fx, m.y() + 1, fz + 1, OR); c.bloc(fx, m.y() + 1, fz - 1, OR); c.bloc(fx, m.y() + 2, fz + 1, LUEUR);
     }
 
-    // Des lanternes contre la roche, tout autour, sur deux rangs.
     private static void lanternes(Chantier c) {
         for (int k = 0; k < 22; k++) {
             double a = (k + .5) * Math.PI / 11; int y = SOL + (k % 2 == 0 ? 6 : 13);
@@ -189,7 +173,6 @@ final class Salle {
 
     private static boolean pierre(Chantier c, int x, int y, int z) { int id = c.id(x, y, z); return id == Material.STONE.getId() || id == Material.COBBLESTONE.getId() || id == Material.MOSSY_COBBLESTONE.getId(); }
 
-    // En haut l'herbe et des palmiers penchés sur le vide, des lianes le long de la roche.
     private static void verdure(Chantier c) {
         for (int x = -RAYON; x <= RAYON; x++) for (int z = -RAYON; z <= RAYON; z++) {
             if (c.id(x, HAUT, z) == 0 || c.id(x, HAUT, z) == Material.WATER.getId() || !c.vide(x, HAUT + 1, z)) continue;
@@ -197,7 +180,6 @@ final class Salle {
             double v = c.alea(x, z);
             if (v < .3) c.bloc(x, HAUT + 1, z, Material.LONG_GRASS, 1); else if (v < .4) c.bloc(x, HAUT + 1, z, Port.FEUILLES);
         }
-        // De l'herbe sur les replats de la roche, au-dessus de l'eau.
         for (int x = -RAYON; x <= RAYON; x++) for (int z = -RAYON; z <= RAYON; z++) for (int y = MER_Y + 1; y < HAUT; y++) {
             if (!pierre(c, x, y, z) || !c.vide(x, y + 1, z) || c.alea(x + y, z) > .8) continue;
             c.bloc(x, y, z, HERBE);
@@ -214,7 +196,6 @@ final class Salle {
         }
     }
 
-    // L'objet du jeu, qui tourne au-dessus de son socle : ni ramassé, ni effacé (Regles.effacer).
     void finir(World w) {
         ItemStack i = mode.icone.clone();
         i.setAmount(1);

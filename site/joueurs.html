@@ -1,6 +1,4 @@
-<!-- Les joueurs d'un serveur : bannir, nommer opérateur, et expulser quand il tourne sur ce PC (app/src/CanalJoueurs.cs) ; donner le
-     personnage d'un ancien pseudo au nouveau quand il est éteint (app/src/MemeJoueur.cs). Morceau ajouté après pilote.html
-     (Cloudex.page). -->
+<!-- Morceau ajouté après pilote.html (Cloudex.page). -->
 <style>
   .jo { display: grid; gap: 16px; max-width: 920px; margin: 0 auto; }
   .jo section { margin: 0; padding: 16px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; }
@@ -30,7 +28,6 @@
   .jo-quand { display: flex; align-items: baseline; gap: 8px; min-width: 0; } .jo-quand small { flex: none; }
   .jo-avis { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; color: var(--texte-2); font-size: 14px; line-height: 20px; }
   .jo-haut { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; } .jo .jo-haut h2 { margin: 0 auto 0 0; }
-  /* L'admin : toute la ligne ouvre la fiche, avec les permissions en images. */
   .jo-ouvre { display: flex; flex: 1 1 0; align-items: center; gap: 12px; width: calc(100% + 16px); min-width: 0; min-height: 60px; margin: 0 -8px; padding: 8px; background: none; border: 0; border-radius: 6px; color: var(--texte); font: inherit; text-align: left; cursor: pointer; }
   .jo-ouvre:hover { background: var(--survol); } .jo-ouvre:focus-visible { outline: 2px solid var(--cle); outline-offset: -2px; }
   .jo-rang:has(> .jo-ouvre) { padding: 0; } .jo-rang:has(> .jo-ouvre) .jo-gestes { margin-left: 16px; }
@@ -59,7 +56,7 @@
     operateur: (n) => n + " peut taper toutes les commandes du jeu.", retirer: (n) => n + " n’a plus les commandes du jeu." };
   const image = (nom) => !palworld() && el("img", { alt: "", src: "/api/icone?nom=" + nom });
 
-  // Pourquoi un joueur n'a pas pu entrer, et quoi faire. Le Worker l'a déjà dit au joueur (messageEntree, cloudex-serveurs.js).
+  // Le Worker dit aussi ces raisons au joueur (messageEntree, cloudex-serveurs.js).
   const REFUS = {
     refuse: () => "Banni. Pour qu’il revienne, débannis-le.",
     connexion: (e) => "Il joue sur la connexion de " + (e.autre || "quelqu’un") + ", banni. Pour qu’il entre, débannis " + (e.autre || "ce joueur") + ".",
@@ -78,12 +75,11 @@
     const racine = el("div", { class: "jo" });
     zone.append(racine);
     const inviter = C.inviter.bouton();
-    // Les permissions tiennent au compte Cloudex, le reste au pseudo du jeu : la page les réunit par pseudo. null : pas l'admin.
+    // Les permissions tiennent au compte Cloudex, le reste au pseudo du jeu.
     const droits = () => { perm = perm || (C.permissions && C.permissions(() => c, () => montrer())); return perm && perm.lues(); };
     const lePseudo = (n) => sansPoint(String(n || "")).toLowerCase();
     const comptes = (j) => { const d = droits(); return d ? d.gens.filter((g) => g.pseudo && lePseudo(g.pseudo) === lePseudo(j.nom)) : []; };
     const enLigne = () => !!c.etat && c.etat.mode === "moi" && c.etat.etat === "enligne" && !c.etat.reglages;
-    // Un changement serveur éteint prend la place un instant : la page reste la même.
     const change = () => !!c.etat && c.etat.mode === "moi" && !!c.etat.reglages;
     // L'appli fait foi : le site croit encore ce PC hôte quelques secondes après le changement.
     const eteint = () => !!c.etat && (change() || c.etat.mode === "libre");
@@ -110,7 +106,6 @@
       motif.focus();
     }
 
-    // Les gestes d'un joueur, dans sa ligne ou, au téléphone, dans sa fenêtre.
     function gestes(j, fermer = () => {}, reste = false) {
       const pris = occupes.has(j.id), moi = !!c.etat && (c.etat.pseudo || "").toLowerCase() === j.nom.toLowerCase();
       const b = (texte, icone, clic) => el("button", { type: "button", class: "pl-bouton", disabled: pris, clic: () => { fermer(); clic(); } }, image(icone), texte);
@@ -120,7 +115,6 @@
       return [!palworld() && el("label", { class: "ge-inter", title: "Peut taper toutes les commandes du jeu" }, C.image("blocsCommande"), "Opérateur", champ, el("i")),
         j.enJeu && !moi && b("Expulser", "Oak_Door", () => agir(j, "expulser")), !moi && b("Bannir", "Barrier", () => bannir(j))].filter(Boolean);
     }
-    // Un joueur qui change de pseudo est un nouveau joueur pour Minecraft : l'admin lui rend son personnage, serveur éteint.
     const saitDonner = () => !palworld() && !!c.pc && c.pc.sait.includes("memeJoueur");
     const nomme = (nom) => S.joueurs().find((j) => j.uuid && j.nom === nom) || null;
     const vuLe = (j) => (j.derniere ? "Vu " + S.ilYa(j.derniere) : "");
@@ -149,7 +143,6 @@
       transfert = false; montrer();
     }
     const entrees = () => (c.etat && c.etat.entrees) || {};
-    // Un pseudo neuf arrivé par la connexion d'un joueur connu : c'est peut-être lui.
     function peutEtre() {
       if (!saitDonner()) return null;
       const l = (entrees().peutEtre || []).map((p) => [nomme(p.ancien), nomme(p.nouveau)]).filter(([a, n]) => a && n);
@@ -171,7 +164,6 @@
     function ouvrirFiche(j) {
       fiche = fenetre({ titre: sansPoint(j.nom), contenu: el("div", { class: "jo-fiche" }, gestes(j, () => fiche.close())), boutons: [{ texte: "Fermer" }] });
     }
-    // L'admin : ce qu'un joueur peut dans le jeu et dans Cloudex, au même endroit.
     function ouvrirTout(j) {
       const jeu = el("section", { hidden: !!j.compte }), suite = el("section"), dans = (...quoi) => suite.replaceChildren(el("h3", { texte: "Dans Cloudex" }), ...quoi);
       const f = fenetre({ titre: sansPoint(j.nom), contenu: el("div", { class: "jo-fiche" }, jeu, suite), boutons: [{ texte: "Fermer", style: "principal" }] });
@@ -211,7 +203,6 @@
         blocOp(j), roue, j.id && [el("div", { class: "jo-gestes" }, g), g.length > 1 && el("button", { type: "button", class: "pl-bouton jo-gerer", disabled: occupes.has(j.id), texte: "Gérer", clic: () => ouvrirFiche(j) })]);
     }
 
-    // Ce que dit le PC (en jeu, opérateurs, bannis), complété par la page publique (vu quand, joueurs plus anciens).
     function reunir() {
       const connus = S.joueurs(), l = lus.map((j) => ({ ...j, ...(palworld() ? {} : { uuid: j.id }) }));
       const jeu = new Set(((c.etat && c.etat.joueurs) || []).map((n) => n.toLowerCase()));
@@ -228,7 +219,6 @@
     }
     const section = (titre, l, vide, tete, geste) => (l.length || vide) && el("section", {}, geste ? el("div", { class: "jo-haut" }, el("h2", { texte: titre }), geste.filter(Boolean)) : el("h2", { texte: titre }), tete, l.length ? el("ul", {}, l.map(rang)) : el("small", { texte: vide }));
 
-    // Pourquoi rien ne se change en ce moment, au-dessus de la liste.
     function avis() {
       const h = c.serveur && c.serveur.hebergeur, texte = (t, ...plus) => el("p", { class: "jo-avis" }, t, ...plus);
       if (refus) return texte(refus, el("button", { type: "button", class: "pl-bouton", texte: "Réessayer", clic: () => { refus = ""; lire(); } }));
@@ -238,7 +228,6 @@
       if (!c.pc || !c.pc.ouvert) return attend || (attend = C.reveil({ la: () => { const p = C.ctx().pc; return !!p && p.ouvert; }, nom: c.pc && c.pc.nom }));
       return eteint() && !gereEteint() ? texte("Allume le serveur pour expulser, bannir ou nommer opérateur.") : texte(el("span", { class: "ge-roue" }), "Lecture des joueurs");
     }
-    // La liste de la page publique : rien à y changer dans le jeu.
     const simple = (j) => rang({ nom: j.nom, uuid: j.uuid, derniere: j.derniere, bedrock: j.bedrock, meilleurs: j.meilleurs });
     function tousEtJamais(l) {
       const d = droits(); if (!d) return [];
@@ -252,7 +241,7 @@
     function montrer() {
       if (!zone.isConnected || !c.serveur) return;
       const la = enLigne(), gere = la || gereEteint(), h = c.serveur.hebergeur;
-      // Relus quand quelqu'un entre ou sort, ou quand le monde du cloud change. Un PC ouvert sur un autre serveur passe à celui-ci en répondant.
+      // Un PC ouvert sur un autre serveur passe à celui-ci en répondant.
       const cle = la ? c.pc.pc + (c.etat.joueurs || []).join("\n") : gere ? c.pc.pc + " " + c.etat.gestion.majMonde : c.pc && c.pc.ouvert && !c.etat && !h ? c.pc.pc : "";
       if (!cle) { lueCle = refus = ""; lus = null; }
       else if (cle !== lueCle && !lecture && !change() && !occupes.size) { lueCle = cle; lire(); }
@@ -276,7 +265,6 @@
       } else racine.replaceChildren(...[permis, avis(), eteint() && peutEtre(), refuses(), (connus.length > 0 || S.mondeLu()) && venus(connus, null, transferer), jamais].filter(Boolean));
       if (tape) cherche.focus();
     }
-    // La liste de la page publique, sans rien à y changer.
     function venus(l, note, geste, seul) {
       const vus = cherches(l);
       return el("section", {}, el("div", { class: "jo-haut" }, el("h2", { texte: "Déjà venus" }), !seul && inviter, geste), note && l.length > 0 && el("small", { texte: note }), l.length > 12 && cherche,

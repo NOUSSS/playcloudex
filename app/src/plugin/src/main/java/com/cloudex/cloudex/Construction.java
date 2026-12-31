@@ -56,13 +56,12 @@ import org.bukkit.loot.Lootable;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.BoundingBox;
 
-// Ce qu'un agent construit (Ia) : posé peu à peu pour qu'on le voie, et annulable. Chaque construction garde les blocs d'avant dans
-// plugins/Cloudex/constructions, qui voyage avec le monde.
+// Les blocs d'avant sont gardés dans plugins/Cloudex/constructions, qui voyage avec le monde.
 final class Construction {
     static final int BLOCS_MAX = 32768, GARDEES = 30, COTE_MAX = 256;
-    static final int TOURS = 300;            // une construction dure 15 s au plus, sans les blocs qui attendent quelqu'un
-    static final int ATTENTE_QUELQUUN = 100; // tours laissés à celui qui se tient à la place d'un bloc
-    // Introuvables en survie : ils casseraient le jeu ou la partie.
+    static final int TOURS = 300;
+    static final int ATTENTE_QUELQUUN = 100;
+    // Introuvables en survie : ils casseraient la partie.
     static final Pattern INTERDITS = Pattern.compile("(.*command_block|structure_(block|void)|jigsaw|test_.*block|barrier|bedrock|end_portal(_frame)?|end_gateway|nether_portal|(trial_)?spawner|vault|moving_piston|piston_head|reinforced_deepslate)");
     static final BlockFace[] FACES = { BlockFace.NORTH, BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST, BlockFace.UP, BlockFace.DOWN };
 
@@ -99,9 +98,7 @@ final class Construction {
         }
     }
 
-    // ---------- construire ----------
-
-    // « blocs » : quatre entiers de deux octets par bloc, x y z depuis l'origine puis le numéro de palette.
+    // blocs : quatre entiers de deux octets, x y z depuis l'origine puis le numéro de palette.
     CompletableFuture<JsonObject> construire(JsonObject m) {
         if (enCours) throw new Ia.Refus("Une construction est déjà en cours sur ce serveur. Attends qu'elle soit finie.");
         World w = plugin.fermes.monde(Cloudex.texte(m, "dim"));
@@ -200,8 +197,7 @@ final class Construction {
         return !(s instanceof Bed || s instanceof Bell || s instanceof EnderChest);
     }
 
-    // Pose tout, puis accorde les formes (barrières, vitres, escaliers) ; rend les voisins d'avant que cela a changés. « retour » : tel quel.
-    // « restes » : ce qui n'a pas pu se poser.
+    // « retour » : posé tel quel. « restes » : reçoit ce qui n'a pas pu se poser.
     CompletableFuture<List<Pose>> poser(World w, Iterable<Chunk> troncons, List<Pose> poses, Bilan bilan, boolean retour, List<Pose> restes) {
         CompletableFuture<List<Pose>> fini = new CompletableFuture<>();
         for (Chunk c : troncons) c.addPluginChunkTicket(plugin);
@@ -273,7 +269,7 @@ final class Construction {
         return ajustes;
     }
 
-    // La forme qu'un bloc prend d'après ses voisins : le jeu la calcule, mais Paper n'en donne pas l'accès.
+    // Le jeu calcule la forme d'après les voisins, mais Paper n'en donne pas l'accès.
     final class Formes {
         Method etat, versBukkit, handle, calcul;
         java.lang.reflect.Constructor<?> position;
@@ -315,8 +311,6 @@ final class Construction {
         }
     }
 
-    // ---------- annuler ----------
-
     static boolean peutAnnuler(CommandSender qui, Fiche f) { return qui.isOp() || (!f.pour.isEmpty() && qui.getName().equalsIgnoreCase(f.pour)); }
 
     void annulerEnJeu(CommandSender qui, String id) {
@@ -349,13 +343,12 @@ final class Construction {
         enCours = true;
         return liberer(Ia.troncons(plugin, w, x1 - 1, z1 - 1, x2 + 1, z2 + 1).thenCompose(lus -> {
             Bilan bilan = new Bilan();
-            // Déjà comme avant : pas eu le temps d'être posé, ou retiré faute d'appui.
             poses.removeIf(p -> { boolean deja = w.getBlockAt(p.x, p.y, p.z).getBlockData().equals(p.avant) || (p.avant.getMaterial().isAir() && w.getBlockAt(p.x, p.y, p.z).getType().isAir()); if (deja) bilan.pareils++; return deja; });
             List<Pose> restes = new ArrayList<>();
             Set<Block> accroches = accroches(lus.values());
             poses.removeIf(p -> { Block b = w.getBlockAt(p.x, p.y, p.z); boolean tenu = accroches.contains(b); if (tenu) { bilan.protege(b); restes.add(p); } return tenu; });
             return poser(w, lus.values(), poses, bilan, true, restes).thenApply(x -> {
-                // Pas remis (quelqu'un à cette place, coffre rempli) : encore annulable. Rien n'a bougé cette fois : abandonné, sauf si quelqu'un gêne.
+                // Un bloc pas remis reste annulable ; si rien n'a bougé cette fois, abandonné, sauf si quelqu'un gêne.
                 boolean garde = !restes.isEmpty() && (bilan.poses > 0 || bilan.nGenes > 0);
                 try { if (garde) garder(new Fiche(f.id, f.nom, f.agent, f.pour, f.quand, f.dim, restes)); else Files.deleteIfExists(chemin(f)); } catch (IOException e) { plugin.getLogger().warning("Fiche de construction pas effacée : " + e); }
                 JsonObject o = bilan.rendu();
@@ -367,12 +360,9 @@ final class Construction {
         }));
     }
 
-    // ---------- fiches ----------
-
     Path dossier() { return plugin.getDataFolder().toPath().resolve("constructions"); }
     Path chemin(Fiche f) { return dossier().resolve(f.quand + "-" + f.id + ".json"); }
 
-    // De la plus ancienne à la plus récente.
     List<Path> fichiers() {
         try (Stream<Path> l = Files.list(dossier())) { return l.filter(p -> p.getFileName().toString().matches("\\d+-[0-9a-f]{6}\\.json")).sorted(Comparator.comparing(p -> p.getFileName().toString())).toList(); }
         catch (IOException e) { return List.of(); }

@@ -33,7 +33,7 @@ const POTE = Buffer.from(octetsUid("2B00B1E5" + "0".repeat(24)));
 const id = (n) => Buffer.alloc(16, n);
 const MOI = id(0xa1), PAL = id(0xa2), PAL_RANGE = id(0xa3), LUI = id(0xa4), INCONNU = id(0xa5);
 
-// Le même monde avant et après : `h` l'identifiant de l'hôte, `r` celui sous lequel son vieux pal est rangé.
+// h : l'identifiant de l'hôte ; r : celui sous lequel son vieux pal est rangé.
 function monde(h, r, { guilde = 2 } = {}) {
   const perso = (joueur, instance, ...p) => c(props(guid("PlayerUId", joueur), guid("InstanceId", instance)),
     props(brut("RawData", c(props(st("SaveParameter", "PalIndividualCharacterSaveParameter", props(...p))), Buffer.alloc(24)))));
@@ -74,7 +74,6 @@ const memes = async (sortie, attendu) => !!sortie && Buffer.compare(await ouvrir
 
 {
   const r = await essai(base);
-  // Un seul octet de travers (oublié ou leurre touché) et ces comparaisons échouent.
   verifie("monde : l'hôte partout, ses pals rangés comme les autres, les leurres intacts", await memes(r.sorties.get("Level.sav"), monde(N, ZERO)), r.bilan);
   verifie("fichier de l'hôte", await memes(r.sorties.get(J + UID + ".sav"), joueur(N)));
   verifie("coffre dimensionnel de l'hôte", await memes(r.sorties.get(J + UID + "_dps.sav"), coffre(N)));

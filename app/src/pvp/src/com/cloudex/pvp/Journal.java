@@ -20,21 +20,17 @@ import org.bukkit.entity.Player;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemStack;
 
-// Tous les combats, gardés pour toujours : une ligne JSON par combat, un fichier par mois
-// (plugins/PVP/combats/2026-12.jsonl). Ils voyagent avec le monde. Champs : voir ligne() ; en ajouter ne gêne
-// pas les lignes d'avant.
-//
-// Toutes les écritures du plugin passent par ici, hors du fil du jeu : un disque lent ferait saccader les
-// combats.
+// Format : une ligne JSON par combat (champs : ligne()), un fichier par mois, gardés pour toujours avec le monde.
+// Toutes les écritures du plugin passent par ici, hors du fil du jeu : un disque lent ferait saccader les combats.
 final class Journal {
     static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
     static final DateTimeFormatter MOIS = DateTimeFormatter.ofPattern("yyyy-MM").withZone(ZoneId.of("Europe/Paris"));
 
-    static final long TAILLE_MAX = 16 << 20;   // d'un mois : au-delà, les combats s'écrivent sans les inventaires
-    static final long FICHIER_MAX = 10 << 20;  // au-delà, la suite du mois va dans un autre fichier : le site n'en lit pas plus de 12 Mo (JOURNAL_MAX)
+    static final long TAILLE_MAX = 16 << 20;
+    static final long FICHIER_MAX = 10 << 20;  // le site n'en lit pas plus de 12 Mo par fichier (JOURNAL_MAX)
 
     final Pvp pvp;
-    private volatile long taille;   // du mois en cours, à la dernière écriture
+    private volatile long taille;
     private final Map<Path, String> enAttente = new java.util.concurrent.ConcurrentHashMap<>();
     final ExecutorService fil = Executors.newSingleThreadExecutor(r -> new Thread(r, "pvp-disque"));
 
@@ -42,7 +38,7 @@ final class Journal {
 
     Path dossier() { return pvp.getDataFolder().toPath().resolve("combats"); }
 
-    // fin : « victoire », « egalite », « abandon » (quelqu'un est parti) ou « arret » (serveur arrêté pendant).
+    // fin : « victoire », « egalite », « abandon » ou « arret ».
     // Quitté pendant le premier décompte, ce n'est pas un combat, sauf classé : son ELO se relit ici.
     void combat(Combat c, String fin) {
         if (c.debut == 0 && !c.classe) return;
@@ -62,7 +58,6 @@ final class Journal {
         ajouter(l);
     }
 
-    // Combat libre : une ligne par passage d'un joueur, puisqu'il ne finit jamais.
     void passage(Combat c, Combat.Combattant m, String fin) {
         Map<String, Object> l = ligne(c, fin);
         l.put("duree", (System.currentTimeMillis() - m.entree) / 1000);
@@ -97,7 +92,7 @@ final class Journal {
         return x;
     }
 
-    // « case:OBJET:variante x nombre » et ses enchantements ; les cases vides ne prennent pas de place.
+    // « case:OBJET:variante x nombre », puis ses enchantements.
     static List<String> objets(ItemStack[] t) {
         List<String> l = new ArrayList<>();
         for (int i = 0; i < t.length; i++) if (t[i] != null && t[i].getAmount() > 0) {
@@ -125,7 +120,7 @@ final class Journal {
         });
     }
 
-    // Remplace un fichier entier, sans jamais le laisser à moitié écrit. Changé encore avant d'être écrit : une seule fois.
+    // Jamais laissé à moitié écrit.
     void ecrire(Path f, String contenu) {
         if (enAttente.put(f, contenu) == null) fil.execute(() -> {
             String t = enAttente.remove(f);
@@ -138,7 +133,6 @@ final class Journal {
         });
     }
 
-    // Attend que tout soit sur le disque : avant que l'appli n'envoie le monde.
     void attendre() { try { fil.submit(() -> { }).get(15, TimeUnit.SECONDS); } catch (Exception e) { pvp.getLogger().warning("Écritures pas finies : " + e); } }
 
     void fermer() {

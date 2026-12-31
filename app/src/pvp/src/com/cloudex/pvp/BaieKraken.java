@@ -7,22 +7,18 @@ import static com.cloudex.pvp.Decors.*;
 import com.cloudex.pvp.Chantier.B;
 import org.bukkit.Material;
 
-// La carte du Bedwars : quatre pitons, une épave sur chaque diagonale (diamants), un fort au milieu
-// (émeraudes). Tout est dessiné pour l'île rouge (z négatif), puis tourné trois fois : personne n'a un bloc
-// de plus que les autres.
+// Dessiné pour l'île rouge (z négatif), puis tourné trois fois.
 final class BaieKraken {
     static final int MER = SOL - 24;
-    static final int ILE = 45, EPAVE = 31;            // centres, depuis le milieu de la carte
+    static final int ILE = 45, EPAVE = 31;
     static final int FORGE = 54, DEPART = 49, LIT = 38, ETAL = 8, ETAL_Z = 47, COFFRE = 52;
     static final int EMERAUDE = 5;
-    // Couleur de chaque île, dans le sens des aiguilles d'une montre : rouge, vert, bleu, jaune.
     static final int[] LAINE = { 14, 5, 11, 4 };
 
     static final B MOUSSU = de(Material.MOSSY_COBBLESTONE), ANDESITE = de(Material.STONE, 5), BRIQUE_MOUSSUE = de(Material.SMOOTH_BRICK, 1), BRIQUE_FENDUE = de(Material.SMOOTH_BRICK, 2),
         CLOTURE = de(Material.FENCE), PONT = de(Material.WOOD, 5), BORDE = de(Material.WOOD, 1), TRONC = de(Material.LOG, 1), GRAVIER = de(Material.GRAVEL),
         PEAU = argile(10), VENTRE = argile(2), VENTOUSE = Decors.laine(6);
 
-    // Un quart de la carte : mêmes coordonnées que l'île rouge, tournées de q quarts de tour.
     record Quart(Chantier c, int q) {
         static int x(int q, int x, int z) { return switch (q & 3) { case 0 -> x; case 1 -> -z; case 2 -> -x; default -> z; }; }
         static int z(int q, int x, int z) { return switch (q & 3) { case 0 -> z; case 1 -> x; case 2 -> -z; default -> -x; }; }
@@ -30,13 +26,11 @@ final class BaieKraken {
         void bloc(double x, double y, double z, B b) { bloc((int) Math.round(x), (int) Math.round(y), (int) Math.round(z), b); }
         B laine() { return Decors.laine(LAINE[q]); }
 
-        // Marche d'escalier montant vers (dx, dz).
         void marche(int x, int y, int z, Material m, int dx, int dz) {
             int a = x(q, dx, dz), b = z(q, dx, dz);
             bloc(x, y, z, de(m, a > 0 ? 0 : a < 0 ? 1 : b > 0 ? 2 : 3));
         }
 
-        // Coffre, four : tourné vers (dx, dz).
         void face(int x, int y, int z, Material m, int dx, int dz) {
             int a = x(q, dx, dz), b = z(q, dx, dz);
             bloc(x, y, z, de(m, b < 0 ? 2 : b > 0 ? 3 : a < 0 ? 4 : 5));
@@ -61,7 +55,6 @@ final class BaieKraken {
         fort(c);
     }
 
-    // Piton rocheux : large en haut, serré à mi-hauteur, évasé dans l'eau. « r » : rayon au sommet.
     static void piton(Quart k, int cx, int cz, double r, double etire) {
         for (int y = SOL - 1; y >= MER - 2; y--) {
             double t = (SOL - 1 - y) / (double) (SOL - MER), ry = r * (t < .12 ? 1 - t * .6 : t < .6 ? .93 - (t - .12) * 1.05 : .43 + (t - .6) * .7);
@@ -88,13 +81,11 @@ final class BaieKraken {
         forge(k);
         etal(k, -1, laine(0));
         etal(k, 1, laine(0));
-        // Le ponton, d'où partent les ponts.
         for (int z = -34; z <= -29; z++) for (int x = -2; x <= 2; x++) {
             k.bloc(x, SOL, z, Math.abs(x) == 2 ? PONT : z == -29 ? k.laine() : BORDE);
             if (Math.abs(x) == 2 && (z == -29 || z == -33)) for (int y = SOL - 1; y > SOL - (z == -29 ? 5 : 8); y--) k.bloc(x, y, z, TRONC);
         }
         for (int s = -1; s <= 1; s += 2) { k.bloc(s * 3, SOL, -33, PONT); k.bloc(s * 3, SOL + 1, -33, CLOTURE); k.bloc(s * 3, SOL + 2, -33, CLOTURE); k.bloc(s * 3, SOL + 3, -33, LUEUR); }
-        // Le tapis du lit, à la couleur de l'équipe.
         for (int x = -2; x <= 2; x++) for (int z = -LIT - 2; z <= -LIT + 3; z++) k.bloc(x, SOL, z, Math.abs(x) == 2 || z == -LIT - 2 || z == -LIT + 3 ? k.laine() : BOULEAU);
         lit(k);
         palmier(k, -10, -40, 7, 2.6); palmier(k, 10, -51, 8, -.4); palmier(k, 9, -39, 6, .5); palmier(k, -9, -53, 7, 3.6);
@@ -103,23 +94,20 @@ final class BaieKraken {
     }
 
     static void lit(Quart k) {
-        // Tête vers le large, pied vers le milieu. Sens d'un lit : 0 sud, 1 ouest, 2 nord, 3 est.
+        // Sens d'un lit : 0 sud, 1 ouest, 2 nord, 3 est.
         int sens = 2 + k.q & 3;
         k.bloc(0, SOL + 1, -LIT, de(Material.BED_BLOCK, sens | 8));
         k.bloc(0, SOL + 1, -LIT + 1, de(Material.BED_BLOCK, sens));
     }
 
-    // La forge : le fer et l'or tombent sur la grille, sous un auvent.
     static void forge(Quart k) {
         for (int x = -3; x <= 3; x++) for (int z = -FORGE - 3; z <= -FORGE + 2; z++) {
             boolean coin = Math.abs(x) == 3 && (z == -FORGE - 3 || z == -FORGE + 2), fond = z == -FORGE - 3;
             k.bloc(x, SOL, z, Math.abs(x) <= 1 && Math.abs(z + FORGE) <= 1 ? (x == 0 && z == -FORGE ? de(Material.IRON_BLOCK) : de(Material.STONE, 6)) : BRIQUE);
             for (int h = 1; h <= 4; h++) k.bloc(x, SOL + h, z, coin ? TRONC : fond ? (h == 2 && Math.abs(x) == 1 ? LAVE : h == 4 ? BORDE : BRIQUE) : Chantier.AIR);
         }
-        // La lave de l'âtre, derrière du verre.
         for (int s = -1; s <= 1; s += 2) { k.bloc(s, SOL + 2, -FORGE - 2, verre(1)); k.bloc(s, SOL + 1, -FORGE - 2, BRIQUE); k.bloc(s, SOL + 3, -FORGE - 2, BRIQUE); k.bloc(s, SOL + 2, -FORGE - 4, BRIQUE); }
         k.face(0, SOL + 1, -FORGE - 2, Material.FURNACE, 0, 1); k.bloc(0, SOL + 2, -FORGE - 2, de(Material.ANVIL, k.q & 1)); 
-        // Toit en pente vers le lit.
         for (int x = -4; x <= 4; x++) for (int i = 0; i < 4; i++) {
             k.bloc(x, SOL + 5 + (3 - i) / 2, -FORGE - 4 + i * 2, x % 2 == 0 ? k.laine() : PONT);
             k.bloc(x, SOL + 5 + (3 - i) / 2, -FORGE - 3 + i * 2, x % 2 == 0 ? k.laine() : PONT);
@@ -130,7 +118,6 @@ final class BaieKraken {
         k.face(3, SOL + 1, -COFFRE + 1, Material.ENDER_CHEST, 0, 1);
     }
 
-    // Un étal de marché ; le marchand se tient dedans, tourné vers l'allée.
     static void etal(Quart k, int s, B clair) {
         for (int i = -2; i <= 2; i++) for (int j = -1; j <= 2; j++) {
             int x = s * (ETAL + j), z = -ETAL_Z + i;
@@ -151,7 +138,6 @@ final class BaieKraken {
         k.bloc(px, y, pz, f);
     }
 
-    // Le phare de l'équipe, sur son rocher : on reconnaît chaque île de partout.
     static void phare(Quart k) {
         int cz = -68;
         piton(k, 0, cz, 6.5, 1);
@@ -163,7 +149,6 @@ final class BaieKraken {
 
     static void rond(Quart k, int cz, int h, double r, B b) { for (int x = -5; x <= 5; x++) for (int z = -5; z <= 5; z++) if (Math.hypot(x, z) <= r) k.bloc(x, SOL + h, cz + z, b); }
 
-    // Un navire échoué, éventré, couché sur son récif ; les diamants devant.
     static void epave(Quart k) {
         int cx = EPAVE, cz = -EPAVE;
         piton(k, cx, cz, 7.2, 1);
@@ -171,7 +156,6 @@ final class BaieKraken {
             double d = Math.hypot(x, z);
             if (d < 7 + k.c.bruit((cx + x) * .4, (cz + z) * .4) * 1.4) k.bloc(cx + x, SOL, cz + z, d < 1.6 ? de(Material.LAPIS_BLOCK) : d < 2.7 ? BRIQUE : k.c.palette(cx + x, cz + z, .3, SABLE, SABLE, GRAVIER, SABLE));
         }
-        // La coque, le long de la rive du large : u de la poupe à la proue, v en travers.
         double s = Math.sqrt(.5);
         for (double u = -9; u <= 9; u += .5) {
             double large = u > 2 ? 3.4 * Math.sqrt(Math.max(0, 1 - Math.pow((u - 2) / 7.5, 2))) : u < -6 ? 2.8 : 3.4;
@@ -183,7 +167,6 @@ final class BaieKraken {
                 k.bloc(x + gite * s, SOL + h, z - gite * s, h == 0 ? PONT : h == 3 ? k.c.bruit(u, 5) < .4 ? PONT : ACACIA : h % 2 == 0 ? BORDE : PONT);
             }
         }
-        // Le mât, penché, et ce qui reste de sa voile.
         for (int i = 0; i < 15; i++) k.bloc(cx + 4 + i * .28, SOL + 1 + i, cz - 4 - i * .28, TRONC);
         for (int j = -4; j <= 4; j++) {
             k.bloc(cx + 7 + j * s, SOL + 13, cz - 7 + j * s, BORDE);
@@ -193,7 +176,6 @@ final class BaieKraken {
         for (int e = 0; e < 2; e++) { int x = e == 0 ? cx - 5 : cx + 5, z = e == 0 ? cz - 5 : cz + 5; k.bloc(x, SOL + 1, z, CLOTURE); k.bloc(x, SOL + 2, z, LUEUR); }
     }
 
-    // Les bras de la bête sortent de l'eau derrière l'épave et se referment dessus.
     static void bete(Quart k) {
         double[][] bras = { { 58, -50, 44, 1.0 }, { 50, -60, 50, -1.0 }, { 66, -64, 62, .5 } };
         for (double[] m : bras) {
@@ -202,7 +184,6 @@ final class BaieKraken {
             double montee = Math.PI / 2 * .98, cap = Math.atan2(-EPAVE - z, EPAVE - x) + tour * .5;
             for (int i = 0; i <= pas; i++) {
                 double t = i / (double) pas, r = 3.6 * Math.pow(1 - t, .8) + .7;
-                // Droit d'abord, puis la pointe s'enroule.
                 montee -= t < .45 ? .006 : .012 + (t - .45) * .16;
                 cap += tour * t * .02;
                 x += Math.cos(montee) * Math.cos(cap) * .62; z += Math.cos(montee) * Math.sin(cap) * .62; y += Math.sin(montee) * .62;
@@ -213,11 +194,9 @@ final class BaieKraken {
         }
     }
 
-    // Le fort en ruine : quatre portes, une cour, une tour de guet ouverte, un mât au milieu.
     static void fort(Chantier c) {
         for (int q = 0; q < 4; q++) {
             Quart k = new Quart(c, q);
-            // Un quart du disque chacun, pour que les quatre se ressemblent.
             for (int y = SOL - 1; y >= MER - 2; y--) {
                 double t = (SOL - 1 - y) / (double) (SOL - MER), ry = 13.4 * (t < .12 ? 1 - t * .5 : t < .6 ? .94 - (t - .12) * .9 : .5 + (t - .6) * .7);
                 for (int x = 0; x <= 15; x++) for (int z = -15; z < 0; z++) if (Math.hypot(x, z) <= ry + c.bruit(x * .33 + y * .1, z * .33 + y * .21) * 2.4 - 1.2) {
@@ -229,25 +208,20 @@ final class BaieKraken {
                 double d = Math.hypot(x, z);
                 if (d > 13 + c.bruit(x * .4, z * .4) * 1.2) continue;
                 k.bloc(x, SOL, z, d > 11 ? c.palette(x, z, .4, SABLE, GRAVIER, SABLE) : x <= 1 ? BRIQUE : c.palette(x, z, .4, PAVE, BRIQUE, MOUSSU, BRIQUE_FENDUE, ANDESITE));
-                // L'enceinte, écroulée par endroits, ouverte face à chaque île.
                 if (d >= 9 && d < 10.6 && x > 2 && -z > 2) {
                     int h = 2 + (int) (c.bruit(x * .55, z * .55) * 4);
                     for (int i = 1; i <= h; i++) k.bloc(x, SOL + i, z, i == h ? BRIQUE_FENDUE : c.bruit(x + i, z) < .4 ? BRIQUE_MOUSSUE : BRIQUE);
                 }
             }
-            // Le montant de chaque porte.
             for (int s = -1; s <= 1; s += 2) { for (int h = 1; h <= 4; h++) k.bloc(s * 3, SOL + h, -10, h == 4 ? LUEUR : de(Material.SMOOTH_BRICK, 3)); }
-            // La tour : quatre piles, un plancher à 5 blocs, un escalier par côté.
             for (int h = 1; h <= 4; h++) k.bloc(3, SOL + h, -3, BRIQUE);
             for (int x = -3; x <= 3; x++) for (int z = -3; z <= 0; z++) k.bloc(x, SOL + 5, z, Math.abs(x) == 3 || z == -3 ? BRIQUE : BORDE);
             k.bloc(3, SOL + 6, -3, BRIQUE); k.bloc(3, SOL + 7, -3, de(Material.COBBLE_WALL)); k.bloc(2, SOL + 6, -3, de(Material.COBBLE_WALL)); k.bloc(3, SOL + 6, -2, de(Material.COBBLE_WALL));
             for (int i = 0; i < 5; i++) { k.marche(-1 + i - 3, SOL + 1 + i, -4, Material.SMOOTH_STAIRS, 1, 0); for (int h = 1; h <= i; h++) k.bloc(-1 + i - 3, SOL + h, -4, h == i ? BRIQUE : c.bruit(i, h) < .5 ? BRIQUE_MOUSSUE : BRIQUE); }
         }
-        // Le trésor, sous la tour.
         for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) { c.bloc(x, SOL + 1, z, x == 0 && z == 0 || (x + z & 1) == 0 ? OR : de(Material.GOLD_ORE)); }
         for (int h = 2; h <= 24; h++) c.bloc(0, SOL + h, 0, TRONC);
         c.disque(0, SOL + 17, 0, 2.4, BORDE); c.anneau(0, SOL + 18, 0, 1.8, 2.6, PONT);
-        // Pavillon noir, tête de mort blanche.
         String[] crane = { "...........", "...bbbbb...", "..bbbbbbb..", "..b..b..b..", "..bbbbbbb..", "...bb.bb...", "...bbbbb...", "...b.b.b...", "..........." };
         for (int l = 0; l < crane.length; l++) for (int i = 0; i < 11; i++) c.bloc((int) Math.round(Math.sin(i * .7) * .8), SOL + 31 - l, 1 + i, crane[l].charAt(i) == 'b' ? laine(0) : laine(15));
         for (int h = 25; h <= 32; h++) c.bloc(0, SOL + h, 0, TRONC);

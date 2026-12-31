@@ -6,7 +6,6 @@ const fichiers = (dossier, fin) => readdirSync(depot + "/" + dossier).filter((f)
 const cs = fichiers("app/src", /\.cs$/).map(lire).join("\n"), jeu = lire("app/src/worker/cloudex-serveurs.js"), site = lire("site/worker.js");
 let fautes = 0;
 const dire = (nom, bon, quoi) => { console.log((bon ? "OK    " : "ECHEC ") + nom + (bon ? "" : " : " + quoi)); if (!bon) fautes++; };
-// Une méthode ou une fonction entière, jusqu'à l'accolade à son niveau.
 const corps = (source, debut, marge) => { const i = source.indexOf("\n" + marge + debut), j = i < 0 ? -1 : source.indexOf("\n" + marge + "}", i); return j < 0 ? null : source.slice(i, j); };
 const gardee = (source, marge) => (debut, garde, quoi) => { const c = corps(source, debut, marge); dire(debut, c && garde.test(c), c ? quoi : "introuvable : mets son nouveau nom ici"); };
 const appli = gardee(cs, "        "), worker = gardee(jeu, "");
@@ -38,8 +37,7 @@ appli("bool ConfianceAFaire()", /if \(actuel == null \|\| EstAdmin \|\| Connexio
 appli("async void SuivrePack()", /!Connexion\.MemeCloud\(chez\)\) return;/, "les mods suivent le cloud qui les a posés, pas l'identifiant du serveur");
 appli("async void ExecuterOrdre(Dictionary<string, object> m)", /if \(OrdresAvecAccord\.Contains\(nom\)\) await ExigerConfiance\(\);/, "ne demande plus la confiance avant un ordre du site");
 appli("async Task ExigerAccordDuSite(string pour, string question, int attente)", /^ +await ExigerAccordIci\(/m, "ne demande plus l'accord sur ce PC");
-// Chaque méthode qui demande un ticket de connexion : il ne part qu'au site que le cloud vient de donner. OrdresPoste le rend au
-// lien qui l'a demandé.
+// Un ticket de connexion ne part qu'au site que le cloud vient de donner ; OrdresPoste le rend au lien qui l'a demandé.
 const parMethode = cs.split(/\n(?=        (?:[\w<>\[\],]+ )+\w+\([^;\n]*\n        \{)/).filter((m) => /(?<!void )\bTicketDuSite\(/.test(m)).map((m) => m.slice(0, m.indexOf("\n        }\n")));
 const sansSite = parMethode.filter((m) => !m.includes("void OrdresPoste()") && !/\w != Instance\.SiteConfirme\b/.test(m)).map((m) => m.split("\n")[0].trim());
 dire("ticket de connexion (" + parMethode.length + " envois)", parMethode.length > 1 && !sansSite.length, sansSite + " : compare d'abord le site à Instance.SiteConfirme");
@@ -56,7 +54,6 @@ dire("ordres relayés par le cloud (" + relayes.size + ")", !sourds.length, sour
 // Une box muette n'est attendue qu'une fois au lancement.
 appli("public static Box.Ouverture Ouvrir(string proto, int externe, int interne, string ipLocale, Action<string> journal", /Task\.Run\(\(\) => OuvrirWindows\((?:.|\n)*return Box\.Ouvrir\(/, "l'objet de Windows cherche pendant que Box cherche, pas après");
 appli("async void EssayerDirect()", /await annoncer\(null\)(?:.|\n)*ConnexionDirecte\.Ouvrir\(/, "un port ouvert à la main est annoncé avant de chercher la box");
-// Programmes lancés : ceux du dossier d'un serveur après LancementRefuse, les autres sans rien y lire.
 const LANCEURS = ("LancerServeur ExtrairePaper CacheSain LancerGarde Lancer PremierLancement Creer Tour LancerInstalleur LancerSteamCmd Commande OuvrirParefeu SuivreRelier OuvrirPageBox "
   + "Main MessageRecu OuvrirLien OuvrirCloudflare ActionDomaine VerifierMaj LienSuivi OuvrirGroupe DepuisLeZip").split(" ");
 let methode = "";
@@ -69,14 +66,13 @@ for (const l of cs.split("\n")) {
 const nouveaux = [...lanceurs].filter((m) => !LANCEURS.includes(m));
 dire("programmes lancés", lanceurs.size > 8 && !nouveaux.length, nouveaux + " : si le programme vient du dossier d'un serveur, il se lance après LancementRefuse() ; range ensuite la méthode ici");
 
-// Les arguments de l'appli : un lien cliqué ne peut pas y glisser d'option. Un lien ne dit pas non plus où va un code.
+// Un lien cliqué ne peut ni glisser d'option à l'appli, ni dire où va un code.
 dire("arguments de l'appli", (cs.match(/GetCommandLineArgs\(\)/g) || []).length === 1, "lis LienCloudex.Recus, jamais Environment.GetCommandLineArgs()");
 const parSite = cs.replace(corps(cs, "public static Groupe PourLien(", "        "), "").match(/\b(?!Instance\.)\w+\.Site == [^\n]*/g) || [];
 dire("groupe d'un site", !parSite.length, "un nom de site ne choisit pas un groupe : demande au site son cloud, puis Connexion.MemeCloud (" + parSite + ")");
 const notes = (cs.match(/\bGroupes\.NoterSite\([^\n]*/g) || []).filter((l) => !l.startsWith("Groupes.NoterSite(Chemins.Racine, g, siteDuCloud);"));
 dire("site noté pour un groupe", !notes.length && !/siteDuCloud = (?!null|await Task\.Run\(\(\) => Instance\.SiteDuCloud\()/.test(cs), "seulement celui que son cloud donne (Instance.SiteDuCloud) : " + notes);
 
-// Workers et site.
 for (const f of [...fichiers("app/src/worker", /\.js$/), ...fichiers("site", /\.js$/)]) {
   const libres = lire(f).split("\n").filter((l) => /new DecompressionStream\(|\b(?:inflate|gunzip|unzip)\w*Sync\(/.test(l) && !/lireBorne\(|finDuTexte\(|auPlus\(|pipeTo\(empreinte\)|maxOutputLength/.test(l));
   dire(f + " : fichiers gonflés", !libres.length, "décompresse avec une taille maximale (lireBorne, auPlus) : " + libres.map((l) => l.trim()));
@@ -89,8 +85,8 @@ worker("function bornerAcces(a)", /garder\(a\.prevenus,(?:.|\n)*garder\(a\.nouve
 {
   const lecteurs = ((/const LECTEURS = \[([^\]]*)\]/.exec(jeu) || [])[1] || "").match(/\w+/g) || [], lectures = [...jeu.matchAll(/\n( *)[^\n]* tirerDesFichiers\("[^]*?\n\1\}/g)].map((m) => m[0].slice(m[0].indexOf("tirerDesFichiers") + 16));
   const fonctions = new Map([...jeu.matchAll(/^(?:async )?function (\w+)\([^]*?^\}|^const (\w+) = (?:async )?(?:\w+|\([^)]*\)) => (?:\{\n[^]*?^\}|.*)/gm)].map((m) => [m[1] || m[2], m[0]]));
-  for (const [ligne] of jeu.matchAll(/^const [A-Z_]+ = [\d.].*/gm)) for (const [, nom] of ligne.matchAll(/\b([A-Z_]+) = [\d.]/g)) fonctions.set(nom, "");   // les limites aussi
-  for (const [, nom] of jeu.matchAll(/^const ([A-Z_]+) = (?:Object|\{|\[)/gm)) fonctions.set(nom, "");   // et les tables
+  for (const [ligne] of jeu.matchAll(/^const [A-Z_]+ = [\d.].*/gm)) for (const [, nom] of ligne.matchAll(/\b([A-Z_]+) = [\d.]/g)) fonctions.set(nom, "");
+  for (const [, nom] of jeu.matchAll(/^const ([A-Z_]+) = (?:Object|\{|\[)/gm)) fonctions.set(nom, "");
   const oublies = [...new Set([...lectures, ...lecteurs.map((n) => fonctions.get(n) || "")].join("\n").match(/\w+/g))].filter((n) => fonctions.has(n) && !lecteurs.includes(n));
   dire("lectures gardées par fichier (" + lectures.length + ")", lectures.length === (jeu.match(/ tirerDesFichiers\("/g) || []).length && lectures.length > 0 && lecteurs.length && !oublies.length, "ajoute à LECTEURS (cloudex-serveurs.js) : " + oublies + ", sinon la page garde des jours ce que l'ancien code avait lu");
 }
@@ -101,7 +97,7 @@ for (const f of fichiers("site", /\.html$/)) {
   dire(f + " : scripts", !poses.length, "un onclick= ne part pas (servirPage) : addEventListener, dans un <script> de la page (" + poses + ")");
 }
 
-// Serveur PvP : ce qui se bâtit avant « Done », tout le monde l'attend à chaque démarrage. Seul le lobby prend ses tronçons au monde.
+// Tout ce qui se bâtit avant « Done » retarde chaque démarrage : seul le lobby prend ses tronçons au monde.
 const pinceaux = [...lire("app/src/pvp/src/com/cloudex/pvp/Pvp.java").matchAll(/new Monde\.Pinceau\(\w+(?:\.\w+)*\)/g)].length;
 dire("PvP : bâti avant « Done »", pinceaux === 1, pinceaux + " pinceaux dans Pvp.java, un seul permis (le lobby) : une salle ou une arène se bâtit dans un Travaux.Lot");
 // Paper laisse 30 s pour couper avant de convertir un monde : sautées sur la copie d'un import, gardées partout ailleurs.

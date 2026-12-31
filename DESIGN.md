@@ -6,7 +6,7 @@ description: "Le tableau à clés : chaque serveur a son porte-clés, et l'écra
 # Identité visuelle de Cloudex
 
 Vaut pour le site (`site/`, l'écran que montre la fenêtre) et pour l'interface locale (`app/ui/index.html`, le
-secours). Ce qui est propre au site est dans `site/DESIGN.md`. Les valeurs sont dans le code
+secours). Les valeurs sont dans le code
 (`site/commun.html` pour tout le site, `:root` de l'interface locale) ; ici, quand s'en servir. `--texte-2` et
 `--texte-3` sont plus clairs sur le site exprès.
 
@@ -17,8 +17,6 @@ secours). Ce qui est propre au site est dans `site/DESIGN.md`. Les valeurs sont 
 - Un écran, un texte ou un ordre du PC change : `node app/src/tests/parcours.mjs . --avant origin/main`, puis regarder
   ses images, l'écran changé et la planche autour : ce qui devait changer avec, ce qui n'est pas clair. Le corriger ou
   le dire dans la PR.
-- Un texte ou un identifiant de l'accueil, de la création ou des boutons se change aussi dans
-  `app/src/tests/essai-windows.mjs`.
 
 ## Le tableau à clés
 
