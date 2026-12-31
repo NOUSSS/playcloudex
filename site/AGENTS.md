@@ -1,7 +1,7 @@
 # Site (<site>)
 
-Règles visuelles : `site/DESIGN.md`. Mise en ligne : `app/src/mettre-en-ligne.mjs` ; redéployer le site ne
-touche pas aux serveurs.
+Règles visuelles, et avant de changer un écran : `DESIGN.md` à la racine, puis `site/DESIGN.md`. Mise en ligne :
+`.claude/rules/mise-en-ligne.md` ; redéployer le site ne touche pas aux serveurs.
 
 - L'accueil est la liste des serveurs (`liste.html`) : tous pour une installation guidée, reconnue à son nom
   `cloudex-web.<installation>.workers.dev` (le lien vers l'appli y porte `@<installation>`) ; seulement ceux du
@@ -13,7 +13,6 @@ touche pas aux serveurs.
   message.
 - `apercu.jpg` (image des liens de la landing) est la première vue en 1200 × 630 : la refaire après
   un changement visible de cette vue.
-- `code-invitation.txt` est un secret hors dépôt ; `deployer.ps1` le tire au sort s'il manque.
 - Les textes ne parlent que du lien d'invitation. Un code seul, déjà donné, marche encore partout où l'on colle
   un lien, sauf à l'accueil et sur la landing : seul le code d'invitation du site y sert.
 - L'adresse d'un serveur ne s'affiche qu'avec son invitation, ou à un membre reconnu ou connecté (elle
@@ -42,11 +41,4 @@ touche pas aux serveurs.
   l'appli.
 - `/utilitaire` : s'ouvre depuis chaque serveur, avec les outils de son jeu, jamais depuis l'accueil, qui
   mélangeait les jeux ; rien pour le PvP, en 1.8. Essai : `relais-site.mjs` la sert du dépôt.
-- Données de l'Utilitaire, à relever de nouveau après une mise à jour du jeu, puis redéployer le site :
-  - enchantements et enclume (`E`, `INCOMPATIBLES`, `SUR`) : à la main, d'après
-    `data/minecraft/enchantment` et ses tags chez mcasset ; règles de Java, Bedrock compris ;
-  - Recherche (`site/utilitaire-minecraft.json`) : `site/outils/releve-minecraft.py`, qui lit les
-    fichiers du jeu chez Mojang ; ce qu'ils ne disent pas est écrit à la main dans sa liste `MAIN` et
-    dans `site/outils/descriptions-minecraft.json` ;
-  - Palworld : `site/outils/releve-paldb.py` et `releve-carte-palworld.py` (paldb.cc, pas les
-    fichiers du jeu).
+- Données de l'Utilitaire, à relever de nouveau après une mise à jour du jeu : `site/outils/AGENTS.md`.

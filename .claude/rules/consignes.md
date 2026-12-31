@@ -33,6 +33,7 @@ Ne pas écrire :
 
 Où la mettre : `AGENTS.md` racine pour ce qui vaut partout ; `AGENTS.md`
 d'un dossier, avec un `CLAUDE.md` voisin qui ne contient que `@AGENTS.md`, pour ce qui ne vaut que
-là. Avant tout ça, si la règle peut se vérifier : un script de `app/src/tests/`, lancé par
+là (il se charge aussi pour ses sous-dossiers) ; une règle d'ici, avec `paths:`, pour des fichiers épars, citée dans le
+tableau de la racine. Avant tout ça, si la règle peut se vérifier : un script de `app/src/tests/`, lancé par
 `verifier.sh`, donc par la CI. `verif-consignes.mjs` vérifie la taille de ces fichiers, leur
 `CLAUDE.md` voisin et que les chemins cités existent.
