@@ -1,10 +1,4 @@
-// Plusieurs groupes dans le même Cloudex : les serveurs d'un pote (son compte Cloudflare) et les siens (le sien).
-// Un groupe, c'est un cloud et tout ce que ce PC en sait : adresse, serveurs et codes, phrase de compte, clé d'admin,
-// mondes, sauvegardes. Le premier reste à la racine du dossier ; les autres vont dans groupes\<nom>, rangés pareil.
-// L'appli elle-même (exe, Java, cache, Palworld) sert à tous.
-//
-// Un lancement ne suit qu'un groupe : en changer relance Cloudex. Rien de l'un (code, phrase, clé d'admin, identifiant de
-// serveur) ne peut donc partir dans le cloud de l'autre.
+// Le code, la phrase, la clé d'admin et les identifiants d'un groupe ne partent jamais dans le cloud d'un autre.
 
 using System;
 using System.Collections.Generic;
@@ -18,11 +12,11 @@ namespace Cloudex
 {
     class Groupe
     {
-        public string Nom;            // null : celui de la racine
+        public string Nom;
         public string Url, Cle, Salon, Installation;
-        public string Site;           // installation faite avec les scripts : ses codes et ses liens le portent
+        public string Site;           // installation par scripts seulement
         public string Dernier;
-        public bool ChezMoi;          // ce PC a la clé d'admin de ce cloud
+        public bool ChezMoi;
         public List<InfosServeur> Serveurs = new List<InfosServeur>();
     }
 
@@ -35,14 +29,13 @@ namespace Cloudex
 
         static string Note(string racine) { return Path.Combine(racine, "app", "groupe.txt"); }
 
-        // Le groupe de ce lancement : celui demandé en changeant (--groupe=), celui du lien cliqué, sinon le dernier où un
-        // serveur a été affiché. Lu avant tout le reste (Chemins) : ne lève jamais d'exception.
+        // Lu avant tout le reste (Chemins) : ne lève jamais d'exception.
         public static string Depart(string racine, string[] args)
         {
             try
             {
                 if (args.Contains("--publier-appli")) return null;
-                // Lignes de commande de l'admin : la racine, sauf --groupe=, jamais le dernier affiché.
+                // Lignes de commande de l'admin : jamais sur le dernier groupe affiché.
                 bool commande = args.Any(a => a == "--auto" || a == "--synchro-seule" || a.StartsWith("--sortir-sauvegarde="));
                 string lien = args.Skip(1).FirstOrDefault(a => LienCloudex.Lire(a) != null);
                 string demande = args.FirstOrDefault(a => a.StartsWith("--groupe="));
@@ -60,8 +53,7 @@ namespace Cloudex
             catch (Exception) { return null; }
         }
 
-        // Le groupe d'un lien { serveur, code, installation } : celui qui a ce serveur, ou qui peut l'ajouter avec le code. Un
-        // site ne suffit pas pour y envoyer un code : AjouterAilleurs lui demande d'abord son cloud.
+        // Un site ne suffit pas pour y envoyer un code : AjouterAilleurs lui demande d'abord son cloud.
         public static Groupe PourLien(List<Groupe> tous, string actif, string[] lien)
         {
             if (lien == null || lien[0] == null) return null;
@@ -89,17 +81,16 @@ namespace Cloudex
                 || nom == null && g.Installation == null && File.Exists(Path.Combine(app, "src", "cle-admin.txt"));
             try
             {
-                // Le groupe affiché écrit le sien depuis MesServeurs : une lecture d'ici ne dit rien de ce qu'il a en mémoire.
+                // Le groupe affiché réécrit le sien depuis la mémoire (MesServeurs) : cette lecture peut être en retard.
                 string liste = Path.Combine(app, "serveurs.json");
                 var d = liste == Chemins.ListeServeurs ? Json.Lire(liste) : Json.LirePrecieux(liste);
                 g.Dernier = Json.Texte(d, "dernier");
                 g.Serveurs = Json.Dicos(d, "serveurs").Where(s => Creation.IdRecu(s) != null && Json.Texte(s, "code") != null).Select(InfosServeur.Depuis).Where(s => s.JeuConnu).ToList();
             }
-            catch (Exception) { }   // pas encore de liste, ou illisible : comme MesServeurs.Charger
+            catch (Exception) { }
             return g;
         }
 
-        // Un serveur de ce groupe est affiché : Cloudex s'y rouvrira.
         public static void Retenir(string racine, string nom)
         {
             try
@@ -112,8 +103,6 @@ namespace Cloudex
             catch (UnauthorizedAccessException) { }
         }
 
-        // url : null pour le sien, que l'installation guidée écrira. Le pseudo suit ; le reste de moi.json (identifiant,
-        // phrase) naît dans ce groupe.
         public static void Creer(string racine, string nom, string url, string pseudo, string pseudoPalworld)
         {
             string app = Path.Combine(Dossier(racine, nom), "app");
@@ -124,7 +113,7 @@ namespace Cloudex
             if (!File.Exists(moi)) Json.Ecrire(moi, new Dictionary<string, object> { { "pseudo", pseudo }, { "pseudoPalworld", pseudoPalworld } });
         }
 
-        // Le site d'un groupe, dit par son cloud (/etat) : le prochain lien le retrouvera (PourLien). Celui déjà noté reste.
+        // Celui déjà noté reste.
         public static void NoterSite(string racine, Groupe g, string site)
         {
             if (site == null || g.Site != null) return;
@@ -134,7 +123,6 @@ namespace Cloudex
             File.WriteAllLines(f, autres.Concat(new[] { "site=" + site }).ToArray());
         }
 
-        // Le dossier d'un cloud nouveau ici : son installation ou son site, et un numéro s'il est déjà pris (ou gardé pour le sien).
         public static string NomLibre(string racine, string chez)
         {
             string nom = chez.Replace('.', '-');
@@ -142,7 +130,6 @@ namespace Cloudex
             for (int i = nom == Mien ? 2 : 1; ; i++) if (!Directory.Exists(Dossier(racine, i == 1 ? nom : nom + "-" + i))) return i == 1 ? nom : nom + "-" + i;
         }
 
-        // Le dossier où installer le sien : « mien », ou le suivant s'il a déjà un cloud.
         public static string NomMien(string racine)
         {
             string nom = Mien;
@@ -150,8 +137,7 @@ namespace Cloudex
             return nom;
         }
 
-        // Les mondes, leur état et leurs sauvegardes passent d'un dossier de groupe à un autre. L'état d'abord : sans lui, un monde
-        // resté là ne passe pas pour le dernier. Rend ce qui n'a pas pu bouger.
+        // L'état d'abord : sans lui, un monde resté là ne passe pas pour le dernier.
         public static List<string> Deplacer(string de, string vers)
         {
             var restes = new List<string>();
@@ -168,7 +154,6 @@ namespace Cloudex
         }
         public static readonly string[] ParServeur = { Path.Combine("app", "serveurs"), "serveurs", "sauvegardes" };
 
-        // donnees : réponse de /serveur. Ajouté à un groupe que ce lancement ne suit pas, et montré à sa prochaine ouverture.
         public static void Ajouter(string racine, Groupe g, Dictionary<string, object> donnees, string code)
         {
             var s = InfosServeur.Depuis(donnees);
@@ -183,10 +168,7 @@ namespace Cloudex
                 new Dictionary<string, object> { { "dernier", g.Dernier }, { "serveurs", g.Serveurs.Select(x => x.VersJson()).ToArray() } });
         }
 
-        // ---------------------------------------------------------------- d'où vient l'appli
-
-        // L'exe est commun : ses mises à jour viennent toujours du même endroit, celui du groupe de la racine, quel que soit le
-        // groupe suivi. Sinon il changerait de version à chaque passage, et un code reçu choisirait le programme de ce PC.
+        // Les mises à jour de l'exe commun viennent toujours de la racine : sinon un code reçu choisirait le programme de ce PC.
         static readonly Lazy<Groupe> racine = new Lazy<Groupe>(() => Lire(Chemins.Racine, null));
         public static string UrlAppli { get { return Chemins.Groupe == null ? Connexion.Url : racine.Value.Url; } }
         public static string CleAppli { get { return Chemins.Groupe == null ? Connexion.Cle : racine.Value.Cle; } }
@@ -200,18 +182,17 @@ namespace Cloudex
             }
         }
 
-        // Serveur supprimé, ou code changé, depuis la dernière ouverture de la racine : le suivant au prochain essai.
         static int refus;
         public static void CodeAppliRefuse() { refus++; }
 
-        // Options qui ne servent qu'à l'arrivée dans un groupe : une mise à jour qui relance Cloudex ne les reprend pas.
+        // Une mise à jour qui relance Cloudex ne reprend pas ces options.
         public static bool Passage(string option) { return option == "--creer-site" || option.StartsWith("--ecran=")
             || option.StartsWith("--serveur=") && LienCloudex.Recus.Any(a => a.StartsWith("--groupe=")); }
     }
 
     partial class FenetrePrincipale
     {
-        List<Groupe> autresGroupes;   // lus une fois : eux ne changent que par AjouterAilleurs
+        List<Groupe> autresGroupes;
 
         List<Groupe> AutresGroupes()
         {
@@ -219,7 +200,7 @@ namespace Cloudex
             return autresGroupes;
         }
 
-        // Champ « ailleurs » de l'état : les serveurs des autres groupes. Jamais leur code.
+        // Jamais leur code.
         object[] ServeursAilleurs()
         {
             return AutresGroupes().SelectMany(g => g.Serveurs.Select(s => (object)new Dictionary<string, object>
@@ -228,10 +209,8 @@ namespace Cloudex
             })).ToArray();
         }
 
-        // Il n'a pas de cloud à lui dans ce groupe : il peut créer le sien, ou y retourner.
         bool CreeChezMoi { get { return !apercu && !EstAdmin && Connexion.Prete && (CompteCloudflare.Client != "" || AutresGroupes().Any(g => g.ChezMoi)); } }
 
-        // Ce qui empêche de se relancer dans un autre groupe, ou null.
         string RefusGroupe()
         {
             if (arretInstallation != null) return "Une installation est en cours. Attends qu'elle finisse.";
@@ -241,8 +220,6 @@ namespace Cloudex
             return null;
         }
 
-        // Relance Cloudex dans ce groupe. args : un lien cloudex:// (il choisit lui-même son groupe), ou --serveur=, --ecran=.
-        // Rend pourquoi il ne peut pas, ou null.
         string OuvrirGroupe(string nom, params string[] args)
         {
             string refus = RefusGroupe();
@@ -257,8 +234,6 @@ namespace Cloudex
             return null;
         }
 
-        // La page du site, dans la fenêtre, montre aussi les serveurs des autres groupes (pilote.html). Dit d'ici, sans passer
-        // par un cloud : le Worker de l'un n'a pas à connaître les serveurs de l'autre.
         void DireAilleurs() { DireAuSite(new Dictionary<string, object> { { "cloudex", "ailleurs" }, { "liste", ServeursAilleurs() } }); }
 
         void DireAuSite(Dictionary<string, object> message)
@@ -266,7 +241,6 @@ namespace Cloudex
             if (surSite && sitePret && vue != null && vue.CoreWebView2 != null) vue.CoreWebView2.PostWebMessageAsJson(Json.Serialiseur.Serialize(message));
         }
 
-        // Un serveur de la liste d'un autre groupe. Rend le refus, ou null.
         string OuvrirAilleurs(string groupe, string id)
         {
             var g = AutresGroupes().FirstOrDefault(x => (x.Nom ?? "") == (groupe ?? ""));
@@ -274,8 +248,6 @@ namespace Cloudex
             return OuvrirGroupe(g.Nom, "--serveur=" + id);
         }
 
-        // « Créer un serveur » de qui a seulement rejoint : son propre cloud, par le même chemin que sur un Cloudex tout
-        // neuf (accueil, « Se connecter avec Cloudflare »). Le groupe rejoint ne bouge pas.
         string CreerChezMoi()
         {
             string refus = RefusGroupe();
@@ -288,8 +260,6 @@ namespace Cloudex
             return OuvrirGroupe(mien, "--ecran=connexion");
         }
 
-        // Ce dossier change de cloud (QuitterCloud) : ses mondes, rangés par identifiant, vont au groupe de celui d'avant, qui les
-        // retrouvera si on y revient.
         void RangerMondes(string avant)
         {
             try
@@ -304,13 +274,12 @@ namespace Cloudex
             catch (UnauthorizedAccessException ex) { Journal("[Appli] Les mondes du cloud d'avant n'ont pas pu être rangés : " + ex.Message); }
         }
 
-        // « Retour » sur l'accueil d'un groupe encore vide : là d'où on vient.
         void RevenirAuGroupe()
         {
             if (arretInstallation != null) arretInstallation.Cancel();
             var retour = AutresGroupes().Where(x => x.Serveurs.Count > 0).ToList();
             if (retour.Count == 0 || MesServeurs.Liste.Count > 0) return;
-            arretInstallation = null;   // coupée : elle reprendrait où elle en est
+            arretInstallation = null;
             string nom = Groupes.Depart(Chemins.Racine, new[] { "" });
             var g = retour.FirstOrDefault(x => x.Nom == nom) ?? retour[0];
             string refus = OuvrirGroupe(g.Nom);
@@ -324,9 +293,6 @@ namespace Cloudex
             else Poster(new Dictionary<string, object> { { "type", "lienServeur" }, { "titre", "Pas tout de suite" }, { "refus", refus } });
         }
 
-        // Le code d'un serveur (ou la phrase de compte) d'une autre installation, ou d'un autre site : vérifié là-bas, puis
-        // ajouté à son groupe, créé s'il le faut. Rend l'erreur, ou null ; Cloudex s'y relance alors, sauf si ce PC est
-        // occupé ou si la demande vient d'un autre appareil, ouvrir à faux (ouvert : faux).
         async Task<Tuple<string, bool>> AjouterAilleurs(string texte, string installation, bool duLien, bool ouvrir = true)
         {
             Func<string, Tuple<string, bool>> non = e => Tuple.Create(e, false);
@@ -348,7 +314,6 @@ namespace Cloudex
                 if (refus != null) return non(refus);
                 if (g != null && g.Serveurs.Count > 0) return non("Ouvre d'abord « " + g.Serveurs[0].Nom + " », puis tape ta phrase là-bas.");
                 string nom = (g ?? NouveauGroupe(installation, url)).Nom;
-                // Lue comme une invitation : ses serveurs reviennent à l'ouverture, ou l'accueil dit pourquoi non.
                 File.WriteAllText(Path.Combine(Groupes.Dossier(Chemins.Racine, nom), "app", "invitation.txt"), texte);
                 PlusTard(1, () => { string r = OuvrirGroupe(nom); if (r != null) MontrerRefus(r); });
                 return Tuple.Create((string)null, true);
@@ -385,14 +350,12 @@ namespace Cloudex
             if (g == null) g = NouveauGroupe(installation, url);
             Groupes.NoterSite(Chemins.Racine, g, siteDuCloud);
             Groupes.Ajouter(Chemins.Racine, g, rep.Donnees, code);
-            // Le oui ci-dessus vaut aussi pour lancer ce serveur : une seule question (ConfianceAFaire).
             if (duLien) NoterConfiance(Path.Combine(Groupes.Dossier(Chemins.Racine, g.Nom), "app", "serveurs", id, "confiance.txt"), g.Url);
             Journal("[Appli] Serveur ajouté dans un autre groupe : " + serveurNom + ".");
             EnvoyerEtat();
             DireAilleurs();
             if (!ouvrir || RefusGroupe() != null) return Tuple.Create((string)null, false);
             string vers = g.Nom;
-            // Le lien choisit lui-même son groupe : seulement s'il mène à celui-ci.
             var mene = duLien ? Groupes.PourLien(Groupes.Tous(Chemins.Racine), Chemins.Groupe, LienCloudex.Lire(lienAjoute)) : null;
             string avec = mene != null && mene.Nom == vers ? lienAjoute : "--serveur=" + id;
             // La réponse part d'abord vers la page qui l'attend.
@@ -408,11 +371,10 @@ namespace Cloudex
             return g;
         }
 
-        string lienAjoute;   // lien cloudex:// qui propose un serveur d'un autre cloud : Cloudex se relance avec lui
+        string lienAjoute;
 
         const string Inconnu = "Ce Cloudex ne connaît pas encore ce serveur. Demande un lien d'invitation à ton pote.";
 
-        // Ordres du site (CanalPoste.cs). La réponse part avant que Cloudex se relance.
         void OrdresGroupes()
         {
             ordres["creerChezMoi"] = a =>

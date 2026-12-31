@@ -1,6 +1,5 @@
-// Essai de la garde des actions lancées toutes seules : avec --serveur=<id>, elles ne visent que ce serveur
-// (Options.ActionPermise) ; et de Cloudex.exe ouvert sans dézipper (Chemins.DansUneArchive, Arrivee).
-// Usage : mcs -codepage:utf8 -out:/tmp/build/essai-options.exe essai-options.cs && mono /tmp/build/essai-options.exe <Cloudex.exe>
+// Usage : mcs -codepage:utf8 -out:/tmp/build/essai-options.exe essai-options.cs
+//     && mono /tmp/build/essai-options.exe <Cloudex.exe>
 using System;
 using System.IO;
 using System.IO.Compression;
@@ -15,7 +14,6 @@ class EssaiOptions : EssaiCommun
         Console.OutputEncoding = new UTF8Encoding(false);
         var options = Assembly.LoadFrom(args[0]).GetType("Cloudex.Options");
         var action = options.GetMethod("ActionPermise");
-        // demande : le serveur de --serveur=<id> (null : option absente) ; affiche : celui que l'appli montre.
         Func<string, string, bool, bool> permise = (demande, affiche, majPlugins) =>
             (bool)action.Invoke(null, new object[] { demande, affiche, majPlugins });
 
@@ -55,7 +53,7 @@ class EssaiOptions : EssaiCommun
         Cas("zip retrouvé : le même exe dedans, le plus récent", trouver(exe) == "Cloudex (2).zip");
         Directory.CreateDirectory(Path.Combine(la, "Temp1_Cloudex.zip")); File.Copy(exe, Path.Combine(la, "Temp1_Cloudex.zip", "Cloudex.exe"));
         Cas("zip retrouvé : celui que nomme le dossier temporaire", trouver(Path.Combine(la, "Temp1_Cloudex.zip", "Cloudex.exe")) == "Cloudex.zip");
-        string a = ranger("Cloudex.zip", exe)[0], chezA = Path.GetDirectoryName(a), dll = Path.Combine(chezA, "app", "bin", "WebView2Loader.dll");   // exe : seul dans son dossier, pas une installation
+        string a = ranger("Cloudex.zip", exe)[0], chezA = Path.GetDirectoryName(a), dll = Path.Combine(chezA, "app", "bin", "WebView2Loader.dll");
         var encore = ranger("Cloudex (1).zip", a);
         Cas("rangé une fois ; un autre zip du même cloud ne donne que son invitation", chezA == Path.Combine(la, "Cloudex") && a == encore[0] && encore[1] == "" && File.ReadAllText(a) == "exe 1" && invitation(chezA) == "CODE-Cloudex (1).zip");
         File.Delete(dll); File.WriteAllText(Path.Combine(chezA, "app", "moi.json"), "à garder");

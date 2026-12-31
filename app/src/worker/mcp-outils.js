@@ -1,6 +1,3 @@
-// Outils du MCP de Cloudex. Chaque outil reçoit ctx = { env, ids (serveurs permis), admin, chez (nom de ce cloud à côté de
-// ceux des autres, par l'adresse commune), compte (empreinte de sa phrase), agent (son nom) } et rend du texte (une image pour un .png). Le monde lu est la dernière génération envoyée par l'hôte, ou le
-// jeu en direct quand le plugin de l'hôte est relié (« ordreJeu »).
 import { Buffer } from "node:buffer";
 import { gunzipSync, gzipSync } from "node:zlib";
 import {
@@ -33,8 +30,6 @@ async function parallele(liste, n, fn) {
   return r;
 }
 
-// ------------------------------------------------------------------ registre et serveurs
-
 const REGISTRE = "registre/serveurs.json";
 let registreCache = null, registreLu = 0;
 export async function lireRegistre(env, frais) {
@@ -43,19 +38,17 @@ export async function lireRegistre(env, frais) {
     // Effacé de R2 : un registre vide ferait oublier à chaque compte les serveurs de ses applis (synchro).
     if (!o) { registreCache = null; throw Object.assign(new Error("registre absent"), { registreAbsent: true }); }
     registreCache = JSON.parse(await o.text());
-    // Un serveur d'un jeu que Cloudex ne fait plus tourner n'existe plus ici (comme dans cloudex-serveurs).
     for (const [id, s] of Object.entries(registreCache.serveurs)) if (s.jeu && !NOMS_JEU[s.jeu]) delete registreCache.serveurs[id];
     registreLu = Date.now();
   }
   return registreCache;
 }
-// Les codes se tapent à la main : casse, espaces et tirets ne comptent pas, ni ce qui suit « @ » (comme cloudex-serveurs).
+// Ce qui suit « @ » ne compte pas (comme cloudex-serveurs).
 export const normaliserCode = (code) => String(code || "").replace(/@.*$/s, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 
 export const NOMS_JEU = { minecraft: "Minecraft", palworld: "Palworld" };
 export const simplifier = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 
-// Le serveur demandé par Claude (identifiant ou nom), parmi ceux que le compte peut lire.
 async function serveurDe(ctx, demande, jeux) {
   const registre = await lireRegistre(ctx.env);
   const permis = ctx.ids.filter((id) => Object.hasOwn(registre.serveurs, id));
@@ -85,9 +78,7 @@ async function serveurDe(ctx, demande, jeux) {
 // Comptes cachés de la page publique (doubles de l'admin…) : cachés aussi ici, sauf pour l'admin.
 const masquesDe = (ctx, s) => new Set(ctx.admin ? [] : (Array.isArray(s.joueursMasques) ? s.joueursMasques : []).map((u) => String(u).toLowerCase()));
 
-// Fichier propre à un compte caché : sa fiche, ses statistiques, ses progrès (UUID dans le nom).
 const fichierMasque = (srv, chemin) => { const x = /\/([0-9a-f-]{36})\.(dat|dat_old|json)$/i.exec(chemin); return !!x && srv.masques.has(x[1].toLowerCase()); };
-// Une valeur NBT sans l'UUID d'un compte caché (maître d'un animal, souvenir d'un villageois…).
 function sansCaches(v, masques) {
   if (!masques || !masques.size || v == null) return v;
   if (typeof v === "string") return masques.has(v.toLowerCase()) ? "(joueur caché)" : v;
@@ -100,7 +91,6 @@ function sansCaches(v, masques) {
   for (const [k, x] of Object.entries(v)) o[k] = sansCaches(x, masques);
   return o;
 }
-// Listes de joueurs (usercache.json, whitelist.json, ops.json…) : sans les comptes cachés.
 function sansMasques(srv, texte) {
   if (!srv.masques.size) return texte;
   try {
@@ -110,7 +100,6 @@ function sansMasques(srv, texte) {
   return texte;
 }
 
-// L'état tenu par le Coordinateur du serveur (Durable Object de cloudex-serveurs) : qui héberge, qui joue.
 export async function etatDe(env, id) {
   try {
     const r = await env.COORD.get(env.COORD.idFromName(id)).fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": id } }));
@@ -118,7 +107,6 @@ export async function etatDe(env, id) {
   } catch (e) { return null; }
 }
 
-// Le même état, sans les noms des comptes cachés (connectés, demandes, liste d'entrée).
 async function etatVisible(ctx, srv) {
   const e = await etatDe(ctx.env, srv.id);
   if (!e || !srv.masques.size || !e.generation) return e;
@@ -131,7 +119,7 @@ async function etatVisible(ctx, srv) {
   return e;
 }
 
-const listes = new Map();   // id -> { quand, gens }
+const listes = new Map();
 async function listeGenerations(env, id) {
   const deja = listes.get(id);
   if (deja && Date.now() - deja.quand < 60000) return deja.gens;
@@ -150,7 +138,6 @@ async function listeGenerations(env, id) {
   return gens;
 }
 
-// Le monde d'une génération (la dernière par défaut) : manifeste et dossier du monde.
 async function mondeDe(ctx, srv, generation) {
   let n = null;
   if (generation != null && generation !== "") {
@@ -173,8 +160,6 @@ function exigerMonde(w) {
   return w.dossier;
 }
 
-// ------------------------------------------------------------------ joueurs (Minecraft)
-
 const nomsParH = new Map();   // <id>/<h> -> noms, jamais modifiés
 async function nomsJoueurs(env, id, fichiers) {
   const f = fichiers["usercache.json"];
@@ -189,7 +174,6 @@ async function nomsJoueurs(env, id, fichiers) {
   return r;
 }
 
-// Noms des joueurs sans les comptes cachés (un animal apprivoisé par l'un d'eux ne le nomme pas).
 async function nomsVisibles(ctx, srv, fichiers) {
   const noms = await nomsJoueurs(ctx.env, srv.id, fichiers);
   return new Map([...noms].filter(([u]) => !srv.masques.has(u)));
@@ -226,7 +210,6 @@ async function bannisDe(env, id, fichiers) {
   return new Set(Array.isArray(l) ? l.filter((b) => b && b.uuid).map((b) => String(b.uuid).toLowerCase()) : []);
 }
 
-// Un joueur par son pseudo ou son UUID.
 async function trouverJoueur(ctx, srv, w, qui) {
   const monde = exigerMonde(w);
   const noms = await nomsVisibles(ctx, srv, w.fichiers);
@@ -235,7 +218,6 @@ async function trouverJoueur(ctx, srv, w, qui) {
   let u = uuids.find((x) => x === t) || uuids.find((x) => (noms.get(x) || "").toLowerCase() === t)
     || uuids.find((x) => (noms.get(x) || "").toLowerCase().replace(/^\./, "") === t.replace(/^\./, ""));
   if (!u) {
-    // Pseudo pas dans usercache.json : le nom gardé par Paper dans la fiche du joueur.
     for (const x of uuids) {
       const p = await nbtJoueur(ctx.env, srv.id, w.fichiers, monde, x);
       const n = p && p.bukkit && typeof p.bukkit.lastKnownName === "string" && uneLigne(p.bukkit.lastKnownName);
@@ -314,7 +296,6 @@ function resumeStats(st) {
   l.push("Temps de jeu " + duree(v("play_time") / 20 || v("play_one_minute") / 20) + " · morts " + v("deaths") + " · monstres tués " + v("mob_kills")
     + " · joueurs tués " + v("player_kills") + " · marché " + arrondi(marche / 100000, 1) + " km" + (vol ? " · volé " + arrondi(vol / 100000, 1) + " km" : "")
     + " · sauts " + v("jump") + " · dégâts infligés " + arrondi(v("damage_dealt") / 10, 0) + " · reçus " + arrondi(v("damage_taken") / 10, 0));
-  // Sans dormir depuis plus d'une heure de jeu (72 000 ticks) : les phantoms viennent.
   if (c["minecraft:time_since_rest"] != null) l.push("Depuis le dernier lit : " + duree(v("time_since_rest") / 20) + (v("time_since_rest") > 72000 ? " (phantoms possibles)" : "") + " · depuis la dernière mort : " + duree(v("time_since_death") / 20));
   for (const [cat, nomFr] of [["mined", "Minés"], ["crafted", "Fabriqués"], ["used", "Utilisés"], ["broken", "Cassés (outils)"], ["picked_up", "Ramassés"], ["dropped", "Jetés"], ["killed", "Tués"], ["killed_by", "Tué par"]]) {
     const e = Object.entries(s["minecraft:" + cat] || {}).filter(([, n]) => Number.isFinite(n) && n > 0).sort((a, b) => b[1] - a[1]);
@@ -335,15 +316,12 @@ function resumeProgres(av) {
   return faits.length ? ["Progrès : " + faits.length + " faits ; derniers : " + faits.slice(0, 10).map((f) => f.k + (f.quand ? " (" + heure(f.quand) + ")" : "")).join(", ")] : [];
 }
 
-// ------------------------------------------------------------------ zones (blocs, entités)
-
 function entier(v, nom, borne = 30000000) {
   if (v == null || v === "") return null;
   const n = Math.floor(Number(v));
   if (!Number.isFinite(n) || Math.abs(n) > borne) throw new ErreurOutil(nom + " : nombre entier attendu.");
   return n;
 }
-// Zone demandée : x1..x2, z1..z2 (y1..y2 facultatifs), ou centre x, z (y) et rayon.
 function zoneDe(a, { coteMax, rayonDefaut = 16, rayonMax = 256 }) {
   let x1 = entier(a.x1, "x1"), x2 = entier(a.x2, "x2"), z1 = entier(a.z1, "z1"), z2 = entier(a.z2, "z2");
   let y1 = entier(a.y1, "y1", 4096), y2 = entier(a.y2, "y2", 4096);
@@ -361,8 +339,7 @@ function zoneDe(a, { coteMax, rayonDefaut = 16, rayonMax = 256 }) {
   return { x1, x2, z1, z2, y1, y2 };
 }
 
-// Parcourt les chunks d'une zone, région par région (une seule région décompressée à la fois en plus
-// de la petite mémoire de mcp-monde) : fn(cx, cz, nbt, date) pour chaque chunk présent.
+// Une seule région décompressée à la fois (mémoire du Worker).
 async function parChunk(ctx, srv, w, dim, sorte, b, fn) {
   const monde = exigerMonde(w);
   const cx1 = b.x1 >> 4, cx2 = b.x2 >> 4, cz1 = b.z1 >> 4, cz2 = b.z2 >> 4;
@@ -401,7 +378,6 @@ function bornesY(b, dim, sections) {
 }
 const dans = (b, x, y, z) => x >= b.x1 && x <= b.x2 && z >= b.z1 && z <= b.z2 && (b.y1 == null || y >= b.y1) && (b.y2 == null || y <= b.y2);
 
-// Une entité de bloc (coffre, générateur, panneau…) en une ligne.
 const CLES_BE_CONNUES = new Set(["id", "x", "y", "z", "keepPacked", "Items", "CustomName", "SpawnData", "SpawnPotentials", "Delay", "MinSpawnDelay", "MaxSpawnDelay",
   "SpawnCount", "MaxNearbyEntities", "RequiredPlayerRange", "SpawnRange", "front_text", "back_text", "is_waxed", "bees", "components", "Lock", "LootTable", "LootTableSeed"]);
 export function entiteBlocTexte(be) {
@@ -427,7 +403,6 @@ export function entiteBlocTexte(be) {
   return r.join(" ; ");
 }
 
-// Les souvenirs d'un villageois qui comptent pour une ferme (lit, métier, cloche, golem vu…).
 const SOUVENIRS = { home: "lit", job_site: "métier", potential_job_site: "métier possible", meeting_point: "cloche", last_slept: "a dormi", last_woken: "réveillé",
   last_worked_at_poi: "a travaillé", golem_detected_recently: "golem vu récemment", hurt_by: "blessé par", angry_at: "fâché contre" };
 function souvenirs(e) {
@@ -448,7 +423,6 @@ function souvenirs(e) {
   return r.length ? r.join(", ") : null;
 }
 
-// Une entité (créature, objet au sol, cadre…) en une ligne ; detail : tout son NBT en plus.
 export function entiteTexte(e, detail, noms, masques) {
   e = sansCaches(e, masques);
   const id = court(e.id);
@@ -491,8 +465,6 @@ export function entiteTexte(e, detail, noms, masques) {
   return t;
 }
 
-// ------------------------------------------------------------------ fichiers
-
 // Jamais servis, même à l'admin : clés et jetons (Geyser, Floodgate, Xbox, playit), bases de données
 // des plugins, IP des bannis.
 const FICHIERS_SECRETS = [
@@ -505,11 +477,9 @@ const FICHIERS_SECRETS = [
 ];
 export const fichierSecret = (chemin) => /token|secret|credential|password|passwd/i.test(chemin.slice(chemin.lastIndexOf("/") + 1)) || FICHIERS_SECRETS.some((r) => r.test(chemin));
 
-// Le texte d'un fichier. UTF-16 (Bloc-notes, PowerShell) est relu comme tel, et ses octets nuls partent même
-// sans marque au début.
+// UTF-16 (Bloc-notes, PowerShell) : ses octets nuls partent même sans marque au début.
 const texteDes = (o) => new TextDecoder(o[0] === 0xff && o[1] === 0xfe ? "utf-16le" : o[0] === 0xfe && o[1] === 0xff ? "utf-16be" : "utf-8").decode(o).replaceAll("\0", "");
 
-// Les clés PEM, de BEGIN à END.
 function sansClesPem(t) {
   let r = "", i = 0;
   for (;;) {
@@ -522,10 +492,9 @@ function sansClesPem(t) {
   }
 }
 
-// Valeurs secrètes et IP retirées d'un texte (configs, journaux). Chaque expression ne lit un caractère
-// qu'une fois : le temps suit la taille du texte.
+// Chaque expression ne lit un caractère qu'une fois : le temps suit la taille du texte.
 const CLE_SECRETE = /(pass(word|wd)?|secret|token|api[-_]?key|private[-_]?key|webhook|credential|(?<!ba)salt|license[-_]?key|access[-_]?key|encryption[-_]?key|authorization)/i;
-// « motdepasse=valeur » n'importe où dans une ligne. La valeur d'une autre clé n'est pas sautée : une adresse en contient parfois un.
+// La valeur d'une autre clé n'est pas sautée : une adresse contient parfois un « motdepasse=valeur ».
 function cacherEgales(t) {
   const cles = /\b(\w+)[ \t]*=[ \t]*/g, valeur = /"[^"\n]+"|[^,)\s"]+/y;
   let sortie = "", fait = 0;
@@ -582,7 +551,6 @@ function cacherCles(t) {
   }
   return sortie + t.slice(fait);
 }
-// <password>x</password>, <property name="password" value="x"/>
 const cacherXml = (t) => t.replace(/<([\w.:\-]+)([^<>]*)>([^<]*)(<\/)?/g, (tout, nom, attributs, corps, ferme) => {
   const n = /\b(?:name|key|id)[ \t]*=[ \t]*["']([^"'<>]*)["']/i.exec(attributs);
   if (!CLE_SECRETE.test(nom) && !(n && CLE_SECRETE.test(n[1]))) return tout;
@@ -598,7 +566,6 @@ export function nettoyer(texte) {
   t = t.split("\n").map((ligne) => {
     const dedans = ligne.trimStart(), retrait = ligne.length - dedans.length;
     const note = /^(?:[#;]+|\/\/+)\s*/.exec(dedans);
-    // Une note au milieu d'une liste ne la termine pas.
     if (colonne >= 0 && dedans && !(note && !fermeture && retrait <= colonne)) {
       const fini = fermeture && retrait <= colonne && dedans.startsWith(fermeture);
       if (!fini && (fermeture || retrait > colonne || (retrait === colonne && /^-(\s|$)/.test(dedans)))) return ligne.slice(0, retrait) + (dedans[0] === "-" ? "- " : "") + "(caché)";
@@ -620,7 +587,6 @@ export function nettoyer(texte) {
   }).join("\n");
   t = t.replace(/"([\w.-]*)"(\s*:\s*)"[^"\\]*(?:\\.[^"\\]*)*"/g, (tout, cle, entre) => (CLE_SECRETE.test(cle) ? '"' + cle + '"' + entre + '"(caché)"' : tout));
   t = cacherXml(cacherCles(cacherEgales(t)));
-  // Compte d'une adresse (« mysql://qui:motdepasse@hôte »).
   t = t.replace(/:\/\/[^\s\/?#"']+@/g, "://(caché)@");
   // Une IP en fin de phrase (suivie d'un point) aussi ; pas un morceau d'une suite plus longue.
   t = t.replace(/(?<![\d.])((?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\d|\.\d)/g, (ip) => (/^(0\.0\.0\.0|127\.)/.test(ip) ? ip : "(IP cachée)"));
@@ -639,8 +605,6 @@ function base64(octets) {
 const pareTexte = (o) => { const n = Math.min(o.length, 4096); for (let i = 0; i < n; i++) if (o[i] === 0) return false; return true; };
 const taille = (n) => (n >= 1048576 ? arrondi(n / 1048576, 1) + " Mo" : n >= 1024 ? Math.round(n / 1024) + " Ko" : n + " o");
 
-// ------------------------------------------------------------------ appels à cloudex-serveurs (/public/)
-
 async function jeuPublic(env, chemin, params) {
   if (!env.JEU) return null;
   const u = new URL("https://cloudex-serveurs" + chemin);
@@ -650,15 +614,14 @@ async function jeuPublic(env, chemin, params) {
     return r.ok ? await r.json() : null;
   } catch (e) { return null; }
 }
-// L'historique des morts tel que cloudex-serveurs l'a rangé, peut-être en retard.
 async function mortsRangees(env, id) {
   const o = await env.SEAU.get(id + "/morts.json"), j = o ? await o.json().catch(() => null) : null;
   return j ? { generation: j.derniere, morts: (j.morts || []).slice().reverse() } : null;
 }
-// Les morts sans attendre un long rattrapage : il continue après la réponse, sinon il ne serait jamais rangé. Celles rendues peuvent donc
-// être en retard (« generation ») : le dire à celui qui les lit.
+// Le rattrapage continue après la réponse, sinon il ne serait jamais rangé. Les morts rendues peuvent donc être en
+// retard (« generation ») : le dire à celui qui les lit.
 const ATTENTE_MORTS = 1500, RATTRAPAGE_MAX = 30000;
-const rattrapages = new Map();   // id -> début ; un seul à la fois par serveur, dans cette instance du Worker
+const rattrapages = new Map();
 async function mortsVite(env, id) {
   const enCours = () => Date.now() - rattrapages.get(id) < RATTRAPAGE_MAX, limite = Date.now() + ATTENTE_MORTS;
   // Lancé par une autre demande : Cloudflare interdit d'attendre sa promesse d'ici, on regarde s'il a fini.
@@ -676,8 +639,6 @@ async function mortsVite(env, id) {
 }
 const jsonCompact = (v, max = 60000) => { const j = JSON.stringify(v); return j.length > max ? j.slice(0, max) + "… (coupé)" : j; };
 
-// ------------------------------------------------------------------ état d'un serveur
-
 function ligneHebergeur(e, maintenant) {
   const h = e && e.hebergeur;
   if (!h) return "Personne n'héberge : serveur éteint.";
@@ -691,8 +652,6 @@ function ligneHebergeur(e, maintenant) {
   return t;
 }
 const enLigneDe = (e) => new Set(((e && e.hebergeur && Array.isArray(e.hebergeur.joueurs)) ? e.hebergeur.joueurs : []).map((n) => String(n).toLowerCase()));
-
-// ------------------------------------------------------------------ outils
 
 const P_SERVEUR = { type: "string", description: "Identifiant ou nom du serveur (outil serveurs). Facultatif si le compte n'en a qu'un." };
 const P_GEN = { type: "integer", minimum: 1, description: "Génération du monde à lire (outil historique). Par défaut la dernière envoyée." };
@@ -904,8 +863,6 @@ function texteMort(x, noms, masques) {
   return t;
 }
 
-// ------------------------------------------------------------------ en direct (le plugin de l'hôte, par « /ia » de cloudex-serveurs)
-
 async function appelerJeu(ctx, srv, ordre) {
   const compte = ctx.compte ? await ctx.compte() : null;
   try {
@@ -931,10 +888,8 @@ const PAS_AUTORISEE = "l'IA n'est pas autorisée sur ce serveur : l'admin peut l
 const PAS_CONSTRUIRE = "tu peux lire ce serveur, pas y construire : l'admin peut l'autoriser " + REGLAGE_IA;
 const ligneDirect = (r) => (r.direct ? "Jeu en direct : ouvert" + (r.construit === false ? "" : ", tu peux aussi y construire") : "Jeu en direct : fermé, " + refusJeu({ erreur: "direct", heberge: r.heberge }));
 
-// Ce qui n'est pas le sol, pour le relief.
 const PLANTES = /_(leaves|log|stem|sapling|tulip|carpet|mushroom)$|^(vine|short_grass|tall_grass|short_dry_grass|tall_dry_grass|fern|large_fern|bush|firefly_bush|dead_bush|bamboo|sugar_cane|snow|cactus|cocoa|leaf_litter|wildflowers|dandelion|poppy|blue_orchid|allium|azure_bluet|oxeye_daisy|cornflower|lily_of_the_valley|sunflower|lilac|rose_bush|peony|lily_pad|pumpkin|melon|bee_nest|sweet_berry_bush|pink_petals|mangrove_roots)$/;
 const LUS_DIRECT = 4000000, CHUNKS_DIRECT = 144;
-// { erreur (pourquoi la sauvegarde sert à la place) } ou la réponse du plugin.
 async function zoneJeu(ctx, srv, quoi, dim, b, plus) {
   const n = ((b.x2 >> 4) - (b.x1 >> 4) + 1) * ((b.z2 >> 4) - (b.z1 >> 4) + 1), [bas, haut] = HAUTEURS[dim];
   if (n > CHUNKS_DIRECT || (quoi === "blocs" && (b.x2 - b.x1 + 1) * (b.z2 - b.z1 + 1) * ((b.y2 ?? haut) - (b.y1 ?? bas) + 1) > LUS_DIRECT)) return { erreur: "zone trop grande pour le direct" };
@@ -942,7 +897,6 @@ async function zoneJeu(ctx, srv, quoi, dim, b, plus) {
   return r.ok ? r : { erreur: refusJeu(r) };
 }
 const enteteDirect = (srv) => srv.nom + " · EN DIRECT, " + heure(Date.now());
-// Ni direct ni sauvegarde : dire aussi pourquoi le direct manque.
 async function mondeSinon(ctx, srv, generation, jeu) {
   try { return await mondeDe(ctx, srv, generation); } catch (e) {
     if (e instanceof ErreurOutil && jeu.erreur) e.message += " Pas de direct non plus : " + jeu.erreur + ".";
@@ -951,7 +905,6 @@ async function mondeSinon(ctx, srv, generation, jeu) {
 }
 const pasDirect = (raison) => (raison ? "Dernière sauvegarde, pas le direct : " + raison + "." : null);
 
-// Les blocs du direct, rangés comme ceux d'une région (sectionsDe).
 function chunksDirects(r, b) {
   const o = gunzipSync(Buffer.from(r.blocs, "base64"), { maxOutputLength: LUS_DIRECT * 2 + 16 }), etats = r.palette.map(etatTexte), absents = new Set(r.absents), chunks = new Map();
   const l = b.x2 - b.x1 + 1, p = b.z2 - b.z1 + 1, lire = (x, y, z) => (dans(b, x, y, z) ? o.readUInt16LE((((y - r.y1) * p + z - b.z1) * l + x - b.x1) * 2) : 0);
@@ -988,11 +941,8 @@ outil({
   },
 });
 
-// ------------------------------------------------------------------ construire
-
 const POSES_MAX = 32768, ELEMENTS_MAX = 400, LOIN = 255;
 const FORMES = ["plein", "murs", "cadre", "sphere", "cylindre"];
-// Les éléments d'une construction en blocs : Map « x,y,z » (depuis l'origine) → état. Le dernier qui touche une place l'emporte.
 export function assembler(elements) {
   if (!Array.isArray(elements) || !elements.length || elements.length > ELEMENTS_MAX) throw new ErreurOutil("elements : une liste de 1 à " + ELEMENTS_MAX + " éléments.");
   const blocs = new Map();
@@ -1010,7 +960,6 @@ export function assembler(elements) {
     if (++vus > 2e6) throw new ErreurOutil("Construction trop grande : découpe-la.");
     if ([x, y, z].some((n) => Math.abs(n) > LOIN)) throw new ErreurOutil("Un élément va à plus de " + LOIN + " blocs de l'origine : rapproche-la, ou découpe.");
     blocs.set(x + "," + y + "," + z, e);
-    // L'autre moitié d'une porte ou d'un lit : seule, elle ne tient pas.
     if (/_door(\[|$)/.test(e) && !/half=/.test(e)) {
       const avec = (h) => (e.includes("[") ? e.replace("[", "[half=" + h + ",") : e + "[half=" + h + "]");
       blocs.set(x + "," + y + "," + z, avec("lower")); blocs.set(x + "," + (y + 1) + "," + z, avec("upper"));
@@ -1220,7 +1169,7 @@ outil({
         if (!s) { pasGen += y2 - y1 + 1; continue; }
         for (let y = y1; y <= y2; y++) {
           const sec = s.get(y >> 4);
-          if (!sec) {   // pas de section : que de l'air
+          if (!sec) {
             const fin = Math.min(y2, y | 15);
             if (!motif || motif.test("air")) compte.set("air", (compte.get("air") || 0) + fin - y + 1);
             y = fin;
@@ -1301,8 +1250,7 @@ outil({
     const monde = exigerMonde(w);
     const noms = await nomsVisibles(ctx, srv, w.fichiers);
     const l = [enteteMonde(srv, w)];
-    // Résultats { d (distance), t (texte, ou fonction qui le fait), n (nombre) } : seuls les max plus
-    // proches sont gardés (un bloc courant, « stone » ou « * », en donne des millions).
+    // Seuls les max plus proches sont gardés : un bloc courant (« stone » ou « * ») en donne des millions.
     const trouves = [];
     let nbTrouves = 0, totalObjets = 0;
     const garder = (r) => {
@@ -1410,7 +1358,6 @@ outil({
     const gens = toutes.filter((g) => g.date >= debut);
     const l = [srv.nom + " · " + heures + " dernières heures (heure de Paris) · " + pluriel(toutes.length, "génération") + " gardée" + (toutes.length > 1 ? "s" : "") + " en tout, " + gens.length + " dans la période"];
     if (toutes.length) l.push("Plus ancienne gardée : " + toutes[0].n + " du " + heure(toutes[0].date) + " · plus récente : " + toutes[toutes.length - 1].n + " du " + heure(toutes[toutes.length - 1].date));
-    // Sessions : envois successifs du même hôte, sans trou de plus de 30 min.
     const sessions = [];
     for (const g of gens) {
       const s = sessions[sessions.length - 1];
@@ -1421,7 +1368,6 @@ outil({
     const e = await etatVisible(ctx, srv);
     if (e) l.push("Maintenant : " + ligneHebergeur(e, maintenant));
     if (srv.jeu === "minecraft" && a.joueurs !== false && gens.length > 1) {
-      // Échantillon d'au plus 60 manifestes : un fichier de statistiques qui change = le joueur a joué.
       const pas = Math.max(1, Math.ceil(gens.length / 60));
       const ech = gens.filter((g, i) => i % pas === 0 || i === gens.length - 1);
       // Seulement les empreintes des statistiques de chaque manifeste : 60 manifestes entiers d'un
@@ -1619,10 +1565,8 @@ outil({
   },
 });
 
-// Les outils tels que MCP les décrit (sans la fonction).
 export const listeOutils = () => OUTILS.map(({ name, title, description, inputSchema, annotations }) => ({ name, title, description, inputSchema, annotations }));
 
-// Appelle un outil : { content, isError }.
 export async function appelerOutil(ctx, nom, args) {
   const o = OUTILS.find((x) => x.name === nom);
   if (!o) return null;

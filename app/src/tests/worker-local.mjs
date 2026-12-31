@@ -55,9 +55,10 @@ for (const s of [{ id: "essai", nom: "Essai" }, { id: "palm", nom: "Palm", jeu: 
 const crees = (await (await appeler("/admin/serveurs", { headers: { "x-admin": "admin-essai" } })).json()).serveurs;
 const code = crees.essai.code;
 
-const compte = { entiers: 0, empreintes: 0, morceaux: 0, troncons: 0, tronconsRendus: 0, octets: 0, octetsRendus: 0, listes: 0, refusMax: 0 };   // refusMax : la plus longue erreur ; entiers : PUT /objet ; morceaux : PUT …/difference ; listes : POST /monde
-// Modes : « ancien » (Worker sans aucune différence), « sans-troncons », « corrompre » et « corrompre-troncons » (un octet changé en
-// route : la région refaite n'est pas la bonne), « page-troncons » (une page d'antivirus à la place de la différence), « objets-lents » (une seconde avant chaque objet).
+const compte = { entiers: 0, empreintes: 0, morceaux: 0, troncons: 0, tronconsRendus: 0, octets: 0, octetsRendus: 0, listes: 0, refusMax: 0 };
+// Modes : « ancien » (Worker sans aucune différence), « sans-troncons », « corrompre » et « corrompre-troncons » (un
+// octet changé en route), « page-troncons » (une page d'antivirus à la place), « memoire » et « memoire-troncons »
+// (Worker à court de mémoire), « objets-lents ».
 let mode = "";
 http.createServer(async (req, res) => {
   const morceaux = [];
@@ -68,7 +69,6 @@ http.createServer(async (req, res) => {
   if (url.pathname === "/essai/compte") return repondre(200, compte);
   if (url.pathname === "/essai/mode") { mode = url.searchParams.get("m") || ""; return repondre(200, { mode }); }
   if (url.pathname === "/essai/effacer") { const cle = url.searchParams.get("cle"); return repondre(200, { ok: objets.delete(cle || "essai/objets/" + url.searchParams.get("h")) }); }
-  // ?la=0 : tout le bucket est effacé ; ?la=1 : recréé, vide.
   if (url.pathname === "/essai/seau") { seauLa = url.searchParams.get("la") === "1"; objets.clear(); return repondre(200, { ok: true }); }
   // L'horloge du Worker, qui garde le registre 30 s.
   if (url.pathname === "/essai/avancer") { avance += 1000 * url.searchParams.get("s"); return repondre(200, { ok: true }); }

@@ -27,10 +27,7 @@ import org.bukkit.event.player.PlayerToggleSprintEvent;
 import org.bukkit.event.player.PlayerVelocityEvent;
 import org.bukkit.util.Vector;
 
-// Le recul, réglable par mode : le même coup doit envoyer à la même distance, alors qu'en 1.8 il va de un à
-// sept blocs. Trois causes retirées : l'adversaire en l'air part plus loin (enLair), la course ne compte
-// qu'au premier coup (court), et chaque clic de celui qui recule coupe son recul (rendre). Le coup est traité
-// dès l'arrivée du paquet.
+// Le même coup doit envoyer à la même distance (en 1.8, de un à sept blocs).
 final class Recul implements Listener {
     // horizontal : le coup de base ; sprint : en plus quand on avance ; enchant : en plus par niveau de
     // Recul ; air : ce qu'on garde sur un adversaire en l'air ; rendu : la part rendue de ce que ses clics
@@ -95,7 +92,7 @@ final class Recul implements Listener {
         if (corps) a = (Player) e.getDamager();
         else if (e.getDamager() instanceof FishHook f && f.getShooter() instanceof Player j) a = j;
         else if ((e.getDamager() instanceof org.bukkit.entity.Snowball || e.getDamager() instanceof org.bukkit.entity.Egg) && ((org.bukkit.entity.Projectile) e.getDamager()).getShooter() instanceof Player j) a = j;
-        else return;   // flèches, explosions : recul de la 1.8 ou celui du mode
+        else return;
         // Un second coup plus fort pendant l'invulnérabilité ne fait pas reculer.
         Profil p = profils.get(c.mode.recul);
         if (!Regles.franc(v)) return;
@@ -103,8 +100,7 @@ final class Recul implements Listener {
         prevus.put(v.getUniqueId(), new Prevu(calculer(p, a, v, corps, air), pvp.tic, p, air));
     }
 
-    // Touché par sa propre flèche : la 1.8 pousse de la place du tireur vers celle du touché, donc ici au hasard.
-    // Même force, mais dans le sens de la flèche (ou du regard, si elle retombe à la verticale).
+    // La 1.8 pousse de la place du tireur vers celle du touché : sur soi-même, au hasard. Même force, sens de la flèche.
     static Vector propulser(Arrow f, Player v) {
         Vector sens = f.getVelocity().setY(0);
         if (sens.length() < .01) { double yaw = Math.toRadians(v.getLocation().getYaw()); sens = new Vector(-Math.sin(yaw), 0, Math.cos(yaw)); }
@@ -112,8 +108,7 @@ final class Recul implements Listener {
         return sens.normalize().multiply(.4 + .6 * frappe).setY(frappe > 0 ? .461 : .361);
     }
 
-    // En 1.8, chaque dégât de brûlure ou de poison protège une demi-seconde : le coup d'épée qui suit ne donne
-    // plus aucun recul. On rend au joueur la protection qu'il avait avant, sauf si un coup est passé entre-temps.
+    // En 1.8, chaque dégât de brûlure ou de poison protège une demi-seconde : le coup d'épée suivant perd son recul.
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void brulure(EntityDamageEvent e) {
         if (e.getCause() != EntityDamageEvent.DamageCause.FIRE_TICK && e.getCause() != EntityDamageEvent.DamageCause.POISON) return;
@@ -132,8 +127,6 @@ final class Recul implements Listener {
         double dx = lv.getX() - la.getX(), dz = lv.getZ() - la.getZ(), d = Math.sqrt(dx * dx + dz * dz);
         double force = p.horizontal;
         if (corps) {
-            // Entre la ligne qui les sépare et le regard ; collés, ou s'ils se sont croisés, le regard seul. Le sens
-            // change, pas la force.
             double ligne = d < 1e-3 || dx * rx + dz * rz < 0 ? 0 : Math.min(1, d) / d;
             dx = dx * ligne + rx * .6; dz = dz * ligne + rz * .6;
             force += (court(a) ? p.sprint : 0) + (a.getItemInHand() == null ? 0 : a.getItemInHand().getEnchantmentLevel(Enchantment.KNOCKBACK)) * p.enchant;
@@ -143,11 +136,8 @@ final class Recul implements Listener {
         return new Vector(dx * force, p.vertical, dz * force);
     }
 
-    // ---------- la course ----------
-
-    // La 1.8 coupe la course à chaque coup, sans le dire au joueur : ses coups suivants poussaient bien moins
-    // fort. On retient donc ce que son jeu annonce.
-    final Map<UUID, Integer> courses = new HashMap<>();   // tic où elle s'est arrêtée ; MAX_VALUE : il court
+    // La 1.8 coupe la course à chaque coup sans le dire au joueur : on retient ce que son jeu annonce.
+    final Map<UUID, Integer> courses = new HashMap<>();   // MAX_VALUE : il court
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void course(PlayerToggleSprintEvent e) { courses.put(e.getPlayer().getUniqueId(), e.isSprinting() ? Integer.MAX_VALUE : pvp.tic); }
@@ -162,14 +152,14 @@ final class Recul implements Listener {
         return p != null && p.age() < 150 && p.z * Math.cos(yaw) - p.x * Math.sin(yaw) > .1;
     }
 
-    // Le dernier déplacement reçu de chacun, en un tic : le serveur n'en garde pas trace.
+    // Déplacement en un tic : le serveur n'en garde pas trace.
     record Pas(double x, double y, double z, long heure) { double age() { return (System.nanoTime() - heure) / 1e6; } }
     final Map<UUID, Pas> pas = new HashMap<>();
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void bouger(PlayerMoveEvent e) {
         UUID u = e.getPlayer().getUniqueId();
-        // Pas getFrom : le serveur tait les tout petits déplacements, et ils s'y ajoutent.
+        // Pas getFrom : le serveur tait les tout petits déplacements.
         Location avant = e.getPlayer().getLocation();
         Pas p = new Pas(e.getTo().getX() - avant.getX(), e.getTo().getY() - avant.getY(), e.getTo().getZ() - avant.getZ(), System.nanoTime());
         pas.put(u, p);
@@ -177,11 +167,7 @@ final class Recul implements Listener {
         if (w != null && !w.rendre(((CraftPlayer) e.getPlayer()).getHandle(), p)) vols.remove(u);
     }
 
-    // ---------- au sol ou en l'air ----------
-
-    // Un recul est freiné de presque moitié au premier pas s'il a les pieds au sol, à peine en l'air. Ce qui
-    // compte est où il sera quand la vitesse lui arrivera, un aller-retour plus tard. Une erreur se corrige
-    // au premier pas (Vol).
+    // Les pieds au sol freinent un recul de presque moitié : ce qui compte est où il sera un aller-retour plus tard.
     boolean enLair(Player v) {
         EntityPlayer n = ((CraftPlayer) v).getHandle();
         if (n.onGround) return false;
@@ -189,8 +175,6 @@ final class Recul implements Listener {
         return p == null || enLair(n, 0, p.y, (int) ((n.ping + Math.min(50, p.age())) / 50));
     }
 
-    // Monté de « h », puis de « dy » au dernier tic, sera-t-il encore en l'air dans ce nombre de tics ? Sa chute continue
-    // comme le jeu la calcule.
     static boolean enLair(EntityPlayer n, double h, double dy, int tics) {
         dy = Math.max(-CHUTE, Math.min(CHUTE, dy));
         AxisAlignedBB b = n.getBoundingBox().c(0, h, 0);
@@ -207,30 +191,26 @@ final class Recul implements Listener {
 
     static double chute(double dy) { return (dy - .08) * .98; }
 
-    // ---------- les clics de celui qui recule ----------
-
-    // Le jeu du joueur coupe son élan à 60 %, recul compris, à chaque clic sur quelqu'un : qui clique pendant
-    // qu'il recule part deux à trois fois moins loin. On suit son recul pas à pas, et on lui renvoie l'élan
-    // juste dès qu'il s'en écarte.
+    // Le jeu du joueur coupe son élan à 60 %, recul compris, à chaque clic sur quelqu'un : on suit son recul pas à pas et on
+    // lui renvoie l'élan juste dès qu'il s'en écarte.
     final Map<UUID, Vol> vols = new HashMap<>();
 
     @EventHandler public void clic(PrePlayerAttackEntityEvent e) { Vol w = vols.get(e.getPlayer().getUniqueId()); if (w != null) w.clic = true; }
 
     static final class Vol {
         final Vector v; final Profil p; final boolean air;
-        final double ux, uz;                // sens du recul
-        double x, y, z, justeX, justeZ;     // l'élan attendu au prochain pas, et celui qu'il devrait avoir
-        double renvoiX, renvoiZ;            // l'élan renvoyé, tant qu'il n'est pas arrivé (renvoi)
-        double manqueX, manqueZ;            // la distance déjà perdue
+        final double ux, uz;
+        double x, y, z, justeX, justeZ;     // justeX, justeZ : l'élan qu'il devrait avoir
+        double renvoiX, renvoiZ;
+        double manqueX, manqueZ;
         int fait;
-        boolean renvoi, du, saute, clic;    // du : un élan à renvoyer ; saute : parti d'un saut ; clic : depuis le dernier pas
+        boolean renvoi, du, saute, clic;    // du : un élan à renvoyer ; clic : depuis le dernier pas
         final long depart = System.nanoTime();
 
         Vol(Vector v, Profil p, boolean air) { this.v = v; this.p = p; this.air = air; double d = Math.max(1e-6, Math.hypot(v.getX(), v.getZ())); ux = v.getX() / d; uz = v.getZ() / d; debut(); }
 
         void debut() { justeX = x = v.getX(); y = v.getY(); justeZ = z = v.getZ(); manqueX = manqueZ = fait = 0; renvoi = du = saute = false; }
 
-        // Un pas de plus. Faux : le recul est fini, ou ce n'est plus lui.
         boolean rendre(EntityPlayer n, Pas pas) {
             double dx = pas.x, dy = pas.y, dz = pas.z, recule = dx * ux + dz * uz;
             // Ce que ses touches changent au plus en un tic.
@@ -246,8 +226,8 @@ final class Recul implements Listener {
                 if (saute) effort += .2;
             } else if (Math.abs(dy - y) > .1) return false;
             if (++fait > 8) return false;
-            // Ce pas part de l'élan attendu ou de celui qu'on lui a renvoyé, coupé ou non : le plus proche de ce qu'on voit,
-            // en comptant qu'il avance s'il clique (sans courir, un clic ne coupe rien, sauf avec un objet Recul).
+            // L'élan attendu ou celui qu'on lui a renvoyé, coupé ou non : le plus proche de ce qu'on voit.
+            // Sans courir, un clic ne coupe rien, sauf avec un objet Recul.
             double ecart = 1e9, bx = x, bz = z;
             boolean coupe = false, arrive = false;
             for (int i = 0; i < 4; i++) {
@@ -260,7 +240,7 @@ final class Recul implements Listener {
             if (arrive) renvoi = false;
             boolean rate = fait == 1 && n.onGround == air;
             double reste = coupe ? .6 : 1, tx = dx - reste * bx, tz = dz - reste * bz, frein = n.onGround ? .546 : .91;
-            if (Math.hypot(tx, tz) > effort + .03) {   // un mur, un renvoi de trop : on repart de ce qu'il fait
+            if (Math.hypot(tx, tz) > effort + .03) {   // un mur, un renvoi de trop
                 coupe = rate = du = false; justeX = dx; justeZ = dz; manqueX = manqueZ = 0;
             } else {
                 double k = (rate ? air ? 1 / Math.max(.01, p.air) : p.air : 1) * (coupe ? .6 + .4 * p.rendu : 1);
@@ -274,8 +254,7 @@ final class Recul implements Listener {
             if (!du || saute && fait == 1) return true;
             int tics = n.ping / 50;
             if (!enLair(n, dy, dy, tics + 1)) return false;
-            // L'élan juste quand il lui arrivera, et de quoi rattraper d'ici la fin du recul la distance perdue, celle du
-            // trajet comprise si aucun autre renvoi n'est en route.
+            // L'élan juste à son arrivée, et de quoi rattraper la distance perdue (le trajet aussi, si aucun renvoi n'est en route).
             double garde = Math.pow(.91, tics), perdu = renvoi ? 0 : (1 - garde) / .09, reprise = .09 / (1 - Math.pow(.91, Math.max(4, 11 - fait - tics))), vy = y;
             for (int i = 0; i < tics; i++) vy = chute(vy);
             renvoi = true; du = false;

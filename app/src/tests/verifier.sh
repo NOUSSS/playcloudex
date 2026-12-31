@@ -15,20 +15,15 @@ D="$(cd "$ICI/../../.." && pwd)"
 banc() { node --import "$ICI/wasm-loader.mjs" "$@"; }
 WORKER="$D/app/src/worker/cloudex-serveurs.js"
 
-# Tout part ensemble : ces groupes attendent (minuteries, navigateur) plus qu'ils ne calculent. Leurs sorties
-# s'affichent à la fin, dans l'ordre.
 SORTIES="$(mktemp -d)"; GROUPES=; N=0
 trap 'for g in $GROUPES; do kill "${g#*:}" 2>/dev/null || true; done; rm -rf "$SORTIES"' EXIT
 trap 'exit 1' TERM INT
 PARTIE_VOULUE="$1"
 veut() { [ -z "$PARTIE_VOULUE" ] || [ "$PARTIE_VOULUE" = "$1" ]; }
 veut page || veut interface || veut parcours || veut reste || { echo "partie inconnue : $1"; exit 2; }
-# groupe <titre> <commande> : la lance en fond.
 groupe() { N=$((N + 1)); echo "$1" > "$SORTIES/$N.titre"; shift; "$@" > "$SORTIES/$N" 2>&1 & GROUPES="$GROUPES $N:$!"; }
-# touche <chemins> : vrai si l'un d'eux, ou la vérification elle-même, a changé depuis DEPUIS (toujours vrai sans DEPUIS).
 [ -z "$DEPUIS" ] || git -C "$D" diff --name-only --no-renames "$DEPUIS" > "$SORTIES/changes"
 touche() { [ -z "$DEPUIS" ] || grep -qE "^($1|app/src/tests/verifier\.sh|\.github/workflows/verifier\.yml)" "$SORTIES/changes"; }
-# lent <titre> <chemins> <commande> : un groupe, sauté si rien de ce qu'il vérifie n'a changé.
 lent() { titre="$1"; if touche "$2"; then shift 2; groupe "$titre" "$@"; else groupe "$titre" echo "Sauté : rien de ce qu'il vérifie n'a changé"; fi; }
 
 syntaxe() {
@@ -39,7 +34,7 @@ syntaxe() {
            app/src/coop/coop.js site/worker.js site/pack.js app/src/navigateur/hote-factice.js app/src/navigateur/servir.mjs; do
     node --input-type=module --check < "$D/$f" || { echo "syntaxe : $f"; exit 1; }   # « node --check fichier » laisse passer un module cassé
   done
-  # Fichier généré, aux lignes trop longues pour être relues : rien que des données.
+  # Fichier généré, trop long pour être relu : rien que des données.
   node -e 'require("fs").readFileSync(process.argv[1], "utf8").split(/[\r\n\u2028\u2029]+/).forEach((l, i) => {
   const m = /^export const [A-Z]+ = (.*);$/.exec(l);
   try { if (m) JSON.parse(m[1]); else if (l && !l.startsWith("//")) throw 0; } catch (e) { console.error("palworld-donnees.js, bloc " + (i + 1) + " : autre chose que des données"); process.exit(1); }

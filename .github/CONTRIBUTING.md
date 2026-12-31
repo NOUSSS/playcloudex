@@ -16,8 +16,8 @@ Le code, les commentaires et les messages sont en français.
 | `app/ui/` | l'interface locale de l'appli |
 | `site/` | le site de chaque installation |
 
-Les pièges et les choix déjà faits sont dans les `AGENTS.md`, un par dossier. L'allure de l'appli est dans
-[DESIGN.md](../DESIGN.md), celle du site dans [site/DESIGN.md](../site/DESIGN.md).
+Les pièges et les choix déjà faits sont dans les `AGENTS.md`, un par dossier. L'allure de l'appli et du site est dans
+[DESIGN.md](../DESIGN.md).
 
 ## Essayer
 

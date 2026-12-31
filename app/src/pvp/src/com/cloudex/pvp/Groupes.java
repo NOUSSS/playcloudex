@@ -13,12 +13,10 @@ import org.bukkit.Bukkit;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 
-// Les groupes : jouer en équipe, à autant qu'on veut. Le chef lance des équipes (au hasard ou choisies),
-// un chacun pour soi, un 2v2, ou défie un autre groupe.
 final class Groupes {
     static final class Groupe {
         UUID chef; boolean ouvert;
-        final Map<UUID, Integer> membres = new LinkedHashMap<>();   // camp choisi : 0 rouge, 1 bleu, -1 au hasard
+        final Map<UUID, Integer> membres = new LinkedHashMap<>();   // 0 rouge, 1 bleu, -1 au hasard
         final Set<UUID> invites = new HashSet<>();
         List<Player> joueurs() { List<Player> l = new ArrayList<>(); for (UUID u : membres.keySet()) if (Bukkit.getPlayer(u) != null) l.add(Bukkit.getPlayer(u)); return l; }
         void dire(String t) { for (Player j : joueurs()) j.sendMessage("§d§lGROUPE §8» §f" + t); }
@@ -34,7 +32,6 @@ final class Groupes {
 
     boolean chef(Player j) { Groupe g = de(j); return g != null && g.chef.equals(j.getUniqueId()); }
 
-    // Le chef choisit le jeu pour tous ; sans groupe, chacun pour soi.
     boolean choisit(Player j) {
         if (de(j) == null || chef(j)) return true;
         Texte.dire(j, "§cSeul le chef du groupe choisit le jeu.");
@@ -101,7 +98,6 @@ final class Groupes {
         tous.remove(j.getUniqueId());
         if (g.membres.isEmpty()) return;
         if (g.chef.equals(j.getUniqueId())) { g.chef = g.membres.keySet().iterator().next(); Player c = Bukkit.getPlayer(g.chef); if (c != null) g.dire("§b" + c.getName() + " §7devient le chef."); }
-        // Sa barre dépend du nombre de membres.
         Player chef = Bukkit.getPlayer(g.chef);
         if (chef != null && pvp.libre(chef)) pvp.accueil.barre(chef);
         if (j.isOnline() && pvp.libre(j)) pvp.accueil.barre(j);
@@ -123,8 +119,6 @@ final class Groupes {
         for (Player x : l) if (pvp.libre(x)) pvp.accueil.barre(x);
     }
 
-    // ---------- combats du groupe ----------
-
     boolean pret(Player j) {
         if (!chef(j)) { Texte.dire(j, "§cSeul le chef du groupe peut lancer."); return false; }
         for (Player x : de(j).joueurs()) if (!pvp.libre(x)) { Texte.dire(j, "§c" + x.getName() + " n'est pas au lobby."); return false; }
@@ -132,7 +126,6 @@ final class Groupes {
         return true;
     }
 
-    // Deux camps : ceux que le chef a choisis, puis les autres au hasard du côté le moins nombreux.
     List<List<Player>> camps(Groupe g) {
         List<Player> a = new ArrayList<>(), b = new ArrayList<>(), reste = new ArrayList<>();
         for (Player j : g.joueurs()) { int c = g.membres.get(j.getUniqueId()); (c == 0 ? a : c == 1 ? b : reste).add(j); }

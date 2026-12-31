@@ -8,17 +8,14 @@ import com.cloudex.pvp.Chantier.B;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 
-// Deathrun : une montagne gelée. On part du col, on descend en lacets par le lac, la mine, les sources chaudes,
-// la scierie et le village, jusqu'au drakkar du port. Douze étapes, douze pièges.
 final class Cimes {
-    static final int MER_Y = 57;           // le niveau de la mer
+    static final int MER_Y = 57;
 
     static final Bati[] R = {
         Bati.route(-48, 108, -56, 0), Bati.route(0, 106, -56, 0), Bati.route(48, 106, -56, 1), Bati.route(48, 96, -28, 2), Bati.route(0, 93, -28, 2), Bati.route(-48, 93, -28, 1),
         Bati.route(-48, 85, 0, 0), Bati.route(0, 76, 0, 0), Bati.route(48, 82, 0, 1), Bati.route(48, 76, 28, 2), Bati.route(0, 61, 28, 2), Bati.route(-48, 61, 56, 0) };
-    static final Bati QUAI = Bati.route(-48, 61, 28, 1);      // la fin de l'étape 11, après le coude
+    static final Bati QUAI = Bati.route(-48, 61, 28, 1);
 
-    // La hauteur du chemin à la distance v du départ de l'étape.
     static int col(int v) { return v < 40 ? 0 : -Math.min(2, v - 39); }
     static int grotte(int v) { return v < 6 ? 0 : -Math.min(10, (v - 6) * 10 / 15 + 1); }
     static int corde(int v) { return v < 10 ? 0 : v < 16 ? -1 : v < 23 ? -2 : -3; }
@@ -29,15 +26,14 @@ final class Cimes {
     static int rue(int v) { return v < 9 ? 0 : -Math.min(15, (v - 9) / 7 * 3 + Math.min(3, (v - 9) % 7 + 1)); }
 
     static final int[] COULOIRS = { 10, 15, 21, 26, 33 }, BARILS = { 11, 19, 27, 35 }, HERSES = { 7, 14, 21, 28, 35 };
-    // Les plaques du lac : u, v du coin, deux sur deux.
+    // u, v du coin (2 × 2).
     static final int[][] PLAQUES = { { 0, 7 }, { 1, 9 }, { 2, 11 }, { 2, 14 }, { 0, 16 }, { -2, 18 }, { -3, 25 }, { -3, 27 }, { -1, 29 }, { 1, 31 }, { 2, 34 }, { 0, 36 }, { -1, 38 } };
-    // Les glaçons : u, v, retard.
+    // u, v, retard.
     static final int[][] GLACONS = { { -3, 5, 0 }, { 2, 5, 24 }, { -1, 5, 40 }, { -2, 8, 12 }, { 1, 8, 34 }, { -3, 11, 26 }, { 2, 11, 0 }, { 0, 11, 44 }, { -2, 14, 14 }, { 1, 14, 30 }, { -3, 17, 44 }, { 2, 17, 8 }, { -1, 17, 22 }, { -2, 20, 0 }, { 1, 20, 28 } };
-    // Les trous des sources : rangée v, sur toute la largeur du chemin.
     static final int[] EVENTS = { 8, 15, 18, 27, 35, 38 };
     // Dans une rangée : de u à u, retard. Une sur deux est décalée, pour qu'aucune ligne droite ne passe.
     static final int[][] TROUS = { { -3, -2, 0 }, { 0, 0, 38 }, { 2, 3, 0 } }, TROUS2 = { { -3, -3, 0 }, { -1, -1, 38 }, { 1, 1, 38 }, { 3, 3, 0 } };
-    // Les caisses où l'on se met à l'abri : u, v, hauteur.
+    // u, v, hauteur.
     static final int[][] CAISSES = { { 2, 16, 1 }, { 1, 17, 2 }, { 2, 17, 2 }, { -2, 27, 1 }, { -2, 28, 2 }, { -1, 28, 2 }, { 1, 37, 1 }, { 1, 38, 2 }, { 2, 38, 2 } }, CAISSES2 = { { -1, 12, 1 }, { -1, 13, 2 }, { -2, 13, 2 } };
     static final int[] RAMES = { 42, 47, 52 };
 
@@ -52,7 +48,6 @@ final class Cimes {
     static Piste piste() {
         Piste p = new Piste();
         p.porte(R[0], 5, 4, 6);
-        // 1. Le col : des boules de neige dévalent les couloirs.
         p.etape(R[0], pt(0, 0, 0), pt(0, 0, 39), pt(0, -2, 43)).arche(R[0].a(0, -2, 43), 2, 4).bord(R[0], 2, 8, 39);
         for (int n = 0; n < COULOIRS.length; n++) {
             int v = COULOIRS[n], r = n * 18;
@@ -65,15 +60,12 @@ final class Cimes {
                 if (k % 4 == 0) i.son(u, h, v, Sound.STEP_SNOW, 1, .6f).particules(u, h + .5, v, org.bukkit.Effect.SNOW_SHOVEL, 6, .8, .05);
             });
         }
-        // 2. Le lac : les plaques cèdent.
         p.etape(R[1], pt(0, 0, 0), pt(0, 0, 7), pt(2, 0, 12), pt(-2, 0, 19), pt(-3, 0, 26), pt(2, 0, 34), pt(0, 0, 40), pt(0, 0, 43)).arche(R[1].a(0, 0, 43), 2, 4).bord(R[1], 5, 8, 39);
         for (int[] q : PLAQUES) p.dalle(R[1], q[0], 0, q[1], q[0] + 1, q[1] + 1);
-        // 3. La grotte aux glaçons.
         p.etape(R[2], 8, 5, 12, pt(0, 0, 0), pt(0, 0, 5), pt(0, -10, 20), pt(0, -10, 23)).arche(R[2].a(0, -10, 23), 2, 4);
         p.piege("Un glaçon", R[2], 44, 1, (i, t) -> {
             for (int[] q : GLACONS) { int s = grotte(q[1] + 1); Piege.glacon(i, q[0], q[1], s, grotte(q[1]) + 7, tour(t, q[2], 44), GLACE, VIVE); }
         });
-        // 4. Le pont de corde : les planches tombent et reviennent en vague, on court avec celles qui tiennent.
         p.etape(R[3], pt(0, 0, 0), pt(0, 0, 9), pt(0, -3, 23), pt(0, -3, 43)).arche(R[3].a(0, -3, 43), 2, 4).bord(R[3], 1, 9, 39);
         p.piege("Dans la crevasse", R[3], 88, 2, (i, t) -> {
             for (int v = 8; v <= 39; v++) {
@@ -83,10 +75,8 @@ final class Cimes {
             }
             if (t % 8 == 0) i.son(0, -2, 8 + t / 4 % 32, Sound.DIG_WOOD, .6f, .6f);
         });
-        // 5. La mine : la poudre saute.
         p.etape(R[4], 8, 5, 9, pt(0, 0, 0), pt(0, 0, 43)).arche(R[4].a(0, 0, 43), 2, 4);
         for (int n = 0; n < BARILS.length; n++) { int v = BARILS[n], r = n * 27; p.piege("La dynamite", R[4], 72, 1, (i, t) -> Piege.poudre(i, 3, 3, v, 2, 0, tour(t, r, 72), FEU)); }
-        // 6. Les galeries : des wagons traversent.
         p.etape(R[5], 8, 5, 12, pt(0, 0, 0), pt(0, 0, 8), pt(0, -8, 22), pt(0, -8, 23)).arche(R[5].a(0, -8, 23), 2, 4);
         for (int n = 0; n < 3; n++) {
             int v = 7 + n * 6, sens = n % 2 == 0 ? 1 : -1, r = n * 13, h = rails(v);
@@ -98,7 +88,6 @@ final class Cimes {
                 for (int q = 0; q < 6; q++) { int a = tete - q; if (a < -7 || a > 7 || q == 2) continue; i.masse(sens * a, h + 1, v, sens * a, h + 1, v + 1, de(Material.IRON_BLOCK)); i.masse(sens * a, h + 2, v, sens * a, h + 2, v + 1, q < 2 ? CHARBON : de(Material.GOLD_ORE)); }
             });
         }
-        // 7. Les sources chaudes.
         p.etape(R[6], pt(0, 0, 0), pt(0, 0, 10), pt(0, -9, 41), pt(0, -9, 43)).arche(R[6].a(0, -9, 43), 2, 4);
         for (int n = 0; n < EVENTS.length; n++) {
             int v = EVENTS[n], r = n * 19; boolean impaire = n % 2 == 1;
@@ -106,7 +95,6 @@ final class Cimes {
                 for (int[] q : impaire ? TROUS2 : TROUS) Piege.geyser(i, q[0], q[1], v, v + 1, sources(v), tour(t, r + q[2], 76), EAU);
             });
         }
-        // 8. La glissoire : les troncs dévalent, on saute par-dessus.
         p.etape(R[7], pt(0, 0, 0), pt(0, 0, 9), pt(0, 6, 36), pt(0, 6, 43)).arche(R[7].a(0, 6, 43), 2, 4).bord(R[7], 2, 7, 40);
         for (int n = 0; n < 3; n++) {
             int r = n * 40;
@@ -117,7 +105,6 @@ final class Cimes {
                 if (k % 3 == 0) i.son(0, glissoire(v) + 1, v, Sound.DIG_WOOD, .9f, .5f);
             });
         }
-        // 9. Les scies.
         p.etape(R[8], 8, 5, 9, pt(0, 0, 0), pt(0, 0, 9), pt(0, -6, 21), pt(0, -6, 23)).arche(R[8].a(0, -6, 23), 2, 4).bord(R[8], 4, 6, 21);
         for (int n = 0; n < 3; n++) {
             int v = 8 + n * 5, h = scierie(v), r = n * 12;
@@ -127,14 +114,11 @@ final class Cimes {
                 if (t % 30 == 0) i.son(0, h + 1, v, Sound.MINECART_BASE, .5f, 1.8f);
             });
         }
-        // 10. La rue du village et ses herses.
         p.etape(R[9], pt(0, 0, 0), pt(0, 0, 8), pt(0, -15, 41), pt(0, -15, 43)).arche(R[9].a(0, -15, 43), 2, 4).bord(R[9], 3, 6, 40);
         for (int n = 0; n < HERSES.length; n++) { int v = HERSES[n], r = n * 21 + 10; p.piege("Une herse", R[9], 66, 1, (i, t) -> Piege.herse(i, 2, rue(v), v, 5, tour(t, r, 66), BARRE)); }
-        // 11. Le quai : la mer passe par-dessus.
         p.etape(R[10], pt(0, 0, 0), pt(0, 0, 48), pt(-24, 0, 48)).arche(QUAI.a(0, 0, 23), 2, 4);
         p.piege("Emporté par la mer", R[10], 130, 2, (i, t) -> Piege.vague(i, -5, 5, 7, 43, t, 84, 124, (u, h, v) -> u < 5 && u > -5 && (Math.abs(u) < 4 || h > 1 && v % 8 != 1) && !caisse(CAISSES, u, h, v), EAU));
         p.piege("Emporté par la mer", QUAI, 130, 2, (i, t) -> Piege.vague(i, -5, 5, 5, 19, tour(t, 40, 130), 84, 124, (u, h, v) -> u < 5 && u > -5 && (Math.abs(u) < 4 || h > 1) && !caisse(CAISSES2, u, h, v), EAU));
-        // 12. Le drakkar : les bômes tournent, les rames balaient.
         p.etape(R[11], pt(0, 0, 0), pt(0, 1, 12), pt(0, 1, 78), pt(0, 3, 84)).arche(R[11].a(0, 3, 84), 1, 3).bord(R[11], 5, 21, 74);
         for (int n = 0; n < 2; n++) {
             int v = n == 0 ? 28 : 66, periode = n == 0 ? 96 : 76, sens = n == 0 ? 1 : -1;
@@ -158,8 +142,6 @@ final class Cimes {
         return p;
     }
 
-    // ---------- construction ----------
-
     static void construire(Chantier c, Piste p) {
         int[][] h = relief(c);
         terrain(c, h);
@@ -169,7 +151,7 @@ final class Cimes {
         p.construire(c, GLACE, Material.STONE_PLATE);
     }
 
-    static final int D = 88;                                   // demi-taille de la montagne
+    static final int D = 88;
 
     static double pente(double z) {
         double[][] k = { { -90, 118 }, { -76, 128 }, { -64, 113 }, { -56, 107 }, { -28, 94 }, { 0, 81 }, { 28, 69 }, { 40, 60 }, { 50, 51 }, { 90, 48 } };
@@ -177,7 +159,6 @@ final class Cimes {
         return 48;
     }
 
-    // La hauteur du sol, de D en D : une pente du nord au sud, pliée autour du chemin.
     static int[][] relief(Chantier c) {
         int n = 2 * D + 1;
         double[][] h = new double[n][n], pres = new double[n][n], cible = new double[n][n];
@@ -196,14 +177,12 @@ final class Cimes {
             double nat = pente(z) + (c.relief(x * .06, z * .06) - .5) * 16 + (z < -62 ? (c.bruit(x * .11, z * .11) - .3) * 14 : 0), d = pres[x + D][z + D];
             if (z > 40) nat = Math.min(nat, pente(z) + 3 + (Math.abs(x) > 62 ? (Math.abs(x) - 62) * .5 : 0));
             if (d <= 1) nat = cible[x + D][z + D]; else if (d < 9) { double k = (d - 1) / 8; k = k * k * (3 - 2 * k); nat = cible[x + D][z + D] * (1 - k) + nat * k; }
-            // Le bord : une falaise qui rentre sous la montagne.
             double m = Idole.bord(x, z) + (c.bruit(x * .13, z * .13) - .5) * 6;
             r[x + D][z + D] = m > 83 ? 0 : (int) Math.round(nat);
         }
         return r;
     }
 
-    // Le long d'une étape : la distance de chaque colonne au bord du chemin (demi-largeur « demi »), et sa hauteur.
     static void suivre(Bati b, int v0, int v1, int demi, int genre, Piege.Profil f, double[][] pres, double[][] cible) {
         for (int v = v0; v <= v1; v++) for (int x = -demi - 10; x <= demi + 10; x++) for (int w = -10; w <= 10; w++) {
             if (w != 0 && v != v0 && v != v1) continue;
@@ -227,20 +206,16 @@ final class Cimes {
             for (int y = fond; y < fond + 3; y++) c.bloc(x, y, z, PIERRE);
             if (y1 < MER_Y) {
                 for (int y = y1 + 1; y <= MER_Y; y++) c.bloc(x, y, z, EAU);
-                // La banquise au bord, quelques plaques au large.
                 double b = c.relief(x * .09 + 30, z * .09);
                 if (m > 78) { c.boite(x, fond, z, x, MER_Y + 1 + (int) (c.alea(x, z) * 2.5), z, m > 80 ? GLACE : NEIGE); } else if (b > .6 && !(z > 47 && z < 65 && x > -44 && x < 46)) c.bloc(x, MER_Y, z, b > .66 ? NEIGE : GLACE);
             } else if (!raide && c.alea(x, z) < .5) c.bloc(x, y1 + 1, z, Material.SNOW, (int) (c.alea(x + 9, z) * 3));
         }
     }
 
-    // La roche : des veines d'andésite, de la glace bleue dans les creux.
     static B roche(Chantier c, int x, int y, int z) {
         double b = c.bruit(x * .12 + y * .21, z * .12 - y * .17), a = Chantier.alea(c.graine + y * 31L, x, z);
         return b > .74 ? GLACE : b < .3 ? a < .4 ? PAVE : ANDESITE : a < .12 ? PAVE : a < .3 ? ANDESITE : PIERRE;
     }
-
-    // ---------- le chemin ----------
 
 
     static void voie(Bati b, Piege.Profil sol, int demi, int v0, int v1, Material marches, Maison.Sol s, int vide) {
@@ -259,7 +234,6 @@ final class Cimes {
 
     static B paves(Chantier c, Bati b, int u, int v) { double a = c.alea(b.wx(u, v), b.wz(u, v)); return a < .4 ? ANDESITE : a < .7 ? PAVE : a < .9 ? BRIQUE : de(Material.STONE, 6); }
 
-    // Où l'on revient : un rond de pierre, quatre braseros.
     static void refuge(Bati b) {
         for (int u = -4; u <= 4; u++) for (int v = -4; v <= 4; v++) {
             double d = Math.hypot(u, v);
@@ -270,7 +244,6 @@ final class Cimes {
         for (int s : new int[] { -3, 3 }) for (int v : new int[] { -3, 3 }) if (b.vide(s, 1, v)) b.bloc(s, 0, v, BRIQUE).bloc(s, 1, v, de(Material.COBBLE_WALL)).bloc(s, 2, v, LAMPE).bloc(s, 3, v, de(Material.STEP, 3));
     }
 
-    // Un portail de bois : deux troncs, un linteau, deux poutres croisées en têtes de dragon.
     static void portail(Bati b) {
         for (int s : new int[] { -1, 1 }) {
             b.boite(s * 3, 0, 0, s * 3, 6, 0, NOIR);
@@ -282,7 +255,6 @@ final class Cimes {
         for (int u = -2; u <= 2; u++) for (int h = 1; h <= 4; h++) for (int v = -2; v <= 2; v++) if (v != 0) b.bloc(u, h, v, VIDE);
     }
 
-    // Une maison de bois debout, au toit raide : la porte en v0, le faîte dans le sens de v.
     static void maison(Bati b, int u0, int u1, int v0, int v1, int haut, int pied, Material toit, B mur) {
         for (int u = u0; u <= u1; u++) for (int v = v0; v <= v1; v++) {
             boolean bu = u == u0 || u == u1, bv = v == v0 || v == v1;
@@ -290,7 +262,6 @@ final class Cimes {
             for (int h = 1; h <= haut; h++) b.bloc(u, h, v, bu && bv ? NOIR : bu || bv ? h == 2 && Math.floorMod(bu ? v - v0 : u - u0, 3) == 2 ? verre(4) : mur : VIDE);
         }
         int a = u0 - 1, e = u1 + 1, h = haut;
-        // Deux de haut par bloc : un toit de stavkirke.
         for (; a < e; a++, e--, h += 2) for (int v = v0 - 1; v <= v1 + 1; v++) {
             boolean pignon = v == v0 || v == v1;
             b.bloc(a, h, v, de(Material.WOOD, 5)).bloc(e, h, v, de(Material.WOOD, 5)).marche(a, h + 1, v, toit, Bati.DROITE, false).marche(e, h + 1, v, toit, Bati.GAUCHE, false);
@@ -301,11 +272,8 @@ final class Cimes {
         b.boite((u0 + u1) / 2, 1, v0, (u0 + u1) / 2, 2, v0, VIDE).bloc((u0 + u1) / 2, haut + 1, v0, LAMPE).bloc((u0 + u1) / 2, haut + 1, v1, LAMPE);
     }
 
-    // ---------- les étapes ----------
-
     static void col(Chantier c) {
         Bati b = R[0].sur(c);
-        // Le départ : une cour de fortin, son mur et sa tour de guet.
         for (int u = -5; u <= 5; u++) for (int v = -6; v <= 6; v++) { b.bloc(u, 0, v, paves(c, b, u, v)).bloc(u, -1, v, PAVE); for (int h = 1; h < 8; h++) b.bloc(u, h, v, VIDE); }
         for (int v = -6; v <= 6; v++) for (int s : new int[] { -6, 6 }) { int h = v % 4 == 0 ? 5 : 4; b.boite(s, -4, v, s, h, v, v % 4 == 0 ? BRIQUE : paves(c, b, s, v)); if (v % 2 == 0) b.bloc(s, h + 1, v, PAVE); }
         for (int u = -6; u <= 6; u++) { b.boite(u, -4, -7, u, 5, -7, Math.abs(u) == 6 ? BRIQUE : paves(c, b, u, -7)); if (u % 2 == 0) b.bloc(u, 6, -7, PAVE); }
@@ -318,7 +286,6 @@ final class Cimes {
             for (int k : COULOIRS) if (Math.abs(v - k) <= 1) couloir = true;
             if (!couloir) { b.bloc(3, col(v), v, PAVE).bloc(3, col(v) + 1, v, v % 3 == 0 ? BOIS : BARRIERE); if (v % 9 == 0) b.bloc(3, col(v) + 2, v, LAMPE); }
             for (int u = 3; u <= 5; u++) if (couloir) { b.bloc(u, 0, v, u == 3 ? NEIGE : VIDE); for (int h = 1; h < 5; h++) b.bloc(u, h, v, VIDE); }
-            // La paroi, et les couloirs de glace d'où tombent les boules.
             for (int u = -3; u >= -15; u--) {
                 int h = couloir ? -u - 3 : -u - 1 + (int) (c.bruit(v * .4, u * .4) * 5);
                 if (u < -13 && couloir) h = 16;
@@ -342,10 +309,9 @@ final class Cimes {
             boolean ferme = ilot(u, v) && Math.abs(u) < 5;
             b.bloc(u, -4, v, PIERRE).boite(u, -3, v, u, -2, v, EAU).bloc(u, -1, v, VIDE);
             if (ferme) b.boite(u, -3, v, u, -1, v, GLACE).bloc(u, 0, v, NEIGE);
-            // La glace épaisse des rives, qu'on ne peut pas rejoindre d'un saut.
+            // Assez haut pour qu'on ne rejoigne pas la rive d'un saut.
             else if (bord > 7) { int h = 2 + (int) (c.alea(u, v) * 2); b.boite(u, -3, v, u, h, v, GLACE).bloc(u, h, v, NEIGE); }
         }
-        // Un trou de pêcheur et sa cabane, des aiguilles de glace.
         for (int[] q : new int[][] { { -8, 12, 7 }, { 8, 20, 6 }, { -8, 34, 9 }, { 8, 30, 5 }, { 7, 8, 5 }, { -7, 20, 5 } }) for (int k = 0; k < q[2]; k++) { b.bloc(q[0], k, q[1], GLACE); if (k < q[2] / 2) b.bloc(q[0] + 1, k, q[1], GLACE).bloc(q[0], k, q[1] + 1, GLACE).bloc(q[0], k, q[1] - 1, VIVE); }
         b.bloc(-3, 1, 21, BARRIERE).bloc(-3, 2, 21, LAMPE);
     }
@@ -359,7 +325,6 @@ final class Cimes {
         voie(b, Cimes::grotte, 3, 4, 22, M_BRIQUE, (u, v) -> Math.abs(u) == 3 ? GLACE : c.alea(b.wx(u, v), b.wz(u, v)) < .5 ? BRIQUE : ANDESITE, 6);
         for (int v = 6; v <= 20; v += 5) for (int s : new int[] { -4, 4 }) b.bloc(s, grotte(v) + 4, v, MER).bloc(s, grotte(v) + 1, v, MER);
         for (int[] q : GLACONS) for (int a = 0; a < 2; a++) for (int o = 0; o < 2; o++) b.bloc(q[0] + a, grotte(q[1]) + 8, q[1] + o, verre(3)).bloc(q[0] + a, grotte(q[1] + o), q[1] + o, (a + o) % 2 == 0 ? BRIQUE : verre(3));
-        // La bouche de la grotte.
         for (int u = -6; u <= 6; u++) for (int h = 0; h <= 10; h++) if (Math.hypot(u / 4.6, (h - 1) / 6.6) >= 1) b.bloc(u, h, 5, roche(c, u, h, 5)).bloc(u, h, 6, roche(c, u, h, 6));
         for (int u = -4; u <= 4; u += 2) b.boite(u, 6 - Math.abs(u) / 3, 4, u, 7, 4, GLACE);
     }
@@ -374,7 +339,6 @@ final class Cimes {
         }
         for (int v : new int[] { 6, 41 }) for (int s : new int[] { -2, 2 }) { int h = v < 9 ? 0 : -3; b.boite(s, h - 4, v, s, h + 5, v, NOIR).bloc(s, h + 6, v, OR); }
         b.boite(-2, 5, 6, 2, 5, 6, NOIR).boite(-2, 2, 41, 2, 2, 41, NOIR);
-        // Des aiguilles de glace au fond.
         for (int n = 0; n < 26; n++) { int u = c.hasard.nextInt(13) - 6, v = 12 + c.hasard.nextInt(26), l = 4 + c.hasard.nextInt(9); for (int k = 0; k < l; k++) { b.bloc(u, -24 + k, v, GLACE); if (k < l / 2) b.bloc(u + 1, -24 + k, v, GLACE).bloc(u, -24 + k, v + 1, NEIGE).bloc(u - 1, -24 + k, v, GLACE); } }
     }
 
@@ -411,7 +375,6 @@ final class Cimes {
         }
     }
 
-    // De grands bassins aux anneaux de couleur, comme les sources d'Islande.
     static void sources(Chantier c) {
         Bati b = R[6].sur(c);
         for (int v = 4; v <= 42; v++) for (int u = -14; u <= 14; u++) { int s = sources(v); b.bloc(u, s - 1, v, c.alea(b.wx(u, v), b.wz(u, v)) < .5 ? argile(0) : GRES_LISSE); for (int h = 0; h < 5; h++) b.bloc(u, s + h, v, VIDE); if (Math.abs(u) > 3) { b.bloc(u, s, v, Math.abs(u) > 12 ? NEIGE : argile(0)); if (sources(v + 1) < s) b.boite(u, s - 3, v, u, s - 1, v, argile(12)); } }
@@ -425,7 +388,6 @@ final class Cimes {
         }
         voie(b, Cimes::sources, 3, 4, 42, Material.QUARTZ_STAIRS, (u, v) -> c.alea(b.wx(u, v), b.wz(u, v)) < .7 ? QUARTZ : GRES_LISSE, 6);
         for (int v = 4; v <= 42; v++) for (int s : new int[] { -4, 4 }) b.bloc(s, sources(v), v, QUARTZ).bloc(s, sources(v) + 1, v, de(Material.BIRCH_FENCE));
-        // Des congères ferment le passage à côté du chemin.
         for (int u = 4; u <= 16; u++) for (int s : new int[] { -u, u }) for (int v = 4; v <= 5; v++) { int h = 3 + (int) (c.alea(s, v) * 2); b.boite(s, -1, v, s, h, v, GLACE).bloc(s, h, v, NEIGE); }
         for (int n = 0; n < EVENTS.length; n++) for (int[] q : n % 2 == 1 ? TROUS2 : TROUS) for (int u = q[0]; u <= q[1]; u++) for (int w = EVENTS[n]; w <= EVENTS[n] + 1; w++) b.bloc(u, sources(EVENTS[n]), w, q[2] > 0 ? argile(9) : argile(3)).bloc(u, sources(EVENTS[n]) - 1, w, MER);
     }
@@ -434,9 +396,7 @@ final class Cimes {
         Bati b = R[7].sur(c);
         voie(b, Cimes::glissoire, 2, 4, 42, M_SAPIN, (u, v) -> Math.abs(u) == 2 ? CHENE_NOIR : SAPIN, 6);
         for (int v = 6; v <= 41; v++) for (int s : new int[] { -3, 3 }) { int h = glissoire(v); b.boite(s, h - 3, v, s, h + 2, v, v % 6 == 0 ? NOIR : BOIS); if (v % 6 == 0) b.bloc(s, h + 3, v, LAMPE); }
-        // Des piles de troncs de chaque côté.
         for (int v = 9; v < 40; v += 8) for (int s : new int[] { -1, 1 }) for (int k = 0; k < 3; k++) for (int u = 5 + k / 2; u <= 9 - (k + 1) / 2; u++) b.boite(s * u, glissoire(v) + k, v, s * u, glissoire(v) + k, v + 4, de(Material.LOG, 1 | (b.vx != 0 ? 4 : 8)));
-        // D'où partent les troncs : la gueule d'un hangar, au-dessus du portail.
         b.boite(-4, 6, 38, -3, 11, 41, NOIR).boite(3, 6, 38, 4, 11, 41, NOIR).boite(-4, 11, 38, 4, 12, 41, CHENE_NOIR).toit(-4, 4, 38, 41, 13, M_SAPIN, SAPIN, BOIS);
         for (int u = -2; u <= 2; u++) for (int h = 7; h <= 10; h++) for (int v = 38; v <= 41; v++) b.bloc(u, h, v, VIDE);
     }
@@ -450,14 +410,12 @@ final class Cimes {
         for (int n = 0; n < 3; n++) { int v = 8 + n * 5, h = scierie(v); for (int u = -7; u <= 7; u++) b.bloc(u, h, v, Math.abs(u) > 6 ? OR : CHARBON).bloc(u, h, v - 1, argile(14)); }
         for (int v = 6; v <= 21; v++) for (int s : new int[] { -4, 4 }) if (v % 5 != 3) b.bloc(s, scierie(v) + 1, v, v % 5 == 0 ? BOIS : BARRIERE);
         for (int s : new int[] { -6, 6 }) for (int v : new int[] { 10, 15, 20 }) b.boite(s, scierie(v) + 1, v, s, scierie(v) + 2, v + 1, de(Material.LOG, 1 | (b.vx != 0 ? 4 : 8)));
-        // La roue à aubes.
         for (int a = -7; a <= 7; a++) for (int o = -7; o <= 7; o++) { double d = Math.hypot(a, o); if (d < 7.3 && (d > 5.8 || a == 0 || o == 0 || Math.abs(a) == Math.abs(o))) b.boite(9, 1 + a, 14 + o, 10, 1 + a, 14 + o, d > 5.8 ? CHENE_NOIR : SAPIN); }
         b.boite(8, 1, 14, 11, 1, 14, NOIR);
     }
 
     static void village(Chantier c) {
         Bati b = R[9].sur(c);
-        // Les maisons, qui descendent avec la rue.
         for (int[] q : new int[][] { { 1, 6, 12, 6 }, { 1, 16, 23, 5 }, { 1, 27, 33, 6 }, { 1, 36, 40, 4 }, { -1, 7, 12, 4 }, { -1, 16, 24, 5 }, { -1, 28, 34, 4 } }) {
             int s = rue((q[1] + q[2]) / 2);
             Bati m = b.a(q[0] * 5, s, 0);
@@ -484,7 +442,6 @@ final class Cimes {
         for (int[] k : CAISSES) for (int h = 1; h <= k[2]; h++) b.bloc(k[0], h, k[1], h == k[2] ? ACACIA : CHENE_NOIR);
         for (int[] k : CAISSES2) for (int h = 1; h <= k[2]; h++) q.bloc(k[0], h, k[1], h == k[2] ? ACACIA : CHENE_NOIR);
         for (int v = 9; v <= 40; v += 8) for (int s : new int[] { -4 }) b.boite(s, 1, v, s, 4, v, BOIS).bloc(s, 5, v, LAMPE);
-        // Deux grues, des filets, des barques.
         for (int v : new int[] { 14, 34 }) { b.boite(-6, -8, v, -6, 10, v, NOIR).boite(-6, 10, v, -13, 10, v, BOIS).boite(-12, 5, v, -12, 9, v, BARRIERE).boite(-13, 3, v - 1, -11, 4, v + 1, CHENE_NOIR); for (int k = 1; k < 4; k++) b.bloc(-6 - k, 10 - (4 - k), v, BARRIERE); }
         for (int[] k : new int[][] { { -12, 22 }, { -16, 30 } }) for (int u = -2; u <= 2; u++) for (int v = -4; v <= 4; v++) { double d = Math.hypot(u / 2.4, v / 4.6); if (d < 1) b.bloc(k[0] + u, -4, k[1] + v, SAPIN).bloc(k[0] + u, -3, k[1] + v, d > .66 ? CHENE_NOIR : VIDE); }
         for (int v : new int[] { 10, 22, 32 }) maison(b.a(6, 0, 0), 0, 6, v, v + 6, 4, -8, v == 22 ? M_NOIR : M_SAPIN, v == 22 ? argile(14) : SAPIN);
@@ -505,13 +462,10 @@ final class Cimes {
                 for (int h = -5; h <= 1; h++) { double w = l * Math.sqrt(Math.max(0, (h + 6) / 7.0)); if (a <= w + .5) b.bloc(u, h, v, h == 1 ? planches(u, v) : h % 2 == 0 ? CHENE_NOIR : SAPIN); }
                 if (a > l - .6) b.boite(u, 1, v, u, 2 + leve, v, v % 2 == 0 ? CHENE_NOIR : ACACIA);
             }
-            // Les boucliers le long du bord.
             if (v > 22 && v < 74 && v % 4 != 1) for (int s : new int[] { -7, 7 }) b.boite(s, 1, v, s, 2, v, v % 4 == 3 ? OR : laine(v / 4 % 2 == 0 ? 14 : 0));
         }
-        // La passerelle d'embarquement coupe le bordage.
         for (int u = -1; u <= 1; u++) for (int v = 9; v <= 20; v++) { b.bloc(u, 1, v, SAPIN); for (int h = 2; h < 6; h++) b.bloc(u, h, v, VIDE); }
         b.marches(-1, 9, 1, 9, 1, M_SAPIN, Bati.FOND, false);
-        // Deux mâts, leurs voiles rayées, les bômes à leur pied.
         for (int n = 0; n < 2; n++) {
             int v = n == 0 ? 28 : 66;
             b.boite(0, 1, v, 0, 30, v, BOIS).bloc(0, 31, v, OR);
@@ -521,7 +475,6 @@ final class Cimes {
         }
         for (int v : RAMES) { for (int u = -5; u <= 5; u++) b.bloc(u, 1, v, argile(14)); for (int s : new int[] { -1, 1 }) for (int k = 0; k < 9; k++) b.bloc(s * (7 + k), 2 - k * 2 / 3, v, SAPIN); }
         for (int v : new int[] { 24, 36, 58, 72 }) for (int s : new int[] { -4, 4 }) b.bloc(s, 2, v, v % 8 == 0 ? de(Material.CHEST) : CHENE_NOIR).bloc(s, 3, v, v % 8 == 0 ? VIDE : LAMPE);
-        // La proue : trois marches, l'arche d'or, la tête du dragon.
         for (int v = 78; v <= 88; v++) for (int u = -4; u <= 4; u++) if (Math.abs(u) <= coque(v)) { int h = Math.min(3, 1 + (v - 78) / 2); b.boite(u, 1, v, u, h, v, v > 82 ? OR : CHENE_NOIR); for (int k = h + 1; k < 10; k++) if (Math.abs(u) < coque(v) - .6) b.bloc(u, k, v, VIDE); if (h > 1 && (v - 78) % 2 == 0 && v < 84) b.marche(u, h, v, M_NOIR, Bati.FOND, false); }
         for (int s : new int[] { -2, 2 }) b.boite(s, 3, 84, s, 7, 84, OR);
         b.boite(-2, 7, 84, 2, 7, 84, OR).boite(-1, 8, 84, 1, 8, 84, laine(14));
@@ -530,7 +483,6 @@ final class Cimes {
         for (int k = 0; k < 4; k++) b.bloc(0, 12 + (k == 3 ? -1 : 0), 4 + k, OR);
     }
 
-    // Un long cou qui se cambre, une tête aux yeux de braise, la gueule ouverte sur la mer.
     static void dragon(Bati b) {
         for (int k = -4; k <= 16; k++) { int v = (int) Math.round(3 * Math.sin(k / 16.0 * Math.PI)); for (int u = -1; u <= 1; u++) b.boite(u, k, v - 1, u, k, v + 1, u != 0 ? CHENE_NOIR : k % 2 == 0 ? OR : argile(14)); }
         b.boite(-2, 15, -2, 2, 19, 3, CHENE_NOIR).boite(-2, 17, 4, 2, 18, 9, CHENE_NOIR).boite(-1, 19, 4, 1, 19, 7, SAPIN).boite(-1, 14, 3, 1, 14, 8, CHENE_NOIR).boite(-1, 15, 4, 1, 15, 7, argile(14));

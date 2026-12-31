@@ -21,18 +21,16 @@ const arg = (nom, defaut) => {
 const DUREE = Number(arg("duree", 60));
 const SCENARIOS = String(arg("scenarios", "libre,enligne")).split(",");
 const SANS_SITE = !!arg("sans-site", false);
-// Le site sur 127.0.0.1 : un autre « site » que l'appli (localhost), donc ses pages dans un autre
-// processus, comme <site> à côté de https://appli.survie dans WebView2.
+// 127.0.0.1 et pas localhost : un autre « site », donc un autre processus, comme dans WebView2.
 const APPLI = "http://localhost:8137", SITE = "http://127.0.0.1:8138";
 const Ko = (o) => (o / 1024).toFixed(o < 10240 ? 1 : 0) + " Ko";
 const Mo = (o) => (o / 1048576).toFixed(1) + " Mo";
 const attendre = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
-// ------------------------------------------------------------ serveurs locaux
 const enfants = [];
 async function lancer(script, port) {
   const libre = await fetch("http://localhost:" + port + "/").then(() => false, () => true);
-  if (!libre) return;   // déjà lancé à la main : on s'en sert
+  if (!libre) return;
   const p = spawn(process.execPath, [join(depot, "app/src/navigateur", script), String(port)], { stdio: ["ignore", "pipe", "inherit"] });
   enfants.push(p);
   await new Promise((ok) => p.stdout.once("data", ok));
@@ -42,7 +40,6 @@ if (!SANS_SITE) await lancer("relais-site.mjs", 8138);
 const finir = () => enfants.forEach((p) => p.kill());
 process.on("exit", finir);
 
-// ------------------------------------------------------------ poids sur le disque
 function poidsFichier(chemin) {
   const c = readFileSync(chemin);
   return { brut: c.length, gzip: gzipSync(c, { level: 9 }).length, br: brotliCompressSync(c).length };
@@ -52,7 +49,6 @@ for (const f of ["app/ui/index.html", "site/serveur.html", "site/utilitaire.html
   fichiers[f] = poidsFichier(join(depot, f));
 const dossierJeux = join(depot, "app/ui/jeux");
 fichiers["app/ui/jeux/*"] = { brut: readdirSync(dossierJeux).reduce((t, f) => t + statSync(join(dossierJeux, f)).size, 0) };
-// Part du HTML de l'appli : styles, scripts, reste (balises, SVG).
 function parts(chemin) {
   const t = readFileSync(join(depot, chemin), "utf8");
   const somme = (re) => [...t.matchAll(re)].reduce((s, m) => s + Buffer.byteLength(m[0]), 0);
@@ -60,7 +56,6 @@ function parts(chemin) {
   return { css, js, svg, reste: Buffer.byteLength(t) - css - js - svg };
 }
 
-// ------------------------------------------------------------ processus de Chromium (Linux)
 function descendants(racine) {
   if (!existsSync("/proc/self/smaps_rollup")) return [];
   const parents = new Map();
@@ -90,15 +85,13 @@ function memoireChromium() {
   return parType;
 }
 
-// ------------------------------------------------------------ un scénario
 const navigateur = await chromium.launch({ args: ["--site-per-process"] });
 const cdpNav = await navigateur.newBrowserCDPSession();
-// Temps processeur (secondes) de chaque processus de Chromium, par sorte (renderer, GPU…).
 async function tempsProcesseur() {
   const { processInfo } = await cdpNav.send("SystemInfo.getProcessInfo");
   return processInfo.map((p) => ({ id: p.id, sorte: p.type === "renderer" ? "pages" : p.type === "GPU" ? "GPU" : "navigateur", t: p.cpuTime }));
 }
-// Écart par processus (un processus fermé entre-temps ne fait pas baisser la somme), en secondes.
+// Par processus : un processus fermé ne fait pas baisser la somme.
 function ecartS(a, b) {
   const avant = new Map(a.map((p) => [p.id, p.t])), res = { total: 0 };
   for (const p of b) { const d = p.t - (avant.get(p.id) || 0); res[p.sorte] = (res[p.sorte] || 0) + d; res.total += d; }
@@ -126,9 +119,9 @@ async function scenario(nom) {
     try {
       const corps = await (await r.response()).body();
       ligne.brut = corps.length;
-      // Le relais local sert sans compression : le vrai site compresse (brotli) ce qui s'y prête.
+      // Le relais sert sans compression ; le vrai site compresse (brotli).
       ligne.compresse = /image|font/.test(ligne.type) || corps.length < 1024 ? corps.length : brotliCompressSync(corps).length;
-      // Servi par le cache du navigateur : rien n'a traversé le réseau.
+      // Cache du navigateur : rien n'a traversé le réseau.
       if ((await r.sizes()).responseBodySize <= 0 && corps.length > 0) { ligne.cache = true; ligne.compresse = 0; }
     } catch {}
   });
@@ -143,24 +136,21 @@ async function scenario(nom) {
   let tPage = null;
   if (!SANS_SITE) {
     try {
-      // Page prête et montrée : l'appli pose data-integre="" sur #cadre (« attente » avant).
+      // data-integre="attente" avant d'être prête, vide ensuite.
       await page.waitForFunction(() => { const d = document.getElementById("cadre").dataset; return "integre" in d && d.integre === "" && !!document.getElementById("cadreSite"); }, null, { timeout: 30000 });
       tPage = Date.now() - t0;
     } catch {}
   }
-  // Calme réseau : 8 s sans nouvelle requête (au plus 90 s) ; l'appli précharge les autres pages
-  // une à une après la première, à 1 ou 1,5 s d'écart.
+  // 8 s : l'appli précharge les autres pages une à une, à 1 ou 1,5 s d'écart.
   while (Date.now() - derniere < 8000 && Date.now() - t0 < 90000) await attendre(250);
-  const tCalme = derniere - t0;   // dernière requête du chargement
+  const tCalme = derniere - t0;
   const cpuChargement = ecartS(cpu0, await tempsProcesseur()).total;
 
-  // Repos : on ne touche à rien.
   phase = "repos";
   const cpu1 = await tempsProcesseur(), r0 = Date.now();
   await attendre(DUREE * 1000);
   const dureeRepos = (Date.now() - r0) / 1000, cpuRepos = ecartProcesseur(cpu1, await tempsProcesseur(), dureeRepos);
 
-  // Mémoire de chaque page (l'appli et ses iframes) : nœuds du DOM et images.
   const pages = [];
   for (const f of page.frames()) {
     try {
@@ -172,7 +162,6 @@ async function scenario(nom) {
   }
   const processus = memoireChromium();
 
-  // Ouverture suivante : même profil, donc avec le cache du navigateur (comme l'appli rouverte).
   phase = "reouverture";
   const page2 = await contexte.newPage();
   await page.close();
@@ -203,7 +192,6 @@ async function scenario(nom) {
   };
 }
 
-// ------------------------------------------------------------ rapport
 const resultat = { date: new Date().toISOString(), commit: "", dureeRepos: DUREE, fichiers, partsAppli: parts("app/ui/index.html"), partsPage: parts("site/serveur.html"), scenarios: [] };
 try { resultat.commit = (await import("node:child_process")).execSync("git rev-parse --short HEAD", { cwd: depot }).toString().trim(); } catch {}
 for (const s of SCENARIOS) resultat.scenarios.push(await scenario(s));

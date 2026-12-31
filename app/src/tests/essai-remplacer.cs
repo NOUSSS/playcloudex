@@ -1,7 +1,8 @@
-// Essai de Nuage.Remplacer et de Creation.PlacerPuisEnregistrer : ce qui reste sur le disque quand une mise à
-// jour ou une création s'arrête au mauvais moment. En C# 5, pour se compiler aussi avec le csc de Windows.
-// Linux : mcs -codepage:utf8 -out:/tmp/build/essai-remplacer.exe essai-remplacer.cs && mono /tmp/build/essai-remplacer.exe <Cloudex.exe>
-// Windows : C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /codepage:65001 /out:essai-remplacer.exe essai-remplacer.cs
+// En C# 5, pour se compiler aussi avec le csc de Windows.
+// Linux : mcs -codepage:utf8 -out:/tmp/build/essai-remplacer.exe essai-remplacer.cs
+//     && mono /tmp/build/essai-remplacer.exe <Cloudex.exe>
+// Windows : C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /codepage:65001
+//     /out:essai-remplacer.exe essai-remplacer.cs
 //           puis essai-remplacer.exe <copie de test de Cloudex.exe> (un cas de plus : un vrai exe qui tourne).
 using System;
 using System.Diagnostics;
@@ -15,7 +16,6 @@ class EssaiRemplacer : EssaiCommun
     static string racine;
     static int numero;
 
-    // Un dossier neuf par cas.
     static string Neuf()
     {
         string d = Path.Combine(racine, "cas" + (++numero));
@@ -28,7 +28,6 @@ class EssaiRemplacer : EssaiCommun
         return File.Exists(fichier) ? File.ReadAllText(fichier) : null;
     }
 
-    // L'erreur levée par un appel fait par réflexion, ou null.
     static Exception Erreur(Action appel)
     {
         try { appel(); return null; }
@@ -89,7 +88,6 @@ class EssaiRemplacer : EssaiCommun
         Cas("ancien fichier utilisé : le nouveau est en place, l'ancien est en « .ancien »",
             Lu(destination) == "nouveau" && anciens.Length == 1 && Lu(anciens[0]) == "ancien");
 
-        // Le cas du plan : l'ancien est parti en « .ancien », puis le nouveau ne prend pas sa place.
         d = Neuf(); source = Path.Combine(d, "x.telechargement"); destination = Path.Combine(d, "x.exe");
         File.WriteAllText(source, "nouveau"); File.WriteAllText(destination, "ancien");
         Action<string, string> nouveauRefuse = (de, vers) =>
@@ -103,7 +101,6 @@ class EssaiRemplacer : EssaiCommun
         Cas("ancien utilisé, nouveau refusé : plus de « .ancien », le téléchargement est toujours là",
             Directory.GetFiles(d, "*.ancien").Length == 0 && Lu(source) == "nouveau");
 
-        // Même le retour de l'ancien est refusé : l'erreur d'origine remonte quand même, rien n'est effacé.
         d = Neuf(); source = Path.Combine(d, "x.telechargement"); destination = Path.Combine(d, "x.exe");
         File.WriteAllText(source, "nouveau"); File.WriteAllText(destination, "ancien");
         int appels = 0;
@@ -147,7 +144,6 @@ class EssaiRemplacer : EssaiCommun
         Cas("enregistrement refusé : le dossier est retourné de côté, la place est libre pour un nouvel essai",
             !Directory.Exists(dossier) && Lu(Path.Combine(temp, "paper.jar")) == "jar");
 
-        // Le dossier ne peut pas prendre sa place (ici : la place est occupée) : environ 2 secondes d'essais.
         d = Neuf(); temp = Path.Combine(d, "monde.creation"); dossier = Path.Combine(d, "monde");
         Directory.CreateDirectory(temp); File.WriteAllText(Path.Combine(temp, "paper.jar"), "jar");
         Directory.CreateDirectory(dossier); File.WriteAllText(Path.Combine(dossier, "autre.txt"), "autre");
@@ -160,7 +156,6 @@ class EssaiRemplacer : EssaiCommun
             Lu(Path.Combine(temp, "paper.jar")) == "jar" && Lu(Path.Combine(dossier, "autre.txt")) == "autre");
     }
 
-    // moi.json et serveurs.json tenus ou abîmés au lancement : ce qu'ils contiennent n'est jamais perdu.
     static void Precieux(Assembly appli)
     {
         const BindingFlags tout = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -207,8 +202,6 @@ class EssaiRemplacer : EssaiCommun
         liste1.Clear();
     }
 
-    // Windows seulement, avec le vrai Remplacer : la destination est un exe qui tourne (suppression
-    // refusée, renommage accepté) et le nouveau fichier est tenu ouvert (déplacement refusé).
     static void ExeQuiTourne(MethodInfo remplacer2)
     {
         string d = Neuf(), source = Path.Combine(d, "x.telechargement"), destination = Path.Combine(d, "occupe.exe");

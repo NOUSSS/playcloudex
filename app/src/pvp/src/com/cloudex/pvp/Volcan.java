@@ -8,8 +8,6 @@ import com.cloudex.pvp.Chantier.B;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 
-// Deathrun, la fin du temple : le volcan. On en fait le tour au-dessus de la lave, on entre par un tunnel, on
-// remonte la cheminée et on finit face au dragon.
 final class Volcan extends Acte {
     static final int MER = 58, CRATERE = 94;
     static final B MAGMA = argile(1), CENDRE = argile(15), SOMBRE = de(Material.NETHER_BRICK), GRILLE = de(Material.NETHER_FENCE);
@@ -22,7 +20,6 @@ final class Volcan extends Acte {
     static final int CHEMINEE = 24, LAVE_HAUT = 5;
     static int[] pierre(int k) { double a = Math.toRadians(180 + k * 28.0 + 30); return new int[] { (int) Math.round(Math.cos(a) * 7), 1 + k * 21 / CHEMINEE, (int) Math.round(Math.sin(a) * 7) }; }
     static final int[][] BOMBES = { { 0, 5 }, { 0, 9 }, { 0, 13 }, { 4, 15 }, { 8, 15 }, { 12, 15 }, { 17, 15 }, { 21, 15 }, { 25, 15 }, { 30, 12 }, { 30, 8 }, { 30, 4 } };
-    // Les stèles derrière lesquelles on s'abrite du dragon : u (deux de large), v.
     static final int[][] STELES = { { -3, 12 }, { 2, 14 }, { -1, 20 }, { 3, 23 }, { -4, 26 }, { 0, 30 }, { -3, 35 }, { 2, 36 }, { -1, 41 } };
 
     Volcan(Piste p, int dx) {
@@ -91,7 +88,6 @@ final class Volcan extends Acte {
             murs(c, r, PLAT, 4, 6, 46, 6, false);
             plafond(c, r, PLAT, 4, 6, 46, 6, true);
             Bati b = r.sur(c);
-            // Des niches de deux blocs, une de chaque côté tour à tour ; ailleurs, les murs collent au couloir.
             for (int v = 6; v <= 46; v++) for (int q = -1; q <= 1; q += 2) { boolean niche = (v - 9) % 7 < 2 && v > 8 && v < 44 && ((v - 9) / 7 % 2 == 0) == (q > 0); if (!niche) b.boite(q * 3, 1, v, q * 4, 6, v, v % 7 == 1 ? OBSIDIENNE : SOMBRE); else b.boite(q * 3, 0, v, q * 4, 0, v, OR).boite(q * 3, 4, v, q * 4, 6, v, SOMBRE).bloc(q * 4, 3, v, LUEUR); }
         });
     }
@@ -137,7 +133,6 @@ final class Volcan extends Acte {
         });
     }
 
-    // Un pont de poutres qui s'ouvrent l'une après l'autre, puis le tunnel.
     private void tunnel(Bati r) {
         droite(r, 36, PLAT, 1);
         for (int n = 0; n < 10; n++) { int v = 7 + n * 3, k = n * 31 % 96; p.piege("Une poutre qui cède", r, 96, 3, (i, t) -> trappe(i, -1, v, 1, v + 2, 0, tour(t, k, 96), 20, 36, argile(1))); }
@@ -165,9 +160,8 @@ final class Volcan extends Acte {
                 for (int k = 0; k <= CHEMINEE; k++) if (k % 3 == f) { int[] q = pierre(k); int z = tour(t, f * 50, 100); if (z < 72) i.boite(-q[0], q[1], q[2], 1 - q[0], q[1], q[2] + 1, z >= 54 && z / 4 % 2 == 0 ? argile(0) : f == 0 ? MAGMA : ROUGE); }
             });
         }
-        // La lave passe toujours sur le même tour des pierres (400 = 4 fois 100) : quand elle finit de
-        // descendre, la première pierre va revenir. Elle s'arrête sous la deuxième pierre fixe. Elle est
-        // pleine : là où l'on ne voit pas de lave, on ne meurt pas.
+        // Calée sur le tour des pierres (400 = 4 fois 100). Elle s'arrête sous la deuxième pierre fixe et reste pleine : là où
+        // l'on ne voit pas de lave, on ne meurt pas.
         p.piege("Rattrapé par la lave", r(0, 72, 0, 1), 400, 5, (i, t) -> {
             int q = tour(t, 90, 400), h = Math.min(LAVE_HAUT, q < 150 ? -1 - q / 10 : q < 350 ? (q - 290) / 10 + (q < 290 ? 0 : 1) : LAVE_HAUT - (q - 350) / 10);
             if (q == 235 || q == 265) i.son(0, 0, 0, Sound.LAVA_POP, 3, .5f);
@@ -195,7 +189,6 @@ final class Volcan extends Acte {
         });
     }
 
-    // Ce que la lave ne recouvre pas : les pierres fixes, et la pierre qui affleure, sur laquelle quelqu'un peut se tenir.
     private static boolean appui(int x, int e, int z, int h, int t) {
         for (int k = 0; k <= CHEMINEE; k++) { int[] q = pierre(k); if ((k % 3 == 2 || e == h && tour(t, k % 3 * 50, 100) < 72) && e == q[1] && x >= q[0] - 1 && x <= q[0] && z >= q[2] && z <= q[2] + 1) return true; }
         return false;
@@ -208,7 +201,6 @@ final class Volcan extends Acte {
         decor(c -> {
             for (int x = -17; x <= 17; x++) for (int z = -17; z <= 17; z++) { int m = Math.max(Math.abs(x), Math.abs(z)); if (m < 13 && Math.hypot(x, z) < 11.7) continue; if (m == 17 && Math.min(Math.abs(x), Math.abs(z)) > 15) continue; c.bloc(x + dx, CRATERE, z, m == 13 || m == 17 ? OBSIDIENNE : choix(c, NOIR.sol(), x, 0, z)); c.bloc(x + dx, CRATERE - 1, z, SOMBRE); if (m == 17 || m == 13 && Math.abs(z) > 2) c.bloc(x + dx, CRATERE + 1, z, (x + z) % 6 == 0 ? OBSIDIENNE : GRILLE); }
             for (int k = 0; k < 4; k++) { int a = k < 2 ? -17 : 17, o = k % 2 == 0 ? -17 : 17; c.boite(a + dx, CRATERE, o, a + dx, CRATERE + 4, o, OBSIDIENNE); c.bloc(a + dx, CRATERE + 5, o, NETHER); c.bloc(a + dx, CRATERE + 6, o, Material.FIRE); }
-            // Au sud, la couronne s'arrête : on ne la fait pas à l'envers.
             for (int q : new int[] { -15, 15 }) c.boite(q - 1 + dx, CRATERE + 1, 3, q + 1 + dx, CRATERE + 3, 3, GRILLE);
             c.boite(17 + dx, CRATERE + 1, -1, 17 + dx, CRATERE + 1, 1, AIR);
             portail(r(15, CRATERE, -2, 1).sur(c), NOIR, 1, 3);
@@ -236,10 +228,8 @@ final class Volcan extends Acte {
         });
     }
 
-    // Derrière une stèle, sur deux blocs, le feu ne passe pas.
     private static boolean abri(int u, int v) { for (int[] q : STELES) if (u >= q[0] && u <= q[0] + 1 && v < q[1] && v >= q[1] - 2 || u >= q[0] && u <= q[0] + 1 && v == q[1]) return true; return false; }
 
-    // La tête du dragon : l'arrivée est entre ses pattes.
     private static void tete(Bati b) {
         B peau = argile(15), ecaille = CHARBON, oeil = REDSTONE;
         b.boite(-3, 1, 0, -3, 5, 3, peau).boite(3, 1, 0, 3, 5, 3, peau).boite(-4, 1, -1, -4, 1, 2, ecaille).boite(4, 1, -1, 4, 1, 2, ecaille);
@@ -263,7 +253,6 @@ final class Volcan extends Acte {
             double m = contour(c, x, z, 88), d = Math.hypot(x, z);
             if (m > 1) continue;
             for (int y = MER - 2; y <= MER; y++) if (c.vide(x + dx, y, z)) c.bloc(x + dx, y, z, LAVE);
-            // Des coulées sur les pentes.
             double a = Math.atan2(z, x);
             if (d > 17 && d < 40 && c.bruit(a * 3 + 40, d * .06) > .68) for (int y = CRATERE; y > MER; y--) if (!c.vide(x + dx, y, z)) { c.bloc(x + dx, y, z, c.alea(x, z) < .6 ? MAGMA : NETHER); break; }
         }

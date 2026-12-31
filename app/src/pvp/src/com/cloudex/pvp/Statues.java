@@ -6,15 +6,11 @@ import com.cloudex.pvp.Betes.Bete;
 import com.cloudex.pvp.Chantier.B;
 import org.bukkit.Material;
 
-// Où se dressent les géants : derrière chaque camp dans les grandes arènes, de chaque côté dans les petites.
-// Toujours hors de l'espace de jeu.
 final class Statues {
     static final int SOL = Chantier.SOL;
 
-    // Derrière les deux camps, face à face.
     static void deux(Chantier c, int z, int y, Bete a, Bete b) { a.poser(c, 0, y, -z, 0, 1); b.poser(c, 0, y, z, 0, -1); }
 
-    // De chaque côté, chacun sur son rocher.
     static void cotes(Chantier c, int x, int y, Bete a, Bete b) {
         for (int s = -1; s <= 1; s += 2) c.racine(s * x, y - 1, 0, 15, 16, Decors.PIERRE, B.de(Material.STONE, 5));
         a.poser(c, -x, y, 0, 1, 0); b.poser(c, x, y, 0, -1, 0);
@@ -34,14 +30,12 @@ final class Statues {
         }
     }
 
-    // Un dragon qui fait le tour de l'arène, la tête au-dessus d'un bout.
     private static void ronde(Chantier c, Dragon.Robe o, int s) {
         double[][] p = { { 60, 18, 90 }, { 82, 34, 58 }, { 84, 50, 10 }, { 78, 58, -46 }, { 48, 50, -98 }, { 4, 42, -112 }, { -42, 48, -100 }, { -76, 60, -56 }, { -85, 62, -6 }, { -78, 56, 48 }, { -54, 50, 94 }, { -22, 46, 114 }, { -2, 34, 101 } };
         for (double[] q : p) { q[1] += SOL; q[2] *= s; }
         new Dragon(c, o, 5.6, p).construire();
     }
 
-    // Il sort du cratère, fait le tour de l'arène et la regarde depuis le bout sud.
     private static void dragonDuVolcan(Chantier c) {
         new Dragon(c, Dragon.BRAISE, 5.6, new double[] { 70, SOL + 22, 0 }, new double[] { 71, SOL + 42, 3 }, new double[] { 82, SOL + 56, -16 }, new double[] { 72, SOL + 58, -56 }, new double[] { 44, SOL + 46, -98 }, new double[] { 4, SOL + 40, -112 },
             new double[] { -40, SOL + 48, -102 }, new double[] { -74, SOL + 62, -60 }, new double[] { -84, SOL + 64, -8 }, new double[] { -78, SOL + 56, 48 }, new double[] { -54, SOL + 50, 94 }, new double[] { -22, SOL + 46, 114 }, new double[] { -2, SOL + 34, 101 }).construire();
@@ -83,7 +77,6 @@ final class Statues {
 
     static void maelstrom(Chantier c) { cotes(c, 66, SOL - 24, KRAKEN, BALEINE); tentacules(c, 45); }
 
-    // Les bras d'une bête qu'on ne voit pas : ils sortent de l'eau autour du ring et se recourbent.
     static void tentacules(Chantier c, int rayon) {
         B peau = B.de(Material.STAINED_CLAY, 10), dessous = B.de(Material.STAINED_CLAY, 2), ventouse = B.de(Material.QUARTZ_BLOCK);
         for (int k = 0; k < 8; k++) {
@@ -92,7 +85,6 @@ final class Statues {
                 double t = i / 90.0, r = rayon + Math.sin(t * 3) * 6 - Math.max(0, t - .6) * 14, e = a + tour * t * t * .5, l = 3.6 * (1 - t) + .8;
                 int x = (int) Math.round(Math.cos(e) * r), y = (int) Math.round(SOL - 15 + Math.sin(Math.min(1, t * 1.15) * Math.PI / 2) * h - Math.max(0, t - .85) * 40), z = (int) Math.round(Math.sin(e) * r);
                 c.boule(x, y, z, l, l, l, peau, 0);
-                // Le côté tourné vers le ring : plus clair, avec ses ventouses.
                 c.boule((int) Math.round(Math.cos(e) * (r - l * .6)), y, (int) Math.round(Math.sin(e) * (r - l * .6)), l * .6, l * .6, l * .6, i % 6 < 2 ? ventouse : dessous, 0);
             }
         }

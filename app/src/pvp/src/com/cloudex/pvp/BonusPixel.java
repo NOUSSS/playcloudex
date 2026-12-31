@@ -23,14 +23,13 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 
-// Les bonus du Pixel Party : une balise apparaît parfois sur le sol, la frapper en donne un au hasard, bon ou mauvais.
-// Les quatorze d'Hypixel, sans en ajouter ; les durées qu'il ne donne pas (pluie, taille des taches) sont estimées.
+// Les quatorze bonus d'Hypixel, sans en ajouter ; les durées qu'il ne donne pas (pluie, taille des taches) sont estimées.
 final class BonusPixel {
-    static final double CHANCE = .5;      // d'une balise, à chaque manche dès la deuxième
-    static final int EFFET = 30 * 20;     // tics de vitesse ou de saut
-    static final int MECHE = 60;          // tics avant qu'une vache éclate
+    static final double CHANCE = .5;
+    static final int EFFET = 30 * 20;
+    static final int MECHE = 60;
     static final int PLUIE = 80, GOUTTES = 3;
-    static final double TACHE = 3.3;      // rayon de ce que repeint une vache ou un œuf
+    static final double TACHE = 3.3;
     static final int CAGES = 6, FOULE = 8;
 
     enum Bonus {
@@ -44,18 +43,16 @@ final class BonusPixel {
     private final Combat c;
     private final Random r;
     private final Map<Combat.Combattant, List<Material>> objets = new HashMap<>();
-    private final Map<Combat.Combattant, int[]> trainees = new HashMap<>();   // la dernière case peinte
-    private final Set<Combat.Combattant> tapis = new HashSet<>(), entraves = new HashSet<>();   // jusqu'au sol suivant ; entraves : citrouille ou faim
-    private final Set<Long> verre = new HashSet<>();        // cases tenues par un tapis volant
-    private final Set<Block> poses = new HashSet<>();       // balise et cages, au-dessus du sol
+    private final Map<Combat.Combattant, int[]> trainees = new HashMap<>();
+    private final Set<Combat.Combattant> tapis = new HashSet<>(), entraves = new HashSet<>();
+    private final Set<Long> verre = new HashSet<>();
+    private final Set<Block> poses = new HashSet<>();
     private final Map<Entity, Integer> vaches = new HashMap<>();
     private final List<Entity> foule = new ArrayList<>();
     private final Map<Egg, Location> oeufs = new HashMap<>();
     private int pluie;
 
     BonusPixel(PixelParty jeu) { this.jeu = jeu; c = jeu.c; r = c.pvp.hasard; }
-
-    // ---------- la balise ----------
 
     void semer(int manche) {
         if (manche < 2 || r.nextDouble() >= CHANCE) return;
@@ -69,7 +66,6 @@ final class BonusPixel {
 
     private Block sur(int x, int h, int z) { return c.terrain.monde.getBlockAt(c.terrain.ox + x, Chantier.SOL + h, c.terrain.oz + z); }
 
-    // Une case du sol à cette distance au moins de tout joueur, et de ce qui est déjà posé.
     private int[] place(double loin) {
         for (int e = 0; e < 30; e++) {
             int x = r.nextInt(jeu.cote - 4) - jeu.demi + 2, z = r.nextInt(jeu.cote - 4) - jeu.demi + 2;
@@ -109,7 +105,6 @@ final class BonusPixel {
 
     private void objet(Combat.Combattant m, Player j, Material t) { objets.computeIfAbsent(m, k -> new ArrayList<>()).add(0, t); jeu.habiller(m, j); }
 
-    // Une boîte de trois sur trois, creuse.
     private void cage() {
         int[] p = place(3.5);
         if (p == null) return;
@@ -121,8 +116,6 @@ final class BonusPixel {
             poses.add(b);
         }
     }
-
-    // ---------- objets en main ----------
 
     List<ItemStack> objets(Combat.Combattant m) {
         List<ItemStack> l = new ArrayList<>();
@@ -152,8 +145,6 @@ final class BonusPixel {
         jeu.habiller(m, j);
         return true;
     }
-
-    // ---------- à chaque tic ----------
 
     void tic(List<Combat.Combattant> vivants) {
         boolean chute = jeu.etape == PixelParty.Etape.CHUTE;
@@ -193,14 +184,13 @@ final class BonusPixel {
         }
     }
 
-    // De la couleur annoncée, ou d'une autre si elle ne l'est pas encore.
     private void tache(Location l) {
         int x0 = l.getBlockX() - c.terrain.ox, z0 = l.getBlockZ() - c.terrain.oz, t = jeu.couleur == Motifs.VIDE ? jeu.auHasard() : jeu.couleur, n = (int) TACHE;
         for (int x = -n; x <= n; x++) for (int z = -n; z <= n; z++) if (x * x + z * z <= TACHE * TACHE) jeu.peindre(x0 + x, z0 + z, t);
         c.terrain.monde.playSound(l, Sound.SLIME_WALK2, 1, 1);
     }
 
-    // Les tapis volants : du verre sous leurs pas, là où il n'y a plus de sol. Posé au tic même où il part, sinon on passe au travers.
+    // Posé au tic même où le sol part, sinon le joueur passe au travers.
     void porter(List<Combat.Combattant> vivants) {
         Set<Long> ici = new HashSet<>();
         for (Combat.Combattant m : vivants) {
@@ -215,8 +205,6 @@ final class BonusPixel {
         verre.clear(); verre.addAll(ici);
     }
 
-    // ---------- fins ----------
-
     // Le sol tombe : plus rien au-dessus, on ne se sauve pas sur une cage.
     void degager() {
         for (Block b : poses) b.setTypeIdAndData(0, (byte) 0, false);
@@ -226,7 +214,6 @@ final class BonusPixel {
         vaches.clear(); foule.clear(); trainees.clear(); pluie = 0;
     }
 
-    // Un nouveau sol, ou la fin : ce qui ne durait qu'une manche s'arrête.
     void vider() {
         degager();
         for (Combat.Combattant m : entraves) { Player j = m.joueur(); if (j != null && c.actif(j) == m) { j.getInventory().setHelmet(null); j.setFoodLevel(20); } }
@@ -236,7 +223,6 @@ final class BonusPixel {
         verre.clear();
     }
 
-    // Une nouvelle manche d'un défi : personne ne garde ce qu'il avait en main.
     void reprendre() { objets.clear(); }
 
     void rendrePerle(Combat.Combattant m, Player j) { objet(m, j, Material.ENDER_PEARL); }

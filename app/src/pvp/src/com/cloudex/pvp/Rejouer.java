@@ -10,21 +10,18 @@ import org.bukkit.Bukkit;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 
-// Rejouer la partie qui vient de finir : mêmes camps, même mode, dès que tous l'ont dit. Une partie venue
-// d'une salle d'attente n'attend personne : chacun y retourne.
 final class Rejouer {
-    static final int CASE = 1;    // à côté de « Jouer », sans prendre la place de rien
+    static final int CASE = 1;
     static final long DUREE = 30_000;
 
     static final class Offre {
         final Mode mode; final int points; final boolean classe, file, salle;
         final List<List<UUID>> camps = new ArrayList<>();
         final Set<UUID> prets = new LinkedHashSet<>();
-        long jusqua = Long.MAX_VALUE;    // compté depuis le retour au lobby
-        boolean prevenus;                // plus d'arène : dit une seule fois
+        long jusqua = Long.MAX_VALUE;
+        boolean prevenus;
         Offre(Combat c) { mode = c.mode; points = c.points; classe = c.classe; file = c.file; salle = c.mode.partie() && !(c.groupe && c.mode.camarades); }
         List<UUID> tous() { return camps.stream().flatMap(List::stream).toList(); }
-        // Encore quelqu'un, de prêt ou non, dans deux camps au moins.
         boolean jouable(boolean prets) { return camps.stream().filter(c -> c.stream().anyMatch(u -> !prets || this.prets.contains(u))).count() > 1; }
         String compte() { return prets.size() + "/" + tous().size(); }
     }
@@ -40,8 +37,6 @@ final class Rejouer {
 
     static net.md_5.bungee.api.chat.BaseComponent bouton(Mode m, boolean salle) { return Texte.bouton("§a§l[Rejouer]", "/rejouer", salle ? "§7Attendre une autre partie de §f" + m.nom : "§7Refaire un §f" + m.nom + " §7avec les mêmes joueurs"); }
 
-    // À la fin d'un combat. Qui est rentré au lobby avant la fin, ou est revenu regarder, peut rejouer aussi.
-    // Classé, il faut tout le monde ; sinon il suffit de quelqu'un dans deux camps.
     void proposer(Combat c) {
         Offre o = new Offre(c);
         List<Player> rentres = new ArrayList<>();
@@ -80,8 +75,7 @@ final class Rejouer {
         }
     }
 
-    // Ces joueurs font autre chose (file, autre combat, déconnexion). Ne lance rien d'ici : on peut être au
-    // milieu d'un autre lancement, qui a déjà choisi son arène.
+    // Ne lance rien d'ici : on peut être au milieu d'un autre lancement, qui a déjà choisi son arène.
     void quitter(Collection<Player> partis) {
         for (Offre o : List.copyOf(offres)) {
             List<Player> l = partis.stream().filter(j -> o.tous().contains(j.getUniqueId())).toList();
@@ -94,7 +88,6 @@ final class Rejouer {
         }
     }
 
-    // Tous sont rentrés du combat.
     boolean rentres(Offre o) { return joueurs(o.tous()).stream().allMatch(pvp::libre); }
 
     void fermer(Offre o) { offres.remove(o); for (Player x : joueurs(o.tous())) pvp.accueil.barre(x); }
@@ -106,8 +99,6 @@ final class Rejouer {
             if (o.jusqua == Long.MAX_VALUE) o.jusqua = System.currentTimeMillis() + DUREE;
             boolean fin = System.currentTimeMillis() > o.jusqua;
             if (o.salle) {
-                // Un groupe y va d'un bloc : le premier qui clique emmène les autres. Refusé (groupe trop grand,
-                // un membre occupé), il garde son papier.
                 for (UUID u : List.copyOf(o.prets)) if (o.prets.remove(u)) { Player j = Bukkit.getPlayer(u); pvp.attente.emmener(j, o.mode, 0); pvp.accueil.barre(j); }
                 if (fin) fermer(o);
                 continue;

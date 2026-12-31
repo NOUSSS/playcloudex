@@ -1,10 +1,5 @@
-// Essai complet de la vraie appli sur une machine Windows neuve de GitHub (essai-windows.yml), avant de
-// publier, avec un vrai compte Cloudflare réservé à cet essai et un vrai serveur Paper :
-//   PC 1 : installation guidée, création d'un serveur, hébergement, console et arrêt depuis le site ;
-//   PC 2 (un autre dossier) : code du serveur, « Héberger » dans un navigateur jamais connecté, reprise du monde, arrêt,
-//   puis « Inviter » une fois Cloudex fermé.
-// Tout passe par les pages, comme une personne. Une seule chose est jouée : la connexion à Cloudflare, par un
-// faux dash.cloudflare.com (essai-windows.ps1) qui donne le jeton du compte d'essai.
+// Essai complet de la vraie appli sur une machine Windows neuve de GitHub (essai-windows.yml), avec un vrai compte
+// Cloudflare réservé à cet essai. Seule la connexion à Cloudflare est jouée (essai-windows.ps1).
 // Pas couvert : la box, les accords de Windows, l'adresse d'un serveur, un joueur qui entre.
 //
 // Usage : node essai-windows.mjs <dossier de travail>   (préparé par essai-windows.ps1)
@@ -26,14 +21,14 @@ const LOCALE = "https://appli.survie/";
 const SERVEUR = "essai-ci", NOM = "Essai CI";
 // Sur les captures : le code du serveur, le mail et le site du compte (fichiers publics avec le dépôt).
 const MASQUES = "#creaCode, #creaTexteFin, #encartInstall, #etapesInstall .info, #siteChoix, #champCode, .rejoindre, .po-lien";
-// Les Workers d'une installation guidée, dans l'ordre où ils se suppriment (les autres se servent de « cloudex »).
+// Dans l'ordre où ils se suppriment : les autres se servent de « cloudex ».
 const WORKERS = ["cloudex-web", "cloudex-agents", "cloudex"], SEAU = "cloudex-mondes", TEMOIN = "cloudex-essai-ci";
 
 export const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 const debut = Date.now();
 export const dire = (t) => console.log(String(Math.round((Date.now() - debut) / 1000)).padStart(4) + " s  " + taire(t));
 
-// Le journal et les fichiers gardés sont publics avec le dépôt : rien du compte ni du serveur n'y paraît.
+// Le journal et les fichiers gardés sont publics avec le dépôt.
 const secrets = new Set();
 export function cacher(valeur) {
   if (!valeur || secrets.has(valeur)) return;
@@ -43,7 +38,7 @@ export function cacher(valeur) {
 export const taire = (t) => [...secrets].sort((a, b) => b.length - a.length).reduce((x, s) => x.replaceAll(s, "***"), String(t))
   .replace(/https?:\/\/panel\.warden\.cloud\/claim\/\S+/g, "***");   // Geyser : ce lien donne la main sur l'adresse Bedrock
 
-let quota = null, fini = false;   // erreur posée par surveillerQuota : tout s'arrête là, sauf la fermeture et le ménage
+let quota = null, fini = false;
 export async function attendre(quoi, secondes, essai) {
   const fin = Date.now() + secondes * 1000;
   let derniere = null;
@@ -56,7 +51,6 @@ export async function attendre(quoi, secondes, essai) {
 }
 const definitif = (message) => Object.assign(new Error(message), { definitif: true });
 
-// ---------- compte Cloudflare d'essai ----------
 async function api(methode, chemin, corps) {
   const r = await fetch(API + chemin, { method: methode, headers: { authorization: "Bearer " + JETON, ...(corps ? { "content-type": "application/json" } : {}) },
     body: corps ? JSON.stringify(corps) : undefined, signal: AbortSignal.timeout(60000) });
@@ -65,8 +59,8 @@ async function api(methode, chemin, corps) {
   return d;
 }
 
-// Le compte de l'essai, ou une erreur si ce n'en est pas un : l'essai efface Workers et mondes, il ne doit jamais
-// tomber sur le compte de quelqu'un. Un compte vide reçoit un seau témoin ; ensuite seul ce témoin autorise à effacer.
+// L'essai efface Workers et mondes : jamais sur le compte de quelqu'un. Un compte vide reçoit un seau témoin ;
+// ensuite seul ce témoin autorise à effacer.
 export async function compteEssai() {
   if (!JETON) throw new Error("secret CLOUDFLARE_ESSAI_JETON absent (docs/installation-manuelle.md, « Essai complet sous Windows »)");
   cacher(JETON);
@@ -75,7 +69,7 @@ export async function compteEssai() {
   const id = comptes[0].id;
   cacher(id);
   cacher((await api("GET", "/user")).result.email);
-  // Le nom workers.dev du compte, s'il en a déjà un : un message d'erreur peut le citer.
+  // Un message d'erreur peut citer le nom workers.dev du compte.
   await api("GET", "/accounts/" + id + "/workers/subdomain").then((d) => cacher(d.result.subdomain), () => {});
   let seaux;
   try { seaux = (await api("GET", "/accounts/" + id + "/r2/buckets?per_page=1000")).result.buckets.map((s) => s.name); }
@@ -108,10 +102,7 @@ export async function nettoyer() {
   return id;
 }
 
-// ---------- quota gratuit ----------
-// Le compte d'essai a une carte, demandée par R2 : il ne doit jamais rien coûter. L'offre gratuite, et la
-// part au-delà de laquelle l'essai ne part pas ou s'arrête. La marge couvre le retard des compteurs de
-// Cloudflare.
+// Le compte d'essai a une carte, exigée par R2 : il ne doit rien coûter. La marge couvre le retard des compteurs.
 const GRATUIT = { octets: 10e9, ecritures: 1e6, lectures: 10e6, appels: 1e5 };   // Go et opérations R2 par mois, appels des Workers par jour
 const NOMS = { octets: "stockage", ecritures: "écritures R2 du mois", lectures: "lectures R2 du mois", appels: "appels des Workers du jour" };
 const PART_DEPART = 0.4, PART_ARRET = 0.6;
@@ -139,7 +130,7 @@ export function verifierQuota(u, part) {
   const trop = Object.keys(GRATUIT).filter((k) => !(u[k] <= part * GRATUIT[k]));
   if (trop.length) throw definitif("quota gratuit du compte d'essai trop entamé, l'essai s'arrête avant de coûter (" + direConsomme(u) + ")");
 }
-// Pendant l'essai, chaque minute. Deux lectures ratées de suite arrêtent aussi : on n'avance pas sans compteur.
+// Deux lectures ratées de suite arrêtent aussi : on n'avance pas sans compteur.
 function surveillerQuota(id) {
   let ratees = 0;
   return setInterval(async () => {
@@ -151,8 +142,6 @@ function surveillerQuota(id) {
 const effacerSeul = (id) => api("PUT", "/accounts/" + id + "/r2/buckets/" + SEAU + "/lifecycle", { rules: [{ id: "essai", enabled: true, conditions: { prefix: "" },
   deleteObjectsTransition: { condition: { type: "Age", maxAge: 86400 } } }] });
 
-// ---------- la page de connexion de Cloudflare, jouée ----------
-// Mêmes contrôles que Cloudflare : client, forme de la demande, PKCE. Rend le nombre de connexions faites.
 export function fausseConnexion(options, port = 443) {
   const demandes = new Map(), faites = { n: 0 };
   const serveur = createServer(options, async (req, res) => {
@@ -171,7 +160,7 @@ export function fausseConnexion(options, port = 443) {
       let corps = "";
       for await (const m of req) corps += m;
       const p = new URLSearchParams(corps), d = demandes.get(p.get("code"));
-      demandes.delete(p.get("code"));   // un code ne sert qu'une fois
+      demandes.delete(p.get("code"));
       const bon = p.get("grant_type") === "refresh_token" ? p.get("refresh_token") === "essai"
         : d && d.client === p.get("client_id") && d.retour === p.get("redirect_uri") && createHash("sha256").update(p.get("code_verifier") || "").digest("base64url") === d.defi;
       if (!bon) return json(400, { error: "invalid_grant" });
@@ -183,9 +172,8 @@ export function fausseConnexion(options, port = 443) {
   return new Promise((ok, ko) => { serveur.once("error", ko); serveur.listen(port, "127.0.0.1", () => ok({ serveur, faites })); });
 }
 
-// ---------- un « PC » : une copie de Cloudex dans son dossier ----------
 let chromium;
-try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { }   // « nettoyer » s'en passe
+try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { }
 
 export class PC {
   constructor(nom, dossier, captures) { this.nom = nom; this.dossier = dossier; this.captures = captures; this.lu = 0; }
@@ -199,7 +187,6 @@ export class PC {
     return this.suivre();
   }
 
-  // La vue de l'appli lancée : son interface locale, d'où partent l'installation et l'ajout d'un code.
   async suivre() {
     this.page = await attendre("l'interface de Cloudex", 90, async () => {
       if (this.navigateur) await this.navigateur.close().catch(() => {});
@@ -210,11 +197,8 @@ export class PC {
     await attendre("le premier état de l'appli", 60, () => this.page.evaluate("typeof etat.etat === 'string'"));
   }
 
-  // Ce que dit la page du serveur de ce PC ; null tant qu'elle ne le joint pas.
   etat() { return this.page.evaluate("(() => { const c = window.Cloudex && window.Cloudex.ctx(); return c && c.pc && c.pc.ouvert && c.etat ? c.etat.etat : null; })()"); }
 
-  // La page du serveur, reliée à ce PC : dans la fenêtre de Cloudex (elle y passe d'elle-même après la création du
-  // premier serveur, une fois au calme) ou dans l'onglet que Cloudex a ouvert.
   async attendrePageServeur(secondes) {
     await attendre("la page du serveur reliée à ce PC", secondes, async () => {
       if (this.page.url().startsWith(LOCALE)) { if (await this.page.locator("#modalChamp").isVisible()) await this.donnerPseudo(); return false; }
@@ -228,7 +212,6 @@ export class PC {
       .catch((e) => dire("capture « " + nom + " » ratée : " + e.message.split("\n")[0]));
   }
 
-  // « Héberger » ou « Arrêter », dans la barre de la page du serveur.
   // Un bouton qui vient de changer ignore les clics un court instant : on reclique tant que rien ne bouge.
   async cliquer(texte, parti) {
     await attendre("le clic sur « " + texte + " »", 60, async () => {
@@ -240,7 +223,7 @@ export class PC {
     });
   }
 
-  // PC sans Minecraft : Cloudex ne connaît pas le pseudo, et le demande avant d'héberger, dans son interface ou sur le site.
+  // PC sans Minecraft : le pseudo est demandé dans l'interface locale ou sur le site.
   demandePseudo() { return this.page.locator("#modalChamp, dialog.pl-fen input[aria-label^='Ton pseudo']"); }
   async donnerPseudo() {
     await this.demandePseudo().fill("Essai_" + this.nom.replace(" ", ""));
@@ -252,7 +235,6 @@ export class PC {
     await this.attendreEnLigne();
   }
 
-  // Le serveur part sans clic, une fois le pseudo donné s'il est demandé.
   async demarrerSeul() {
     await attendre("le démarrage tout seul du serveur", 60, async () => {
       if (await this.demandePseudo().isVisible()) await this.donnerPseudo();
@@ -273,7 +255,6 @@ export class PC {
     await this.capturer("en-ligne");
   }
 
-  // Une commande dans la console du site, répétée jusqu'à sa réponse dans le journal de Paper.
   async commander(commande, reponse) {
     await attendre("la réponse à « " + commande + " »", 90, async () => {
       const avant = this.console().length, champ = this.page.locator(".ap-cmd input");
@@ -310,7 +291,6 @@ export class PC {
 }
 const ouverte = () => /Cloudex\.exe/i.test(execFileSync("tasklist", ["/FI", "IMAGENAME eq Cloudex.exe", "/NH"], { encoding: "utf8" }));
 
-// ---------- le parcours ----------
 export async function installer(pc) {
   const p = pc.page;
   await p.locator("#btnCreerMes").click();
@@ -328,7 +308,7 @@ export async function creer(pc) {
   await p.evaluate("ouvrirCreation()");   // le site la fait d'habitude, mais il exige un domaine
   await p.locator("#creaNom").fill(NOM);
   await p.locator("#creaId").fill(SERVEUR);
-  await p.locator("#creaJoignable").uncheck();   // la box et l'adresse ne s'essaient pas ici
+  await p.locator("#creaJoignable").uncheck();
   await pc.capturer("creation");
   await attendre("un formulaire complet", 60, () => p.locator("#creaValider").isEnabled());
   await p.locator("#creaValider").click();
@@ -359,13 +339,11 @@ export async function rejoindre(pc, code) {
   });
 }
 
-// Un geste sur la page publique, dans un navigateur pas connecté, avec le lien d'invitation d'un pote. Rend l'onglet
-// connecté que Cloudex ouvre alors.
 async function ongletConnecte(edge, adresse, code, geste) {
   await edge.clearCookies();
   const visite = await edge.newPage();
   await visite.goto(adresse + "#invite/" + code.split("@")[0]);
-  await visite.locator("html.pl-visiteur").waitFor();   // la page sait qu'elle n'est pas connectée : ses boutons répondent
+  await visite.locator("html.pl-visiteur").waitFor();
   const avant = edge.pages();
   await geste(visite);
   return attendre("l'onglet connecté ouvert par Cloudex", 120, async () => {
@@ -373,26 +351,23 @@ async function ongletConnecte(edge, adresse, code, geste) {
   });
 }
 
-// « Héberger » : dans l'onglet rendu, le serveur démarre tout seul.
 export const hebergerDuSite = (edge, adresse, code, captures) => ongletConnecte(edge, adresse, code, async (visite) => {
   await visite.screenshot({ path: join(captures, "site.png"), mask: [visite.locator(MASQUES)] });
   await visite.locator("#hebergerHaut").click();
   await visite.getByRole("button", { name: "Ouvrir Cloudex", exact: true }).click();
 });
 
-// « Se connecter » ouvre Cloudex tout seul.
 export const connecter = (edge, adresse, code) => ongletConnecte(edge, adresse, code, async (visite) => {
   await visite.getByRole("button", { name: "Se connecter", exact: true }).click();
 });
 
-// « Inviter » dans un onglet connecté, resté sur une autre page du serveur : le lien affiché.
 export async function lienInviter(page) {
   await page.locator(".pl-pages").getByRole("button", { name: "Serveur", exact: true }).click();
   await page.locator("#poInviter").click();
   return (await page.locator("dialog[open] .po-lien code").innerText()).trim();
 }
 
-// Premier hébergement du serveur d'un pote : Cloudex demande un oui sur ce PC (ExigerConfiance). WM_COMMAND, IDYES.
+// ExigerConfiance demande un oui sur ce PC. WM_COMMAND, IDYES.
 const direOui = () => new Promise((fini, rate) => execFile("powershell", ["-NoProfile", "-Command", `
   Add-Type -Namespace Essai -Name Fenetres -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string classe, string titre);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr f, uint m, IntPtr w, IntPtr l);'
@@ -403,7 +378,6 @@ const direOui = () => new Promise((fini, rate) => execFile("powershell", ["-NoPr
   }
   exit 1`], (e) => (e ? rate(new Error("Cloudex n'a pas demandé s'il faut faire confiance au serveur")) : fini())));
 
-// Cloudex lancé, mais sa vue ne répond pas : ce que montre l'écran, et ce qui tourne.
 function sansVue(captures) {
   const image = join(captures, "ecran-echec.png").replaceAll("'", "''");
   try {
@@ -425,7 +399,7 @@ async function parcours(travail) {
   const marque = randomBytes(8).toString("hex");
   let connexion, edge, compte, garde, enCours = pc1, erreur = null;
   try {
-    compte = await nettoyer();   // restes d'un essai coupé
+    compte = await nettoyer();
     const avantEssai = await attendre("la consommation du compte d'essai", 30, () => consomme(compte));
     dire("Quota gratuit déjà consommé : " + direConsomme(avantEssai));
     verifierQuota(avantEssai, PART_DEPART);
@@ -448,7 +422,6 @@ async function parcours(travail) {
     const code = await creer(pc1);
     dire("PC 1 : serveur créé");
     if (code.split("@")[1] !== installation) throw new Error("le code du serveur ne dit pas dans quel cloud aller");
-    // Le serveur démarre tout seul après sa création ; la fenêtre passe au site une fois qu'il a fini.
     // Site qui ne remplace plus la fenêtre (FENETRE à false, retour en arrière) : le PC 1 se pilote d'un onglet.
     const adresse = "https://cloudex-web." + installation + ".workers.dev/" + SERVEUR;
     const f = await attendre("la réponse du site", 60, async () => (await fetch(new URL("/api/fenetre", adresse))).json());
@@ -459,7 +432,6 @@ async function parcours(travail) {
     await pc1.attendrePageServeur(900);
     dire("PC 1 : la page du serveur est reliée, " + (f.fenetre || f.admin ? "dans sa fenêtre" : "dans un onglet"));
     if ((await pc1.etat()) === "arrete") await pc1.heberger(); else await pc1.attendreEnLigne();
-    // Deux traces dans le monde : une donnée et un bloc (les régions, l'essentiel d'un envoi).
     await pc1.commander('data modify storage cloudex:essai marque set value "' + marque + '"', /Modified storage cloudex:essai|Nothing changed/);
     await pc1.commander("forceload add 0 0", /force load|force loaded/i);
     await pc1.commander("setblock 0 300 0 minecraft:diamond_block", /Changed the block|Could not set the block/);
@@ -475,11 +447,11 @@ async function parcours(travail) {
     await pc2.lancer();
     await rejoindre(pc2, code);
     dire("PC 2 : serveur ajouté par son code");
-    await pc2.fermer();   // le bouton du site doit rouvrir Cloudex lui-même
+    await pc2.fermer();
 
     pc2.sansFenetre = true;
     const oui = direOui();
-    oui.catch(() => {});   // relu plus bas
+    oui.catch(() => {});
     pc2.page = await hebergerDuSite(edge, adresse, code, captures);
     dire("PC 2 : Cloudex ouvert par le site, onglet connecté");
     await pc2.attendrePageServeur(60);
@@ -492,7 +464,6 @@ async function parcours(travail) {
     await pc2.arreter();
     await pc2.fermer();
 
-    // Aucun Cloudex ouvert : l'onglet donne le lien lui-même, sans en rouvrir un.
     const lien = await lienInviter(pc2.page);
     if ((lien.split("#invite/")[1] || "").split("@")[0] !== code.split("@")[0]) throw new Error("« Inviter », Cloudex fermé, ne donne pas le lien du serveur");
     if (ouverte()) throw new Error("« Inviter » a rouvert Cloudex au lieu de donner le lien tout seul");

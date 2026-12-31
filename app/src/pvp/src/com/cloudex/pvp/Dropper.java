@@ -17,24 +17,22 @@ import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.util.Vector;
 
-// Dropper, aux règles d'Hypixel : cinq puits à la suite, deux faciles, deux moyens, un difficile. Une chute
-// mortelle ramène en haut du puits ; une petite chute ne fait que blesser.
 final class Dropper extends Jeu {
-    static final int[] TIRAGE = { 2, 2, 1 };        // puits de chaque niveau, dans l'ordre de Puits.Niveau
-    static final long APRES_UN = 120_000, APRES_CINQ = 30_000;   // ms qui restent, au plus, après la première puis la cinquième arrivée
-    static final int RATES = 15;                    // ratés dans un puits avant de pouvoir le passer (jamais le difficile)
-    static final long ATTENTE = 120_000;            // ou ms passées dedans
-    static final int REPOS = 40;                    // tics entre la dernière arrivée et la fin
+    static final int[] TIRAGE = { 2, 2, 1 };        // dans l'ordre de Puits.Niveau
+    static final long APRES_UN = 120_000, APRES_CINQ = 30_000;   // ms qui restent, au plus
+    static final int RATES = 15;
+    static final long ATTENTE = 120_000;
+    static final int REPOS = 40;
 
     static final class Sauteur {
-        int puits, rates;                           // où il en est ; ratés dans ce puits
-        long entree;                                // temps de la partie à son entrée dans ce puits, ms
-        long arrive = -1;                           // temps de la partie, ms
-        boolean mort, passer;                       // il vient de s'écraser ; il a de quoi passer ce puits
-        double haut = 1;                            // ce qui lui reste à tomber, de 1 à 0
+        int puits, rates;
+        long entree;
+        long arrive = -1;
+        boolean mort, passer;
+        double haut = 1;
     }
 
-    final List<Puits> puits = new ArrayList<>();    // les cinq de cette partie
+    final List<Puits> puits = new ArrayList<>();
     private final Map<UUID, Sauteur> sauteurs = new HashMap<>();
     private final List<Combat.Equipe> arrives = new ArrayList<>();
     private long depart, fin;                       // nanosecondes ; temps de la partie où elle s'arrête, ms
@@ -45,7 +43,7 @@ final class Dropper extends Jeu {
         for (Puits.Niveau n : Puits.Niveau.values()) {
             List<Puits> l = new ArrayList<>(Puits.TOUS.stream().filter(p -> p.niveau == n).toList());
             Collections.shuffle(l, c.pvp.hasard);
-            l.sort(Comparator.comparingInt(p -> p.sorties));   // les moins joués d'abord : deux parties de suite ne se ressemblent pas
+            l.sort(Comparator.comparingInt(p -> p.sorties));
             puits.addAll(l.subList(0, TIRAGE[n.ordinal()]));
         }
         for (Puits p : puits) p.sorties++;
@@ -65,8 +63,6 @@ final class Dropper extends Jeu {
     void equiper(Combat.Combattant m, Player j) {
         j.getInventory().setItem(8, Texte.nomme(Texte.objet(Material.INK_SACK, 1, 1), "§c§lRecommencer", "§7Clic droit : revenir en haut, compte un raté"));
     }
-
-    // ---------- la chute ----------
 
     @Override
     void tic() {
@@ -92,7 +88,7 @@ final class Dropper extends Jeu {
         }
     }
 
-    // Seule une chute blesse. Le retour en haut attend le tic : pas de téléportation au milieu du mouvement qui tue.
+    // Le retour en haut attend le tic : pas de téléportation au milieu du mouvement qui tue.
     @Override
     boolean degats(EntityDamageEvent e, Combat.Combattant m, Combat.Combattant auteur) {
         if (e.getCause() != EntityDamageEvent.DamageCause.FALL) { e.setCancelled(true); return true; }   // la lave : tomber() la voit
@@ -131,8 +127,6 @@ final class Dropper extends Jeu {
 
     private void annoncerPuits(Player j, Sauteur k) { Puits.Niveau n = puits.get(k.puits).niveau; Texte.titre(j, "", "§fMap " + (k.puits + 1) + "§7/" + puits.size() + " §8· " + n.couleur + n.nom, 0, 25, 10); }
 
-    // ---------- l'arrivée ----------
-
     private void arriver(Combat.Combattant m, Sauteur k, Player j, long t) {
         k.arrive = t;
         arrives.add(m.equipe);
@@ -144,7 +138,7 @@ final class Dropper extends Jeu {
         c.garder(m, j);
         m.vivant = false;
         c.fantome(j, false);
-        j.teleport(puits.get(k.puits).depart(c.terrain, 0));   // là où les autres finiront
+        j.teleport(puits.get(k.puits).depart(c.terrain, 0));
         boolean reste = c.combattants.values().stream().anyMatch(x -> x.present && x.vivant);
         if (reste && rang == 1) ecourter(t, APRES_UN, "2 minutes");
         if (reste && rang == 5) ecourter(t, APRES_CINQ, "30 secondes");
@@ -171,16 +165,15 @@ final class Dropper extends Jeu {
         return l;
     }
 
-    // Le premier arrivé, même si c'est un autre qui reste seul.
+    // Même si un autre reste seul.
     @Override Combat.Equipe gagnante(Combat.Equipe e) { return arrives.isEmpty() ? e : arrives.get(0); }
 
     // Après une arrivée, un départ ne coupe pas la partie des autres : tic() la finit.
     @Override boolean partir(Combat.Combattant m, Player j) { return !arrives.isEmpty(); }
 
-    // Personne au bout à temps : pas de gagnant.
     @Override void tempsEcoule() { c.finir(arrives.isEmpty() ? null : arrives.get(0)); }
 
-    // « tenu » est ici le temps d'arrivée : parti ou encore en chute, on n'en a pas.
+    // « tenu » est ici le temps d'arrivée : sans arrivée, aucun.
     @Override void finir() { int n = 0; for (Combat.Combattant m : tries()) { n++; if (de(m).arrive < 0) { m.equipe.rang = n; m.tenu = -1; } } }
 
     @Override
@@ -188,8 +181,6 @@ final class Dropper extends Jeu {
         Sauteur k = de(m);
         return m.equipe.rang == 0 ? null : "Ta place §f" + m.equipe.rang + (m.equipe.rang == 1 ? "re" : "e") + " §7sur " + c.equipes.size() + " §8· " + (k.arrive >= 0 ? "§f" + Parkour.temps(k.arrive) : "§7map §f" + (k.puits + 1) + "§7/" + puits.size()) + " §8· §f" + m.morts + " §7raté" + Texte.s(m.morts);
     }
-
-    // ---------- objets, tableau ----------
 
     @Override
     boolean clic(PlayerInteractEvent e, Combat.Combattant m) {
@@ -211,7 +202,6 @@ final class Dropper extends Jeu {
         return l;
     }
 
-    // Sous chaque pseudo, tous ses ratés de la partie.
     @Override String sousNom() { return "§7ratés"; }
     @Override int sousNom(Combat.Combattant m) { return m == null ? 0 : m.morts; }
 }

@@ -15,15 +15,14 @@ import org.bukkit.scoreboard.Objective;
 import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Team;
 
-// Le tableau de droite, la couleur des pseudos, la vie sous les pseudos et la liste des joueurs. Un
-// tableau par joueur ; seules les lignes qui changent partent, donc rien ne clignote.
+// Un tableau par joueur ; seules les lignes qui changent partent, sinon il clignote.
 final class Affichage {
     static final class Tableau {
         final Scoreboard s = Bukkit.getScoreboardManager().getNewScoreboard();
         final Objective cote = s.registerNewObjective("cote", "dummy");
         Objective vie;
         List<String> avant = new ArrayList<>();
-        final Map<String, String> noms = new HashMap<>();   // pseudo -> son équipe
+        final Map<String, String> noms = new HashMap<>();
         String pied = "";
 
         Tableau() { cote.setDisplayName(Texte.TITRE); cote.setDisplaySlot(DisplaySlot.SIDEBAR); }
@@ -84,7 +83,6 @@ final class Affichage {
         boolean montre = pvp.fiche(j).tableau;
         t.ecrire(!montre ? List.of() : c == null ? lobby(j) : c.membre(j) != null ? combat(j, c, c.membre(j)) : spectateur(c));
         for (Player x : Bukkit.getOnlinePlayers()) t.nom(x.getName(), couleur(j, c, x), c != null && c.mode.secret && c.etat != Combat.Etat.FINI && (pvp.combat(x) == c || c.membre(x) != null));
-        // Sous les pseudos : la vie, ou ce que le jeu y compte (l'étape au Deathrun).
         String sous = c == null ? null : c.mode.voirSante ? "§c❤" : c.jeu.sousNom();
         if (t.vie != null && !t.vie.getDisplayName().equals(sous)) { t.vie.unregister(); t.vie = null; }
         if (sous != null && t.vie == null) { t.vie = t.s.registerNewObjective("vie", "dummy"); t.vie.setDisplayName(sous); t.vie.setDisplaySlot(DisplaySlot.BELOW_NAME); }
@@ -117,7 +115,6 @@ final class Affichage {
             l.add((salle ? "§bSalle d'attente §7" : "§bRecherche §7") + Texte.temps((System.currentTimeMillis() - p.depuis) / 1000));
             l.add(" §f" + (p.modes == null ? "Tous les modes" : p.modes.size() == 1 ? p.modes.get(0).nom : p.modes.size() + " modes") + (p.taille > 0 ? " §7" + p.taille + "v" + p.taille : ""));
             if (salle) {
-                // En vert ceux qui sont prêts, les autres d'abord : ce sont eux qu'on attend.
                 List<Player> tous = new ArrayList<>(Attente.joueurs(pvp.attente.salle(p.modes.get(0))));
                 tous.sort(java.util.Comparator.comparing(pvp.attente::pret));
                 l.add(" §7Prêts §f" + tous.stream().filter(pvp.attente::pret).count() + "§7/" + tous.size());
@@ -138,7 +135,6 @@ final class Affichage {
         if (g != null) {
             l.add(" ");
             l.add("§dGroupe §7(" + g.membres.size() + ")");
-            // 15 lignes au plus en 1.8.
             int n = 0, max = o != null && !o.salle && !o.prets.isEmpty() ? 3 : 5;
             for (Player x : g.joueurs()) if (n++ < max) l.add(" §f" + x.getName() + (g.chef.equals(x.getUniqueId()) ? " §6★" : ""));
             if (g.membres.size() > max) l.add(" §7+" + (g.membres.size() - max));
@@ -147,7 +143,6 @@ final class Affichage {
         return l;
     }
 
-    // Quinze lignes au plus : une longue liste de joueurs passe avant les filets, les blancs et l'adresse.
     static List<String> serrer(List<String> l) {
         if (l.size() > 15) l.removeIf(x -> x.contains("§m") || x.isBlank());
         while (l.size() > 15) l.remove(l.size() - 1);

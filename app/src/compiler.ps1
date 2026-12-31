@@ -1,17 +1,15 @@
-﻿# Recompile « Cloudex.exe » (« Serveur Minecraft.exe » jusqu'à la version 16, « Serveurs de jeu.exe »
-# jusqu'à la 29) à partir de Cloudex.cs, Nuage.cs, Serveurs.cs, Creation.cs, Joueurs.cs, Palworld.cs, Consoles.cs, Sauvegardes.cs, Box.cs, Direct.cs, Compte.cs, Canal.cs, CanalGestion.cs, CanalJoueurs.cs, Droits.cs, CanalMods.cs, MemeJoueur.cs, PackJoueur.cs, Mods.cs, Modpacks.cs, Pvp.cs, CanalPoste.cs, Mondes.cs, Installation.cs, Adresses.cs, Versions.cs, Stockage.cs, Reglages.cs, Publiee.cs, Allegement.cs, Regions.cs, Reparation.cs, Fenetre.cs, Groupes.cs et Plantage.cs.
+﻿# Recompile « Cloudex.exe ».
 #   -Publier : envoie ensuite cette version de l'appli dans le cloud ; chaque PC
 #              la récupère tout seul au prochain lancement de l'appli.
 #   -Version : numéro mis dans l'exe (aaaaMMjjHHmm), pour une version publiée sur GitHub (Versions.cs).
-# Sous Linux (pwsh) : même exe Windows, fait par le compilateur de Microsoft pris à une version fixe
-# (compilateur.ps1) ; il faut le runtime .NET 8 ou plus, et mono pour -Publier.
+# Sous Linux (pwsh) : il faut le runtime .NET 8 ou plus (compilateur.ps1), et mono pour -Publier.
 param([string]$Sortie, [switch]$Publier, [string]$Version)
 # Une ressource illisible arrête tout : sinon l'exe se fabrique sans elle.
 $ErrorActionPreference = 'Stop'
 $ici = Split-Path -Parent $MyInvocation.MyCommand.Path
 $racine = (Resolve-Path (Join-Path $ici '..\..')).Path
 if (-not $Sortie) { $Sortie = Join-Path $racine 'Cloudex.exe' }
-# Compilé d'abord à côté (.tmp, jamais publié) : Cloudex peut rester ouvert pendant ce temps.
+# Compilé à côté : Cloudex peut rester ouvert.
 $final = $Sortie
 $Sortie = $final + '.tmp'
 if (-not (Test-Path (Join-Path $ici 'icone.ico'))) {
@@ -19,8 +17,7 @@ if (-not (Test-Path (Join-Path $ici 'icone.ico'))) {
 }
 
 $bin = Join-Path $racine 'app\bin'
-# Embarque installation.json et les modules des Workers qu'il cite, sous leur chemin dans le dépôt. En gzip,
-# sinon l'exe passe de 1,8 à 4,3 Mo.
+# En gzip, sinon l'exe passe de 1,8 à 4,3 Mo.
 $compresses = Join-Path ([IO.Path]::GetTempPath()) ('cloudex-ressources-' + $PID)
 New-Item -ItemType Directory -Force -Path $compresses | Out-Null
 function Ressource([string]$fichier, [string]$nom) {
@@ -51,16 +48,15 @@ if ($env:OS -eq 'Windows_NT') { & 'C:\Windows\Microsoft.NET\Framework64\v4.0.303
 else {
     . (Join-Path $ici 'compilateur.ps1')
     $outils = Compilateur (Join-Path $racine 'app/cache/compilateur')
-    # C# 5 et pas plus : le csc de Windows doit pouvoir compiler les mêmes sources. /deterministic : mêmes
-    # sources, même exe au bit près, donc rien à renvoyer aux joueurs quand l'appli n'a pas changé.
+    # C# 5 et pas plus : le csc de Windows doit compiler les mêmes sources. /deterministic : rien à renvoyer aux joueurs
+    # quand l'appli n'a pas changé.
     & dotnet $outils.Csc /noconfig /nostdlib /langversion:5 /deterministic "/lib:$($outils.References)" `
         /r:mscorlib.dll /r:System.dll /r:System.Core.dll /r:System.Xml.dll /r:System.Net.Http.dll ($arguments -replace '\\', '/')
 }
 $codeCsc = $LASTEXITCODE
 Remove-Item -Recurse -Force -LiteralPath $compresses
 if ($codeCsc -ne 0) { exit $codeCsc }
-# Windows refuse d'écraser ou d'effacer un exe qui tourne, mais accepte de le renommer : l'ancien
-# part en « .ancien », effacé au prochain lancement (MajAppli.Nettoyer), comme pour une mise à jour.
+# Windows refuse d'écraser un exe qui tourne mais accepte de le renommer (« .ancien », effacé par MajAppli.Nettoyer).
 if (Test-Path -LiteralPath $final) {
     try { Remove-Item -LiteralPath $final -ErrorAction Stop }
     catch { Move-Item -LiteralPath $final -Destination ($final + '.' + [DateTime]::Now.Ticks + '.ancien') }

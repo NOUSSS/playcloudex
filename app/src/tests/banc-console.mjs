@@ -1,5 +1,4 @@
-// Banc des détections faites sur la console du serveur Minecraft : les expressions, lues dans le C#, sont
-// essayées sur des lignes du serveur et sur des lignes que les joueurs peuvent faire écrire.
+// Expressions lues dans le C#, essayées sur des lignes du serveur et sur celles que les joueurs peuvent faire écrire.
 // Usage : node banc-console.mjs <dépôt> [<fichier de lignes réelles>]
 import { readFileSync, existsSync } from "node:fs";
 const depot = process.argv[2];
@@ -15,7 +14,6 @@ const detecte = (nom, ligne) => { const r = lire(nom), c = corps(ligne); return 
 const H = "[18:05:40 INFO]: ";
 // [expression, doit être détectée ?, ligne]
 const cas = [
-  // Lignes écrites par le serveur.
   ["Rejoint", true, H + "Kenzo92 joined the game"],
   ["Rejoint", true, H + ".lucas889 joined the game"],
   ["Rejoint", true, H + ".Борис遊戲 joined the game"],
@@ -31,7 +29,6 @@ const cas = [
   ["CodeAMasquer", true, H + "[une étiquette imprévue] To sign in, use a web browser to open the page https://www.microsoft.com/link and enter the code ABCD1234 to authenticate."],
   ["Invisible", true, H + "[Geyser-Spigot] [mcxboxbroadcast] [Primary Session] The privacy setting 'Others can see if you're online' is set to 'Only Me' for Lagon, friends will not see the session in their friends list"],
   ["AgeAVerifier", true, H + "[Geyser-Spigot] [mcxboxbroadcast] [Primary Session] Authentication failed due to the account requiring age verification. Please login to xbox.com"],
-  // Lignes que les joueurs font écrire : rien ne doit être détecté.
   ["Invisible", false, H + "<Bob> The privacy setting 'Others can see if you're online' is set to 'Only Me'"],
   ["AgeAVerifier", false, H + "[Not Secure] <Bob> Authentication failed due to the account requiring age verification"],
   ["Rejoint", false, H + "<Bob> joined the game"],
@@ -42,12 +39,11 @@ const cas = [
   ["AdresseWarden", false, H + "<Bob> Players can join at https://pirate.wdn.gg (instance 1)"],
   ["CodeConnexion", false, H + "<Bob> To sign in, use a web browser to open the page https://www.microsoft.com/link and enter the code PIRATE12 to authenticate."],
   ["Connecte", false, H + "<Bob> Successfully authenticated as Pirate (1) with 0/1000 friends"],
-  // Formes relevées sur de vrais serveurs (lignes-console.txt).
+  // Relevées sur de vrais serveurs.
   ["Sauvegardee", true, H + "System chat: Saved the game"],
   ["Connecte", true, H + "[Geyser-Spigot] [mcxboxbroadcast] [Primary Session] Successfully authenticated as ServeurTest (2535400000000000) with 3/1000 friends"],
   ["CodeConnexion", true, H + "[Geyser-Spigot] [mcxboxbroadcast] [Auth] To sign in, use a web browser to open the page https://www.microsoft.com/link and enter the code ABCD1234 to authenticate."],
   ["AdresseWarden", true, H + "[Geyser-Spigot] Registered with the external signaling service. Players can join at https://lagon.wdn.gg (instance gs_1234)."],
-  // Les mêmes textes écrits dans le chat par un joueur : rien ne doit être détecté.
   ["Rejoint", false, H + "[Not Secure] <Bob> System chat: Notch joined the game"],
   ["Rejoint", false, H + "<Bob> System chat: @a joined the game"],
   ["Rejoint", false, H + "* Bob System chat: Notch joined the game"],
@@ -62,8 +58,7 @@ const cas = [
   ["Connecte", false, H + "[Not Secure] <Bob> [Geyser-Spigot] [mcxboxbroadcast] [Primary Session] Successfully authenticated as Pirate (1) with 0/1000 friends"],
   ["CodeConnexion", false, H + "[Not Secure] <Bob> [Geyser-Spigot] [mcxboxbroadcast] [Auth] To sign in, use a web browser to open the page https://www.microsoft.com/link and enter the code PIRATE12 to authenticate."],
   ["CodeConnexion", false, H + "* Bob [Geyser-Spigot] [mcxboxbroadcast] [Auth] To sign in, use a web browser to open the page https://www.microsoft.com/link and enter the code PIRATE12 to authenticate."],
-  // « [Not Secure] » ne compte jamais pour une étiquette de plugin, à aucune place (si l'en-tête
-  // l'avalait, ces lignes seraient détectées).
+  // « [Not Secure] » ne compte jamais pour une étiquette de plugin : l'en-tête ne doit pas l'avaler.
   ["Sauvegardee", false, H + "[Not Secure] Saved the game"],
   ["Sauvegardee", false, H + "[Geyser-Spigot] [mcxboxbroadcast] [Not Secure] Saved the game"],
   // La suite d'une ligne coupée par un pseudo de la 1.8 : sans son heure, elle ne compte pas.
@@ -71,17 +66,14 @@ const cas = [
   ["Quitte", false, "x/INFO]: Notch left the game"],
   ["Sauvegardee", false, "Saved the game"],
   ["Rejoint", true, "[24déc.2026 18:05:40.123] [Server thread/INFO] [minecraft/MinecraftServer]: Kenzo92 joined the game"],
-  // Pas plus de trois étiquettes, pas plus de deux mots dans une étiquette.
   ["Sauvegardee", false, H + "[a] [b] [c] [d] Saved the game"],
   ["Sauvegardee", false, H + "[une étiquette imprévue] Saved the game"],
-  // Lignes voisines relevées dans les mêmes journaux : aucune n'est l'événement cherché.
   ["Sauvegardee", false, "[15:52:16] [Server thread/INFO]: System chat: Saving the game (this may take a moment!)"],
   ["Quitte", false, "[15:52:49] [Server thread/INFO]: Kenzo92 lost connection: Disconnected"],
   ["Rejoint", false, "[15:37:59] [Server thread/INFO]: Kenzo92[/IP] logged in with entity id 79 at ([minecraft:overworld]-997.39, 102.0, 874.97)"],
   ["Rejoint", false, "[16:38:54] [Async Chat Thread - #0/INFO]: [Not Secure] <Kenzo92> allo"],
 ];
-// Lignes réelles relevées par l'opérateur (une par ligne : « Expression<TAB>ligne », # = commentaire) :
-// toutes doivent être détectées.
+// Une par ligne : « Expression<TAB>ligne », # = commentaire.
 const reelles = process.argv[3];
 let nReelles = 0;
 if (reelles && existsSync(reelles))

@@ -60,20 +60,15 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 
-// Ce qui est permis pendant un combat : dégâts, perles, potions, blocs, explosions. Hors combat, rien ne
-// bouge et personne ne se blesse.
 final class Regles implements Listener {
     final Pvp pvp;
-    final Map<UUID, Long> boules = new HashMap<>();   // délai entre deux boules de feu
+    final Map<UUID, Long> boules = new HashMap<>();
 
     Regles(Pvp pvp) { this.pvp = pvp; }
 
     static boolean batit(Player j) { return j.getGameMode() == GameMode.CREATIVE && j.isOp(); }
 
-    // Le combattant, si le combat est lancé et qu'il est en vie.
     Combat.Combattant enJeu(Player j) { Combat c = pvp.combat(j); return c == null || c.etat != Combat.Etat.COURS ? null : c.actif(j); }
-
-    // ---------- dégâts ----------
 
     static Player auteur(EntityDamageEvent e) {
         if (!(e instanceof EntityDamageByEntityEvent x)) return null;
@@ -118,7 +113,7 @@ final class Regles implements Listener {
             Texte.barre(a, "§f" + v.getName() + " §c" + Texte.dixieme(reste / 2) + " ❤");
             Texte.son(a, Sound.SUCCESSFUL_HIT, .6f, 1);
         }
-        // Un second coup plus fort pendant l'invulnérabilité n'ajoute que la différence : ce n'est pas un coup.
+        // Un second coup plus fort pendant l'invulnérabilité n'ajoute que la différence.
         if (franc(v)) c.coup(c.actif(a), m, a, v);
     }
 
@@ -141,9 +136,6 @@ final class Regles implements Listener {
         if (m == null || !pvp.combat(j).mode.faim) { e.setCancelled(true); if (m != null && j.getFoodLevel() < 20) j.setFoodLevel(20); }
     }
 
-    // ---------- objets ----------
-
-    // L'objet qui tourne dans une salle d'attente reste au-delà de cinq minutes.
     @EventHandler public void effacer(org.bukkit.event.entity.ItemDespawnEvent e) { if (e.getEntity().getPickupDelay() == Salle.JAMAIS) e.setCancelled(true); }
 
     @EventHandler(priority = EventPriority.HIGH)
@@ -158,15 +150,13 @@ final class Regles implements Listener {
         Material t = i == null ? Material.AIR : i.getType();
         Combat.Combattant m = enJeu(j);
         if (m == null) {
-            // Pendant le décompte : on peut boire et manger, rien lancer ni poser, ni ouvrir (un vrai coffre de
-            // l'Ender garderait son contenu d'un combat à l'autre).
+            // Un vrai coffre de l'Ender garderait son contenu d'un combat à l'autre.
             if (e.getAction() == Action.RIGHT_CLICK_BLOCK) { e.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY); e.setUseItemInHand(org.bukkit.event.Event.Result.ALLOW); }
             if (t != Material.AIR && !(t == Material.POTION && !splash(i) || t.isEdible())) { e.setCancelled(true); j.updateInventory(); }
             return;
         }
         if (c.jeu.clic(e, m)) return;
-        // Pas d'ouverture de porte, coffre ou trappe du décor. Refuser le bloc refuse aussi l'objet en main,
-        // sauf à le permettre exprès.
+        // Refuser le bloc refuse aussi l'objet en main.
         if (e.getAction() == Action.RIGHT_CLICK_BLOCK) { e.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY); e.setUseItemInHand(org.bukkit.event.Event.Result.ALLOW); }
         if (!droit || i == null) return;
         switch (t) {
@@ -193,8 +183,7 @@ final class Regles implements Listener {
         }
     }
 
-    // Faite à la main : setDirection de Bukkit la pousse dix fois trop fort. Le joueur ne reçoit pas sa
-    // vitesse de départ avec elle : elle part juste après, sinon il la verrait loin de là où elle est.
+    // setDirection de Bukkit la pousse dix fois trop fort. Sa vitesse part juste après elle, sinon le joueur la voit ailleurs.
     static void bouleDeFeu(Player j) {
         Vector v = j.getLocation().getDirection();
         Location l = j.getEyeLocation();
@@ -225,7 +214,6 @@ final class Regles implements Listener {
         Player j = e.getPlayer();
         ItemStack i = e.getItem();
         if (i.getType() == Material.POTION) {
-            // La bouteille vide ne prend pas de place.
             Bukkit.getScheduler().runTask(pvp, () -> { if (j.isOnline() && j.getItemInHand() != null && j.getItemInHand().getType() == Material.GLASS_BOTTLE) j.setItemInHand(null); });
             return;
         }
@@ -237,7 +225,6 @@ final class Regles implements Listener {
             });
         }
         Combat c = pvp.combat(j);
-        // Bridge : la pomme rend tout, tout de suite.
         if (c != null && c.mode.but == Mode.But.PONT && i.getType() == Material.GOLDEN_APPLE)
             Bukkit.getScheduler().runTask(pvp, () -> { if (enJeu(j) != null) { j.setHealth(j.getMaxHealth()); j.removePotionEffect(PotionEffectType.REGENERATION); } });
     }
@@ -272,8 +259,6 @@ final class Regles implements Listener {
         }
     }
 
-    // Une potion de soin lancée sur soi compte en entier dès qu'elle touche à moitié : pas de potion perdue
-    // pour un pas de côté.
     @EventHandler(ignoreCancelled = true)
     public void eclat(PotionSplashEvent e) {
         if (!(e.getEntity().getShooter() instanceof Player j)) { e.setCancelled(true); return; }
@@ -304,11 +289,9 @@ final class Regles implements Listener {
     @EventHandler public void fabriquer(CraftItemEvent e) { if (!batit((Player) e.getWhoClicked())) e.setCancelled(true); }
     @EventHandler public void portail(org.bukkit.event.player.PlayerPortalEvent e) { e.setCancelled(true); }
 
-    // ---------- déplacements ----------
-
     @EventHandler(ignoreCancelled = true)
     public void perle(PlayerTeleportEvent e) {
-        // Le menu des spectateurs de la 1.8 : seulement vers qui est dans l'arène qu'il regarde.
+        // Menu des spectateurs de la 1.8 : seulement vers son arène.
         if (e.getCause() == PlayerTeleportEvent.TeleportCause.SPECTATE) { Combat r = pvp.combat(e.getPlayer()); if (r != null && !r.terrain.proche(e.getTo())) e.setCancelled(true); return; }
         if (e.getCause() != PlayerTeleportEvent.TeleportCause.ENDER_PEARL) return;
         Player j = e.getPlayer();
@@ -323,7 +306,6 @@ final class Regles implements Listener {
         Texte.barre(j, "§cHors de l'arène : perle rendue");
     }
 
-    // Celui qui est figé par le décompte (Combat.figer), ou null.
     Combat.Combattant fige(Player j) {
         Combat c = pvp.combat(j);
         if (c == null || c.etat != Combat.Etat.DECOMPTE || !c.mode.figer || c.libre) return null;
@@ -342,8 +324,6 @@ final class Regles implements Listener {
         e.getPlayer().teleport(l);
     }
 
-    // Rien n'est construit au-delà : on n'y va ni en combat ni en spectateur. Au lobby, qui en est sorti attend qu'on l'y
-    // ramène (Pvp.placer).
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void sortir(PlayerMoveEvent e) {
         Player j = e.getPlayer();
@@ -355,7 +335,7 @@ final class Regles implements Listener {
         e.setTo(l);
     }
 
-    // Figé pendant le décompte. La vitesse nulle suffit ; ceci ne rattrape que ce qui passe quand même.
+    // La vitesse nulle suffit ; ceci rattrape ce qui passe quand même.
     @EventHandler(ignoreCancelled = true)
     public void bouger(PlayerMoveEvent e) {
         Combat.Combattant m = fige(e.getPlayer());
@@ -367,18 +347,15 @@ final class Regles implements Listener {
         e.setTo(l);
     }
 
-    // ---------- blocs ----------
-
     static long cle(Block b) { return (b.getX() & 0x3FFFFFFL) << 38 | (b.getZ() & 0x3FFFFFFL) << 12 | b.getY(); }
 
-    // Peut-on poser ici ? Pas devant un but ni sur une apparition : personne ne se retrouve enfermé.
     boolean posable(Combat c, Block b, Player j) {
         Carte k = c.terrain.carte;
         double x = b.getX() - c.terrain.ox + .5, z = b.getZ() - c.terrain.oz + .5;
         int y = b.getY();
         if (y > k.yMax) { Texte.barre(j, "§cHauteur maximale"); return false; }
         if (y < k.yMin || !c.terrain.remis(b.getLocation()) || !k.dedans.test(x, z)) { Texte.barre(j, "§cHors de l'arène"); return false; }
-        // En Hikabrain rien ne se pose plus haut que la plateforme de départ : aucun risque, et l'on bâtit contre le mur du fond.
+        // En Hikabrain rien ne se pose plus haut que la plateforme de départ : aucun risque.
         if (!c.chacun && k.type != Carte.Type.HIKA && Math.abs(x - .5) <= Math.max(2.1, k.demiRang(c.equipes) + .6) && Math.abs(Math.abs(z - .5) - k.departZ) <= 1.1 && y >= k.departY - 1 && y < k.departY + 3 && c.mode.but != Mode.But.ELIMINATION) return false;
         if (k.but != null) for (int n = 0; n < 2; n++) { Carte.Zone g = k.but(n); if (x > g.x0() - 1 && x < g.x1() + 1 && z > g.z0() - 1 && z < g.z1() + 1 && y < g.y1() + 4) return false; }
         return true;
@@ -419,7 +396,6 @@ final class Regles implements Listener {
         if (t == Material.BED_BLOCK) { if (c.mode.cassables.contains(t)) c.casserLit(m, b); return; }
         boolean pose = c.poses.contains(cle(b)), roche = c.mode.but == Mode.But.ELIMINATION && c.mode.voirSante && b.getY() > Chantier.SOL && (t == Material.COBBLESTONE || t == Material.STONE || t == Material.OBSIDIAN);
         if (!pose && !roche && !(c.mode.cassables.contains(t) && c.terrain.fragile(b))) return;
-        // Le bloc revient droit dans l'inventaire : rien ne traîne, rien à ramasser.
         c.poses.remove(cle(b));
         ItemStack rendu = t == Material.SNOW_BLOCK ? new ItemStack(Material.SNOW_BALL, 2) : t == Material.STONE ? new ItemStack(Material.COBBLESTONE) : new ItemStack(t, 1, b.getData());
         e.setCancelled(false);
@@ -444,15 +420,12 @@ final class Regles implements Listener {
         if (m == null || !c.mode.construire || !c.terrain.dedans(e.getBlockClicked().getLocation())) { e.setCancelled(true); e.getPlayer().updateInventory(); }
     }
 
-    // Les liquides ne coulent que dans une arène en cours, jamais dans le décor.
     @EventHandler(ignoreCancelled = true)
     public void couler(BlockFromToEvent e) {
         Location l = e.getToBlock().getLocation().add(.5, 0, .5);
         Terrain t = pvp.terrain(l);
         if (t == null || !t.occupe || !t.dedans(l) || l.getY() < t.carte.yMin) e.setCancelled(true);
     }
-
-    // ---------- explosions ----------
 
     // Avant l'explosion de la 1.8, qui pousserait les joueurs à sa façon.
     @EventHandler(priority = EventPriority.HIGH)
@@ -468,9 +441,8 @@ final class Regles implements Listener {
         souffle(c, l, auteur, s instanceof TNTPrimed);
     }
 
-    // Souffle maison : casse les blocs posés, blesse peu et projette fort, comme il faut pour sauter avec.
     void souffle(Combat c, Location l, UUID auteur, boolean tnt) {
-        // Une explosion de puissance 0 ne montre rien chez les joueurs : le bruit et la fumée partent à part.
+        // Une explosion de puissance 0 ne montre rien chez les joueurs.
         l.getWorld().playSound(l, Sound.EXPLODE, 3, .8f + pvp.hasard.nextFloat() * .3f);
         l.getWorld().spigot().playEffect(l, Effect.EXPLOSION_LARGE, 0, 0, .8f, .8f, .8f, 0, tnt ? 10 : 6, 64);
         if (c.etat != Combat.Etat.COURS) return;
@@ -503,8 +475,6 @@ final class Regles implements Listener {
         }
     }
 
-    // ---------- le décor ne bouge pas ----------
-
     void non(Cancellable e) { e.setCancelled(true); }
     @EventHandler public void feu(BlockIgniteEvent e) { non(e); }
     @EventHandler public void fondre(BlockFadeEvent e) { non(e); }
@@ -512,7 +482,6 @@ final class Regles implements Listener {
     @EventHandler public void meteo(WeatherChangeEvent e) { if (e.toWeatherState()) non(e); }
     @EventHandler public void chute(EntityChangeBlockEvent e) { non(e); }
     @EventHandler public void former(BlockFormEvent e) {
-        // Le pavé et l'obsidienne de BuildUHC, oui ; la neige et la glace, non.
         Material t = e.getNewState().getType();
         if (t == Material.SNOW || t == Material.ICE) non(e);
     }

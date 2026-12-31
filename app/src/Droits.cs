@@ -1,6 +1,4 @@
-// Permissions d'un serveur (DROITS, dans worker/cloudex-serveurs.js) : ce que le compte de ce PC peut y faire. Le Worker les
-// donne avec l'état et refuse lui-même ce qui passe par lui ; la console et le code d'accès ne se vérifient qu'ici.
-// L'admin les change depuis le site (droitsLire, droitsChanger).
+// Le Worker donne les permissions et refuse ce qui passe par lui ; la console et le code d'accès ne se vérifient qu'ici.
 
 using System.Collections.Generic;
 using System.Linq;
@@ -11,7 +9,7 @@ namespace Cloudex
 {
     partial class FenetrePrincipale
     {
-        // Les noms, et ce que peut chacun tant que le Worker n'a rien dit (cloud d'avant les permissions).
+        // Tant que le Worker n'a rien dit (cloud d'avant les permissions).
         static readonly Dictionary<string, bool> DroitsOffice = new Dictionary<string, bool>
         {
             { "heberger", true }, { "reglages", true }, { "sauvegardes", true }, { "joueurs", true }, { "console", true }, { "mods", false }, { "inviter", false }
@@ -43,7 +41,6 @@ namespace Cloudex
 
         Dictionary<string, object> MesDroits() { return DroitsOffice.Keys.ToDictionary(k => k, k => (object)Peut(k)); }
 
-        // Bout de phrase, comme les autres erreurs de l'appli (Refuser en fait une phrase pour le site).
         static string SansDroit(string droit)
         {
             switch (droit)

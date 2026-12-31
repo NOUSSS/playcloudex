@@ -47,8 +47,6 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 
-// Bedwars. Les prix et les achats sont dans Boutique.java, l'île dans BaieKraken.java. Les temps sont
-// courts : à deux ou quatre, une partie doit tenir en un quart d'heure.
 final class Bedwars extends Jeu implements Listener {
     enum Monnaie {
         FER(Material.IRON_INGOT, "fer", "§f"), OR(Material.GOLD_INGOT, "or", "§6"), DIAMANT(Material.DIAMOND, "diamant", "§b"), EMERAUDE(Material.EMERALD, "émeraude", "§a");
@@ -64,7 +62,6 @@ final class Bedwars extends Jeu implements Listener {
         Piege(String n, Material m, String r) { nom = n; icone = m; resume = r; }
     }
 
-    // Ce que l'équipe a : son île, sa réserve, ses améliorations.
     static final class Camp {
         final Combat.Equipe e; final int q;
         final Inventory coffre;
@@ -74,7 +71,6 @@ final class Bedwars extends Jeu implements Listener {
         Camp(Combat.Equipe e, int q) { this.e = e; this.q = q; coffre = new Stock("§8Coffre de l'équipe").inv; }
     }
 
-    // Ce que le joueur garde en mourant.
     static final class Fourbi { int armure, pioche, hache; boolean cisailles; long invisible; final Inventory ender = new Stock("§8Ton coffre").inv; }
 
     static final class Stock implements InventoryHolder {
@@ -83,15 +79,13 @@ final class Bedwars extends Jeu implements Listener {
         @Override public Inventory getInventory() { return inv; }
     }
 
-    // Diamants ou émeraudes : un tas qui grossit, avec son compte à rebours au-dessus.
     static final class Source { final Monnaie m; final Location l; int reste; ArmorStand niveau, temps; Source(Monnaie m, Location l) { this.m = m; this.l = l; } }
 
     record Etape(int seconde, String nom) { }
 
     static final List<Etape> ETAPES = List.of(new Etape(180, "Diamants II"), new Etape(360, "Émeraudes II"), new Etape(540, "Diamants III"), new Etape(720, "Émeraudes III"), new Etape(900, "Lits détruits"), new Etape(1200, "Fin"));
-    // Secondes entre deux, par niveau.
     static final int[] DIAMANTS = { 28, 20, 12 }, EMERAUDES = { 50, 36, 24 };
-    static final double FER = 20, OR = 110;                 // tics entre deux, à la forge de départ
+    static final double FER = 20, OR = 110;
     static final double[] FORGE = { 1, 1.5, 2, 2, 3 };
     static final int EMERAUDE_FORGE = 55 * 20;
     static final int[] ILES = { 0, 2, 1, 3 };               // équipe -> quart de la carte : à deux, face à face
@@ -109,13 +103,12 @@ final class Bedwars extends Jeu implements Listener {
     Bedwars(Combat c) {
         super(c);
         pvp = c.pvp; w = c.terrain.monde;
-        c.points = 1;                                   // une seule manche, même défié en plusieurs
+        c.points = 1;
         for (Combat.Equipe e : c.equipes) camps.add(new Camp(e, ILES[e.n]));
         for (Combat.Combattant m : c.combattants.values()) fourbis.put(m, new Fourbi());
         for (int q = 0; q < 4; q++) {
             int ile = q;
             sources.add(new Source(Monnaie.DIAMANT, lieu(q, BaieKraken.EPAVE, 1, -BaieKraken.EPAVE)));
-            // Pas d'équipe ici : l'île reste, sans lit ni marchands.
             if (camps.stream().noneMatch(k -> k.q == ile)) { oterLit(q); continue; }
             marchand(q, -1, true); marchand(q, 1, false);
         }
@@ -132,8 +125,6 @@ final class Bedwars extends Jeu implements Listener {
         Bukkit.getPluginManager().registerEvents(this, pvp);
     }
 
-    // ---------- lieux ----------
-
     // Coordonnées de l'île rouge, tournées vers le quart q ; h : hauteur au-dessus du sol.
     Location lieu(int q, double x, double h, double z) { return lieu(c.terrain.monde, c.terrain.ox, c.terrain.oz, q, x, h, z); }
 
@@ -149,7 +140,6 @@ final class Bedwars extends Jeu implements Listener {
 
     Location forge(Camp k) { return lieu(k.q, 0, 1, -BaieKraken.FORGE); }
 
-    // Le centre de l'île.
     Location coeur(Camp k) { return lieu(k.q, 0, 1, -BaieKraken.ILE); }
 
     static double plat(Location a, Location b) { return Math.hypot(a.getX() - b.getX(), a.getZ() - b.getZ()); }
@@ -158,7 +148,6 @@ final class Bedwars extends Jeu implements Listener {
 
     Fourbi fourbi(Combat.Combattant m) { return fourbis.get(m); }
 
-    // Ni forge, ni apparition, ni marchand, ni tas de diamants bouchés.
     boolean reserve(Block b) {
         Location l = b.getLocation().add(.5, 0, .5);
         for (Source s : sources) if (plat(l, s.l) < 2.2 && l.getY() < s.l.getY() + 4) return true;
@@ -168,8 +157,6 @@ final class Bedwars extends Jeu implements Listener {
         }
         return false;
     }
-
-    // ---------- décor vivant ----------
 
     ArmorStand texte(Location l, String t) {
         ArmorStand s = w.spawn(l, ArmorStand.class);
@@ -196,8 +183,6 @@ final class Bedwars extends Jeu implements Listener {
     void oterLit(int q) {
         for (int d = 0; d <= 1; d++) lieu(q, 0, 1, -BaieKraken.LIT + d).getBlock().setTypeIdAndData(0, (byte) 0, false);
     }
-
-    // ---------- déroulement ----------
 
     @Override
     void commencer() {
@@ -229,7 +214,6 @@ final class Bedwars extends Jeu implements Listener {
 
     int niveau(Monnaie m) { return m == Monnaie.DIAMANT ? etape >= 3 ? 2 : etape >= 1 ? 1 : 0 : etape >= 4 ? 2 : etape >= 2 ? 1 : 0; }
 
-    // Le fer et l'or de la forge, jusqu'à un tas plein.
     void produire(Camp k) {
         double v = FORGE[k.forge];
         k.fer += v / FER; k.or += v / OR;
@@ -252,11 +236,11 @@ final class Bedwars extends Jeu implements Listener {
         if (partage) i.setMetadata("forge", new FixedMetadataValue(pvp, true));
     }
 
-    // Ce qu'un joueur jette ne se mêle pas au tas de la forge : ce serait partagé, donc doublé.
+    // Mêlé au tas de la forge, il serait partagé, donc doublé.
     @EventHandler(ignoreCancelled = true)
     public void fondre(ItemMergeEvent e) { if (e.getEntity().hasMetadata("forge") != e.getTarget().hasMetadata("forge")) e.setCancelled(true); }
 
-    // Ce que ramasse un joueur à sa forge, ses coéquipiers à côté l'ont aussi : personne ne se vole.
+    // Partagé avec les coéquipiers à côté de la forge.
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void ramasser(PlayerPickupItemEvent e) {
         Combat.Combattant m = ici(e.getPlayer());
@@ -268,10 +252,8 @@ final class Bedwars extends Jeu implements Listener {
         }
     }
 
-    // Le combattant, si c'est l'un des nôtres.
     Combat.Combattant ici(Player j) { return pvp.combat(j) == c && c.etat == Combat.Etat.COURS ? c.actif(j) : null; }
 
-    // Soin et pièges de l'île.
     void garder(Camp k) {
         if (pvp.tic % 10 != 0) return;
         Location l = coeur(k);
@@ -297,8 +279,6 @@ final class Bedwars extends Jeu implements Listener {
         for (Combat.Combattant x : k.e.membres) { Player y = x.joueur(); if (x.present && y != null) { Texte.titre(y, "§cIntrus", m.equipe.couleur + m.nom + " §fest chez toi §8· §7" + p.nom, 0, 40, 10); Texte.son(y, Sound.ENDERMAN_TELEPORT, 1, .6f); } }
     }
 
-    // ---------- équipement ----------
-
     static final String[] ARMURES = { "LEATHER", "CHAINMAIL", "IRON", "DIAMOND" };
 
     @Override
@@ -316,7 +296,6 @@ final class Bedwars extends Jeu implements Listener {
 
     static ItemStack epee(Camp k, Material t) { ItemStack i = Mode.inc(new ItemStack(t)); if (k.tranchant) i.addUnsafeEnchantment(Enchantment.DAMAGE_ALL, 1); return i; }
 
-    // Casque et plastron à la couleur de l'équipe, jambières et bottes de la matière achetée.
     void armure(Combat.Combattant m, Player j) {
         Color cuir = m.equipe.teinture.getColor();
         String t = ARMURES[fourbi(m).armure];
@@ -330,7 +309,6 @@ final class Bedwars extends Jeu implements Listener {
 
     void effets(Combat.Combattant m, Player j) { int h = camp(m).hate; if (h > 0) j.addPotionEffect(new PotionEffect(PotionEffectType.FAST_DIGGING, Integer.MAX_VALUE, h - 1, true, false), true); }
 
-    // Une amélioration vient d'être achetée : elle vaut tout de suite pour ceux qui sont en vie.
     void appliquer(Camp k) {
         for (Combat.Combattant m : k.e.membres) {
             Player j = m.joueur();
@@ -344,9 +322,7 @@ final class Bedwars extends Jeu implements Listener {
 
     static void aiguiser(Inventory v) { for (ItemStack i : v.getContents()) if (i != null && i.getType().name().endsWith("_SWORD")) i.addUnsafeEnchantment(Enchantment.DAMAGE_ALL, 1); }
 
-    // ---------- invisibilité ----------
-
-    // La potion ne cache pas l'armure : aux adversaires, on dit qu'il n'en porte pas. Un coup reçu et c'est fini.
+    // La potion ne cache pas l'armure.
     void cacher(Combat.Combattant m, Fourbi f) {
         Player j = m.joueur();
         if (j == null || !m.vivant) { f.invisible = 0; return; }
@@ -371,12 +347,9 @@ final class Bedwars extends Jeu implements Listener {
         }
     }
 
-    // ---------- morts et lits ----------
-
     @Override
     void mort(Combat.Combattant m, Player j, Combat.Combattant tueur, boolean definitif) {
         Fourbi f = fourbi(m);
-        // L'outil perd un cran, jamais le premier.
         f.pioche = Math.max(Math.min(1, f.pioche), f.pioche - 1); f.hache = Math.max(Math.min(1, f.hache), f.hache - 1);
         if (f.invisible > 0) montrer(m, j);
         Player t = tueur == null ? null : tueur.joueur();
@@ -384,7 +357,6 @@ final class Bedwars extends Jeu implements Listener {
         for (Monnaie x : Monnaie.values()) {
             int n = compte(j, x);
             if (n == 0) continue;
-            // Le butin va au tueur ; sans tueur, il reste par terre, sauf dans l'eau.
             if (t != null && c.actif(t) != null) { t.getInventory().addItem(new ItemStack(x.objet, n)).values().forEach(r -> w.dropItem(t.getLocation(), r)); b.append(b.length() == 0 ? "" : "§7, ").append(x.compte(n)); }
             else if (j.getLocation().getY() > c.terrain.carte.yMort) w.dropItem(j.getLocation(), new ItemStack(x.objet, n));
         }
@@ -432,14 +404,10 @@ final class Bedwars extends Jeu implements Listener {
         return true;
     }
 
-    // Ce qu'une explosion casse parmi les blocs posés : la boule de feu la laine et le bois, la TNT aussi
-    // l'argile et la pierre de l'End. Le verre et l'obsidienne tiennent.
     @Override
     boolean fragile(Block b, boolean tnt) {
         return switch (b.getType()) { case WOOL, LADDER, WOOD -> true; case STAINED_CLAY, ENDER_STONE -> tnt; default -> false; };
     }
-
-    // ---------- clics ----------
 
     @Override
     boolean clic(PlayerInteractEntityEvent e, Combat.Combattant m) {
@@ -466,7 +434,7 @@ final class Bedwars extends Jeu implements Listener {
         return true;
     }
 
-    // Ni seau vidé ni eau qui coule sur la forge et les marchands : elle emporterait le fer.
+    // L'eau emporterait le fer de la forge.
     @EventHandler(ignoreCancelled = true)
     public void vider(PlayerBucketEmptyEvent e) {
         if (pvp.combat(e.getPlayer()) != c || !reserve(e.getBlockClicked().getRelative(e.getBlockFace()))) return;
@@ -478,7 +446,6 @@ final class Bedwars extends Jeu implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void couler(BlockFromToEvent e) { if (c.terrain.remis(e.getToBlock().getLocation()) && e.getBlock().getWorld() == w && reserve(e.getToBlock())) e.setCancelled(true); }
 
-    // Le coffre d'une équipe encore en jeu n'est qu'à elle.
     void coffre(Player j, Combat.Combattant m, Block b) {
         for (Camp k : camps) if (plat(b.getLocation().add(.5, 0, .5), coeur(k)) < 17) {
             if (k.e != m.equipe && k.e.enVie()) { Texte.barre(j, "§cCoffre de l'équipe " + k.e.couleur + k.e.nom); return; }
@@ -488,7 +455,6 @@ final class Bedwars extends Jeu implements Listener {
         }
     }
 
-    // L'œuf-pont laisse de la laine derrière lui.
     void pondre() {
         for (Oeuf o : List.copyOf(oeufs)) {
             Location l = o.oeuf.getLocation();
@@ -507,9 +473,6 @@ final class Bedwars extends Jeu implements Listener {
         }
     }
 
-    // ---------- inventaires ----------
-
-    // L'armure, l'épée en bois et les outils se gardent sur soi : on les a pour toujours.
     static boolean attache(ItemStack i) {
         if (i == null) return false;
         String n = i.getType().name();
@@ -534,8 +497,6 @@ final class Bedwars extends Jeu implements Listener {
 
     @Override
     void fermer() { HandlerList.unregisterAll(this); }
-
-    // ---------- tableau ----------
 
     @Override
     List<String> lignes(Combat.Combattant m) {

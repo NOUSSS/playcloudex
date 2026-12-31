@@ -1,7 +1,3 @@
-// Essai de l'envoi des régions par différence, sur l'exe compilé par mcs et le vrai Worker servi en local
-// (worker-local.mjs) : seuls les secteurs changés partent, et le fichier entier dans les cas où ça ne vaut
-// pas ou que le Worker refuse. Aussi : revenir à une sauvegarde gardée par différence, et un tour d'hôte
-// entier entre deux PC, et un premier envoi de 1 500 fichiers.
 // Usage (verifier.sh) : mono essai-envoi-difference.exe <Cloudex.exe> <port du Worker local> <dossier de travail>
 using System;
 using System.Collections;
@@ -37,7 +33,7 @@ class EssaiEnvoiDifference : EssaiCommun
         ServicePointManager.Expect100Continue = false;
         var connexion = T("Connexion");
         connexion.GetField("Url").SetValue(null, url);
-        connexion.GetField("Code").SetValue(null, "ESSAI");   // remplacé par le vrai code chez le Worker local
+        connexion.GetField("Code").SetValue(null, "ESSAI");
 
         // Sous Linux, racine finie par « \ » : les chemins de l'appli (« world\a.mca ») restent dedans.
         bool windows = Path.DirectorySeparatorChar == '\\';
@@ -64,7 +60,6 @@ class EssaiEnvoiDifference : EssaiCommun
 
         var monde = new Dictionary<string, byte[]>();
         long generation = 0;
-        // Envoie le monde comme l'envoi en jeu : Preparer (fichiers à hacher), puis Publier.
         Func<string, object> envoyer = titre =>
         {
             foreach (var e in monde)
@@ -87,7 +82,6 @@ class EssaiEnvoiDifference : EssaiCommun
             try { m = synchroType.GetMethod("Publier").Invoke(synchro, new object[] { envoi, jeton, generation, "Essai", true }); }
             catch (TargetInvocationException ex) { Cas(titre + " : publié (" + ex.InnerException.Message + ")", false); return envoi; }
             generation = (long)m.GetType().GetField("Generation").GetValue(m);
-            // Chaque fichier, relu dans le cloud, redonne exactement celui de ce PC (complété).
             bool pareil = monde.All(e =>
             {
                 string h = Sha(Complete(e.Key, e.Value));
@@ -111,7 +105,6 @@ class EssaiEnvoiDifference : EssaiCommun
         Func<Dictionary<string, object>> compte = () => Local("GET", "/essai/compte");
         Func<Dictionary<string, object>, Dictionary<string, object>, string, long> ecart = (a, b, n) => Convert.ToInt64(b[n]) - Convert.ToInt64(a[n]);
 
-        // 1. Premier envoi : rien dans le cloud, tout part en entier.
         string grande = "world/entities/r.0.0.mca", refaite = "world/poi/r.0.0.mca", petite = "world/entities/r.1.0.mca";
         monde["world/level.dat"] = Hasard(600, 1);
         monde[grande] = Hasard(300000, 2);
@@ -122,8 +115,7 @@ class EssaiEnvoiDifference : EssaiCommun
         var apres = compte();
         Cas("premier envoi : quatre fichiers entiers, aucune différence", ecart(avant, apres, "entiers") == 4 && ecart(avant, apres, "empreintes") == 0);
 
-        // Monde importé : le Worker répond par une erreur qui cite chaque fichier qui manque. Windows la coupe à la limite
-        // de .NET (l'envoi échoue) ; mono jamais, d'où la comparaison.
+        // Le Worker cite chaque fichier qui manque. Windows coupe l'erreur à la limite de .NET (l'envoi échoue), mono jamais.
         var importes = Enumerable.Range(0, 1500).Select(i => "world/data/importe-" + i + ".dat").ToList();
         for (int i = 0; i < importes.Count; i++) monde[importes[i]] = Hasard(40, 100 + i);
         avant = compte();
@@ -134,7 +126,6 @@ class EssaiEnvoiDifference : EssaiCommun
             ecart(avant, apres, "entiers") == 1500 && refus <= limite);
         foreach (var rel in importes) { monde.Remove(rel); File.Delete(chemin(rel)); }
 
-        // 2. Quelques secteurs changés et un bout ajouté : seule la différence part.
         var g = (byte[])monde[grande].Clone();
         Array.Copy(Hasard(4096, 5), 0, g, 4096 * 3, 4096);
         Array.Copy(Hasard(100, 6), 0, g, 4096 * 40 + 7, 100);
@@ -149,14 +140,13 @@ class EssaiEnvoiDifference : EssaiCommun
         Cas("secteurs changés : les deux grandes régions déjà dans le cloud sont tentées par différence (" + bases.Count + ")", bases.Count == 2);
         Cas("secteurs changés : une seule refaite par différence, la région refaite entière et les petits fichiers partent entiers",
             ecart(avant, apres, "empreintes") == 2 && ecart(avant, apres, "morceaux") == 1 && ecart(avant, apres, "entiers") == 3);
-        long octets = ecart(avant, apres, "octets"), entiers = 200704 + 40000 + 600;   // région refaite (complétée), petite, level.dat
+        long octets = ecart(avant, apres, "octets"), entiers = 200704 + 40000 + 600;
         Cas("secteurs changés : la grande région envoie bien moins que son poids (" + (octets - entiers) + " octets au-delà des fichiers entiers)",
             octets - entiers < 60000);
         string ligne = journal.LastOrDefault(l => l.StartsWith("[Appli] Régions envoyées")) ?? "";
         Cas("secteurs changés : le journal le dit (" + ligne + ")", ligne.StartsWith("[Appli] Régions envoyées par différence : 1 (1 envoyée(s) en entier), "));
 
-        // Paper réécrit chaque tronçon chargé : ses secteurs changent tous pour quelques octets de monde. Ligne lente : c'est la
-        // différence des tronçons décompressés qui part, puis, à la moindre anomalie, les secteurs.
+        // Paper réécrit chaque tronçon chargé : tous ses secteurs changent pour quelques octets de monde.
         string jouee = "world/region/r.5.0.mca";
         Func<int, byte[]> jouer = tour => Region(T("Regions"), 100 + tour).Concat(Hasard(1 << 20, 99)).ToArray();
         foreach (var sens in new[] { "Montant", "Descendant" })
@@ -187,7 +177,6 @@ class EssaiEnvoiDifference : EssaiCommun
         }
         nuage.GetField("tronconsAbsents", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, false);
 
-        // 3. Version d'avant absente du cloud : la région part entière.
         var h2 = Sha(Complete(grande, monde[grande]));
         Local("POST", "/essai/effacer?h=" + h2);
         monde[grande] = monde[grande].Take(4096 * 60).Concat(Hasard(4096, 11)).Concat(monde[grande].Skip(4096 * 61)).ToArray();
@@ -197,7 +186,6 @@ class EssaiEnvoiDifference : EssaiCommun
         Cas("version d'avant absente : refusé par le Worker, la région part entière", ecart(avant, apres, "morceaux") == 1 && ecart(avant, apres, "entiers") == 1);
         Cas("version d'avant connue de ce PC : ni empreintes ni liste des fichiers en trop", ecart(avant, apres, "empreintes") == 0 && ecart(avant, apres, "listes") == 1);
 
-        // 4. Fichier refait faux (un octet changé en route) : le Worker le refuse, la région part entière.
         Local("POST", "/essai/mode?m=corrompre");
         monde[grande] = monde[grande].Take(4096 * 20).Concat(Hasard(4096, 12)).Concat(monde[grande].Skip(4096 * 21)).ToArray();
         avant = compte();
@@ -212,7 +200,6 @@ class EssaiEnvoiDifference : EssaiCommun
         apres = compte();
         Cas("Worker à court de mémoire : la région part entière", ecart(avant, apres, "morceaux") == 1 && ecart(avant, apres, "entiers") == 1);
 
-        // 5. Worker d'avant cette route : la région part entière, et plus d'essai ensuite.
         Local("POST", "/essai/mode?m=ancien");
         monde[grande] = monde[grande].Take(4096 * 30).Concat(Hasard(4096, 13)).Concat(monde[grande].Skip(4096 * 31)).ToArray();
         avant = compte();
@@ -222,7 +209,6 @@ class EssaiEnvoiDifference : EssaiCommun
         apres = compte();
         Cas("Worker d'avant : régions entières, une seule tentative de différence", ecart(avant, apres, "entiers") == 2 && ecart(avant, apres, "morceaux") == 0);
 
-        // 6. Retour à une sauvegarde de ce PC, que le cloud n'a pas : sa région y est gardée par différence.
         Local("POST", "/essai/mode?m=");
         var tout = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
         var locales = T("SauvegardesLocales"); var regions = T("Regions");
@@ -251,7 +237,6 @@ class EssaiEnvoiDifference : EssaiCommun
             retour.GetType().GetField("Dossier").SetValue(retour, objets);
             var avantEnvoi = retour.GetType().GetField("AvantEnvoi");
             var entiers2 = locales.GetMethod("RendreEntiers", tout);
-            // absents => SauvegardesLocales.RendreEntiers(dossier, absents), comme RevenirEtapes.
             avantEnvoi.SetValue(retour, Delegate.CreateDelegate(avantEnvoi.FieldType, dossier, entiers2));
             if (autrement) niveau.SetValue(null, CompressionLevel.Fastest);
             object m = null;
@@ -273,8 +258,6 @@ class EssaiEnvoiDifference : EssaiCommun
                 && Enumerable.Range(0, 20).All(i => brut(recu, i).Length > 0 && brut(recu, i).SequenceEqual(brut(versions[0], i))));
         }
 
-        // 7. Tour d'hôte : ce PC rend la place, un autre reçoit le monde, y joue, le rend, et ce PC le retrouve.
-        // Le vrai code des deux côtés, contre le vrai Worker : ce qu'un pote reçoit est ce que l'autre a envoyé.
         Func<string, string, object[], Dictionary<string, object>> demander = (methode, route, corps) =>
         {
             var d = new Dictionary<string, object>();
@@ -289,7 +272,6 @@ class EssaiEnvoiDifference : EssaiCommun
         };
         var recuperer = synchroType.GetMethod("Recuperer", new[] { typeDico, T("Manifeste"), typeof(System.Threading.CancellationToken) });
         var arret = System.Threading.CancellationToken.None;
-        // Reçoit la dernière génération sur un PC qui a ces fichiers-là, puis dit si son dossier est ce monde.
         Func<object, string, Dictionary<string, byte[]>, Dictionary<string, byte[]>, bool> recevoir = (s, dossierPc, avantLui, attendu) =>
         {
             var fs = (IDictionary)Activator.CreateInstance(typeDico, StringComparer.OrdinalIgnoreCase);
@@ -319,7 +301,6 @@ class EssaiEnvoiDifference : EssaiCommun
         synchro = Activator.CreateInstance(synchroType, ici);
         Cas("tour d'hôte : l'autre PC reçoit le monde exact", recevoir(synchro, racinePote, new Dictionary<string, byte[]>(), monde));
 
-        // Il joue : une région change, une autre apparaît, un fichier s'en va. Les mêmes envois, depuis son dossier.
         racine = racinePote; etat = etatPote; jeton = jetonPote;
         monde[grande] = Complete(grande, monde[grande]).Take(4096 * 12).Concat(Hasard(4096, 21)).Concat(Complete(grande, monde[grande]).Skip(4096 * 13)).ToArray();
         monde["world/region/r.7.0.mca"] = Hasard(90000, 22);
@@ -330,7 +311,6 @@ class EssaiEnvoiDifference : EssaiCommun
         envoyer("tour d'hôte, l'autre PC a joué");
         demander("POST", "/liberer", new object[] { "jeton", jetonPote });
 
-        // Une vieille place ne publie plus, et ce PC retrouve la partie de l'autre.
         long finale = generation;
         var vieux = Activator.CreateInstance(T("Envoi"));
         vieux.GetType().GetField("Fichiers").SetValue(vieux, synchroType.GetField("Local").GetValue(synchroIci).GetType().GetField("Fichiers").GetValue(synchroType.GetField("Local").GetValue(synchroIci)));
@@ -345,7 +325,6 @@ class EssaiEnvoiDifference : EssaiCommun
         Cas("tour d'hôte : la région jouée arrive par la différence de ses tronçons (" + ecart(avant, apres, "octetsRendus") + " octets reçus, sans elle 1,1 Mo de plus)",
             ecart(avant, apres, "tronconsRendus") == 1 && ecart(avant, apres, "octetsRendus") < 600000);
 
-        // Personne n'héberge : un fichier changé, un ajouté et un retiré dans le cloud seul (réglages, mods, transfert d'un joueur).
         string jetonHors = prendre("pc-essai"), prepare = Path.Combine(travail, "prepare");
         var avantHors = monde.ToDictionary(e => e.Key, e => Complete(e.Key, e.Value));
         File.WriteAllBytes(prepare, Hasard(700, 31));
@@ -371,11 +350,10 @@ class EssaiEnvoiDifference : EssaiCommun
 
         Local("POST", "/essai/mode?m=");
 
-        // 8. Ligne pas encore connue : une région de moins de 1 Mo compressée ne suffit pas à la juger. Celles d'après ne l'attendent
-        // pas sans fin, ni après une réception annulée puis reprise dans la même appli.
+        // Une région de moins de 1 Mo compressée ne suffit pas à juger la ligne.
         var prive = BindingFlags.NonPublic | BindingFlags.Static;
         var descente = nuage.GetField("Descendant", prive).GetValue(null);
-        Action relancer = () =>   // l'appli relancée : la ligne n'est plus connue
+        Action relancer = () =>
         {
             foreach (var c in new[] { Tuple.Create("lente", (object)5000000L), Tuple.Create("octets", (object)0L), Tuple.Create("ms", (object)0.0) })
                 descente.GetType().GetField(c.Item1, BindingFlags.NonPublic | BindingFlags.Instance).SetValue(descente, c.Item2);
@@ -383,7 +361,7 @@ class EssaiEnvoiDifference : EssaiCommun
         };
         Func<bool> inconnue = () => descente.GetType().GetProperty("Lente").GetValue(descente, null) == null;
         int graine = 1000;
-        Func<int, Dictionary<string, byte[]>> changer = combien =>   // dans le cloud seul ; rend le monde d'avant
+        Func<int, Dictionary<string, byte[]>> changer = combien =>
         {
             var avantLui = monde.ToDictionary(e => e.Key, e => Complete(e.Key, e.Value));
             var neuves = new Dictionary<string, string>();

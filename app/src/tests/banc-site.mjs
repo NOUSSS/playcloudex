@@ -13,7 +13,6 @@ const src = readFileSync(join(depot, "site/worker.js"), "utf8")
 writeFileSync(join(dossier, "site.mjs"), src);
 writeFileSync(join(dossier, "pack.js"), readFileSync(join(depot, "site/pack.js"), "utf8"));
 const Site = (await import(join(dossier, "site.mjs"))).default;
-// Le même Worker avec ses vraies pages : l'accueil et le lien vers l'appli d'une installation guidée.
 writeFileSync(join(dossier, "site-pages.mjs"), readFileSync(join(depot, "site/worker.js"), "utf8")
   .replace(/import (\w+) from "\.\/([^"]+)";/g, (_, n, fichier) => `const ${n} = ${/\.html$/.test(fichier) ? JSON.stringify(readFileSync(join(depot, "site", fichier), "utf8")) : '""'};`));
 const SitePages = (await import(join(dossier, "site-pages.mjs"))).default;
@@ -56,7 +55,6 @@ async function deposer(salon, contenu) {
   await SEAU.put(salon + "/objets/" + h, new Uint8Array(gzipSync(b))); return { h, t: b.length };
 }
 
-// Plusieurs serveurs, dont un d'un jeu que Cloudex ne fait plus tourner, et une clé playit d'avant à ne pas laisser passer.
 await SEAU.put("registre/serveurs.json", JSON.stringify({ serveurs: {
   survie: { nom: "Survie Lagon", dns: "survie.exemple.fr", code: "ABCD-EFGH-JKMN", playit: "secret-playit = 1", relais: "e3", adresses: { java: "minecraft.exemple.com", bedrock: "survie.wdn.gg", portBedrock: "443", nethernet: true } },
   foret: { nom: "La forêt", code: "PQRS-TUVW-XYZ2", jeu: "retire" },
@@ -65,7 +63,7 @@ await SEAU.put("registre/serveurs.json", JSON.stringify({ serveurs: {
 }, supprimes: { vieux: { nom: "Ancien", code: "VIEU-XVIE-UXVI" } } }));
 const mc = { "x-code": "ABCD-EFGH-JKMN" };
 
-// Petit encodeur NBT pour le banc : [type, valeur] ; compound = objet, liste = [9, typeElem, [...]].
+// [type, valeur] ; compound = objet, liste = [9, typeElem, [...]].
 function nbtEnc(racine) {
   const parts = [];
   const str = (t) => { const b = Buffer.from(t); const l = Buffer.alloc(2); l.writeUInt16BE(b.length); parts.push(l, b); };
@@ -84,7 +82,7 @@ function nbtEnc(racine) {
   return gzipSync(Buffer.concat(parts));
 }
 
-// Le Cache API de Cloudflare ; à retirer (delete globalThis.caches) en fin de bloc.
+// À retirer (delete globalThis.caches) en fin de bloc.
 function fauxCache() {
   const garde = new Map(), cleDe = (c) => (typeof c === "string" ? c : c.url);
   globalThis.caches = { default: {
@@ -98,7 +96,7 @@ verifie("page /<id> servie, CSP avec mc-heads.net et assets.mcasset.cloud", r.st
   [/img-src 'self' data: https:\/\/mc-heads\.net/, /img-src[^;]*assets\.mcasset\.cloud/, /connect-src 'self' https:\/\/assets\.mcasset\.cloud/]
     .every((x) => x.test(r.r.headers.get("content-security-policy"))), [r.statut, r.r.headers.get("content-security-policy")]);
 r = await site("/presentation");
-// La landing n'admet que mc-heads.net en plus (têtes du menu « Mes serveurs »), ni mcasset ni iframe.
+// Seul mc-heads.net est admis en plus.
 verifie("landing inchangée", r.t === "<page page>" && /img-src 'self' data: https:\/\/mc-heads\.net;/.test(r.r.headers.get("content-security-policy")) && /frame-ancestors 'none'/.test(r.r.headers.get("content-security-policy")), r.t);
 r = await site("/Pas_un_id");
 verifie("chemin qui n'est pas un id : 404", r.statut === 404, r.statut);
@@ -111,7 +109,7 @@ verifie("serveur privé : 404", r.statut === 404, r.j);
 r = await site("/api/serveur?id=../registre");
 verifie("id mal formé : 404 sans appel", r.statut === 404, r.j);
 r = await site("/api/serveur?id=survie", { methode: "POST" });
-{ // un Cloudex qui suit un autre cloud demande où est celui-ci
+{
   const ou = async (code, env) => { const x = await Site.fetch(new Request("https://cloudex.exemple.fr/api/cloud", { headers: code ? { "X-Code": code } : {} }), { ...envSite, ...env }, {}); return [x.status, (await x.json()).url]; };
   const CLOUD = "https://cloudex-serveurs.exemple.workers.dev";
   const [bon, faux, sans] = [await ou("abcd efgh jkmn", { CLOUD }), await ou("ZZZZ-ZZZZ-ZZZZ", { CLOUD }), await ou("", { CLOUD })];
@@ -124,7 +122,6 @@ verifie("serveur libre, sans code", r.statut === 200 && r.j.nom === "Survie Lago
 verifie("ni code, ni clé playit, ni emplacement", !/ABCD|secret|jeton|relais/.test(r.t), r.t);
 verifie("l'adresse n'est pas publique", !/adresses|exemple\.com|wdn\.gg/.test(r.t), r.t);
 {
-  // L'adresse : avec le code du serveur, jamais sans, et chaque essai compte dans la limite.
   const demander = async (corps, plus = {}) => {
     const q = await Site.fetch(new Request("https://cloudex.exemple.fr/api/adresses", { method: "POST", headers: { origin: "https://cloudex.exemple.fr", "content-type": "application/json", "cf-connecting-ip": "203.0.113.9" }, body: JSON.stringify(corps) }), { ...envSite, CLE_SITE: "cle", ...plus }, {});
     return { statut: q.status, j: await q.json() };
@@ -142,12 +139,10 @@ verifie("l'adresse n'est pas publique", !/adresses|exemple\.com|wdn\.gg/.test(r.
   verifie("adresse d'un serveur privé : 404", q.statut === 404, q);
   q = await demander({ id: "survie", code: "ABCD-EFGH-JKMN" }, { LIMITE: { limit: async () => ({ success: false }) } });
   verifie("trop d'essais de code : 429", q.statut === 429 && !q.j.adresses, q);
-  // Cloudex.zip : libre sans code ; un mauvais code est dit tout de suite.
   const deLaPage = { origin: "https://cloudex.exemple.fr", "content-type": "application/json" };
   const zip = async (corps) => (await Site.fetch(new Request("https://cloudex.exemple.fr/telecharger", { method: "POST", headers: deLaPage, body: JSON.stringify(corps) }), { ...envSite, CLE_SITE: "cle", CODE_INVITATION: "INVI-TATI-ONXX", SEAU: { get: async () => ({ body: "zip", size: 3 }) } }, {})).status;
   const statuts = [await zip({ id: "survie", code: "ABCD-EFGH-JKMN" }), await zip({ code: "INVI-TATI-ONXX" }), await zip({ id: "survie", code: "PQRS-TUVW-XYZ2" }), await zip({ id: "survie" }), await zip({}), await zip({ code: "abcd efgh jkmn" }), await zip({ code: "ZZZZ-ZZZZ-ZZZZ" })];
   verifie("télécharger : sans code ou avec un bon, jamais avec un mauvais", statuts.join() === "200,200,403,200,200,200,403", statuts);
-  // Un ticket dans un navigateur déjà connecté : une question seulement si c'est un autre compte, encore bon.
   {
     const [moi, autre] = ["a", "b"].map((x) => x.repeat(64)), secret = "c".repeat(64), cles = [];
     let relie = true;
@@ -166,7 +161,6 @@ verifie("l'adresse n'est pas publique", !/adresses|exemple\.com|wdn\.gg/.test(r.
     const lus = ["versions/mc1.16.5-0.2.0/sodium-fabric-mc1.16.5-0.2.0%2Bbuild.4.jar", "versions/zbmz8DKR/Lucky%20Blocks%20v1.3.3%20%5B26.3%5D.zip", "../P7dR8mSH/versions/abcdefgh/x.jar", "%2e%2e/P7dR8mSH/versions/abcdefgh/x.jar", ".\t./P7dR8mSH/versions/abcdefgh/x.jar", "versions/..%2f..%2fP7dR8mSH/x.jar", "icon.png"].map((x) => +deSonProjet({ projet: "AANobbMI", url: chez + x }));
     verifie("pack : seulement un fichier rangé sous son projet", lus.join("") === "1100000", lus);
   }
-  // Venu d'une invitation : son code part dans le zip, lisible par un vrai lecteur ; le reste du zip ne bouge pas.
   {
     const d = mkdtempSync(join(tmpdir(), "zip-")), py = (code, ...a) => execFileSync("python3", ["-I", "-c", code, ...a]).toString().trim();
     py("import sys,zipfile\nz=zipfile.ZipFile(sys.argv[1],'w',zipfile.ZIP_DEFLATED)\nz.writestr('Cloudex/Cloudex.exe','x'*9000)\nz.writestr('Cloudex/app/connexion.txt','url=https://jeu')\nz.close()", join(d, "a.zip"));
@@ -268,8 +262,7 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
   const f = await site("/api/joueur?id=survie&uuid=" + u2);
   verifie("fiche d'un joueur masqué : 404", f.statut === 404, f.statut);
 }
-// Échecs passagers (source d'images en panne, fichier du monde illisible un instant) : ils ne
-// doivent pas rester en cache un jour ou une semaine. Faux cache et fausse source, le temps du bloc.
+// Un échec passager ne doit pas rester en cache un jour ou une semaine.
 {
   const garde = fauxCache();
   const vraiFetch = globalThis.fetch, vraiGet = SEAU.get;
@@ -279,7 +272,6 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
   SEAU.get = async function (k) { lus.push(k); return vraiGet.call(this, k); };
   const dureeGardee = (morceau) => { const k = [...garde.keys()].find((c) => c.includes(morceau)); return k ? garde.get(k).headers.get("cache-control") : null; };
   try {
-    // Images relayées par le site.
     let i = await site("/api/pal?id=SheepBall");
     verifie("image : source en panne, pas de 404 gardé", i.statut === 502 && garde.size === 0, [i.statut, [...garde.keys()]]);
     amont = () => new Response(new Uint8Array([1, 2, 3]), { headers: { "Content-Type": "image/webp" } });
@@ -296,7 +288,6 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
     const i3 = await site("/api/pal?id=PalInconnu");
     verifie("image absente chez la source : 404 gardé (un seul appel)", i.statut === 404 && i3.statut === 404 && appelsAmont === avant, [i.statut, i3.statut, appelsAmont - avant]);
 
-    // Minecraft : level.dat illisible un instant (objet rendu absent, puis remis).
     const cleNiveau = "survie/objets/" + f["world/level.dat"].h, niveau = objets.get(cleNiveau);
     objets.delete(cleNiveau);
     let l = await site("/api/joueurs?id=survie");
@@ -306,7 +297,6 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
     l = await site("/api/joueurs?id=survie");
     verifie("monde lu en entier : gardé une semaine", l.j.monde && l.j.monde.version === "26.2" && /max-age=604800$/.test(dureeGardee("/public/joueurs/") || ""), [l.j && l.j.monde, dureeGardee("/public/joueurs/")]);
 
-    // Palworld : Level.sav illisible, puis deux visiteurs en même temps.
     const pw = { "x-code": "PALW-ORLD-PALW" };
     const pp = await jeuAppel("/prendre", { methode: "POST", entetes: pw, corps: { machine: "pc-pal", pseudo: "Pal" } });
     const fp = { "Level.sav": await deposer("pal", "pas un monde"), "LevelMeta.sav": await deposer("pal", "meta") };
@@ -321,8 +311,7 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
     const lectures = lus.filter((k) => k === "pal/objets/" + fp["Level.sav"].h).length;
     verifie("Palworld : deux demandes ensemble, une seule lecture du monde", a.statut === 200 && b.statut === 404 && lectures === 1, [a.statut, b.statut, lectures]);
 
-    // Une lecture partagée qui ne revient jamais : chez Cloudflare, une demande coupée ne passe pas par son
-    // « finally ». Cache vidé avant chaque demande, comme là où le Cache API ne garde rien.
+    // Chez Cloudflare, une demande coupée ne passe pas par son « finally ».
     const cleSav = "pal/objets/" + fp["Level.sav"].h, getSuivi = SEAU.get;
     let signaler;
     const suspendue = new Promise((fini) => { signaler = fini; });
@@ -335,7 +324,6 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
     site("/api/joueurs?id=pal"); // A : jamais attendue, elle ne répondra pas
     await suspendue;
     garde.clear();
-    // Les minuteries cent fois plus courtes, leurs durées additionnées.
     const minuterie = globalThis.setTimeout;
     let dureeB = 0;
     globalThis.setTimeout = (f, ms = 0, ...a) => { dureeB += ms; return minuterie(f, ms / 100, ...a); };
@@ -348,8 +336,6 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
     verifie("Palworld : la lecture morte ne retient plus la demande d'après", rc.statut === 200 && dureeC < 5000, [rc.statut, dureeC]);
   } finally { globalThis.fetch = vraiFetch; SEAU.get = vraiGet; delete globalThis.caches; }
 }
-// Pas de relecture du manifeste par tuile, une empreinte (h) périmée n'est pas gardée, les défauts de cache
-// comptent dans la limite des images, et la liste des générations n'est pas relue à chaque /api/serveur.
 {
   const etat = (await site("/api/serveur?id=survie")).j.generation;
   const region = await deposer("survie", Buffer.alloc(8193));
@@ -389,7 +375,6 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
   } finally { SEAU.get = vraiGet; SEAU.list = vraiList; delete envSite.LIMITE_IMAGES; delete globalThis.caches; }
 }
 
-// ---------- installation guidée : l'accueil liste ses serveurs ----------
 {
   envJeu.CLE_SITE = "cle-du-site";
   const guide = { ...envSite, SITE: "cloudex-web.cloudex-7f3k2p.workers.dev", DOMAINE: "", CLE_SITE: "cle-du-site" };
@@ -409,7 +394,6 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
   const sansSeau = { ...guide, SEAU: undefined };   // comme installation.json : le site n'y a pas de seau
   const zip = await SitePages.fetch(new Request("https://" + guide.SITE + "/telecharger", { method: "POST", body: JSON.stringify({ id: "survie", code: "ABCD-EFGH-JKMN" }) }), sansSeau, { waitUntil() {} });
   verifie("installation guidée : pas de Cloudex.zip servi par le site, et la landing renvoie à l'accueil", zip.status === 404 && (await lire("/presentation", sansSeau)).statut === 302, zip.status);
-  // Le même site sur un domaine de la personne : l'appli de chez elle, et des liens qui restent sur ce nom.
   const domaine = await (await SitePages.fetch(new Request("https://cloudex.kenzo.fr/survie"), guide, { waitUntil() {} })).text();
   verifie("installation guidée, sur son domaine : liens sur ce nom, appli de la même installation",
     domaine.includes('href="https://cloudex.kenzo.fr/"') && !domaine.includes("workers.dev") && domaine.includes('+ "@cloudex-7f3k2p"') && (await lire("/survie", guide)).t.includes('href="https://cloudex-web.cloudex-7f3k2p.workers.dev/"'));
@@ -425,7 +409,6 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
   const inconnu = await chez("/");
   verifie("installation faite avec les scripts : l'accueil ne montre aucun serveur à un inconnu, et pas de liste publique", inconnu.t.includes("<body data-prive>") && inconnu.t.includes('href="/telecharger"') && !/"id":"(survie|pal|foret)"/.test(inconnu.t) && (await chez("/api/serveurs")).statut === 404, inconnu.t.slice(-300));
   verifie("installation faite avec les scripts : le lien vers l'appli ne change pas", (await chez("/survie")).t.includes('encodeURIComponent(ID) + ""'));
-  // La fenêtre Cloudex qui a déjà les gros styles et scripts ne les reçoit plus : recollée, la page est celle d'une première visite.
   const servi = (chemin, noms, plus) => Autre.fetch(new Request("https://cloudex.exemple.fr" + chemin, { headers: { cookie: "a=1; cloudex-m=" + noms, ...plus } }), faite, { waitUntil() {} });
   const net = (h) => h.replace(/<script>(\(\(\) => \{\s*let rate|window\.chrome && window\.chrome\.webview && addEventListener)[^]*?<\/script>/g, "").replace(/ data-m="\w+"/g, "").replace(/"maintenant":\d+/, "");
   let tous = "";
@@ -447,7 +430,7 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
   verifie("morceau d'une autre version : refusé, et ce refus n'est jamais gardé", perime.status === 404 && perime.headers.get("Cache-Control") === "no-store", perime.status);
   delete envJeu.CLE_SITE;
 }
-// ---------- l'adresse d'une page porte le nom du serveur ; un lien déjà envoyé marche toujours ----------
+// Un lien déjà envoyé marche toujours.
 {
   const page = async (adresse) => { const m = /name="cloudex-serveur" content="([^"]*)"(?: data-adresse="([^"]*)")?/.exec((await SitePages.fetch(new Request("https://cloudex.exemple.fr/" + adresse), envSite, { waitUntil() {} }).then((r) => r.text()))) || []; return m[1] + " " + m[2]; };
   const admin = (corps) => jeuAppel("/admin/serveur", { methode: "POST", entetes: { "x-admin": "admin-test" }, corps });

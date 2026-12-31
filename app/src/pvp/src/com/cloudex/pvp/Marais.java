@@ -8,8 +8,6 @@ import com.cloudex.pvp.Chantier.B;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 
-// Deathrun, après le temple : le marais. Des nénuphars au ras de l'eau, un village sur pilotis, un arbre géant
-// qu'on escalade, une gorge et ses chutes, une plage, puis l'autel du serpent.
 final class Marais extends Acte {
     static final int MER = 60;
     static final B TRONC = de(Material.LOG, 3), FEUILLE = de(Material.LEAVES, 3 | 4), PEAU = argile(13), OEIL = de(Material.GLOWSTONE), VERT = argile(5), BOIS = de(Material.JUNGLE_FENCE);
@@ -19,7 +17,6 @@ final class Marais extends Acte {
 
     static final int[][] NENUPHARS = { { 0, 8 }, { 2, 12 }, { 0, 16 }, { -2, 20 }, { -1, 25 }, { 2, 29 }, { 1, 33 }, { -1, 37 }, { 0, 42 } };
     static final int TOURS = 24;
-    // Les branches en colimaçon autour du grand arbre.
     static int[] branche(int k) { double a = Math.toRadians(45 + k * 28.125); return new int[] { (int) Math.round(Math.cos(a) * 7.4), k * 21 / TOURS, (int) Math.round(Math.sin(a) * 7.4) }; }
 
     static final int[][] CIMES_A = { { -1, 11, 0, 12, 0 }, { -2, 26, -1, 27, 0 }, { 0, 36, 1, 37, 0 } }, CIMES_B = { { 1, 14, 2, 15, 45 }, { 0, 22, 1, 23, 45 }, { -1, 33, 0, 34, 45 } }, CIMES_FIXES = { { 0, 8 }, { 1, 18 }, { -2, 30 }, { 1, 41 } };
@@ -32,7 +29,6 @@ final class Marais extends Acte {
             for (int k = 0; k <= 12; k++) l.add(new int[] { n % 2 == 0 ? k - 6 : 6 - k, v });
             if (n < 4) for (int k = 1; k < 5; k++) l.add(new int[] { n % 2 == 0 ? 6 : -6, v + k });
         }
-        // Il rentre sous terre et ressort au début.
         for (int v = 43; v >= 23; v--) l.add(new int[] { 8, v });
         for (int u = 7; u > -7; u--) l.add(new int[] { u, 21 });
         return l.toArray(new int[0][]);
@@ -131,7 +127,6 @@ final class Marais extends Acte {
             sol(c, r, PLAT, 4, 6, 41, 0, true);
             for (int v = 6; v <= 41; v++) for (int q = -5; q <= 5; q += 10) if ((v - 6) % 6 == 3) for (int e = -2; b.y + e > MER - 4; e--) b.bloc(q, e, v, TRONC);
             for (int n = 0; n < 7; n++) for (int k = 0; k < 3; k++) { int u = -4 + k * 3, v = 8 + n * 5 - n / 6; b.boite(u, 0, v, u + 2, 0, v + 3, (n + k) % 2 == 0 ? JUNGLE : ACACIA).boite(u, -1, v, u + 2, -1, v + 3, AIR); }
-            // Des maisons des deux côtés.
             for (int n = 0; n < 3; n++) for (int q = -1; q <= 1; q += 2) hutte(c, r.wx(q * 12, 11 + n * 12), r.y, r.wz(q * 12, 11 + n * 12), 3 + (n + q + 1) % 2);
         });
     }
@@ -171,7 +166,6 @@ final class Marais extends Acte {
                 double d = Math.hypot(q[0], q[2]);
                 for (double e = 4; e < d; e += .7) b.bloc((int) Math.round(q[0] / d * e), q[1] - 1, (int) Math.round(q[2] / d * e), TRONC);
             }
-            // La couronne, au-dessus de la place.
             for (int k = 0; k < 5; k++) { double a = k * Math.PI * .4 + .6; int x = (int) Math.round(Math.cos(a) * 5), z = (int) Math.round(Math.sin(a) * 5); for (int y = 88; y < 98; y++) c.bloc(dx + x * (90 + y - 88) / 90, y, z, TRONC); c.boule(dx + x * 2, 99, z * 2, 7, 3.6, 7, FEUILLE, .25); }
             c.boule(dx, 102, 0, 9, 4, 9, FEUILLE, .2);
             portail(r(4, 87, 0, 2).sur(c), PILOTIS, 1, 3);
@@ -185,7 +179,6 @@ final class Marais extends Acte {
             pierres(i, CIMES_A, 0, 90, 70, t, laine(5), laine(0)); pierres(i, CIMES_B, 0, 90, 70, t, laine(4), laine(0));
             if (t % 45 == 0) i.son(0, 1, 22, Sound.NOTE_PIANO, 1.5f, t == 0 ? 1 : 1.4f);
         });
-        // Un toucan coupe la route au milieu.
         p.piege("Un toucan", r, 64, 1, (i, t) -> coucou(i, -7, 2, 0, 18, tour(t, 10, 64), CHARBON, argile(1), LUEUR));
         decor(c -> {
             Bati b = r.sur(c);
@@ -275,7 +268,6 @@ final class Marais extends Acte {
 
     private static boolean lit(int u, int v) { for (int[] q : SERPENT) if (q[0] == u && q[1] == v) return true; return false; }
 
-    // Hors de l'autel, il est sous terre.
     private static void serpentVisible(Image i, int k) {
         for (int n = 0; n < 26; n++) {
             int[] q = SERPENT[Math.floorMod(k - n, SERPENT.length)];
@@ -306,7 +298,6 @@ final class Marais extends Acte {
         });
     }
 
-    // Un marais entre des berges boisées.
     private void terrain(Chantier c) {
         ile(c, dx, 88, (x, z, m) -> {
             int bas = MER - 8 - (int) ((1 - m) * 22 * (.6 + c.bruit(x * .07, z * .07) * .8));
@@ -318,7 +309,6 @@ final class Marais extends Acte {
             for (int y = MER - 2; y <= MER; y++) if (c.vide(x + dx, y, z)) c.bloc(x + dx, y, z, EAU);
             if (c.id(x + dx, MER, z) == EAU.id() && c.alea(x, z + 9) < .04 && z > -42) c.bloc(x + dx, MER + 1, z, Material.WATER_LILY);
         }
-        // La jungle des berges.
         for (int k = 0; k < 70; k++) {
             double a = k * 2.39996, q = 72 + k % 5 * 3; int x = (int) Math.round(Math.cos(a) * q * 1.08), z = (int) Math.round(Math.sin(a) * q * 1.08);
             for (int y = MER + 12; y >= MER; y--) if (c.id(x + dx, y, z) == HERBE.id()) { c.chene(x + dx, y + 1, z, 6 + k % 6, Material.LOG, 3, Material.LEAVES, 3); break; }

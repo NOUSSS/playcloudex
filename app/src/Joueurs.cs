@@ -1,5 +1,3 @@
-// Val : lecture de nombres et de listes ; FichesJoueurs : lecture d'un fichier du cloud.
-
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -9,7 +7,6 @@ using System.Text.RegularExpressions;
 
 namespace Cloudex
 {
-    // Petites lectures communes au NBT et au JSON (nombres de tous types, listes).
     static class Val
     {
         public static double Reel(object v, double defaut = 0)
@@ -46,10 +43,8 @@ namespace Cloudex
 
     static class FichesJoueurs
     {
-        const long TailleMax = 64 << 20;   // réglages, personnages, listes : jamais un tronçon du monde
+        const long TailleMax = 64 << 20;
 
-        // Un fichier d'une génération du cloud (null : absent), gardé dans « cache » d'après son
-        // sha256 ; « utilises » note ceux qui servent encore.
         public static Func<string, byte[]> LecteurCloud(Manifeste m, Arbre arbre, string cache, HashSet<string> utilises)
         {
             return rel =>
@@ -58,7 +53,6 @@ namespace Cloudex
                 if (!m.Fichiers.TryGetValue(rel, out f) || f.H == null || !Regex.IsMatch(f.H, "^[0-9a-f]{64}$")) return null;
                 if (f.T > TailleMax) throw new InvalidDataException("un fichier du cloud est trop gros : " + rel);
                 utilises.Add(f.H);
-                // Même fichier sur ce PC (monde déjà synchronisé) : pas besoin de le télécharger.
                 try
                 {
                     if (arbre != null && arbre.Inclus(rel) && arbre.Empreinte(rel) == f.H)
@@ -71,7 +65,6 @@ namespace Cloudex
             };
         }
 
-        // Fichiers du cloud qui ne servent plus : on fait le ménage.
         public static void Menage(string cache, HashSet<string> utilises)
         {
             if (!Directory.Exists(cache)) return;

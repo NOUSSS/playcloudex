@@ -9,16 +9,13 @@
 <meta name="theme-color" content="#1d1b19">
 <!-- {{COMMUN}} -->
 <style>
-  /* Utilitaire : aide de jeu, la même pour tout le monde. Enchantements dans un inventaire du jeu et
-     infobulle de Minecraft.
-     Aussi dans l'appli (?appli), sans le lien vers le site. Direction : site/DESIGN.md. */
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; scrollbar-color: var(--bord) var(--puits); }
   body { margin: 0; background: var(--puits); color: var(--texte); font-family: var(--police); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; overflow-x: clip; }
   h1, h2, p, ul { margin: 0; padding: 0; }
   li { list-style: none; }
   img { image-rendering: pixelated; }
-  .dans-appli body { background: var(--mur); }   /* le mur de l'appli */
+  .dans-appli body { background: var(--mur); }
   .dans-appli .marque { display: none; }
 
   .haut { position: sticky; top: 0; z-index: 5; background: inherit; border-bottom: 2px solid var(--filet); }
@@ -36,12 +33,11 @@
   .obj { position: relative; display: inline-grid; flex: none; width: 32px; height: 32px; }
   .obj img { width: 100%; height: 100%; }
   .obj.petit { width: 16px; height: 16px; }
-  /* Reflet violet des objets enchantés, masqué par la forme de l'objet (mcasset permet l'autre origine). */
+  /* Masque pris d'une autre origine : mcasset le permet. */
   .obj.ench::after { content: ""; position: absolute; inset: 0; -webkit-mask: var(--m) center / 100% 100% no-repeat; mask: var(--m) center / 100% 100% no-repeat;
     background: linear-gradient(115deg, transparent 30%, rgba(190, 110, 255, .75) 45%, transparent 60%) 0 0 / 300% 100%; mix-blend-mode: screen; animation: reflet 3.2s linear infinite; }
   @keyframes reflet { from { background-position: 100% 0; } to { background-position: -50% 0; } }
 
-  /* Enchantements : l'inventaire du jeu, puis l'infobulle de l'objet choisi. */
   .ench-vue { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
   .inv { display: flex; flex-direction: column; gap: 12px; padding: 10px 12px 12px; background: #c6c6c6; border-radius: 3px; box-shadow: inset 2px 2px 0 #fff, inset -2px -2px 0 #555, 0 0 0 2px #000; }
   .inv h2 { font: 400 14px/18px var(--pixel); color: #404040; margin-bottom: 4px; }
@@ -54,12 +50,11 @@
   .bulle .titre { color: #55ffff; font: 17px/1.4 var(--pixel); margin-bottom: 2px; }
   .bulle i { font-style: normal; color: #6b6b6b; margin: 0 6px; }
   .bulle .opt { color: #777; }
-  /* Dessinée comme en jeu (dessinerBulleMc) : le texte HTML reste pour les lecteurs d'écran. */
+  /* Le texte HTML reste sous le dessin, pour les lecteurs d'écran. */
   .bulle.dessinee { padding: 0; background: none; border: 0; box-shadow: none; }
   .bulle.dessinee > :not(canvas) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .bulle-mc { display: block; max-width: 100%; height: auto; image-rendering: pixelated; }   /* téléphone : rétrécie plutôt que de déborder */
+  .bulle-mc { display: block; max-width: 100%; height: auto; image-rendering: pixelated; }
 
-  /* Minerais : la meilleure couche (repère orange) dans la plage où le minerai apparaît. */
   .echelle, .minerai { display: grid; grid-template-columns: 32px 170px 72px minmax(0, 1fr); gap: 12px; align-items: center; }
   .echelle { padding-bottom: 4px; }
   .echelle div { grid-column: 4; position: relative; height: 16px; }
@@ -73,7 +68,6 @@
   .barre i { position: absolute; top: -4px; width: 4px; height: 16px; margin-left: -2px; background: var(--cle); }
   .barre.nether { background: #3a1d1b; } .barre.nether span { background: #7a3a33; }
 
-  /* Potions */
   .base { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; font-weight: 600; }
   .base em { font-style: normal; color: var(--texte-3); }
   .potions { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: 0 28px; }
@@ -87,7 +81,6 @@
   .legende { margin-top: 16px; display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; color: var(--texte-2); font-size: 13px; font-weight: 500; }
   .legende span { display: inline-flex; align-items: center; gap: 6px; }
 
-  /* Nether : coordonnées ÷ 8 dans un sens, × 8 dans l'autre. */
   .nether-vue { max-width: 440px; display: flex; flex-direction: column; gap: 10px; }
   .coord { display: grid; grid-template-columns: 112px minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: center; padding: 12px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 4px; }
   .dim { display: flex; align-items: center; gap: 8px; font-weight: 600; }
@@ -96,7 +89,6 @@
   .coord input:focus { outline: none; border-color: var(--cle); }
   .fleches { display: grid; place-items: center; color: var(--texte-3); } .fleches svg { width: 22px; height: 22px; }
 
-  /* En-tête : jeu (site seulement) et version de Minecraft. */
   .jeux { display: flex; gap: 4px; }
   .jeux a { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 4px; }
   .jeux a[aria-current] { background: var(--survol); }
@@ -106,7 +98,6 @@
   .version select { height: 32px; padding: 0 8px; background: var(--puits); color: var(--texte); border: 2px solid var(--bord); border-radius: 4px; font: 600 14px/20px var(--police); }
   .version b { color: var(--texte); }
 
-  /* Nourriture : classée par ce qui rassasie le plus longtemps. */
   .bouffe { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(400px, 100%), 1fr)); gap: 8px; }
   .plat { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 12px; background: var(--tableau); border-radius: 6px; }
   .plat b { font-weight: 600; } .plat small { display: block; color: var(--texte-3); font-size: 12px; font-weight: 500; }
@@ -116,7 +107,6 @@
   .tient span { flex: 1; height: 6px; background: var(--ruban); border-radius: 2px; position: relative; }
   .tient span i { position: absolute; inset: 0 auto 0 0; background: #e0a526; border-radius: 2px; }
 
-  /* Palworld : pals (liste et fiche), élevage, recettes. Fiche à droite sur ordinateur, à la place de la liste sur téléphone. */
   .vide { color: var(--texte-2); }
   .pw-outils { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 16px; }
   .pw-outils input, .pw-choix input { height: 40px; padding: 0 12px; background: var(--puits); border: 2px solid var(--bord); border-radius: 6px; color: var(--texte); font: 500 15px/20px var(--police); }
@@ -179,22 +169,17 @@
   .pw-couples { display: flex; flex-direction: column; gap: 6px; max-height: 520px; overflow: auto; }
   .pw-couples li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .pw-couples .pw-plus { line-height: 20px; }
-  /* Choix d'un pal : liste de suggestions sous le champ, par-dessus la page (rien ne bouge). */
   .pw-auto { position: relative; } .pw-auto input { width: 100%; }
   .pw-suggestions { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; right: 0; max-height: 320px; overflow: auto; padding: 4px; background: var(--puits); border: 2px solid var(--bord); border-radius: 8px; box-shadow: 0 12px 28px rgba(0, 0, 0, .45); }
   .pw-suggestions li { display: flex; align-items: center; gap: 10px; padding: 4px 8px 4px 4px; border-radius: 6px; color: var(--texte); font: 600 14px/18px var(--police); cursor: pointer; }
   .pw-suggestions li:hover, .pw-suggestions li[aria-selected="true"] { background: var(--survol); }
   .pw-suggestions img { width: 32px; height: 32px; border-radius: 50%; background: var(--tableau); }
   .pw-suggestions small { margin-left: auto; color: var(--texte-3); font-size: 12px; font-weight: 500; }
-  /* Schéma de fabrication : arbre de gauche à droite, traits de 2 px. */
   .pw-schema { margin: 4px 0 8px; padding: 12px; background: var(--puits); border-radius: 8px; overflow-x: auto; }
-  /* Recette choisie, sur ordinateur : toute la largeur, infos à gauche, schéma de haut en bas à droite
-     (les feuilles s'étalent en largeur, où il y a la place), réduit par ajusterSchema s'il déborde. */
   @media (min-width: 901px) {
     .pw-corps-recettes.ouverte { grid-template-columns: minmax(0, 1fr); } .pw-corps-recettes .pw-fiche { min-width: 0; } .pw-corps-recettes.ouverte > :first-child { display: none; }
     .pw-corps-recettes .pw-fiche { position: static; max-height: none; overflow: visible; }
     .pw-corps-recettes.ouverte .pw-retour { display: inline-flex; }
-    /* En haut l'objet et sa recette côte à côte, puis le schéma sur toute la largeur, puis le total. */
     .pw-recette-haut { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 32px; align-items: start; }
     .pw-recette-haut h3:first-child { margin-top: 4px; }
     .pw-recette .pw-schema { margin: 16px 0 0; padding: 20px 12px; overflow: hidden; display: flex; justify-content: center; }
@@ -211,7 +196,6 @@
     .pw-schema .pw-arbre { --n: 48px; }
   }
   .pw-arbre, .pw-arbre ul { list-style: none; margin: 0; padding: 0; }
-  /* Chaque objet en haut de ses matériaux : les traits partent à mi-hauteur d'une case (21 px). */
   .pw-arbre { --n: 44px; --m: calc(var(--n) / 2 - 1px); }
   .pw-arbre li { position: relative; display: flex; align-items: flex-start; }
   .pw-arbre ul { position: relative; display: flex; flex-direction: column; gap: 6px; padding-left: 24px; }
@@ -225,7 +209,6 @@
   .pw-noeud b { position: absolute; right: -6px; bottom: -6px; min-width: 20px; padding: 0 4px; background: var(--puits); border: 2px solid var(--filet); border-radius: 6px; color: var(--texte); font: 800 11px/14px var(--dymo); text-align: center; }
   .pw-arbre > li > .pw-noeud { border-color: var(--cle); }
   .pw-desc { margin-top: 12px !important; }
-  /* Niveau de technologie : badge dans le coin de l'image. */
   .pw-image-niv { position: relative; flex: none; display: block; }
   .pw-image-niv b { position: absolute; left: 4px; bottom: 4px; padding: 1px 6px; background: var(--cle); border-radius: 4px; color: var(--encre); font: 800 12px/16px var(--dymo); }
   .pw-fab-meta { padding-top: 14px; color: var(--texte-2); font-size: 14px; font-weight: 500; }
@@ -253,7 +236,6 @@
   .pw-survol ul { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; }
   .pw-survol li { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; } .pw-survol li i { margin-left: auto; padding-left: 8px; font: 800 13px var(--dymo); font-style: normal; }
   .pw-survol .pw-obj, .pw-survol .pw-sans { width: 24px; height: 24px; }
-  /* Carte de Palpagos */
   .pw-carte-outils { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
   .pw-carte-pal { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; } .pw-carte-pal .pw-choix { flex: 0 1 320px; }
   .pw-jour { display: flex; gap: 4px; }
@@ -272,7 +254,6 @@
   .pw-repere img { width: 20px; height: 20px; object-fit: contain; }
   .pw-repere.alpha, .pw-repere.marchand { width: 32px; height: 32px; margin: -16px 0 0 -16px; border-color: #d4a72c; } .pw-repere.alpha img, .pw-repere.marchand img { width: 28px; height: 28px; border-radius: 50%; }
   .pw-repere.vise { border-color: var(--cle); box-shadow: 0 0 0 3px rgba(240, 104, 42, .45); }
-  /* Ressources (des centaines de points) : petites, sans pastille. */
   .pw-repere.minerai, .pw-repere.charbon, .pw-repere.soufre, .pw-repere.quartz, .pw-repere.chromite, .pw-repere.hexoquartz, .pw-repere.statue { width: 16px; height: 16px; margin: -8px 0 0 -8px; background: none; border-width: 0; } .pw-repere.minerai img, .pw-repere.charbon img, .pw-repere.soufre img, .pw-repere.quartz img, .pw-repere.chromite img, .pw-repere.hexoquartz img, .pw-repere.statue img { width: 16px; height: 16px; filter: drop-shadow(0 1px 1px #000); }
   .pw-zoom { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 4px; }
   .pw-zoom button { width: 36px; height: 36px; display: grid; place-items: center; background: var(--puits); border: 2px solid var(--filet); border-radius: 6px; color: var(--texte); cursor: pointer; }
@@ -289,7 +270,6 @@
     .pw-carte img.ic { width: 52px; height: 52px; }
     .pw-monde { height: min(70vh, 560px); }
     .pw-schema { padding: 10px 6px; } .pw-arbre { --n: 40px; }
-    /* Téléphone : repères en icônes seules (le nom reste dans la bulle et pour les lecteurs d'écran). */
     .pw-couches button { width: 40px; height: 40px; padding: 0; justify-content: center; } .pw-couches button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   }
 
@@ -337,8 +317,6 @@
   .rangees .mc canvas { width: auto !important; height: 20px; }
   .rg-texte { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .rg-texte small { color: var(--texte-3); font-size: 12px; line-height: 16px; font-weight: 500; }
   .bulle-enc { position: fixed; z-index: 40; pointer-events: none; } .bulle-enc canvas { display: block; image-rendering: pixelated; }
-  /* Enclume par objectif : à gauche l'objet et ce qu'on veut, au centre l'écran du jeu (texture à l'échelle --s,
-     cases aux coordonnées du jeu), à droite ce qu'il faut trouver et les fusions. */
   .enc-gauche { flex: 0 1 312px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
   .enc-objets .cases { grid-template-columns: repeat(6, 44px); } .enc-objets .case { width: 44px; height: 44px; }
   .enc-voulu-tete { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; }
@@ -356,7 +334,6 @@
   .enc-manque li { display: flex; align-items: center; gap: 12px; } .enc-manque li > span:last-child { display: flex; flex-direction: column; min-width: 0; }
   .enc-manque .ec { position: relative; flex: none; padding: 2px; box-sizing: content-box; background: #8b8b8b; box-shadow: inset 2px 2px 0 #373737, inset -2px -2px 0 #fff; }
   .enc-manque b { font-weight: 700; } .enc-manque small { color: var(--texte-3); font-size: 13px; line-height: 18px; font-weight: 500; }
-  /* Une pièce à trouver (pas dans l'inventaire) : cadre en pointillés. */
   .ec.trouver { outline: calc(var(--s) * 1px) dashed #ffff55; outline-offset: calc(var(--s) * -1px); }
   .enc-verdict { display: flex; flex-direction: column; gap: 4px; margin-bottom: 20px; } .enc-verdict b { font: 800 22px/28px var(--dymo); font-stretch: 110%; color: var(--texte); }
   .enc-verdict span { color: var(--texte-2); font-weight: 500; } .enc-verdict.non b { color: #ff6060; } .enc-verdict + .enc-conseils { margin: -8px 0 20px; }
@@ -364,14 +341,11 @@
   .enc-cote-droit .rg { flex-wrap: wrap; } .enc-cote-droit .rg-texte { flex-basis: 100%; padding-left: 36px; }
   @media (max-width: 1100px) { .enc-gauche { flex-basis: 100%; } .enc-voulu { max-width: 560px; } .enc-objets .cases { grid-template-columns: repeat(9, 44px); } }
   @media (max-width: 600px) { .enc-centre { --s: var(--s-ecran, 2); order: 3; } .enc-cote-droit { --s: var(--s-rangee, 2); order: 2; } .enc-objets .cases { grid-template-columns: repeat(6, 44px); } }
-  /* Tous les enchantements et leur niveau maximal. */
   .tous { margin-top: 32px; } .tous h2 { font: 800 17px/22px var(--dymo); font-stretch: 110%; margin-bottom: 8px; }
   .tous ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 0 28px; }
   .tous li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 2px solid var(--filet); font-weight: 600; }
   .tous li b { min-width: 32px; padding: 1px 6px; background: var(--ruban); border-radius: 4px; text-align: center; font: 800 14px/20px var(--dymo); }
 
-  /* Recherche (Minecraft) : champ avec suggestions, recette dans l'écran du jeu (texture recadrée à --hh px
-     de haut, cases aux coordonnées du jeu), comment l'obtenir à côté. */
   .mc-champ { max-width: 560px; margin-bottom: 20px; }
   .mc-champ input { width: 100%; height: 44px; padding: 0 12px 0 40px; background: var(--puits); border: 2px solid var(--bord); border-radius: 6px; color: var(--texte); font: 500 16px/20px var(--police); }
   .mc-champ input:focus { outline: none; border-color: var(--cle); }
@@ -383,7 +357,6 @@
   .mc-titre h2 { font: 800 24px/30px var(--dymo); font-stretch: 110%; }
   .mc-fiche h3, .mc-vide h3 { margin: 16px 0 8px; font-size: 13px; font-weight: 700; color: var(--texte-3); text-transform: uppercase; letter-spacing: .04em; }
   .mc-colonnes { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 40px; align-items: start; }
-  /* Sur ordinateur, l'écran reste à gauche même quand la fiche commence par « Comment l'obtenir ». */
   @media (min-width: 1101px) { .mc-colonnes > :first-child:has(.mc-obtenir):has(+ div) { grid-column: 2; grid-row: 1; } .mc-colonnes > :first-child:has(.mc-obtenir) + div { grid-column: 1; grid-row: 1; } }
   .mc-ecran { height: calc(var(--hh) * var(--s) * 1px); background: var(--fond) 0 0 / calc(256px * var(--s)) auto no-repeat; }
   .mc-ecran::after { content: ""; position: absolute; left: calc(var(--s) * 1px); right: calc(var(--s) * 1px); bottom: 0; height: calc(var(--s) * 3px); background: linear-gradient(#c6c6c6 33.3%, #555 33.3% 66.6%, #000 66.6%); }
@@ -445,16 +418,13 @@
 <main id="vue"></main>
 <script>
 {
-  // Données du jeu en version 26.3 (Java), noms français du jeu (lang/fr_fr.json). Icônes : textures
-  // du jeu chez assets.mcasset.cloud, comme sur la page d'un serveur.
   const TEX = "https://assets.mcasset.cloud/26.3/assets/minecraft/textures/";
   const tex = (t) => TEX + (!/^[a-z0-9_:.\/-]+$/.test(t) ? "item/barrier" : t.includes("/") ? t : "item/" + t) + ".png";
   const ROMAINS = ["", "I", "II", "III", "IV", "V"];
   const h = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const icone = (t, ench, cls) => `<span class="obj${ench ? " ench" : ""}${cls ? " " + cls : ""}" style="--m:url('${tex(t)}')"><img src="${tex(t)}" alt="" loading="lazy"></span>`;
 
-  // Lus dans les fichiers du jeu 26.3 (data/minecraft/enchantment) : nom, niveau maximal, coût à l'enclume
-  // (anvil_cost : multiplicateur quand il vient d'un objet ; d'un livre, la moitié, au moins 1).
+  // Relevés des fichiers du jeu (data/minecraft/enchantment) ; anvil_cost : depuis un livre, la moitié, au moins 1.
   const E = {
     protection: ["Protection", 4, 1], fire_protection: ["Protection contre le feu", 4, 2],
     blast_protection: ["Protection contre les explosions", 4, 4],
@@ -475,12 +445,10 @@
     vanishing_curse: ["Malédiction de disparition", 1, 8]
   };
   const MALEDICTIONS = ["binding_curse", "vanishing_curse"];
-  // Enchantements qui ne vont pas ensemble (exclusive_set du jeu), deux à deux dans un même groupe.
   const INCOMPATIBLES = [["sharpness", "smite", "bane_of_arthropods", "impaling", "density", "breach"],
     ["protection", "fire_protection", "blast_protection", "projectile_protection"], ["depth_strider", "frost_walker"],
     ["fortune", "silk_touch"], ["infinity", "mending"], ["multishot", "piercing"], ["riptide", "loyalty"], ["riptide", "channeling"]];
   const vontEnsemble = (a, b) => a === b || !INCOMPATIBLES.some((g) => g.includes(a) && g.includes(b));
-  // Ce que l'enclume accepte sur chaque objet (supported_items du jeu).
   const SUR = {
     casque: "protection fire_protection blast_protection projectile_protection respiration aqua_affinity thorns unbreaking mending binding_curse vanishing_curse",
     plastron: "protection fire_protection blast_protection projectile_protection thorns unbreaking mending binding_curse vanishing_curse",
@@ -502,8 +470,7 @@
   };
   const nomE = (id) => E[id][0] + (E[id][1] > 1 ? " " + ROMAINS[E[id][1]] : "");
 
-  // Par objet : un enchantement par ligne ; un tableau = un choix entre enchantements incompatibles ;
-  // « ? » devant : facultatif. La note dit ce qu'on ne devine pas, en une phrase.
+  // Un tableau = un choix entre enchantements incompatibles ; « ? » devant : facultatif.
   const OBJETS = [
     { g: "Armure", id: "casque", nom: "Casque", t: "netherite_helmet", l: ["protection", "unbreaking", "mending", "respiration", "aqua_affinity"] },
     { g: "Armure", id: "plastron", nom: "Plastron", t: "netherite_chestplate", l: ["protection", "unbreaking", "mending", "?thorns"], note: "Épines abîme l’armure. Garde-le pour le PvP." },
@@ -525,7 +492,7 @@
   ];
   const GROUPES = ["Armure", "Armes", "Outils"];
 
-  // Minerais : meilleure couche (y), plage où il apparaît (de, a) ; débris antiques sur l'échelle du Nether (0 à 128).
+  // Meilleure couche (y), plage (de, a) ; débris antiques sur l'échelle du Nether (0 à 128).
   const MINERAIS = [
     { nom: "Diamant", t: "block/deepslate_diamond_ore", y: -59, de: -64, a: 16 },
     { nom: "Redstone", t: "block/deepslate_redstone_ore", y: -59, de: -64, a: 15 },
@@ -538,7 +505,7 @@
     { nom: "Débris antiques", t: "block/ancient_debris_side", y: 15, de: 8, a: 119, nether: true },
   ];
 
-  // Potions : ingrédient versé dans une potion étrange ; l : se prolonge (redstone), f : se renforce (poudre lumineuse).
+  // l : se prolonge (redstone) ; f : se renforce (poudre lumineuse).
   const POTIONS = [
     { nom: "Vision nocturne", ing: "golden_carrot", ingNom: "Carotte dorée", c: "#c2ff66", l: 1 },
     { nom: "Invisibilité", ing: "fermented_spider_eye", ingNom: "Œil d’araignée fermenté", sur: "vision nocturne", c: "#f6f6f6", l: 1 },
@@ -564,7 +531,6 @@
   // Depuis quelle version de Minecraft un objet, un enchantement ou une potion existe (absent : toujours).
   const DEPUIS = { masse: "1.21", lance: "1.21.11", density: "1.21", breach: "1.21", wind_burst: "1.21", lunge: "1.21.11",
     swift_sneak: "1.19", Souffle: "1.21", Tissage: "1.21", "Viscosité": "1.21", Infestation: "1.21", boussole: "1.19", vent: "1.21", sac: "1.21.2" };
-  // Versions proposées (le menu). ?version= en impose une (l'appli ne connaît pas encore celle du serveur).
   const VERSIONS = ["26.3", "26.2", "26.1", "1.21.11", "1.21.4", "1.20.6"];
   const comparer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
   const params = new URLSearchParams(location.search);
@@ -572,7 +538,6 @@
   const memoire = { lire: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, ecrire: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
   let version = versionImposee || memoire.lire("cloudex-utilitaire-version") || VERSIONS[0];
   const existe = (cle) => !DEPUIS[cle] || comparer(version, DEPUIS[cle]) >= 0;
-  // Enchantements d'un objet dans cette version : un choix réduit à un seul devient une ligne simple.
   const lignesDe = (o) => o.l.map((x) => Array.isArray(x) ? (x = x.filter(existe), x.length > 1 ? x : x[0]) : x).filter((x) => x && (Array.isArray(x) || existe(x.replace("?", ""))));
 
   // Nourriture : faim rendue (en demi-cuisses) et rassasiement (combien de temps elle tient).
@@ -606,11 +571,7 @@
   let objet = "epee";
   const vue = document.getElementById("vue");
 
-  // ---------- infobulle de Minecraft, dessinée comme en jeu ----------
-  // Police bitmap du jeu (font/include/default.json : largeur de chaque lettre lue dans l'image, une colonne
-  // d'écart, ombre d'un pixel au quart de la couleur), fond et cadre des sprites tooltip, en pixels du jeu
-  // sur un canvas agrandi sans lissage. Police pas lue : le texte HTML reste. Copie dans site/utilitaire.html
-  // et site/serveur.html : les garder pareilles.
+  // Copie dans site/utilitaire.html et site/serveur.html : les garder pareilles.
   const POLICE_MC = "https://assets.mcasset.cloud/26.3/assets/minecraft/";
   let promessePoliceMc = null, glyphesMc = null;
   function chargerPoliceMcBulle() {
@@ -640,12 +601,10 @@
     }).catch(() => { promessePoliceMc = null; return null; });
     return promessePoliceMc;
   }
-  // lignes : [[texte, couleur], …] par ligne. Renvoie le canvas de la bulle, en pixels du jeu.
   function dessinerBulleMc(glyphes, lignes) {
     const largeur = (t) => [...t].reduce((s, car) => s + (glyphes.get(car) || glyphes.get("?")).avance, 0);
     const w = Math.max(...lignes.map((l) => l.reduce((s, [t]) => s + largeur(t), 0)));
     const h = lignes.length > 1 ? lignes.length * 10 : 8;
-    // Marge du texte plus large que dans le jeu (4 px).
     const M = 7;
     const W = w + 2 * M, H = h + 2 * M;
     const c = document.createElement("canvas");
@@ -658,7 +617,6 @@
     g.fillStyle = teinte(1); g.fillRect(2, 1, W - 4, 1);
     g.fillStyle = teinte(H - 2); g.fillRect(2, H - 2, W - 4, 1);
     for (let y = 2; y < H - 2; y++) { g.fillStyle = teinte(y); g.fillRect(1, y, 1, 1); g.fillRect(W - 2, y, 1, 1); }
-    // Le texte, ligne par ligne : d'abord en blanc sur un calque, puis teinté (ombre, puis couleur).
     const calque = document.createElement("canvas");
     calque.width = W; calque.height = H + 4;
     const cg = calque.getContext("2d");
@@ -691,7 +649,6 @@
     });
     return c;
   }
-  // Remplace le texte HTML de la bulle par son dessin quand la police est là.
   function habillerBulleMc(bulle, lignes) {
     const poser = (glyphes) => {
       if (!glyphes || !bulle.isConnected) return;
@@ -702,11 +659,10 @@
       bulle.classList.add("dessinee");
       bulle.append(c);
     };
-    // Police déjà lue : tout de suite (pas d'éclair du texte HTML au survol).
     if (glyphesMc) poser(glyphesMc); else chargerPoliceMcBulle().then(poser);
   }
 
-  // L'infobulle d'un objet ; l'inventaire n'est dessiné qu'une fois (le reflet des objets ne repart pas à zéro).
+  // L'inventaire n'est dessiné qu'une fois : le reflet des objets ne repart pas à zéro.
   function bulle(id) {
     const o = OBJETS.find((x) => x.id === id);
     const lignes = lignesDe(o).map((x) => Array.isArray(x)
@@ -727,7 +683,6 @@
     info.innerHTML = bulle(id);
     habillerBulleMc(info.querySelector(".bulle"), lignesBulle(id));
   }
-  // Un inventaire du jeu (cases rangées par groupe) et l'infobulle de l'objet choisi.
   const iconeDe = (x, ench) => x.ic ? `<span class="obj"><img src="/api/icone?nom=${x.ic}" alt=""></span>` : icone(x.t || x.id, ench);
   function inventaire(liste, groupes, ench) {
     return `<div class="ench-vue">
@@ -741,7 +696,6 @@
     return `<div class="bouffe">${NOURRITURE.map((n) => `<div class="plat">${icone(n.id, n.ench)}<div><b>${h(n.nom)}</b>${n.note ? `<small>${h(n.note)}</small>` : ""}</div>${cuisses(n.f)}
       <div class="tient">Tient<span><i style="width:${(n.s / RASSASIEMENT_MAX) * 100}%"></i></span></div></div>`).join("")}</div>`;
   }
-  // Au survol (souris), l'infobulle montre l'objet pointé, comme en jeu ; en sortant, l'objet choisi revient.
   let montre = null;
   function montrer(id) {
     const info = document.getElementById("info");
@@ -781,21 +735,14 @@
     </div>`;
   }
 
-  // ---------- Enclume par objectif (règles de Java, celles du serveur : Bedrock passe aussi par lui) ----------
-  // On choisit l'objet et ce qu'on veut dessus ; le calcul part de l'inventaire du joueur, ajoute les livres
-  // qui manquent, et cherche l'ordre de fusion le moins cher sur tous les arbres.
-  // Une fusion gauche + droite coûte : pour chaque enchantement de droite qui va à gauche, son niveau obtenu
-  // × son coût ; 1 par enchantement qui ne va pas avec la gauche ; 2^passages − 1 de chaque côté. Deux mêmes
-  // niveaux donnent celui du dessus, jamais plus que le maximum. Au-delà de 39 : « Trop cher ! ». Un objet ne
-  // va jamais sur un livre.
+  // Règles de Java, celles du serveur (Bedrock aussi). Coût : niveau obtenu × coût par enchantement venu de droite,
+  // 1 par incompatible, 2^passages − 1 de chaque côté ; au-delà de 39 : « Trop cher ! » ; un objet ne va jamais sur un livre.
   const LIMITE = 39, PIECES_MAX = 10, PASSAGES_MAX = 6;
   const penalite = (w) => (1 << w) - 1;
   const encPossibles = (o) => SUR[o].split(" ").filter((id) => existe(id) && !MALEDICTIONS.includes(id));
-  // Tout ce qui peut aller sur l'objet, malédictions comprises (elles passent à l'enclume et se paient).
   const surObjet = (o) => SUR[o].split(" ").filter(existe);
-  // Le meilleur arbre de fusion qui donne « voulu » ; pieces[0] est l'objet de départ, toujours à gauche.
-  // Chaque groupe de pièces garde ses résultats possibles (enchantements, passages) au plus bas coût. Tout est essayé
-  // à chaque clic, sur un téléphone aussi : un enchantement est donc un rang dans « ids », un objet un tableau de niveaux.
+  // pieces[0], l'objet de départ, reste à gauche. Tout est essayé à chaque clic, sur téléphone aussi :
+  // un enchantement est donc un rang dans « ids », un objet un tableau de niveaux.
   function meilleurOrdre(type, pieces, voulu, limite) {
     const n = pieces.length, plein = (1 << n) - 1, objetDans = new Uint8Array(plein + 1), abimeDans = new Uint8Array(plein + 1), nb = new Uint8Array(plein + 1);
     for (let m = 1; m <= plein; m++) { const reste = m & (m - 1), p = pieces[31 - Math.clz32(m & -m)]; objetDans[m] = objetDans[reste] | (p.objet ? 1 : 0); abimeDans[m] = abimeDans[reste] | (p.abime ? 1 : 0); nb[m] = nb[reste] + 1; }
@@ -821,7 +768,6 @@
       for (let t = (m - 1) & m; t; t = (t - 1) & m) {
         const u = m ^ t;
         if (u & 1 || objetDans[u] && !objetDans[t] || !etats[t] || !etats[u]) continue;
-        // La gauche est un objet usé que la droite répare : 2 niveaux de plus.
         const livre = !objetDans[t], prixDe = objetDans[u] ? prixObjet : prixLivre, reparer = objetDans[u] && abimeDans[t] ? 2 : 0;
         for (const a of etats[t]) for (const b of etats[u]) {
           let pas = penalite(a.w) + penalite(b.w) + reparer, pris = false;
@@ -843,23 +789,17 @@
       }
       if (res.size) { etats[m] = [...res.values()]; if (m & 1) etats[m].forEach(garder); }
     }
-    // L'arbre gagnant, avec les noms : { m, ench: { id: niveau }, w: passages, cout, maxi } et, pour une fusion, g, d et pas.
     const arbre = (s) => ({ m: s.m, ench: Object.fromEntries(s.porte.map((i) => [ids[i], s.v[i]])), w: s.w, cout: s.cout, maxi: s.maxi,
       ...(s.g && { g: arbre(s.g), d: arbre(s.d), pas: s.pas, objet: !!objetDans[s.g.m] }) });
     return mieux && arbre(mieux);
   }
   const etapesDe = (s) => { const r = []; (function suivre(x) { if (!x.g) return; suivre(x.g); suivre(x.d); r.push(x); })(s); return r; };
-  // Une pile de l'inventaire en pièce pour le calcul.
-  // Les objets portés (armure, main secondaire) en font partie : « (sur toi) » après leur nom.
   const pieceDe = (p) => ({ k: (p.porte ? "equipement:" : "inventaire:") + p.slot, objet: p.id === "enchanted_book" ? null : p.id, t: TEXTURE_MC[p.id] || p.id,
     nom: nomPile(p) + (p.porte ? " (sur toi)" : ""), ench: Object.fromEntries(enchDe(p)), w: passagesDe(p.repare), abime: p.id !== "enchanted_book" && p.degats > 0 });
   const pilesEnc = (inv) => inv ? inv.inventaire.concat(Object.entries(inv.equipement || {}).filter(([, p]) => p && p.id).map(([slot, p]) => ({ ...p, slot, porte: true }))) : null;
-  // Le plan pour avoir « voulu ». base : la case de l'objet de départ (ou « neuf »), sinon le meilleur. Rend
-  // { depart, pieces, manque, fin (arbre, null si impossible sous la limite) }.
   function planObjectif(type, voulu, inventaire, base, limite) {
     const ids = Object.keys(voulu), ok = surObjet(type);
     const vaAvec = (ench) => Object.keys(ench).every((id) => ids.every((v) => vontEnsemble(id, v)));
-    // Rien sur l'objet qui ne soit pas voulu : sinon le calcul ajouterait un enchantement non demandé.
     const rienDeTrop = (ench) => Object.keys(ench).every((id) => voulu[id] || !ok.includes(id));
     const apporte = (ench) => ids.some((id) => ench[id]);
     const objets = (inventaire || []).filter((p) => typeDe(p.id) === type).map(pieceDe);
@@ -871,22 +811,17 @@
       : objets.filter((x) => vaAvec(x.ench)).sort((a, b) => score(b) - score(a)).slice(0, 3).concat(neuf);
     const essais = departs.map((d) => {
       const sacrifices = d.neuf ? [] : objets.filter((x) => x.k !== d.k && x.objet === d.objet && apporte(x.ench) && rienDeTrop(x.ench));
-      // Par enchantement voulu, les pièces qui servent : celle qui l’a déjà au niveau voulu (la moins
-      // passée à l’enclume), sinon les plus hauts niveaux en dessous (4 au plus, pour les fusionner).
       const toutes = livres.concat(sacrifices), garde = new Set();
       const reste = ids.filter((id) => (d.ench[id] || 0) < voulu[id]);
       for (const id of reste) {
         const avec = toutes.filter((x) => x.ench[id]).sort((a, b) => Math.min(b.ench[id], voulu[id]) - Math.min(a.ench[id], voulu[id]) || a.w - b.w);
         const pleins = avec.filter((x) => x.ench[id] >= voulu[id]);
-        // Avec celle qui en porte le plus d'autres voulus au niveau (un livre « Solidité III + Raccommodage »).
         const plusieurs = (x) => reste.filter((v) => x.ench[v] >= voulu[v]).length;
         if (pleins.length) { garde.add(pleins[0]); const p2 = pleins.filter((x) => plusieurs(x) > 1).sort((a, b) => plusieurs(b) - plusieurs(a) || a.w - b.w)[0]; if (p2) garde.add(p2); continue; }
-        // En dessous : les plus hauts niveaux, jusqu'à pouvoir atteindre le voulu (avec l'objet de départ).
         const pris = [];
         for (const x of avec.slice(0, 4)) { pris.push(x); if (niveauMax(id, [d, ...pris]) >= voulu[id]) break; }
         pris.forEach((x) => garde.add(x));
       }
-      // Les pièces les plus utiles d'abord : niveau le plus proche du voulu, le moins passées à l'enclume.
       const utilite = (x) => Math.max(0, ...reste.map((id) => x.ench[id] ? 4 - Math.min(3, voulu[id] - Math.min(x.ench[id], voulu[id])) : 0)) - x.w / 8;
       let pool = toutes.filter((x) => garde.has(x)).sort((a, b) => utilite(b) - utilite(a)), manque;
       for (;;) {
@@ -896,7 +831,6 @@
       }
       return { depart: d, pieces: [d, ...pool, ...manque], manque, nbManque: manque.length + (d.neuf ? 1 : 0) };
     });
-    // Le moins de choses à trouver d'abord, puis le moins cher : on ne calcule l'ordre que des départs qui peuvent gagner.
     essais.sort((a, b) => a.nbManque - b.nbManque);
     let mieux = null;
     for (const e of essais) {
@@ -906,7 +840,6 @@
     }
     return mieux;
   }
-  // Le plus haut niveau d'un enchantement qu'on peut obtenir avec ces pièces : deux mêmes niveaux donnent le niveau du dessus.
   function niveauMax(id, pieces) {
     const c = new Array(E[id][1] + 2).fill(0);
     for (const x of pieces) if (x.ench[id]) c[Math.min(x.ench[id], E[id][1])]++;
@@ -924,9 +857,6 @@
     swift_sneak: "Coffres des anciennes cités", wind_burst: "Coffres-forts funestes des chambres des épreuves" };
   const ouTrouver = (id) => OU_TROUVER[id] || "Bibliothécaire ou table d’enchantement";
 
-  // Écran de l'enclume avec la texture du jeu (gui/container/anvil.png, 176 × 166), cases et textes à ses
-  // coordonnées. L'objet de départ est en vert, les pièces du plan en jaune. Sans inventaire (visiteur),
-  // l'écran s'arrête sous la rangée de la fusion.
   const GUI = TEX + "gui/";
   const TEXTURE_MC = { crossbow: "crossbow_standby" };
   const TYPE_OBJET = [[/_helmet$|^turtle_helmet$/, "casque"], [/_chestplate$/, "plastron"], [/_leggings$/, "jambieres"], [/_boots$/, "bottes"], [/^elytra$/, "elytres"],
@@ -936,8 +866,6 @@
   // Le jeu garde repair_cost = 2^passages − 1 dans l'objet.
   const passagesDe = (repare) => Math.min(PASSAGES_MAX, Math.round(Math.log2((repare | 0) + 1)));
   const invJoueur = () => window.inventaireEnclume || null;
-  // L'inventaire d'un joueur (?id=<serveur>&joueur=<pseudo ou UUID>) : celui que le plugin Cloudex envoie,
-  // sinon celui de la dernière sauvegarde. Relu toutes les 20 s. Joueur inconnu : tout est « à trouver ».
   const idServeur = /^[a-z0-9-]{1,40}$/.test(params.get("id") || "") ? params.get("id") : null;
   // Les pseudos Bedrock (Floodgate) commencent par « . » côté serveur, pas dans l'appli.
   const sansPointEnc = (n) => String(n || "").trim().replace(/^\./, "").toLowerCase();
@@ -962,19 +890,16 @@
     const avant = window.inventaireEnclume;
     if (avant && JSON.stringify(avant.inventaire) === JSON.stringify(inv.inventaire) && avant.direct === inv.direct) return;
     window.inventaireEnclume = inv;
-    // L'objet de départ choisi qui n'est plus dans sa case n'est plus choisi.
     if (enc.base && enc.base !== "neuf") { const [, sl] = enc.base.split(":"), a = avant && avant.inventaire.find((p) => p.slot === +sl), b = inv.inventaire.find((p) => p.slot === +sl); if (!a || !b || JSON.stringify(a) !== JSON.stringify(b)) enc.base = null; }
     if (vue.dataset.vue === "enclume") enclumeMaj();
   }
-  // type : l'objet choisi (sinon celui de la barre d'objets du joueur) ; base : la case de l'objet de départ
-  // choisi, « neuf », ou null (le calcul choisit) ; voulus : ce que le joueur a changé, par type (gardé).
+  // base : case de l'objet de départ, « neuf », ou null (le calcul choisit).
   const enc = { type: null, base: null, etape: 0, voulus: (() => { try { return JSON.parse(memoire.lire("cloudex-enclume-voulus")) || {}; } catch (e) { return {}; } })() };
   const typeEnc = () => {
     if (enc.type) return enc.type;
     const inv = invJoueur(), p = inv && pilesEnc(inv).filter((x) => typeDe(x.id) && x.ench && x.ench.length).sort((a, b) => !!a.porte - !!b.porte || a.slot - b.slot)[0];
     return p ? typeDe(p.id) : OBJETS.find((x) => x.id === "epee" && existe(x.id)) ? "epee" : OBJETS.find((x) => existe(x.id)).id;
   };
-  // Les meilleurs enchantements de l'onglet Enchantements, au niveau maximal (le premier d'un choix, pas les facultatifs).
   const conseilles = (type) => lignesDe(OBJETS.find((x) => x.id === type)).map((x) => (Array.isArray(x) ? x : [x])).flat().map((x) => x.replace("?", ""));
   const voulusDefaut = (type) => Object.fromEntries(lignesDe(OBJETS.find((x) => x.id === type)).filter((x) => Array.isArray(x) || !x.startsWith("?")).map((x) => (Array.isArray(x) ? x[0] : x)).map((id) => [id, E[id][1]]));
   const voulusDe = (type) => { const v = enc.voulus[type]; return v ? Object.fromEntries(Object.entries(v).filter(([id]) => encPossibles(type).includes(id))) : voulusDefaut(type); };
@@ -987,7 +912,6 @@
   const enchTexte = (ench) => Object.entries(ench).map(([id, n]) => nomNiv(id, n));
 
   const pos = (x, y) => `style="--x:${x};--y:${y}"`;
-  // Texte en police du jeu (canvas), avec son ombre ; data-mc garde le texte pour le redessiner.
   function texteMc(t, couleur, ombre) {
     const gl = glyphesMc;
     if (!gl) return null;
@@ -1017,13 +941,11 @@
     if (!t) return `<span class="ec vide" ${pos(x, y)}></span>`;
     return `<span class="ec${trouver ? " trouver" : ""}" ${pos(x, y)} ${bulleDe(lignes)}>${iconeEcran(t, ench !== false)}</span>`;
   }
-  // Ce que montre un côté d'une fusion (un groupe de pièces déjà fusionnées) : texture, infobulle, nom.
   function cote(s, plan) {
     const ps = plan.pieces.filter((_, i) => s.m & (1 << i)), base = s.m & 1, obj = ps.find((p) => p.objet);
     const t = base ? plan.depart.t : obj ? obj.t : "enchanted_book";
     const nom = base ? plan.depart.nom : obj ? obj.nom : "Livre enchanté";
     const trouver = ps.length === 1 && (ps[0].manque || ps[0].neuf) ? ["À trouver"] : [];
-    // Un groupe déjà fusionné plus haut se nomme par son étape : « livre de l'étape 1 ».
     const avant = s.g && !base ? (plan.etapes || []).indexOf(s) : -1;
     const legende = base ? plan.depart.nom : avant >= 0 ? (obj ? obj.nom : "livre") + " de l’étape " + (avant + 1) : ps.map((p) => (p.objet ? p.nom : enchTexte(p.ench).join(", "))).join(" + ");
     return { t, nom, trouver: trouver.length > 0, lignes: [nom, ...enchTexte(s.ench), ...trouver], legende, ench: Object.keys(s.ench).length > 0 };
@@ -1037,7 +959,6 @@
       + `<span class="ec-nom" ${pos(62, 24)}>${mc(g.nom, "#e0e0e0", true)}</span>`
       + `<span class="ec-cout${e.pas > LIMITE ? " cher" : ""}">${coutMc(e.pas)}</span>`;
   }
-  // Une case de l'inventaire du joueur : l'objet de départ (cadre vert), une pièce du plan (cadre jaune et coche).
   function casePile(p, x, y, plan) {
     const k = "inventaire:" + p.slot, livre = p.id === "enchanted_book", objet = !!typeDe(p.id);
     const dans = plan && plan.pieces.some((q, i) => q.k === k && plan.fin.m & (1 << i)), depart = plan && plan.depart.k === k;
@@ -1059,7 +980,6 @@
       ${hautEcran(e, plan)}${cases}
     </div>`;
   }
-  // Une fusion en petit : son numéro, la rangée de cases de l'écran (texture recadrée), son coût et ce qu'on pose.
   function rangee(e, i, plan) {
     const g = cote(e.g, plan), d = cote(e.d, plan);
     const ic = (x, c, lignes, ench, trouver) => `<span class="ec${trouver ? " trouver" : ""}" ${pos(x, 1)} ${bulleDe(lignes)}>${iconeEcran(c, ench)}</span>`;
@@ -1073,8 +993,7 @@
   function enclumeMaj() {
     const centre = document.getElementById("encCentre");
     if (!centre) return;
-    // Moins de 352 px de large (téléphone étroit) : l'écran et les rangées rétrécissent avec la page.
-    const larg = centre.parentElement.clientWidth;   // .enc-vue : la largeur utile, sans les marges de la page
+    const larg = centre.parentElement.clientWidth;
     if (larg && larg < 352) { vue.style.setProperty("--s-ecran", String(Math.floor(larg / 176 * 8) / 8)); vue.style.setProperty("--s-rangee", String(Math.floor((larg - 60) / 126 * 8) / 8)); }
     else { vue.style.removeProperty("--s-ecran"); vue.style.removeProperty("--s-rangee"); }
     const inv = invJoueur(), type = typeEnc(), voulu = voulusDe(type), o = OBJETS.find((x) => x.id === type);
@@ -1087,7 +1006,6 @@
     if (montre) montre.etapes = etapes;
     enc.etape = Math.min(enc.etape, Math.max(0, etapes.length - 1));
 
-    // À gauche : l'objet, puis ce qu'on veut dessus (les conseillés d'abord, cochés d'office).
     const possibles = encPossibles(type), conseil = conseilles(type).filter((id) => possibles.includes(id));
     const ligne = (id) => {
       const n = voulu[id], gene = !n && Object.keys(voulu).find((x) => !vontEnsemble(id, x));
@@ -1102,11 +1020,8 @@
       <ul class="enc-voulu">${conseil.map(ligne).join("")}</ul>
       ${autres.length ? `<ul class="enc-voulu autres">${autres.map(ligne).join("")}</ul>` : ""}`;
 
-    // Au centre : l'enclume, sur la fusion choisie.
     centre.innerHTML = ecranEnclume(montre, etapes[enc.etape] || null);
 
-    // À droite : le verdict (son objet peut-il y arriver, combien, ce qui manque), ce qu'il faut trouver,
-    // puis les fusions dans l'ordre et l'objet fini.
     let html = "";
     if (vide) html = `<div class="enc-verdict"><b>Coche au moins un enchantement</b></div>`;
     else {
@@ -1129,15 +1044,12 @@
     const bf = vue.querySelector(".bulle-fixe");
     if (bf) chargerPoliceMcBulle().then(() => { if (!bf.isConnected || !glyphesMc) return; const lignes = JSON.parse(bf.dataset.lignes); const cv = dessinerBulleMc(glyphesMc, lignes.map((t, i) => [[t, i ? GRIS : "#55ffff"]])); cv.style.width = cv.width * 2 + "px"; bf.replaceChildren(cv); });
   }
-  // « Ta pioche », « Ton casque », « Tes bottes » : pour dire au joueur si SON objet peut y arriver.
   const TES = ["jambieres", "bottes", "elytres", "cisailles"], TA = ["epee", "lance", "masse", "arbalete", "pioche", "hache", "pelle", "houe", "canne"];
   const tonObjet = (type) => (TES.includes(type) ? "Tes " : TA.includes(type) ? "Ta " : "Ton ") + OBJETS.find((x) => x.id === type).nom.toLowerCase();
   const peut = (type) => (TES.includes(type) ? "peuvent" : "peut");
-  // Le verdict en une ligne et sa raison : { titre, sous, ok }.
   function verdictEnclume(type, voulu, inv, plan, cher) {
     const piles = pilesEnc(inv), miens = (piles || []).filter((x) => typeDe(x.id) === type).map(pieceDe);
     const manque = (p) => { const n = p.pieces.filter((x, i) => x.manque && p.fin.m & (1 << i)).length; return n ? "il te manque " + n + (n > 1 ? " livres" : " livre") : "avec ce que tu as"; };
-    // Pourquoi son objet n'y arrive pas : un enchantement qui gêne, ou une fusion au-delà de 39.
     const raison = (x) => {
       const gene = Object.keys(x.ench).find((id) => Object.keys(voulu).some((v) => !vontEnsemble(id, v)));
       if (gene) return E[gene][0] + ", déjà dessus, ne va pas avec " + E[Object.keys(voulu).find((v) => !vontEnsemble(gene, v))][0] + ".";
@@ -1158,7 +1070,6 @@
     if (lui) return { ok: false, titre: tonObjet(type) + " ne " + peut(type) + (lui.w ? " plus" : " pas") + " y arriver", sous: raison(lui) };
     return { ok: false, titre: "Trop cher, même avec un objet neuf", sous: cher && cher.fin ? "Une fusion coûterait " + cher.fin.maxi + " niveaux (39 au plus)." : "" };
   }
-  // Trop cher (ou impossible) : ce qui passe quand même, en un clic, avec le coût obtenu.
   function conseilsEnclume(type, voulu, inv, plan) {
     const c = [], invL = pilesEnc(inv);
     if (enc.base && enc.base !== "neuf") {
@@ -1208,7 +1119,6 @@
     if (voir) { enc.etape = +voir.dataset.voir; enclumeMaj(); garderFocus(`[data-voir="${enc.etape}"]`); return true; }
     return false;
   }
-  // Infobulle du jeu au survol d'une case de l'écran.
   let bulleEnc = null;
   function montrerBulleEnc(c) {
     if (!glyphesMc || !c.dataset.bulle) return;
@@ -1234,19 +1144,16 @@
   let tailleEnc = 0;
   addEventListener("resize", () => { cancelAnimationFrame(tailleEnc); tailleEnc = requestAnimationFrame(() => { if (vue.dataset.vue === "enclume") enclumeMaj(); }); });
 
-  // Tous les enchantements et leur niveau maximal, par ordre alphabétique.
   function tousEnchantements() {
     const ids = Object.keys(E).filter((id) => existe(id) && E[id][1] > 1).sort((a, b) => E[a][0].localeCompare(E[b][0], "fr"));
     return `<section class="tous"><h2>Tous les enchantements</h2><ul>${ids.map((id) =>
       `<li><span>${h(E[id][0])}</span><b>${ROMAINS[E[id][1]]}</b></li>`).join("")}</ul></section>`;
   }
 
-  // ---------- Palworld ----------
-  // Relevé par site/outils/releve-paldb.py, servi à part : la page Minecraft ne le charge pas.
+  // Données Palworld : relevées par site/outils/releve-paldb.py, servies à part.
   const ELTS = { Normal: 0, Fire: 1, Water: 2, Electricity: 3, Leaf: 4, Dark: 5, Dragon: 6, Earth: 7, Ice: 8 };
   const NOMS_ELTS = ["Neutre", "Feu", "Eau", "Électrique", "Plante", "Ténèbres", "Dragon", "Terre", "Glace"];
   const deux = (n) => String(n).padStart(2, "0");
-  // Icônes en SVG : jamais de caractère façon emoji (←, ▼, ★…), leur rendu change d'un système à l'autre.
   const ico = (d, plein) => `<svg class="svg-ic" viewBox="0 0 24 24" aria-hidden="true">${plein ? `<path fill="currentColor" d="${d}"/>` : `<path d="${d}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`}</svg>`;
   const ICO = {
     retour: ico("M19 12H5m6-6-6 6 6 6"), moins: ico("M6 12h12"), plus: ico("M12 6v12M6 12h12"),
@@ -1259,16 +1166,14 @@
   const imgObjet = (o) => !o || !o.ic ? `<span class="pw-sans"></span>` : `<img class="pw-obj" src="/api/objet-palworld?${o.ic.startsWith("T_icon_item_") ? "p=2&id=" + o.ic.slice(12) : "id=" + o.ic}" alt="" loading="lazy">`;
   let PW = null;
   const pw = { recherche: "", elts: new Set(), travail: null, pal: null, a: "", b: "", enfant: "", avec: "", objet: null, combien: 1, chercheObjet: "", fil: [], suite: false };
-  // Les créatures hors Paldex (n = -1 : gelées, boss de l'île Yakushima…) passent en dernier.
   const rangPaldex = (p) => (parseInt(p.n) > 0 ? parseInt(p.n) : 9999);
   const listePals = () => Object.entries(PW.pals).map(([id, p]) => ({ id, ...p })).sort((x, y) => rangPaldex(x) - rangPaldex(y) || x.n.localeCompare(y.n));
   const numero = (p) => parseInt(p.n) > 0 ? h("#" + p.n + (p.suffixe || "")) : "";
   const sansAccent = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const palParNom = (nom) => { const n = sansAccent(nom.trim()); return Object.keys(PW.pals).find((id) => sansAccent(PW.pals[id].nom) === n) || null; };
 
-  // Élevage comme dans le jeu : même espèce → elle-même ; un couple unique → son enfant ; sinon le pal dont
-  // la puissance (CombiRank) est la plus proche de la moyenne des parents, le plus puissant à égalité.
-  // Gardés d'un couple à l'autre : l'enfant de chaque couple unique, et le pal le plus proche de chaque moyenne.
+  // Comme dans le jeu : même espèce → elle-même ; couple unique → son enfant ; sinon le CombiRank le plus proche
+  // de la moyenne des parents, le plus puissant à égalité.
   let uniques = null, candidats = null;
   const plusProche = new Map();
   function enfant(a, b) {
@@ -1304,7 +1209,6 @@
     return (tableEnfants.get(c) || []).slice().sort(([a, b], [c2, d]) => (+PW.pals[a].rarete + +PW.pals[b].rarete) - (+PW.pals[c2].rarete + +PW.pals[d].rarete));
   }
 
-  // --- Pals : liste filtrable et fiche
   function pals() {
     if (!PW) return `<p class="vide">${PW === null ? "Chargement des données de Palworld…" : "Les données de Palworld ne répondent pas. Réessaie dans un moment."}</p>`;
     return `<div class="pw-outils">
@@ -1348,8 +1252,6 @@
       <h3>Où le trouver</h3><a class="pw-lien" href="#carte" data-carte="${pw.pal}">Voir sur la carte</a>`;
   }
 
-  // --- Élevage
-  // Choix d'un pal : champ avec suggestions (image, nom, numéro), au clavier comme à la souris.
   const choixPal = (id, valeur, etiquette) => `<div class="pw-choix"><label for="${id}">${etiquette}</label><div class="pw-auto">
     <input id="${id}" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${id}-liste" autocomplete="off" spellcheck="false" placeholder="Nom d'un pal" value="${h(valeur)}">
     <ul class="pw-suggestions" id="${id}-liste" role="listbox" hidden></ul></div></div>`;
@@ -1405,7 +1307,6 @@
       : `<p class="note">${avec ? "Aucun couple avec ce pal." : h(PW.pals[c].nom) + " ne s'obtient pas par l'élevage."}</p>`;
   }
 
-  // --- Objets et recettes
   function recettes() {
     if (!PW) return pals();
     return `<div class="pw-outils"><input id="pwChercheObjet" type="search" placeholder="Chercher un objet (sphère, lingot, arme…)" autocomplete="off" value="${h(pw.chercheObjet)}"></div>
@@ -1415,13 +1316,11 @@
     const z = document.getElementById("pwObjets");
     if (!z) return;
     const q = sansAccent(pw.chercheObjet);
-    // On cherche aussi ce qui ne se fabrique pas (minerai…) : sa fiche dit où le trouver.
     const l = Object.entries(PW.objets).filter(([, o]) => q ? sansAccent(o.nom).includes(q) : o.materiaux && o.materiaux.length).slice(0, q ? 80 : 40);
     z.innerHTML = (q ? "" : `<p class="note">Les objets qu'on fabrique. Écris un nom pour chercher.</p>`) + l.map(([id, o]) => `<button type="button" class="pw-ligne-objet" data-objet="${h(id)}" aria-pressed="${id === pw.objet}">${imgObjet(o)}<span>${h(o.nom)}${o.tech ? `<small>Technologie ${o.tech}</small>` : ""}</span></button>`).join("");
     ficheObjetMaj();
   }
-  // Matières premières d'une recette : on déroule ce qui se fabrique (sans boucle), jusqu'à ce qui se ramasse.
-  // Ce qui ne sort que d'un broyeur (paldium, fibre…) se ramasse d'abord : on ne le déroule pas.
+  // Ce qui ne sort que d'un broyeur (paldium, fibre…) se ramasse : on ne le déroule pas.
   const BROYEURS = ["Concasseur", "Broyeur à glace"];
   function brut(id, n, total, chemin) {
     const o = PW.objets[id];
@@ -1429,15 +1328,12 @@
     const fois = Math.ceil(n / (o.fait || 1));
     for (const [m, q] of o.materiaux) brut(m, q * fois, total, [...chemin, id]);
   }
-  // Schéma de fabrication (comme paldb) : l'objet à gauche, ses matériaux à droite, et ainsi de suite.
-  // S'arrête où s'arrête le total à ramasser (même règle que brut).
   function noeud(id, n, chemin) {
     const o = PW.objets[id], nom = o ? o.nom : id;
     const ouvert = o && o.materiaux && o.materiaux.length && !chemin.includes(id) && chemin.length < 6 && !(chemin.length && o.ateliers && o.ateliers.length && o.ateliers.every((a) => BROYEURS.includes(a)));
     const fois = Math.ceil(n / ((o && o.fait) || 1));
     return `<li><button type="button" class="pw-noeud" data-objet="${h(id)}" aria-label="${h(nom)} × ${n}">${imgObjet(o)}<b>${n}</b></button>${ouvert ? `<ul>${o.materiaux.map(([m, q]) => noeud(m, q * fois, [...chemin, id])).join("")}</ul>` : ""}</li>`;
   }
-  // Schéma et total pour n objets : seule partie refaite quand la quantité change (le champ garde le curseur).
   function calcul(o, n) {
     const fois = Math.ceil(n / (o.fait || 1)), total = new Map();
     for (const [m, q] of o.materiaux) brut(m, q * fois, total, [pw.objet]);
@@ -1445,7 +1341,6 @@
     return [`<ul class="pw-arbre">${noeud(pw.objet, n, [])}</ul>`,
       `<h3>${[...total.keys()].some((k) => !o.materiaux.some(([m]) => m === k)) ? "En tout, à ramasser" : "Matériaux"}</h3><ul class="pw-mats">${[...total].map(ligneMat).join("")}</ul>`];
   }
-  // Sur ordinateur, le schéma va de haut en bas et doit tenir en entier : réduit s'il déborde.
   function ajusterSchema() {
     const z = document.getElementById("pwSchema"), a = z && z.querySelector(".pw-arbre");
     if (!a) return;
@@ -1461,8 +1356,6 @@
     if (champ !== false && c) c.value = pw.combien;
     if (z) { const [schema, total] = calcul(PW.objets[pw.objet], pw.combien); z.innerHTML = schema; document.getElementById("pwTotal").innerHTML = total; ajusterSchema(); }
   }
-  // Survol d'une case du schéma (souris seulement) : son nom et de quoi elle est faite. Construit au
-  // moment du survol, rien d'avance.
   let survol = null;
   function montrerSurvol(b) {
     const o = PW.objets[b.dataset.objet];
@@ -1485,19 +1378,14 @@
     addEventListener("scroll", cacherSurvol, { passive: true });
     addEventListener("hashchange", cacherSurvol);
   }
-  // Fabrication : où (ateliers avec leur icône), à quel niveau de technologie, combien.
   const imgAtelier = (ic) => ic ? `<img src="/api/ui-palworld?sorte=atelier&n=${encodeURIComponent(ic)}" alt="" width="32" height="32" loading="lazy">` : "";
-  // Combien en fabriquer : une petite pastille à côté du nom, sans libellé.
   const combien = (n) => `<span class="pw-qte"><button type="button" data-pas="-1" aria-label="Un de moins">${ICO.moins}</button><input id="pwCombien" inputmode="numeric" autocomplete="off" value="${n}" aria-label="Combien en fabriquer"><button type="button" data-pas="1" aria-label="Un de plus">${ICO.plus}</button></span>`;
   function fabrication(o) {
     return `<h3>Fabrication</h3>
       ${o.ateliers && o.ateliers.length ? `<ul class="pw-ateliers">${o.ateliers.map((a, i) => `<li>${imgAtelier((o.atIc || [])[i])}<span>${h(a)}</span></li>`).join("")}</ul>` : ""}
       ${o.fait > 1 ? `<p class="pw-fab-meta">${o.fait} par fabrication</p>` : ""}`;
   }
-  // Comment l'obtenir sans le fabriquer : pals (et Alpha, tours), raids, carte, coffres, marchands.
   const COUCHE_DE = { "Ore": "minerai", "Coal": "charbon", "Sulfur": "soufre", "Pure Quartz": "quartz", "Chromite": "chromite", "Hexolite Quartz": "hexoquartz" };
-  // Où sont les marchands, camps, cartes au trésor… : des repères de la carte. Une étiquette qui en a
-  // devient un bouton : au survol, une petite carte (données chargées à ce moment-là) ; au clic, la carte.
   const VENDEUR = "/api/pal?id=SalesPerson";
   const LIEUX = {
     "Colporteur": [(C) => C.reperes.marchand.filter((r) => r[4] === "SalesPerson"), VENDEUR],
@@ -1549,8 +1437,6 @@
     const fil = pw.fil.length > 1 ? `<ol class="pw-fil">${pw.fil.map((id, i) => i < pw.fil.length - 1
       ? `<li><a href="#recettes/${encodeURIComponent(id)}">${h(PW.objets[id].nom)}</a>${ICO.chevron}</li>` : `<li><b>${h(PW.objets[id].nom)}</b></li>`).join("")}</ol>` : "";
     const fab = o.materiaux && o.materiaux.length;
-    // En haut : l'objet à gauche ; à droite, comment le fabriquer (ou, sinon, comment l'obtenir).
-    // Puis le schéma sur toute la largeur, le total à ramasser, et les autres façons de l'avoir.
     f.innerHTML = `<div class="pw-haut-fiche"><button type="button" class="pw-retour" data-fermer>${ICO.retour}Tous les objets</button>${fil}</div>
       <div class="pw-recette"><div class="pw-recette-haut"><div>
       <div class="pw-tete">${o.tech ? `<span class="pw-image-niv">${imgObjet(o).replace("pw-obj", "pw-obj grand")}<b title="Niveau de technologie">Nv ${o.tech}</b></span>` : imgObjet(o).replace("pw-obj", "pw-obj grand")}<div class="pw-tete-nom"><div class="pw-nom-ligne"><h2>${h(o.nom)}</h2>${fab ? combien(n) : ""}</div>${o.type ? `<p class="note">${h(o.type)}</p>` : ""}</div></div>
@@ -1562,8 +1448,7 @@
     ajusterSchema();
   }
 
-  // --- Carte de Palpagos. Données à part (site/outils/releve-carte-palworld.py), chargées à l'ouverture de l'onglet. Tuiles : les mêmes que la
-  // carte des serveurs.
+  // Données : site/outils/releve-carte-palworld.py.
   const COUCHES = [
     ["donjon", "Donjons", "/api/ui-palworld?sorte=boussole&n=dungeon"], ["alpha", "Pals Alpha", "/api/ui-palworld?sorte=ennemi&n=strong"],
     ["tour", "Tours", "/api/ui-palworld?sorte=boussole&n=tower"], ["voyage", "Voyage rapide", "/api/ui-palworld?sorte=boussole&n=FTtower"],
@@ -1576,7 +1461,6 @@
   ];
   let CARTE = null;   // null : pas chargée ; false : en erreur
   const cv = { t: 0, tx: 0, ty: 0, niveau: -1, couches: new Set(["donjon", "alpha", "tour"]), pal: "", nuit: false, centrer: false, lieu: "", reperes: "" };
-  // Position sur la carte (fractions) → coordonnées affichées par la carte du jeu.
   const coordJeu = (g, hh) => "X " + Math.round((g * 1448800 - 724400 - 158000) / 459) + " · Y " + Math.round(((1 - hh) * 1448800 - 1099400 + 123888) / 459);
   function chargerCarte() {
     if (CARTE !== null) return;
@@ -1602,7 +1486,7 @@
     const plan = document.getElementById("pwPlan"), monde = document.getElementById("pwMonde");
     if (!plan) return;
     const b = monde.getBoundingClientRect(), mini = Math.max(b.width, b.height) || 500;
-    if (!cv.t && b.width) { cv.tx = (b.width - mini) / 2; cv.ty = (b.height - mini) / 2; }   // première vue : centrée
+    if (!cv.t && b.width) { cv.tx = (b.width - mini) / 2; cv.ty = (b.height - mini) / 2; }
     cv.t = Math.max(mini, Math.min(8192, cv.t || mini));
     cv.tx = Math.min(Math.max(cv.tx, b.width - cv.t), 0); cv.ty = Math.min(Math.max(cv.ty, b.height - cv.t), 0);
     Object.assign(plan.style, { width: cv.t + "px", height: cv.t + "px", transform: "translate(" + cv.tx + "px," + cv.ty + "px)" });
@@ -1610,7 +1494,7 @@
     if (niveau !== cv.niveau) {
       cv.niveau = niveau;
       const n = 2 ** niveau, tuiles = plan.querySelector(".pw-tuiles");
-      tuiles.style.gridTemplate = "repeat(" + n + ", 1fr) / repeat(" + n + ", 1fr)";   // cases fixes : rien ne bouge au chargement
+      tuiles.style.gridTemplate = "repeat(" + n + ", 1fr) / repeat(" + n + ", 1fr)";
       let html = "";
       for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) html += `<img src="/api/carte-palworld?z=${niveau}&x=${x}&y=${y}" alt="" decoding="async"${niveau ? ' loading="lazy"' : ""}>`;
       tuiles.innerHTML = html;
@@ -1624,7 +1508,6 @@
     document.getElementById("pwBulleCarte").hidden = true;
     placerCarte();
   }
-  // Cadre la vue sur des positions (fractions de la carte).
   function cadrer(points) {
     const b = document.getElementById("pwMonde").getBoundingClientRect();
     if (!points.length || !b.width) return;
@@ -1640,7 +1523,6 @@
     if (!plan.firstChild) { plan.innerHTML = `<div class="pw-tuiles"></div><svg class="pw-zones" viewBox="0 0 256 256" preserveAspectRatio="none" aria-hidden="true"><path/></svg><div class="pw-reperes"></div>`; cv.niveau = -1; cv.reperes = ""; }
     placerCarte();
     if (!CARTE) { etat.textContent = CARTE === false ? "La carte ne répond pas. Réessaie dans un moment." : ""; return chargerCarte(); }
-    // Zones du pal choisi : une case de la grille = 32 px de la carte du jeu.
     const id = palParNom(cv.pal), z = id && CARTE.zones[id], cases = z ? (cv.nuit && z[1] != null ? z[1] : z[0]) : "";
     let d = "";
     for (let i = 0; i < cases.length; i += 4) d += "M" + parseInt(cases.substr(i, 2), 16) + " " + parseInt(cases.substr(i + 2, 2), 16) + "h1v1h-1z";
@@ -1648,7 +1530,6 @@
     plan.querySelector(".pw-zones").classList.toggle("nuit", cv.nuit);
     const alphas = id ? CARTE.reperes.alpha.filter((r) => r[4] === id) : [];
     etat.textContent = !id ? "" : cases ? "" : alphas.length ? PW.pals[id].nom + " n'apparaît qu'en Alpha." : z && z[1] === "" && !cv.nuit ? PW.pals[id].nom + " n'apparaît que la nuit." : z ? PW.pals[id].nom + " n'apparaît pas " + (cv.nuit ? "la nuit." : "le jour.") : PW.pals[id].nom + " n'apparaît pas dans la nature à Palpagos.";
-    // Repères des couches choisies (et l'Alpha du pal choisi, même si la couche est éteinte).
     let html = "";
     for (const [c, nom, src] of COUCHES) {
       const liste = cv.couches.has(c) ? CARTE.reperes[c] : c === "alpha" ? alphas : [];
@@ -1657,11 +1538,10 @@
         html += `<button type="button" class="pw-repere ${c}${c === "alpha" && r[4] === id ? " vise" : ""}" style="left:${r[0] / 40.96}%;top:${r[1] / 40.96}%" data-repere="${c}" data-g="${r[0]}" data-h="${r[1]}" data-nom="${h(c === "camp" ? "Camp ennemi" : r[2] || nom)}" data-niv="${h(r[3] || "")}"${c === "alpha" ? ` data-alpha="${h(r[4])}"` : ""} aria-label="${h(r[2] || nom)}"><img src="${img}" alt="" loading="lazy"></button>`;
       }
     }
-    // L'endroit demandé depuis une fiche (un marchand, les camps…), mis en avant.
     const lieu = lieuxDe(cv.lieu);
     for (const r of lieu) html += `<button type="button" class="pw-repere vise" style="left:${r[0] / 40.96}%;top:${r[1] / 40.96}%" data-repere="lieu" data-g="${r[0]}" data-h="${r[1]}" data-nom="${h(cv.lieu)}" data-niv="" aria-label="${h(cv.lieu)}"><img src="${LIEUX[cv.lieu][1]}" alt="" loading="lazy"></button>`;
     if (cv.lieu && !id) etat.textContent = cv.lieu + (lieu.length > 1 ? " : " + lieu.length + " endroits" : "");
-    // Redessiner des milliers de repères fige la page : seulement s'ils ont changé, pas à chaque lettre cherchée.
+    // Redessiner des milliers de repères fige la page : seulement s'ils ont changé.
     if (html !== cv.reperes) plan.querySelector(".pw-reperes").innerHTML = cv.reperes = html;
     if (cv.centrer) {
       cv.centrer = false;
@@ -1678,7 +1558,6 @@
     bulle.style.left = Math.min(Math.max(r.left + r.width / 2 - monde.left, 90), monde.width - 90) + "px"; bulle.style.top = (r.top - monde.top) + "px";
     bulle.hidden = false;
   }
-  // Déplacer (un doigt, la souris), zoomer (deux doigts, la molette). Un appui sans bouger reste un clic.
   const appuis = new Map();
   let geste = null;
   vue.addEventListener("pointerdown", (e) => {
@@ -1724,20 +1603,17 @@
     fetch(window.PW_DONNEES || "/utilitaire/palworld.json").then((r) => r.json()).then((d) => { PW = d; afficher(); }).catch(() => { PW = false; afficher(); });
   }
 
-  // ---------- Recherche (Minecraft) : n'importe quel objet, sa recette et comment l'obtenir. Données (site/outils/releve-minecraft.py) chargées à
-  // la première ouverture de l'onglet.
+  // Données : site/outils/releve-minecraft.py.
   let MC = null, mcCharge = null;
   const mcr = { objet: null, q: "", recette: 0 };
   function chargerMc() {
     if (!mcCharge) mcCharge = fetch(window.MC_DONNEES || "/utilitaire/minecraft.json").then((r) => r.json()).then((d) => {
       MC = d;
-      // « Sert à fabriquer » : chaque objet, les objets dont une recette le demande (directement ou par une étiquette).
       MC.sert = {};
       for (const [cible, l] of Object.entries(d.recettes)) for (const r of l) for (const x of ingredientsDe(r)) for (const i of membres(x)) {
         const s = MC.sert[i] || (MC.sert[i] = []);
         if (!s.includes(cible)) s.push(cible);
       }
-      // Index de recherche : nom français, nom anglais du jeu et identifiant, découpés en mots.
       MC.liste = Object.keys(d.objets).map((id) => {
         const o = d.objets[id], en = o.e || (o.w ? o.w.replace(/_/g, " ") : ""), fr = motsMc(o.n), an = motsMc(en);
         return { id, n: o.n, en, fr, an, motsFr: fr.split(" "), mots: (fr + " " + an + " " + id.replace(/_/g, " ")).split(" ") };
@@ -1748,9 +1624,7 @@
   }
   const membres = (x) => !x ? [] : Array.isArray(x) ? x : x[0] === "#" ? MC.etiquettes[x.slice(1)] || [] : [x];
   const ingredientsDe = (r) => r.g ? r.g.flat() : r.l ? r.l : [r.i];
-  // Objets qui brillent comme en jeu.
   const BRILLE = new Set(["enchanted_book", "enchanted_golden_apple", "experience_bottle", "nether_star", "written_book", "end_crystal", "debug_stick"]);
-  // Icône d'un objet : sa texture plate, sinon le rendu 3D du bloc (wiki, relayé par /api/icone), sinon la texture du bloc.
   function srcMc(id) {
     const o = MC && MC.objets[id];
     if (!o) return tex(id);
@@ -1758,7 +1632,6 @@
   }
   const iconeMc = (id, cls) => `<span class="obj${BRILLE.has(id) ? " ench" : ""}${cls ? " " + cls : ""}" style="--m:url('${srcMc(id)}')"><img src="${srcMc(id)}" alt="" loading="lazy" data-bloc="${h(id)}"></span>`;
   const nomMc = (id) => (MC && MC.objets[id] ? MC.objets[id].n : id);
-  // Un ingrédient à plusieurs choix (planches, laines…) défile comme dans le livre de recettes du jeu.
   function caseIng(x, px, py, n) {
     const l = membres(x).filter((i) => MC.objets[i]);
     if (!l.length) return "";
@@ -1774,7 +1647,6 @@
     forge: { tex: "smithing", titre: "Améliorer l'équipement", tx: 44, ty: 15, h: 72 },
   };
   const NOM_POSTE = { four: "fourneau", haut: "haut fourneau", fumoir: "fumoir", camp: "feu de camp" };
-  // Une recette dans l'écran du jeu : la texture recadrée, les cases aux coordonnées du jeu.
   function ecranMc(r, cible) {
     const p = POSTES[r.s];
     let cases = "";
@@ -1795,7 +1667,6 @@
     const titre = p.tx != null ? `<span ${pos(p.tx, p.ty)}>${mc(p.titre, "#404040")}</span>` : `<span class="ec-titre-c">${mc(p.titre, "#404040")}</span>`;
     return `<div class="ecran mc-ecran" role="group" aria-label="${h(p.titre)}" style="--fond:url('${GUI}container/${p.tex}.png');--hh:${p.h}">${titre}${cases}</div>`;
   }
-  // Les recettes d'un objet, une à la fois (flèches s'il y en a plusieurs), et les autres postes qui font la même chose.
   function recettesMc(id) {
     const l = MC.recettes[id] || [];
     if (!l.length) return "";
@@ -1808,7 +1679,6 @@
   }
   const FLECHE_G = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   const FLECHE_D = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  // Comment l'obtenir : une ligne par façon, les coffres et les villageois regroupés.
   const ICONE_AUTRE = [[/pêche/i, "fishing_rod"], [/piglin/i, "gold_ingot"], [/pinceau/i, "brush"], [/cisailles/i, "shears"], [/seau d'eau/i, "water_bucket"], [/seau/i, "bucket"],
     [/fiole/i, "glass_bottle"], [/héros|villageois/i, "emerald"], [/chat/i, "string"], [/renifleur/i, "sniffer_egg"], [/panda/i, "slime_ball"], [/poule/i, "egg"], [/tatou/i, "armadillo_scute"],
     [/tortue/i, "turtle_scute"], [/creeper/i, "creeper_head"], [/générateur|chambre|coffre-fort/i, "trial_key"], [/récolte|buisson|lianes/i, "sweet_berries"], [/citrouille/i, "carved_pumpkin"],
@@ -1819,7 +1689,7 @@
     const lignes = [], coffres = [], trocs = [];
     for (const s of l) {
       const notes = (s[s.length - 1] instanceof Array && s[0] !== "troc" ? s[s.length - 1] : []).map((n) => NOTES[n]).filter(Boolean).join(", ");
-      // Un bloc qui se donne lui-même : seulement s'il ne se fabrique pas (sinon c'est celui qu'on a posé).
+      // Un bloc qui se donne lui-même et se fabrique : c'est celui qu'on a posé.
       if (s[0] === "bloc") { if (!MC.recettes[id]) lignes.push([iconeMc(id), "Casser le bloc", ""]); }
       else if (s[0] === "casse") lignes.push([MC.objets[s[1]] ? iconeMc(s[1]) : "", MC.objets[s[1]] ? nomMc(s[1]) : s[1], "En le cassant" + (notes ? ", " + notes : ""), MC.objets[s[1]] && s[1] !== id ? s[1] : ""]);
       else if (s[0] === "monstre") lignes.push([`<span class="obj"><img src="${tex(s[1] + "_spawn_egg")}" alt="" loading="lazy" data-bloc="${h(s[1])}"></span>`, MC.noms["m:" + s[1]] || s[1], "Le tuer" + (notes ? ", " + notes : "")]);
@@ -1844,7 +1714,6 @@
     return `<h3>Sert à fabriquer</h3><div class="mc-sert">${l.slice(0, 36).map((x) => `<button type="button" class="case petite" data-mc-objet="${h(x)}" aria-label="${h(nomMc(x))}" ${bulleDe([nomMc(x)])}>${iconeMc(x)}</button>`).join("")}${l.length > 36 ? `<span class="mc-plus">+ ${l.length - 36}</span>` : ""}</div>`;
   }
 
-  // Accueil de la Recherche (rien de tapé) : les objets qui valent le coup d'être eus.
   const A_AVOIR = [["Survie", ["totem_of_undying", "enchanted_golden_apple", "recovery_compass", "netherite_ingot"]],
     ["Déplacement", ["elytra", "firework_rocket", "ender_pearl", "trident", "wind_charge"]],
     ["Rangement", ["shulker_box", "ender_chest", "bundle"]]];
@@ -1852,7 +1721,6 @@
     if (!id) return `<div class="mc-vide">${A_AVOIR.map(([g, l]) => `<h3>${g}</h3><div class="mc-avoir">${l.filter((x) => MC.objets[x]).map((x) =>
       `<button type="button" data-mc-objet="${x}">${iconeMc(x)}<span><b>${h(nomMc(x))}</b>${MC.objets[x].d ? `<small>${h(MC.objets[x].d)}</small>` : ""}</span></button>`).join("")}</div>`).join("")}</div>`;
     const rec = recettesMc(id), obt = obtenirMc(id);
-    // Diamant, lingot… : on le ramasse ; le four (minerai cuit) ou le bloc défait passent après.
     const secondaire = obt && (MC.recettes[id] || []).every((r) => r.x);
     const colRec = rec ? `<div><h3>${secondaire ? "Aussi" : "Fabrication"}</h3>${rec}</div>` : "";
     const colObt = `<div>${obt ? `<h3>Comment l'obtenir</h3>${obt}` : ""}${sertMc(id)}</div>`;
@@ -1864,12 +1732,9 @@
   const champMc = () => `<div class="pw-auto mc-champ"><svg class="mc-loupe" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
     <input id="mcCherche" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="mcCherche-liste" autocomplete="off" spellcheck="false" placeholder="Nom d’un objet, en français ou anglais" value="${h(mcr.q)}" aria-label="Chercher un objet">
     <ul class="pw-suggestions" id="mcCherche-liste" role="listbox" hidden></ul></div>`;
-  // Recherche tolérante : majuscules, accents, ponctuation, pluriels et une faute de frappe par mot ne
-  // comptent pas ; chaque mot cherché doit se retrouver (début, milieu ou presque) dans un mot du nom.
   const motsMc = (t) => sansAccent(t).replace(/[^a-z0-9]+/g, " ").trim();
   const PETITS_MOTS = new Set(["de", "du", "des", "d", "en", "a", "au", "aux", "la", "le", "les", "l", "of", "the"]);
   function uneFaute(a, b) {
-    // Vrai si a et b diffèrent d'une lettre au plus (en plus, en moins, changée ou deux lettres inversées).
     if (Math.abs(a.length - b.length) > 1) return false;
     let i = 0;
     while (i < a.length && a[i] === b[i]) i++;
@@ -1892,7 +1757,6 @@
   function trouverMc(q, max) {
     q = motsMc(q);
     if (!q || !MC) return [];
-    // Petits mots (« de », « en », « of »…) ignorés : « pioche de diamant » trouve « Pioche en diamant ».
     const qm = q.split(" ").filter((m) => !PETITS_MOTS.has(m)), r = [];
     if (!qm.length) qm.push(...q.split(" "));
     for (const o of MC.liste) {
@@ -1913,7 +1777,6 @@
   function suggererMc(inp) {
     const ul = document.getElementById("mcCherche-liste");
     if (!ul || !MC) return;
-    // La liste reste ouverte même quand le nom tapé est exact : l'objet doit toujours rester visible.
     const l = trouverMc(inp.value, 8);
     if (!l.length) return fermerSuggestions(inp);
     ul.innerHTML = l.map((o, i) => `<li role="option" id="mcCherche-o${i}" data-choix="${h(o.id)}" aria-selected="${i === 0}">${iconeMc(o.id)}<span>${h(o.n)}</span>${o.voirEn && o.en ? `<small>${h(o.en)}</small>` : ""}</li>`).join("");
@@ -1931,11 +1794,9 @@
     dessinerTextesMc(f);
   }
   function allerMc(id) {
-    // Même objet : l'adresse ne change pas, on revient seulement à sa première recette.
     if (id === mcr.objet) { mcr.recette = 0; return rechercheMaj(); }
     location.hash = "#recherche/" + encodeURIComponent(id);
   }
-  // Ingrédients à plusieurs choix : un objet de plus chaque seconde, comme le livre de recettes du jeu.
   let tourMc = 0;
   setInterval(() => {
     if (vue.dataset.vue !== "recherche" || document.hidden) return;
@@ -1992,7 +1853,6 @@
   }
   addEventListener("hashchange", () => {
     const [nom, cle] = lireAdresse();
-    // Même onglet, autre pal ou objet : seule la fiche change (la liste garde ses filtres et son défilement).
     if (jeu === "palworld" && PW && nom === vue.dataset.vue && (nom === "pals" || nom === "recettes")) {
       appliquerCle(nom, cle);
       if (nom === "pals") { for (const b of vue.querySelectorAll(".pw-carte")) b.setAttribute("aria-pressed", String(b.dataset.pal === pw.pal)); ficheMaj(); }
@@ -2023,7 +1883,6 @@
     vue.addEventListener("pointerover", (e) => { const c = e.target.closest("[data-objet]"); if (c) montrer(c.dataset.objet); });
     vue.addEventListener("pointerout", (e) => { if (e.target.closest(".inv") && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest(".inv"))) montrer(objet); });
   }
-  // Palworld : un clic sur un pal ouvre sa fiche (dans l'onglet Pals), sur un objet sa recette.
   function clicPalworld(e) {
     const x = e.target.closest("[data-elt], [data-tri], [data-pal], [data-objet], [data-fermer], [data-enfant], [data-carte], [data-couche], [data-nuit], [data-zoom], [data-repere], [data-pas], [data-choix], [data-couche-carte], [data-lieu]");
     if (!x) { const bulle = document.getElementById("pwBulleCarte"); if (bulle && !e.target.closest(".pw-bulle-carte")) bulle.hidden = true; return; }
@@ -2040,15 +1899,13 @@
     if (x.dataset.tri) { const i = +x.dataset.tri; pw.travail = pw.travail === i ? null : i; for (const b of vue.querySelectorAll("[data-tri]")) b.setAttribute("aria-pressed", String(+b.dataset.tri === pw.travail)); return grillePals(); }
     if ("fermer" in x.dataset) { location.hash = "#" + vue.dataset.vue; return; }
     if (x.dataset.enfant) { e.preventDefault(); pw.enfant = PW.pals[x.dataset.enfant].nom; pw.avec = ""; location.hash = "#elevage"; return; }
-    // Un pal ou un objet a son adresse (#pals/SheepBall, #recettes/Ingot) : le bouton Retour du navigateur
-    // ramène à l'écran d'avant. Depuis une recette, l'objet suivant s'ajoute au fil (Noyau IA > Circuit…).
     if (x.dataset.pal) { location.hash = "#pals/" + encodeURIComponent(x.dataset.pal); return; }
     if (x.dataset.objet) {
       pw.suite = vue.dataset.vue === "recettes" && !!x.closest("#pwFicheObjet");
       location.hash = "#recettes/" + encodeURIComponent(x.dataset.objet);
     }
   }
-  // Applique la partie « /clé » de l'adresse ; vrai si la vue est déjà affichée et n'a besoin que d'être mise à jour.
+  // Vrai si la vue est déjà affichée et n'a besoin que d'être mise à jour.
   function appliquerCle(v, cle) {
     if (!PW) return;
     if (v === "pals") pw.pal = cle && Object.hasOwn(PW.pals, cle) ? cle : null;
@@ -2064,13 +1921,12 @@
     if (jeu !== "palworld") return;
     const id = e.target.id, v = e.target.value;
     if (id === "pwRecherche") { pw.recherche = v; grillePals(); }
-    if (id === "pwChercheObjet") { pw.chercheObjet = v; if (pw.objet) { pw.objet = null; pw.fil = []; history.replaceState(null, "", "#recettes"); } listeObjetsMaj(); }   // chercher rouvre la liste
+    if (id === "pwChercheObjet") { pw.chercheObjet = v; if (pw.objet) { pw.objet = null; pw.fil = []; history.replaceState(null, "", "#recettes"); } listeObjetsMaj(); }
     if (id === "pwCombien") { const n = parseInt(v.replace(/\D/g, ""), 10); if (n) combienMaj(n, false); }
     if (["pwA", "pwB", "pwEnfant", "pwAvec"].includes(id)) { pw[{ pwA: "a", pwB: "b", pwEnfant: "enfant", pwAvec: "avec" }[id]] = v; elevageMaj(); }
     if (id === "pwCartePal") { const avant = palParNom(cv.pal); cv.pal = v; if (palParNom(v)) cv.lieu = ""; if (palParNom(v) && palParNom(v) !== avant) cv.centrer = true; carteMaj(); }
     if (e.target.getAttribute("role") === "combobox") suggerer(e.target);
   });
-  // Suggestions : flèches pour choisir, Entrée pour prendre, Échap pour fermer.
   vue.addEventListener("keydown", (e) => {
     const inp = e.target;
     if (inp.getAttribute && inp.getAttribute("role") === "combobox") {
@@ -2102,7 +1958,6 @@
   vue.addEventListener("focusout", (e) => { if (e.target.getAttribute && e.target.getAttribute("role") === "combobox") fermerSuggestions(e.target); });
   // Un clic dans la liste ne doit pas d'abord retirer le focus du champ (qui fermerait la liste).
   vue.addEventListener("mousedown", (e) => { if (e.target.closest(".pw-suggestions")) e.preventDefault(); });
-  // Monde ⇄ Nether : 8 blocs du monde pour 1 du Nether, arrondi vers le bas comme le jeu.
   vue.addEventListener("input", (e) => {
     if (jeu !== "minecraft") return;
     if (e.target.id === "mcCherche") {
@@ -2116,25 +1971,21 @@
     if (id[0] === "n") document.getElementById("m" + axe).value = isNaN(n) ? "" : n * 8;
   });
   entete();
-  // Image relayée par le site refusée (trop d'images d'un coup) ou coupée : deux nouveaux essais
-  // quelques secondes plus tard, comme sur la page d'un serveur.
   document.addEventListener("error", (e) => {
     const img = e.target;
     if (!(img instanceof HTMLImageElement)) return;
-    // Inventaire du joueur : un bloc (bûche, torche…) n'a pas de texture d'objet, on prend celle du bloc.
+    // Un bloc (bûche, torche…) n'a pas de texture d'objet : on prend celle du bloc.
     if (img.closest(".ec.pile")) {
       if (img.src.includes("/textures/item/")) img.src = img.src.replace("/textures/item/", "/textures/block/");
       else img.parentNode.style.visibility = "hidden";
       return;
     }
-    // Recherche : rendu du wiki refusé ou absent → texture du bloc ; sans texture non plus : case vide.
     if (img.dataset.bloc && (!img.src.includes("/api/") || +(img.dataset.essais || 0) >= 1)) {
       const o = MC && MC.objets[img.dataset.bloc], bloc = TEX + (o && o.b ? o.b : "block/" + img.dataset.bloc) + ".png";
       if (img.src !== bloc) { img.src = bloc; img.parentNode.style.setProperty("--m", `url('${bloc}')`); } else img.style.visibility = "hidden";
       return;
     }
     if (!img.src.includes("/api/")) return;
-    // Carte : sinon le navigateur dessine une image cassée et son cadre.
     if (img.closest(".pw-tuiles, .pw-mini")) { img.style.visibility = "hidden"; img.addEventListener("load", () => { img.style.visibility = ""; }, { once: true }); }
     const n = +(img.dataset.essais || 0);
     if (n >= 2) return;
@@ -2144,8 +1995,7 @@
   }, true);
   afficher();
   if (jeu === "palworld") chargerPalworld();
-  // Dans l'appli : elle attend ce signe avant de montrer la page (sinon, « le site ne répond pas »).
-  // Rien de secret dedans : n'importe quelle origine ; l'appli vérifie, elle, que le message vient du site.
+  // L'appli attend ce signe pour montrer la page. « * » : rien de secret, elle vérifie que le message vient du site.
   if (document.documentElement.classList.contains("dans-appli") && parent !== window) parent.postMessage({ cloudex: "utilitaire" }, "*");
 }
 </script>

@@ -51,7 +51,7 @@ if ($fichiers.Count -eq 0) { throw "la version en ligne n'a ni app/bin ni Java :
 foreach ($f in $fichiers) {
     if ($f.Name -match '(^|/)\.\.(/|$)|[:\\]') { throw "chemin refusé dans le manifeste : $($f.Name)" }
 }
-# Seize à la fois : un par un, ces 300 fichiers prenaient près d'une minute. Un fichier qui rate quatre fois arrête tout.
+# Un par un, 300 fichiers prennent près d'une minute.
 $repris = $fichiers | ForEach-Object -ThrottleLimit 16 -Parallel {
     $ErrorActionPreference = 'Stop'
     $relatif = $_.Name
@@ -87,8 +87,7 @@ $repris = $fichiers | ForEach-Object -ThrottleLimit 16 -Parallel {
 if (@($repris).Count -ne $fichiers.Count) { throw "$(@($repris).Count) fichiers repris sur $($fichiers.Count) : rien n'est publié" }
 Write-Host "Fichiers repris de la version en ligne."
 
-# Un numéro dans l'exe : le cloud qu'un pote a créé pour ses serveurs suit alors l'appli (Installation.cs, CloudEnRetard).
-# Date de ce commit : publier deux fois le même donne le même exe.
+# Date du commit : le même publié deux fois donne le même exe. Ce numéro fait suivre le cloud d'un pote (CloudEnRetard).
 $secondes = git -C $racine show -s --format=%ct HEAD
 if ([string]$secondes -notmatch '^[0-9]+$') { throw "date du commit illisible : rien n'est publié" }
 $version = [DateTimeOffset]::FromUnixTimeSeconds([long]$secondes).UtcDateTime.ToString('yyyyMMddHHmm')

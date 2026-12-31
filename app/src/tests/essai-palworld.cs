@@ -1,7 +1,5 @@
-// Essai de Palworld.Installer quand le serveur dédié est déjà là : Steam muet ne doit pas retenir le
-// lancement. SteamCMD est un petit script sh. Linux seulement, dans un dossier à part avec une copie de
-// Cloudex.exe : mono essai-palworld.exe Avec le vrai SteamCMD : mono essai-palworld.exe <dossier de
-// steamcmd.sh> (dit ce que l'appli en comprend).
+// Linux seulement, dans un dossier à part avec une copie de Cloudex.exe : mono essai-palworld.exe
+// Avec le vrai SteamCMD : mono essai-palworld.exe <dossier de steamcmd.sh> (dit ce que l'appli en comprend).
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -28,7 +26,6 @@ class EssaiPalworld : EssaiCommun
         File.WriteAllText(manifeste, "\"AppState\"\n{\n\t\"appid\"\t\t\"2394010\"\n\t\"StateFlags\"\t\t\"" + etat + "\"\n\t\"buildid\"\t\t\"" + version + "\"\n\t\"TargetBuildID\"\t\t\"0\"\n}\n");
     }
 
-    // Secondes prises, ou -1 si l'appel n'a pas fini en « max » secondes ; l'erreur levée dans « erreur ».
     static double Lancer(int max, out string erreur)
     {
         string e = null;
@@ -80,7 +77,7 @@ class EssaiPalworld : EssaiCommun
         }
 
         type.GetField("SecondesVersion", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, 2);
-        // Forme relevée sur le vrai SteamCMD (les depots, avec leur propre « public », viennent avant).
+        // Relevé sur le vrai SteamCMD : les depots ont leur propre « public », avant celui des branches.
         const string INFOS = "printf '\"2394010\"\\n{\\n\\t\"depots\"\\n\\t{\\n\\t\\t\"1004\"\\n\\t\\t{\\n\\t\\t\\t\"manifests\"\\n\\t\\t\\t{\\n\\t\\t\\t\\t\"public\"\\n\\t\\t\\t\\t{\\n\\t\\t\\t\\t\\t\"gid\"\\t\\t\"76043\"\\n\\t\\t\\t\\t}\\n\\t\\t\\t}\\n\\t\\t}\\n"
             + "\\t\\t\"branches\"\\n\\t\\t{\\n\\t\\t\\t\"public\"\\n\\t\\t\\t{\\n\\t\\t\\t\\t\"buildid\"\\t\\t\"200\"\\n\\t\\t\\t}\\n\\t\\t}\\n\\t}\\n}\\n'";
         const string REPOND = "case \"$*\" in *app_info_print*) " + INFOS + ";; *) echo \"Success! App '2394010' fully installed.\";; esac";
@@ -116,7 +113,6 @@ class EssaiPalworld : EssaiCommun
         s = Lancer(12, out erreur);
         Cas("mise à jour restée en plan : elle reprend", s >= 0 && erreur == null && MiseAJourDemandee(), Vu(s, erreur));
 
-        // Bannis : deux hôtes, chacun avec les siens d'avant, et un monde qui passe de l'un à l'autre.
         var bannis = type.Assembly.GetType("Cloudex.BannisPalworld");
         string liste = (string)type.GetField("ListeBannis").GetValue(null), monde = Path.Combine(racine, "monde");
         Directory.CreateDirectory(Path.GetDirectoryName(liste));

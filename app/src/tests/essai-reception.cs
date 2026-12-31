@@ -1,6 +1,3 @@
-// Essai de la récupération du monde (SynchroServeur.Recuperer), de son annulation, de la réception d'avance
-// (RecevoirDAvance), de la version publiée (VersionPubliee.Poser) et d'une connexion muette ou coupée, contre un faux Worker
-// (essai-reception.mjs).
 // Usage (verifier.sh) : mono essai-reception.exe <Cloudex.exe> <port du faux Worker> <dossier de travail>
 using System;
 using System.Collections.Generic;
@@ -34,7 +31,6 @@ class EssaiReception : EssaiCommun
         Directory.CreateDirectory(racine);
         Directory.CreateDirectory(etat);
 
-        // Monde de ce PC (ancien) et génération du cloud (nouvelle).
         var ancien = new Dictionary<string, byte[]>
         {
             { "world/level.dat", Hasard(500, 1) }, { "world/region/r.0.0.mca", Hasard(200000, 2) },
@@ -82,9 +78,7 @@ class EssaiReception : EssaiCommun
         Func<bool> mondeAncien = () => ancien.All(e => File.Exists(chemin(e.Key)) && Sha(File.ReadAllBytes(chemin(e.Key))) == Sha(e.Value))
             && !File.Exists(chemin("world/region/r.2.0.mca"));
 
-        // 1. Annulation en plein téléchargement (l'objet lent est en cours).
         var annul = new CancellationTokenSource();
-        // Clic sur « Annuler » dès qu'un fichier est arrivé et que le gros est en route : pas de délai fixe.
         var chrono = Stopwatch.StartNew();
         long clic = 0;
         var clique = new Thread(() =>
@@ -111,9 +105,7 @@ class EssaiReception : EssaiCommun
         Cas("annulation : les fichiers déjà reçus sont gardés pour la relance (" + recus.Count + ")", recus.Count > 0);
         Cas("annulation : l'objet coupé n'est pas gardé", !File.Exists(Path.Combine(reception, lent)));
 
-        // 2. Relance : tout arrive (plus de lenteur), puis tout est mis en place.
         File.WriteAllText(Path.Combine(objets, "lents.txt"), "");
-        // Un objet déjà reçu est repris tel quel : effacé côté « cloud », la relance doit quand même réussir.
         foreach (var h in recus) File.Delete(Path.Combine(objets, h));
         erreur = null;
         try { recuperer.Invoke(synchro, new object[] { locaux, nouveauManifeste(), CancellationToken.None }); }
@@ -125,14 +117,12 @@ class EssaiReception : EssaiCommun
         var local = synchroType.GetField("Local").GetValue(synchro);
         Cas("relance : ce PC a la génération 7", local != null && (long)manifeste.GetField("Generation").GetValue(local) == 7L);
 
-        // 3. Réception d'avance d'une génération suivante, puis récupération sans plus rien demander au cloud.
         var suivant = new Dictionary<string, byte[]>(nouveau);
         suivant["world/region/r.0.0.mca"] = Hasard(200000, 21);
         suivant["world/region/r.4.0.mca"] = Hasard(120000, 22);
         var precedent = nouveau;
         nouveau = suivant;
         foreach (var e in nouveau) File.WriteAllBytes(Path.Combine(objets, Sha(e.Value)), e.Value);
-        // Ce que ce PC a maintenant : la génération 7 mise en place à l'étape 2.
         var presents = (System.Collections.IDictionary)Activator.CreateInstance(typeDico, StringComparer.OrdinalIgnoreCase);
         foreach (var e in precedent) presents[e.Key] = f(Sha(e.Value), e.Value.Length);
         Directory.CreateDirectory(reception);
@@ -148,8 +138,7 @@ class EssaiReception : EssaiCommun
         Cas("d'avance : le monde de ce PC n'a pas changé", File.ReadAllBytes(chemin("world/region/r.0.0.mca")).SequenceEqual(region)
             && !File.Exists(chemin("world/region/r.4.0.mca")));
         foreach (var e in nouveau) File.Delete(Path.Combine(objets, Sha(e.Value)));
-        // Mise en place aussitôt, sauf si ce PC a un changement à lui (il est mis de côté au démarrage). Sous
-        // mono, « \ » n'est qu'une lettre : le dossier du monde ne se relit pas, seule la récupération s'essaie.
+        // Sous mono, « \ » n'est qu'une lettre : le dossier du monde ne se relit pas, seule la récupération s'essaie.
         var enPlace = synchroType.GetMethod("MettreEnPlaceDAvance");
         if (windows) File.WriteAllText(chemin("world/a-moi.dat"), "changé ici");
         if (windows) Cas("d'avance : un changement de ce PC n'est jamais écrasé", !(bool)enPlace.Invoke(synchro, new object[] { nouveauManifeste(), CancellationToken.None })
@@ -167,7 +156,6 @@ class EssaiReception : EssaiCommun
         Cas("d'avance : la récupération ne redemande rien au cloud" + (erreur == null ? "" : " (" + erreur.Message + ")"), erreur == null
             && nouveau.All(e => Sha(File.ReadAllBytes(chemin(e.Key))) == Sha(e.Value)));
 
-        // Retour à une sauvegarde de ce PC : l'intacte n'est pas redemandée (le cloud ne l'a plus), les abîmées viennent du cloud.
         byte[] intacte = Hasard(200000, 41), coupee = Hasard(120000, 42), autre = Hasard(150000, 43);
         var retour = new Dictionary<string, byte[]>(nouveau);
         retour["world/region/r.0.0.mca"] = intacte;
@@ -191,7 +179,6 @@ class EssaiReception : EssaiCommun
         Cas("retour : pris dans les sauvegardes de ce PC, sinon dans le cloud" + (erreur == null ? "" : " (" + erreur.Message + ")"), erreur == null
             && nouveau.All(e => Sha(File.ReadAllBytes(chemin(e.Key))) == Sha(e.Value)));
 
-        // 4. Version publiée.
         var poser = T("VersionPubliee").GetMethod("Poser");
         Func<List<string>> publie = () =>
         {
@@ -206,7 +193,7 @@ class EssaiReception : EssaiCommun
         if (windows) Directory.CreateDirectory(chemin("plugins"));
         byte[] jar = Hasard(50000, 31), reglage = Encoding.ASCII.GetBytes("a: 1\n"), vieuxJar = Hasard(2000, 32);
         File.WriteAllBytes(chemin("plugins/PVP-1.0.jar"), vieuxJar);
-        File.WriteAllBytes(chemin("plugins/Geyser.jar"), reglage);   // publié avant, mis à jour depuis par l'appli
+        File.WriteAllBytes(chemin("plugins/Geyser.jar"), reglage);
         File.WriteAllBytes(chemin("spigot.yml"), Encoding.ASCII.GetBytes("a: 0\n"));
         File.WriteAllText(Path.Combine(objets, "publiee.json"), "{\"version\":2,\"fichiers\":{\"plugins/PVP-1.1.jar\":{\"h\":\"" + Sha(jar) + "\",\"t\":50000},\"spigot.yml\":{\"h\":\"" + Sha(reglage)
             + "\",\"t\":5}},\"retires\":[{\"chemin\":\"plugins/PVP-1.0.jar\",\"h\":\"" + Sha(vieuxJar) + "\"},{\"chemin\":\"plugins/jamais-eu.jar\",\"h\":\"" + Sha(vieuxJar)
@@ -226,7 +213,6 @@ class EssaiReception : EssaiCommun
         publie();
         Cas("publiée : un chemin qui sort du dossier est refusé", erreur != null);
 
-        // 5. Connexion muette, cloud injoignable. Attentes raccourcies ; on compte les demandes, pas le temps.
         var nuage = T("Nuage");
         Action<string, object> regler = (nom, v) =>
         {
@@ -240,8 +226,7 @@ class EssaiReception : EssaiCommun
         var avant = (System.Collections.IDictionary)Activator.CreateInstance(typeDico, StringComparer.OrdinalIgnoreCase);
         foreach (var e in nouveau) avant[e.Key] = f(Sha(e.Value), e.Value.Length);
         int graine = 60;
-        suivant = new Dictionary<string, byte[]>(nouveau);   // ce que ce PC a déjà : rien d'autre à demander
-        // Reçoit un fichier dont les premières demandes ont ces pannes, et rend ce que le faux Worker a vu.
+        suivant = new Dictionary<string, byte[]>(nouveau);
         Func<string, CancellationToken, string> recevoir = (pannes, jeton) =>
         {
             nouveau = new Dictionary<string, byte[]>(suivant);
@@ -258,7 +243,6 @@ class EssaiReception : EssaiCommun
         Cas("connexion muette : le fichier arrive par une autre, sans attendre que le réseau la coupe", erreur == null && vues.StartsWith("muette servie"), vues);
         vues = recevoir("tard" + string.Concat(Enumerable.Repeat(" muette", 20)), CancellationToken.None);
         Cas("connexion lente : l'appli ne la coupe pas, le fichier arrive par elle", erreur == null && vues.StartsWith("tard muette") && !vues.Contains("servie"), vues);
-        // Un autre fichier arrive au compte-gouttes pendant ce temps : la ligne est lente, pas morte.
         regler("Silence", 800);
         byte[] goutte = suivant["world/region/r.6.0.mca"] = Hasard(80000, 23).Select(o => (byte)(o & 15)).ToArray();   // deux fois plus petit une fois compressé
         File.WriteAllBytes(Path.Combine(objets, Sha(goutte)), goutte);

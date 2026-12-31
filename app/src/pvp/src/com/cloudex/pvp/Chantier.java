@@ -3,8 +3,7 @@ package com.cloudex.pvp;
 import java.util.Random;
 import org.bukkit.Material;
 
-// Outils de construction d'une carte : (0, 0) au centre, on marche à SOL + 1, l'équipe A côté z négatif. Rien
-// ici ne touche au jeu (points d'apparition, buts, lits, limites : Cartes.java).
+// (0, 0) au centre, on marche à SOL + 1, équipe A côté z négatif.
 final class Chantier {
     static final int SOL = 64;
     final Monde.Pinceau p;
@@ -20,7 +19,6 @@ final class Chantier {
 
     boolean enJeu(int x, int y, int z) { return Math.abs(x) <= jeuX && Math.abs(z) <= jeuZ && y <= jeuY; }
 
-    // Un bloc et sa variante : B.de(Material.STONE, 5).
     record B(int id, int data) {
         @SuppressWarnings("deprecation") static B de(Material m, int data) { return new B(m.getId(), data); }
         static B de(Material m) { return de(m, 0); }
@@ -45,7 +43,6 @@ final class Chantier {
 
     interface Forme { B en(int x, int z, double d); }
 
-    // Disque plein : la fonction choisit le bloc d'après la distance au centre (null : rien).
     void disque(int cx, int y, int cz, double r, Forme f) {
         int n = (int) Math.ceil(r);
         for (int x = -n; x <= n; x++) for (int z = -n; z <= n; z++) {
@@ -67,7 +64,6 @@ final class Chantier {
         }
     }
 
-    // Dessous d'une île flottante : un cône irrégulier sous un disque.
     void racine(int cx, int y, int cz, double r, int profondeur, B haut, B bas) {
         for (int i = 0; i < profondeur; i++) {
             double t = i / (double) profondeur;
@@ -78,8 +74,6 @@ final class Chantier {
         }
     }
 
-    // ---------- bruit ----------
-
     static double alea(long g, int x, int z) {
         long h = g * 0x9E3779B97F4A7C15L ^ x * 0xC2B2AE3D27D4EB4FL ^ z * 0x165667B19E3779F9L;
         h ^= h >>> 32; h *= 0xD6E8FEB86659FD93L; h ^= h >>> 32; h *= 0xD6E8FEB86659FD93L; h ^= h >>> 32;
@@ -88,7 +82,6 @@ final class Chantier {
 
     double alea(int x, int z) { return alea(graine, x, z); }
 
-    // Bruit doux entre 0 et 1.
     double bruit(double x, double z) {
         int xi = (int) Math.floor(x), zi = (int) Math.floor(z);
         double fx = x - xi, fz = z - zi;
@@ -99,15 +92,12 @@ final class Chantier {
 
     double relief(double x, double z) { return bruit(x, z) * .55 + bruit(x * 2.1 + 9, z * 2.1 - 5) * .3 + bruit(x * 4.3 - 3, z * 4.3 + 7) * .15; }
 
-    // Un bloc de la palette, par plaques (bruit) et un peu au hasard.
     B palette(int x, int z, double echelle, B... b) {
         double v = relief(x * echelle, z * echelle) * .8 + alea(x, z) * .2;
         return b[(int) Math.min(b.length - 1, Math.max(0, (v - .2) / .6 * b.length))];
     }
 
-    // ---------- végétation ----------
-
-    // Feuilles avec la variante « ne tombent pas » (4).
+    // 4 : les feuilles ne tombent pas.
     void chene(int x, int y, int z, int h, Material tronc, int essence, Material feuilles, int feuille) {
         double r = 1.8 + h * .22;
         boule(x, y + h, z, r, r * .75, r, B.de(feuilles, feuille | 4), .35);

@@ -14,16 +14,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-// Deux scores par joueur, avec le même calcul : un par mode, et le global, qui bouge à chaque combat classé.
 // Classé : trouvé par la file, et sa revanche. Défis et combats de groupe ne comptent pas.
 final class Elo {
     static final int DEPART = 1000;
-    static final int REGLE = 2;   // à monter quand le calcul ou ce qui compte change : tout est refait au démarrage
+    static final int REGLE = 2;   // à monter quand le calcul change : tout est refait au démarrage
     // Jusque-là, le journal notait « duel » les 2v2 de la file, et personne n'avait fait de duel : tout compte.
     static final java.time.Instant GENRE_SUR = java.time.Instant.parse("2026-12-23T00:00:00Z");
 
-    // L'équipe gagnante contre chacune des autres, à la moyenne de ses joueurs. À plusieurs équipes, la mise se
-    // partage : gagner à 5 rapporte autant qu'un 1v1, y perdre coûte moins. Rend les scores d'après.
+    // À plusieurs équipes, la mise se partage : gagner à 5 rapporte autant qu'un 1v1.
     static int[][] apres(int[][] avant, int gagnante) {
         int[][] r = new int[avant.length][];
         double mise = 32.0 / (avant.length - 1), g = moyenne(avant[gagnante]);
@@ -41,8 +39,7 @@ final class Elo {
 
     static double moyenne(int[] t) { return java.util.Arrays.stream(t).average().orElse(DEPART); }
 
-    // Une fiche d'une autre règle vient d'un plugin d'avant (qui efface ce qu'il ne connaît pas en l'écrivant) :
-    // tous les scores sont refaits depuis le journal, qui a chaque combat. Rend les fiches changées.
+    // Un plugin d'avant efface en écrivant ce qu'il ne connaît pas : une fiche d'une autre règle fait tout refaire.
     static List<Fiche> refaire(Path combats, Map<UUID, Fiche> fiches) throws IOException {
         if (fiches.values().stream().allMatch(f -> f.regle == REGLE)) return List.of();
         List<Path> mois = new ArrayList<>();
@@ -50,7 +47,7 @@ final class Elo {
         mois.sort(null);
         Map<UUID, Fiche> calcul = new HashMap<>();
         // Une ligne abîmée (coupure pendant l'écriture) est sautée, même si ce n'est plus du texte.
-        for (Path f : mois) for (String l : new String(Files.readAllBytes(f), StandardCharsets.UTF_8).split("\n")) try { rejouer(l, calcul); } catch (RuntimeException e) { /* sautée */ }
+        for (Path f : mois) for (String l : new String(Files.readAllBytes(f), StandardCharsets.UTF_8).split("\n")) try { rejouer(l, calcul); } catch (RuntimeException e) { }
         for (Fiche f : fiches.values()) {
             Fiche c = calcul.getOrDefault(f.id, Fiche.neuve(f.id));
             f.global = c.global; f.classes = c.classes; f.regle = REGLE;

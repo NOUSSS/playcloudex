@@ -13,8 +13,7 @@ const NOMS = ["Tom", "Kenzo", "Mae", "Lina", "Wwwwwwwwwwwwwwww", ".BedrockJoueur
 const PALS = ["SheepBall", "PinkCat", "ChickenPal", "Anubis", "JetDragon"];
 
 export function fauxSite(depot) {
-  // Les heures ne bougent pas pendant un essai : la page écrit « il y a 10 min », qui ne doit pas
-  // changer entre deux lectures sans que l'essai l'ait voulu.
+  // Figée : la page écrit « il y a 10 min », qui changerait entre deux lectures.
   const T0 = Date.now();
   // Ce que les essais changent : etat.echecs["/api/carte"] = 2 fait échouer les 2 prochains appels (502).
   const etat = {
@@ -40,7 +39,6 @@ export function fauxSite(depot) {
       plateforme: i ? "Steam" : "PS5", pals: 80, captures: 300, paldex: PALS, capturesParEspece: { SheepBall: 12 }, boss: 3, bossTours: 2, technologies: 50, zones: 10,
       effigies: 5, donjons: 2, peche: 1, fabrique: 9, guilde: "g1", meilleurs: [{ espece: "Anubis", niveau: 45 }] })),
     guildes: [{ id: "g1", nom: "Les potes", niveauBase: 12, bases: 2 }], bases: [{ nom: null, position: { x: 100, y: -200 }, guilde: "g1", objets: 420 }] });
-  // Comme semaine.js : les gains de chacun, sept jours, et ce qui est à retenir.
   const semaine = (pal) => {
     const jour = (n) => new Date(T0 - 4 * 3600e3 - n * 864e5).toISOString().slice(0, 10), qui = pal ? [1, 2].map((i) => String(i).repeat(32)) : [2, 1, 4, 7].map(uuid);
     const gains = (k) => Object.fromEntries(qui.map((u, i) => [u, pal ? { especes: 3 - i, captures: 40 * k, boss: 2, niveau: k, fabrique: 90 } : { secondes: (4 - i) * 9000 * k, creatures: 300 * k + i, blocsMines: 2000 * k, km: 12.4 * k, morts: i }]));
@@ -83,7 +81,6 @@ export function fauxSite(depot) {
         modes: i === 5 ? {} : { sumo: { v: 9 - i, d: i, tues: 9, meilleure: 4, elo: 1100 - i * 30, classes: i === 4 ? 0 : 3 } } })) };
   };
   const json = (res, o, statut = 200) => { res.writeHead(statut, { "content-type": "application/json" }); res.end(JSON.stringify(o)); };
-  // Les pages viennent du vrai worker.js, avec leur règle de sécurité : un script ou un geste qu'elle refuse se voit ici.
   const site = import("data:text/javascript;base64," + Buffer.from(fs.readFileSync(depot + "/site/worker.js", "utf8")
     .replace(/import (\w+) from "\.\/([^"]+)";/g, (_, n, f) => "const " + n + " = " + (f.endsWith(".html") ? JSON.stringify(fs.readFileSync(depot + "/site/" + f, "utf8")) : '""') + ";")
     .replace('"./pack.js"', JSON.stringify(pathToFileURL(path.resolve(depot, "site/pack.js")).href))).toString("base64"));

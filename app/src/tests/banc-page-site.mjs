@@ -1,5 +1,5 @@
-// Banc de la page d'un serveur (site/serveur.html) dans un vrai navigateur, sur faux-site.mjs, en quatre
-// morceaux à la fois (morceaux.mjs). Sans Playwright et son Chromium, il est sauté : il le dit et rend 0.
+// Page d'un serveur (site/serveur.html) dans un vrai navigateur, sur faux-site.mjs, par morceaux (morceaux.mjs).
+// Sans Playwright et son Chromium, il est sauté : il le dit et rend 0.
 // Usage : node banc-page-site.mjs <dépôt> [dossier où écrire des captures]
 import { createRequire } from "node:module";
 import fs from "node:fs";
@@ -30,8 +30,6 @@ const contexteNeuf = async (o) => {
 
 let ok = 0, ko = 0;
 const verifie = (nom, cond, detail) => { console.log((cond ? "OK   " : "ECHEC") + " " + nom + (cond ? "" : " : " + JSON.stringify(detail))); cond ? ok++ : ko++; };
-// Une page neuve, chargée. Sous 500 px, le navigateur se comporte en
-// téléphone.
 async function ouvrir(chemin, largeur = 1280) {
   const c = await contexteNeuf({ viewport: { width: largeur, height: 900 }, deviceScaleFactor: captures ? 2 : 1, isMobile: largeur < 500, hasTouch: largeur < 500 });
   await c.route("**/*", (r) => (r.request().url().startsWith(B + "/") ? r.continue() : r.abort()));
@@ -44,9 +42,8 @@ async function ouvrir(chemin, largeur = 1280) {
   await attendre(p);
   return p;
 }
-// La page relit le serveur toutes les 15 s ; revenir sur l'onglet déclenche la même lecture tout de suite.
+// Revenir sur l'onglet déclenche la lecture des 15 s tout de suite.
 const sonder = async (p) => { await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await attendre(p); };
-// Capture d'une zone (ou de la fenêtre), seulement si un dossier de captures est donné.
 const capture = async (p, nom, zone) => {
   if (!captures) return;
   fs.mkdirSync(captures, { recursive: true });
@@ -54,7 +51,6 @@ const capture = async (p, nom, zone) => {
 };
 const fermer = (p) => p.context().close();
 
-// ---------- la page s'affiche ----------
 for (const [chemin, jeu] of [["/test", "minecraft"], ["/pal", "palworld"]]) {
   if (!tour()) continue;
   const p = await ouvrir(chemin);
@@ -63,7 +59,6 @@ for (const [chemin, jeu] of [["/test", "minecraft"], ["/pal", "palworld"]]) {
   await fermer(p);
 }
 
-// ---------- la fenêtre Cloudex garde les gros styles et scripts (RETENIR et SECOURS, worker.js) ----------
 for (const appli of [true, false]) {
   if (!tour()) continue;
   const c = await contexteNeuf({ viewport: { width: 1280, height: 900 } });
@@ -100,7 +95,6 @@ for (const appli of [true, false]) {
   await c.close();
 }
 
-// ---------- du code glissé dans une page ne part pas, même là où un texte serait mal nettoyé ----------
 for (const chemin of ["/", "/test", "/utilitaire", "/entrer"]) {
   if (!tour()) continue;
   const p = await ouvrir(chemin);
@@ -119,12 +113,10 @@ for (const chemin of ["/", "/test", "/utilitaire", "/entrer"]) {
   await fermer(p);
 }
 
-// ---------- un sondage sans changement ne refait rien ----------
 for (const chemin of ["/test", "/pal"]) {
   if (!tour()) continue;
   const p = await ouvrir(chemin);
-  // Le bandeau de Palpagos part au premier temps mort de la page, parfois après ouvrir() : ce départ-là
-  // n'est pas une animation relancée par le sondage.
+  // Le bandeau de Palpagos part parfois après ouvrir() : ce n'est pas une animation relancée par le sondage.
   if (chemin === "/pal") await p.waitForSelector("#bande.prete", { state: "attached", timeout: 45000 }).catch(() => {});
   await p.evaluate(() => {
     const zones = { cartes: "#tableauJoueurs li", fil: "#fil > li", adresses: "#adresses > *", jeux: "#jeux > *", semaine: "#semaine > *", faits: "#listeFaits > *", progres: "#listeProgres > *", colonnes: "#tableauJoueurs button" };
@@ -143,12 +135,11 @@ for (const chemin of ["/test", "/pal"]) {
   verifie(chemin + " : sondage sans changement, le foyer du clavier reste", !!foyer && r.foyer === foyer, [foyer, r.foyer]);
   await fermer(p);
 }
-// Un changement se voit toujours, et seul ce qui a changé est refait.
 if (tour()) {
   const p = await ouvrir("/test");
   await p.evaluate(() => { window.__cartes = [...document.querySelectorAll("#tableauJoueurs li")]; });
-  await p.locator("#tableauJoueurs a").first().focus();   // Kenzo, en jeu
-  etat.enJeu = ["Tom"];                                 // Kenzo quitte la partie
+  await p.locator("#tableauJoueurs a").first().focus();
+  etat.enJeu = ["Tom"];
   await sonder(p);
   const r = await p.evaluate(() => ({ gardees: window.__cartes.filter((x) => x.isConnected).length, total: window.__cartes.length,
     kenzo: [...document.querySelectorAll("#tableauJoueurs a")].find((a) => a.getAttribute("aria-label") === "Fiche de Kenzo").querySelector(".jt-nom small").textContent,
@@ -156,9 +147,8 @@ if (tour()) {
   verifie("un joueur quitte la partie : sa carte et le compteur changent", /^Vu /.test(r.kenzo) && r.enLigne === "1", r);
   verifie("un joueur quitte la partie : seule sa carte est refaite", r.gardees === r.total - 1, r);
   verifie("un joueur quitte la partie : le foyer du clavier passe à sa nouvelle carte", r.foyer === "Fiche de Kenzo", r);
-  // Une adresse change : sa ligne est refaite, et le choix du jeu agit bien sur les lignes en place.
   etat.adresses = { java: "nouvelle.exemple.fr", bedrock: "survie.wdn.gg" };
-  await p.evaluate(() => window.CloudexServeur.adresses());   // relue quand l'hôte change
+  await p.evaluate(() => window.CloudexServeur.adresses());
   await sonder(p);
   const choisies = () => p.evaluate(() => [...document.querySelectorAll("#adresses .adresse.choisie dd")].map((x) => x.textContent));
   await p.locator("#jeux button", { hasText: "Bedrock" }).click();
@@ -171,7 +161,6 @@ if (tour()) {
   await fermer(p);
 }
 
-// ---------- l'adresse demande le code ----------
 if (tour()) {
   const garde = etat.adresses; etat.adresses = null;
   const p = await ouvrir("/test");
@@ -179,7 +168,7 @@ if (tour()) {
   await p.locator("#voirAdresse").click();
   await capture(p, "adresse-code");
   await p.locator(".adresse-form input").fill("AAAA-BBBB-CCCC"); await p.keyboard.press("Enter"); await attendre(p);
-  await sonder(p);   // le sondage n'efface pas ce qu'on tape
+  await sonder(p);
   const rate = await p.locator(".adresse-form .erreur").innerText(), tape = await p.locator(".adresse-form input").inputValue();
   await p.locator(".adresse-form input").fill("https://cloudex.exemple.fr/test#invite/ABCD-EFGH-JKMN@cloudex-7f3k2p"); await p.keyboard.press("Enter"); await attendre(p);
   const vue = await p.locator("#adresses dd").first().innerText();
@@ -190,9 +179,7 @@ if (tour()) {
   await fermer(p);
 }
 
-// ---------- la carte du monde ----------
 if (tour()) {
-  // Un repère à 90 000 blocs : la carte s'ouvre quand même sur la base (elle s'ouvrait à mi-chemin, sur du vide).
   const avant = etat.reperes;
   etat.reperes = [...avant, { id: "r2", nom: "Loin", type: "autre", dim: "overworld", x: 90000, y: 64, z: 0 }];
   const p = await ouvrir("/test");
@@ -202,13 +189,11 @@ if (tour()) {
     return o.filter((v) => v !== o[0]).length;
   });
   verifie("carte : un repère très loin ne la fait pas s'ouvrir sur du vide", dessines > 0, dessines);
-  // Un monde plus récent arrive toutes les 2 minutes : la carte ne bouge pas sous les yeux.
   await p.evaluate(() => document.querySelector("#listeReperes .nom").click());
   const bulle = () => p.evaluate(() => { const b = document.querySelector("#bulleCarte"); return b.hidden ? null : b.style.left + " " + b.style.top; });
   const pose = await fixe(p, bulle);
   etat.generation++; await sonder(p);
   verifie("carte : un monde plus récent ne déplace pas la vue", pose && pose === await bulle(), [pose, await bulle()]);
-  // Un filtre éteint le reste à la visite suivante, et « Tout voir » ne cadre plus que ce qui est affiché.
   const coordonnees = async () => { const r = await p.locator("#carteCanvas").boundingBox(); await p.mouse.move(r.x + r.width / 2, r.y + 9); await p.mouse.move(r.x + r.width / 2, r.y + 8); return p.locator("#carteCoord").textContent(); };
   await p.locator("#zoomTout").click();
   const large = await fixe(p, coordonnees);
@@ -217,7 +202,6 @@ if (tour()) {
   await p.reload(); await attendre(p);
   const eteint = await p.locator("#listeFiltres button").first().getAttribute("aria-pressed");
   verifie("carte : les repères cachés le restent, et « Tout voir » se resserre sur le reste", /^X 4\d{4} /.test(large) && /^X -?\d{1,3} /.test(serre) && eteint === "false", [large, serre, eteint]);
-  // Un monde où personne n'est allé : dézoomer balayait des millions de cases vides et figeait l'onglet.
   await p.locator("#dimensions button").nth(1).click(); await attendre(p);
   const debut = Date.now();
   for (let i = 0; i < 13; i++) await p.locator("#zoomMoins").click();
@@ -226,9 +210,7 @@ if (tour()) {
   await fermer(p);
 }
 
-// ---------- pannes passagères et fiche introuvable ----------
 if (tour()) {
-  // La carte et les progrès échouent une fois : ils reviennent au sondage suivant.
   etat.echecs["/api/carte"] = 1; etat.echecs["/api/progres"] = 1;
   let p = await ouvrir("/test");
   await sonder(p);
@@ -237,7 +219,6 @@ if (tour()) {
   verifie("carte en panne : « pas de carte » n'est pas retenu dans le navigateur", r.forme !== false, r);
   await fermer(p);
 
-  // Le serveur ne répond pas au premier affichage : la page le dit, puis se remplit toute seule.
   etat.echecs["/api/serveur"] = 99;
   p = await ouvrir("/test");
   r = await p.evaluate(() => document.querySelector("#etatSous").textContent.trim());
@@ -249,7 +230,6 @@ if (tour()) {
   verifie("serveur revenu : la page se remplit, le message s'en va", r.cartes === 5 && !/réponse/.test(r.sous), r);
   await fermer(p);
 
-  // Monde Palworld illisible : un message juste, pas de squelettes qui restent.
   etat.palIllisible = true;
   p = await ouvrir("/pal");
   await sonder(p);
@@ -260,9 +240,8 @@ if (tour()) {
   etat.palIllisible = false;
   await fermer(p);
 
-  // Fiche d'un joueur qui n'existe pas : ni squelette, ni chiffres d'un autre.
   const fiche = (p) => p.evaluate(() => { const vus = (s) => [...document.querySelectorAll(s)].filter((x) => x.offsetParent).length;
-    const h1 = document.querySelector("#ficheAbsente h1");   // l'écran « Joueur introuvable »
+    const h1 = document.querySelector("#ficheAbsente h1");
     return { nom: h1 && h1.offsetParent ? h1.textContent : "", titre: document.title, squelettes: vus("#fiche .squelette") + vus("#fiche .ebauche"),
       reste: ["fichePuces", "ficheTuiles", "vueStuff", "vueInventaire", "vueStats", "vueProgres"].map((id) => document.getElementById(id)).filter((x) => x.offsetParent && x.textContent.trim()).map((x) => x.id) }; });
   const propre = (r) => r.nom === "Joueur introuvable" && r.squelettes === 0 && !r.reste.length && !/Kenzo|Jean Michel/.test(r.titre);
@@ -289,7 +268,6 @@ if (tour()) {
   verifie("Palworld, joueur introuvable après la fiche d'un autre : rien de l'autre", propre(r), r);
   await capture(p, "015-fiche-introuvable-palworld");
   await fermer(p);
-  // Les joueurs sont en panne : ce n'est pas « introuvable », la fiche attend puis s'affiche.
   etat.echecs["/api/joueurs"] = 1;
   p = await ouvrir("/test#joueur/" + uuid(2));
   r = await p.evaluate(() => document.querySelector("#ficheNom").textContent);
@@ -300,27 +278,22 @@ if (tour()) {
   await fermer(p);
 }
 
-// ---------- chargement sans saut ----------
 {
-  // Les sauts de mise en page (layout-shift), notés dès l'ouverture avec la zone de la page qui a bougé.
   const observer = () => {
     window.__sauts = [];
-    // Une image coupée par ce banc s'efface quand son échec arrive : rien ne bouge autour, ce n'est pas un saut
-    // (ce qui bougerait à cause d'elle garde une place, donc compte).
+    // Une image coupée par ce banc s'efface à son échec : pas un saut.
     const parti = (e) => e.sources.length > 0 && e.sources.every((x) => !x.currentRect.width && !x.currentRect.height);
     new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!parti(e)) window.__sauts.push({ v: e.value, ou: (e.sources || []).map((s) => {
       const n = s.node && (s.node.nodeType === 1 ? s.node : s.node.parentElement), z = n && n.closest("section[id], main[id], header");
       return z ? z.id || z.tagName : n ? n.tagName : "?"; }) }); }).observe({ type: "layout-shift", buffered: true });
   };
-  // Textes du jeu (titres et descriptions des progrès) : la page les prend chez mcasset, coupé ici.
-  // Des descriptions d'une ligne, de deux lignes, et une absente, comme dans le vrai jeu.
+  // La page les prend chez mcasset, coupé ici.
   const LANGUE = {};
   ["mine_stone", "upgrade_tools", "smelt_iron", "iron_tools", "mine_diamond", "enchant_item", "shiny_gear", "lava_bucket", "form_obsidian", "enter_the_nether",
     "cure_zombie_villager", "follow_ender_eye", "enter_the_end", "obtain_armor", "deflect_arrow"].forEach((id, i) => {
     LANGUE["advancements.story." + id + ".title"] = "Progrès " + (i + 1);
     if (i !== 4) LANGUE["advancements.story." + id + ".description"] = i % 3 ? "Fabriquez une meilleure pioche." : "Minez de la roche avec votre nouvelle pioche, puis rapportez-la au campement des potes avant la nuit.";
   });
-  // Un contexte (le stockage du navigateur y reste d'une page à l'autre), appels /api/ ralentis au besoin.
   async function contexte(largeur = 1280, attente = 0) {
     const c = await contexteNeuf({ viewport: { width: largeur, height: 900 }, deviceScaleFactor: captures ? 2 : 1, isMobile: largeur < 500, hasTouch: largeur < 500 });
     await c.addInitScript(observer);
@@ -346,7 +319,6 @@ if (tour()) {
   let c, p, r;
 
   if (tour()) {
-  // 1 et 2. Les joueurs échouent une fois : le tableau et les progrès attendent en squelette.
   etat.echecs["/api/joueurs"] = 1;
   p = await ouvrir("/test");
   r = await p.evaluate(() => ({ squelettes: document.querySelectorAll("#tableauJoueurs .squelette").length, phrase: !document.querySelector("#joueursVide").hidden,
@@ -355,14 +327,12 @@ if (tour()) {
   verifie("joueurs en panne : les progrès restent en squelette", r.progres && r.progresSq > 0 && !/0\/15/.test(r.comptes), r);
   await fermer(p);
 
-  // Les progrès échouent une fois (ils sont relus au sondage suivant) : leur squelette reste aussi.
   etat.echecs["/api/progres"] = 1;
   p = await ouvrir("/test");
   r = await p.evaluate(() => ({ progres: !document.querySelector("#progres").hidden, progresSq: document.querySelectorAll("#listeProgres .squelette").length }));
   verifie("progrès en panne une fois : leur squelette reste en attendant", r.progres && r.progresSq > 0, r);
   await fermer(p);
 
-  // 3. À leur retour, tout se remplit sur place (la forme d'une visite normale est déjà retenue).
   c = await contexte();
   p = await page(c, "/test");
   await p.close();
@@ -377,7 +347,6 @@ if (tour()) {
   verifie("joueurs revenus : tout se remplit sur place", avant.cartes === 0 && apres.cartes === 5 && /Minecraft1\/15/.test(apres.comptes) && Math.abs(apres.titre - avant.titre) <= 2 && Math.abs(apres.haut - avant.haut) <= 2, { avant, apres });
   await c.close();
 
-  // 4. Trois lectures ratées de suite : la page le dit, les squelettes s'en vont.
   etat.echecs["/api/joueurs"] = 3;
   p = await ouvrir("/test");
   await sonder(p); await sonder(p);
@@ -388,7 +357,6 @@ if (tour()) {
   await fermer(p);
   }
 
-  // 5. À la deuxième visite, les squelettes ont déjà la hauteur de ce qui les remplace.
   if (tour()) {
     c = await contexte(390, 300);
     p = await page(c, "/test");
@@ -441,16 +409,14 @@ if (tour()) {
     await c.close();
   }
   if (tour()) {
-  // Sur PC rien ne change : la puce « En jeu » reste, la ligne sous le nom reste vide.
   p = await ouvrir("/test#joueur/" + KENZO);
   r = await p.evaluate(() => ({ ligne: document.querySelector("#ficheLigne").innerText.trim(), puces: [...document.querySelectorAll("#fichePuces .puce")].filter((x) => x.offsetParent).map((x) => x.textContent) }));
   verifie("fiche d'un joueur en jeu sur PC : la puce « En jeu » reste", r.ligne === "" && r.puces[0] === "En jeu" && r.puces.length === 3, r);
   await fermer(p);
   }
 
-  // 7 à 10. « Joueur introuvable » : le titre centré et les joueurs du serveur, rien d'autre.
   const absente = (p) => p.evaluate(() => {
-    // Le centre de la fenêtre : celui de la page, sans la place gardée à droite pour la barre de défilement.
+    // Sans la place gardée à droite pour la barre de défilement.
     const f = document.querySelector("#fiche"), a = document.querySelector("#ficheAbsente"), L = document.body.getBoundingClientRect().width;
     const vus = [...f.children].filter((x) => x.offsetParent).map((x) => x.id || x.className);
     if (!a) return { vus, bloc: false };
@@ -472,7 +438,6 @@ if (tour()) {
     verifie("joueur introuvable : titre centré et joueurs du serveur (" + largeur + " px)", centre(r, 12) && r.pals === 0 && r.noms.slice().sort().join() === NOMS_MC.slice().sort().join() && !p.erreurs.length, { ...r, erreurs: p.erreurs });
     await capture(p, "036-introuvable-minecraft-" + largeur);
     if (largeur === 1280) {
-      // 8. Un clic sur un joueur ouvre sa fiche ; « Tous les joueurs » ramène à la page.
       await p.locator("#ficheAbsente a", { hasText: "Kenzo" }).click({ timeout: 2000 }).catch(() => {});
       await attendre(p);
       r = await p.evaluate(() => ({ lien: location.hash, bloc: !!(document.querySelector("#ficheAbsente") || {}).offsetParent, nom: document.querySelector("#ficheNom").textContent,
@@ -483,7 +448,6 @@ if (tour()) {
       verifie("joueur introuvable : un clic sur un joueur ouvre sa fiche entière", r.lien === "#joueur/" + KENZO && !r.bloc && r.entiere && r.nom === "Kenzo" && r.page, r);
     }
     await fermer(p);
-    // 9. Pareil sur Palworld : ses trois joueurs, avec leur meilleur pal en avatar.
     p = await ouvrir("/palpagos#joueur/inconnu", largeur);
     r = await absente(p);
     verifie("Palworld, joueur introuvable : titre centré et joueurs du serveur (" + largeur + " px)", centre(r, 3) && r.pals === 3 && r.noms.slice().sort().join() === "Jean Michel,Maé,Tom" && !p.erreurs.length, { ...r, erreurs: p.erreurs });
@@ -492,19 +456,16 @@ if (tour()) {
   }
 }
 
-// ---------- bulles des objets et stats des pals sur téléphone ----------
 if (tour()) {
-  const largeur = 360;   // le plus étroit
-  // La bulle de l'objet qui a le foyer : ses bords, et la largeur de la page (elle ne doit pas s'élargir).
+  const largeur = 360;
   const bulle = (p) => p.evaluate(() => { const c = document.activeElement, b = c.querySelector(".bulle, .pw-bulle"), r = b ? b.getBoundingClientRect() : { left: -1, right: -1 }, s = c.getBoundingClientRect();
     const cache = b && Math.min(r.right, s.right) - Math.max(r.left, s.left) > s.width / 2 && Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > s.height / 2;
     return { gauche: Math.round(r.left), droite: Math.round(r.right), cache, page: Math.max(document.documentElement.scrollWidth, window.innerWidth), ecran: document.documentElement.clientWidth }; });
-  // Dans l'écran, sans élargir la page, et sans recouvrir la case qu'elle décrit.
   const dedans = (r) => r.gauche >= 0 && r.droite > r.gauche && r.droite <= r.ecran && r.page <= r.ecran && !r.cache;
   let p = await ouvrir("/test#joueur/" + uuid(1), largeur);
   for (const [nom, cases, i, image] of [["5e case de la barre", "#vueStuff .grille-inv.barre .slot", 4], ["9e case de la barre", "#vueStuff .grille-inv.barre .slot", 8, "024-minecraft-barre"],
     ["9e case de l'inventaire (nom long)", "#vueStuff .grille-inv:not(.barre):not(.col) .slot", 8, "024-minecraft-inventaire"]]) {
-    await p.locator(cases).nth(i).focus();   // comme un appui du doigt : la case prend le foyer, sa bulle se montre
+    await p.locator(cases).nth(i).focus();   // comme un appui du doigt
     await p.locator(cases).nth(i).evaluate((e) => e.scrollIntoView({ block: "center" }));
     await attendre(p);
     const r = await bulle(p);
@@ -517,7 +478,7 @@ if (tour()) {
   verifie(largeur + " px, Palworld, stats d'un pal : aucune ne sort de sa case", stats && !stats.length, stats);
   await capture(p, "024-palworld-stats", ".pw-stats");
   await p.locator("#vueInventaire").scrollIntoViewIfNeeded();
-  await p.mouse.move(1, 1);   // la souris ne reste pas au-dessus d'une case (sa bulle se montrerait aussi)
+  await p.mouse.move(1, 1);   // sinon la bulle de la case survolée se montre aussi
   await attendre(p);
   const parRangee = await p.evaluate(() => { const c = [...document.querySelectorAll(".pw-sac .pw-case")], y = c[0].getBoundingClientRect().top; return c.filter((x) => x.getBoundingClientRect().top === y).length; });
   for (const [nom, i] of [["1re case du sac", 0], ["dernière case de la 1re rangée du sac", parRangee - 1]]) {
@@ -530,7 +491,6 @@ if (tour()) {
   }
   await fermer(p);
 }
-// Sur un grand écran rien ne bouge : la bulle reste à côté de son objet, sans décalage.
 if (tour()) {
   const p = await ouvrir("/test#joueur/" + uuid(1));
   await p.locator("#vueStuff .grille-inv.barre .slot").nth(8).focus();
@@ -540,8 +500,6 @@ if (tour()) {
   await fermer(p);
 }
 
-// Enclume de l'Utilitaire (calcul par objectif) : deux mêmes niveaux se fusionnent (IV + IV = V), deux
-// objets pareils aussi ; rien n'est « à trouver » quand l'inventaire suffit, et le verdict le dit.
 for (const [nom, voulus, inventaire, attendu] of [
   ["pioche Efficacité IV + livre Efficacité IV", { pioche: { efficiency: 5, unbreaking: 3 } },
     [{ slot: 0, id: "diamond_pickaxe", ench: [["efficiency", 4]], repare: 1 }, { slot: 9, id: "enchanted_book", ench: [["efficiency", 4]] }, { slot: 10, id: "enchanted_book", ench: [["unbreaking", 3]] }],
@@ -564,7 +522,7 @@ for (const [nom, voulus, inventaire, attendu] of [
   await c.close();
 }
 
-// Carte de l'Utilitaire Palworld : redessiner des milliers de repères à chaque lettre fige un téléphone.
+// Redessiner des milliers de repères à chaque lettre fige un téléphone.
 if (tour()) {
   const c = await contexteNeuf({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await c.route("**/*", (r) => {
@@ -587,7 +545,6 @@ if (tour()) {
   await c.close();
 }
 
-// ---------- l'Utilitaire suit le jeu du serveur ----------
 for (const [id, visiteur, cadre] of [["survie", "/utilitaire?version=26.2", "/utilitaire?version=26.2&id=survie&joueur=Tom&appli"], ["pal", "/utilitaire?jeu=palworld", "/utilitaire?jeu=palworld&appli"], ["pvp", null, null], ["pvp-ancien", null, null]]) {
   if (!tour()) continue;
   for (const relie of [false, true]) {
@@ -612,7 +569,7 @@ for (const [id, visiteur, cadre] of [["survie", "/utilitaire?version=26.2", "/ut
       await p.locator(".pl-pages button", { hasText: "Utilitaire" }).click();
       verifie("menu de /" + id + " : un écran ouvert par-dessus la page l'empêche de défiler", !dessous && seule, { dessous, seule });
     }
-    if (relie && cadre) {   // la même page rechargée : la version du monde arrive après
+    if (relie && cadre) {   // la version du monde arrive après
       await p.reload(); await p.locator(".pl-cadre iframe").waitFor({ state: "attached" });
       const encore = await p.locator(".pl-cadre iframe").getAttribute("src");
       verifie("Utilitaire de /" + id + " : page rechargée, mêmes outils", encore === cadre, encore);
@@ -622,13 +579,11 @@ for (const [id, visiteur, cadre] of [["survie", "/utilitaire?version=26.2", "/ut
   }
 }
 
-// ---------- mes serveurs, en bas du menu : tout tient, sans barre de défilement ----------
 for (const [largeur, hauteur, nombre] of [[1000, 820, 6], [1000, 560, 6], [1300, 640, 12], [1920, 1000, 6]]) {
   if (!tour()) continue;
   const c = await contexteNeuf({ viewport: { width: largeur, height: hauteur } });
-  // Un PC qui crée des serveurs, comme à la visite d'avant.
   const pc = { pc: "a".repeat(16), nom: "PC", pseudo: "Tom", version: "1", ouvert: true, sait: ["creer"], serveurs: [], etat: null };
-  if (hauteur === 820) pc.ouvert = false;   // Cloudex s'ouvre : d'abord dit fermé
+  if (hauteur === 820) pc.ouvert = false;
   await c.addInitScript((m) => { if (!localStorage.getItem("cloudex-peut-creer")) localStorage.setItem("cloudex-peut-creer", m); }, JSON.stringify({ pcs: [pc.pc], montre: true }));
   await c.routeWebSocket("**/api/canal", () => {});
   const liste = [{ id: "survie", nom: "Survie des potes du lycée" }, ...Array.from({ length: nombre - 1 }, (_, i) => ({ id: "s" + i, nom: "Serveur " + i }))].map((x, i) => ({ ...x, jeu: "minecraft", majMonde: 1e12 - i, hebergeur: null }));
@@ -637,7 +592,7 @@ for (const [largeur, hauteur, nombre] of [[1000, 820, 6], [1000, 560, 6], [1300,
     if (u.origin !== B) return r.abort();
     if (u.pathname === "/api/compte") return r.fulfill({ json: { relie: true, pseudo: "Tom", serveurs: liste.map((x) => x.id), pcs: [pc] } });
     if (u.pathname === "/api/mes-serveurs") return r.fulfill({ json: { maintenant: 1e12, serveurs: liste } });
-    if (u.pathname === "/api/icone-serveur") return r.fulfill({ status: 404 });   // monde sans logo
+    if (u.pathname === "/api/icone-serveur") return r.fulfill({ status: 404 });
     return r.continue();
   });
   const p = suivre(await c.newPage()), erreurs = [];
@@ -667,7 +622,6 @@ for (const [largeur, hauteur, nombre] of [[1000, 820, 6], [1000, 560, 6], [1300,
   await c.close();
 }
 
-// ---------- menu du bas au téléphone : les noms ne se touchent pas, chaque page reste à portée ----------
 if (tour()) {
   const c = await contexteNeuf({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
   const pc = { pc: "a".repeat(16), nom: "PC", pseudo: "Tom", version: "1", ouvert: true, sait: ["joueursLire", "reglagesLire", "sauvegardesLire", "modsLire"], serveurs: ["survie"], etat: null };
@@ -691,7 +645,6 @@ if (tour()) {
   await c.close();
 }
 
-// ---------- inviter, Cloudex fermé partout : le site donne le lien, ou dit pourquoi pas ----------
 for (const largeur of [1300, 390]) {
   if (!tour()) continue;
   const c = await contexteNeuf({ viewport: { width: largeur, height: 860 } });
@@ -715,12 +668,10 @@ for (const largeur of [1300, 390]) {
   const donne = await f.innerText();
   await capture(p, "inviter-ferme-" + largeur);
   verifie("inviter, Cloudex fermé, " + largeur + " px : le lien s'affiche, ou la permission manquante", /pas la permission d’inviter/.test(refus) && donne.includes("/survie#invite/ABCD-EFGH-JKMN") && !donne.includes("Changer le lien") && demandes.join() === "survie,survie", { refus, donne, demandes });
-  // Coupé net : encore dit ouvert, il ne répond plus.
   await f.locator("button", { hasText: "Fermer" }).click();
   lien.send(JSON.stringify({ t: "pcs", pcs: [{ ...pc, ouvert: true }] })); demandes.length = 0; await attendre(p);
   await p.locator("#poInviter").click(); await f.waitFor();
   verifie("inviter, PC coupé net, " + largeur + " px : le site prend le relais", (await f.innerText()).includes("#invite/ABCD-EFGH-JKMN") && demandes.join() === "pc,survie", demandes);
-  // Aucun PC de ce compte ne s'est relié : Cloudex s'ouvre sans fenêtre, et le lien s'affiche dans cette page.
   await f.locator("button", { hasText: "Fermer" }).click();
   lien.send(JSON.stringify({ t: "pcs", pcs: [pc] })); reponse = { ok: false, erreur: "inconnu" }; await attendre(p);
   const voulu = () => p.evaluate(() => localStorage.getItem("cloudex-heberger")), appels = [], cdp = await c.newCDPSession(p);
@@ -731,7 +682,6 @@ for (const largeur of [1300, 390]) {
   await f.locator("text=#invite/").waitFor();
   const oublie = !(await voulu());
   verifie("inviter, compte sans PC relié, " + largeur + " px : Cloudex ouvert, le lien s'affiche dans la même page", !rouvre && oublie && appels.filter((x) => x.startsWith("cloudex:")).map((x) => x.split("@")[0]).join() === "cloudex://fond/survie", { rouvre, oublie, appels });
-  // Vraiment un autre compte : Cloudex rouvre la page, elle montre le lien. Une seule fois.
   appels.length = 0;
   await p.evaluate((v) => addEventListener("pagehide", () => localStorage.setItem("cloudex-heberger", v)), garde);
   reponse = { ok: true, code: "ABCD-EFGH-JKMN", motDePasse: null }; await p.goto(B + "/survie"); await f.waitFor();
@@ -742,11 +692,10 @@ for (const largeur of [1300, 390]) {
   await c.close();
 }
 
-// ---------- « Nouveau serveur » : là dès l'ouverture chez qui crée, jamais chez les autres ----------
 for (const largeur of [1100, 390]) {
   if (!tour()) continue;
   const c = await contexteNeuf({ viewport: { width: largeur, height: 820 }, deviceScaleFactor: captures ? 2 : 1 });
-  let compte = null, prise = null;   // « compte » retient la réponse de /api/compte ; « prise », le lien du PC, ne dit rien tout seul
+  let compte = null, prise = null;   // « compte » retient la réponse de /api/compte
   const pc = { pc: "a".repeat(16), nom: "PC", pseudo: "Tom", version: "1", ouvert: true, sait: ["creer"], serveurs: [], etat: null };
   await c.route("**/*", async (r) => {
     const u = new URL(r.request().url());
@@ -766,12 +715,11 @@ for (const largeur of [1100, 390]) {
   const apres = await la();
   let lacher; compte = new Promise((f) => { lacher = f; });
   await ouvre();
-  const tout = await la();   // ni /api/compte ni le PC n'ont répondu
+  const tout = await la();
   await capture(p, "nouveau-serveur-" + largeur);
   if (tout) await b.click();
   const attente = await p.locator(".ge-feuille .po-reveil").isVisible();
   lacher(); compte = null; await repond(true);
-  // D'abord la question, rien de choisi d'avance ; le formulaire suit le clic.
   const choix = p.locator(".ge-trois button"), question = await choix.last().waitFor({ timeout: 5000 }).then(() => p.locator(".ge-feuille input").count(), () => 1);
   if (!question) await choix.last().click();
   const formulaire = !question && await p.locator(".ge-feuille input").first().waitFor({ timeout: 5000 }).then(() => true, () => false);
@@ -787,7 +735,6 @@ for (const largeur of [1100, 390]) {
   await c.close();
 }
 
-// ---------- Cloudex fermé : le clic l'ouvre et la suite arrive seule ; une page rechargée ne le rouvre pas ----------
 for (const quoi of ["Réglages", "Mon compte", "Nouveau serveur", "Se connecter"]) {
   if (!tour()) continue;
   const c = await contexteNeuf({ viewport: { width: 1300, height: 860 }, deviceScaleFactor: captures ? 2 : 1 }), visiteur = quoi === "Se connecter";
@@ -799,7 +746,7 @@ for (const quoi of ["Réglages", "Mon compte", "Nouveau serveur", "Se connecter"
   }); });
   await c.route("**/*", (r) => { const u = new URL(r.request().url()); return u.origin !== B ? r.abort() : u.pathname === "/api/compte" ? r.fulfill({ json: visiteur ? { relie: false } : { relie: true, pseudo: "Tom", serveurs: ["survie"], pcs: [pc] } }) : r.continue(); });
   await c.addInitScript((id) => localStorage.setItem("cloudex-peut-creer", JSON.stringify({ pcs: [id], montre: false })), pc.pc);
-  // Les « evaluate » de Playwright comptent comme un clic pour le navigateur : seuls les vrais clics comptent ici.
+  // Les « evaluate » de Playwright comptent comme un clic pour le navigateur.
   await c.addInitScript(() => { let clic = -1e9; addEventListener("pointerdown", () => { clic = performance.now(); }, true); Object.defineProperty(navigator, "userActivation", { value: { get isActive() { return performance.now() - clic < 5000; } } }); });
   const p = suivre(await c.newPage()), erreurs = [], cdp = await c.newCDPSession(p);
   p.on("pageerror", (e) => erreurs.push(e.message));
@@ -829,7 +776,6 @@ for (const quoi of ["Réglages", "Mon compte", "Nouveau serveur", "Se connecter"
   await c.close();
 }
 
-// ---------- joueurs, serveur éteint : la liste est là même Cloudex fermé, et tout s'y change sauf expulser ----------
 for (const [id, largeur] of [["survie", 1280], ["survie", 390], ["pal", 1280]]) {
   if (!tour()) continue;
   const c = await contexteNeuf({ viewport: { width: largeur, height: 860 }, deviceScaleFactor: captures ? 2 : 1, isMobile: largeur < 500, hasTouch: largeur < 500 }), recus = [], erreurs = [];
@@ -841,7 +787,7 @@ for (const [id, largeur] of [["survie", 1280], ["survie", 390], ["pal", 1280]]) 
     if (brut[0] !== "{") return;
     const m = JSON.parse(brut); if (m.t !== "ordre") return;
     recus.push(m.nom + (m.action ? " " + m.action + " " + m.joueur : ""));
-    if (m.action === "bannir") {   // la place est prise un instant : ce PC passe pour l'hôte
+    if (m.action === "bannir") {   // ce PC passe pour l'hôte un instant
       hote = { pseudo: "Tom", etat: "reglages", depuis: Date.now() };
       dire({ ouvert: true, etat: libre(1, { mode: "moi", etat: "synchro", reglages: true }) });
       liste = liste.map((j) => (j.id === m.joueurId ? { ...j, banni: true, motif: m.motif } : j));
@@ -869,7 +815,7 @@ for (const [id, largeur] of [["survie", 1280], ["survie", 390], ["pal", 1280]]) 
     await kenzo.locator(".ge-roue").first().waitFor({ state: "attached" }); pendant = await jo.locator("li").count() > 2;
     await jo.evaluate((x) => { window.vus = []; new MutationObserver(() => window.vus.push(...[...x.querySelectorAll(".jo-avis")].map((a) => a.innerText))).observe(x, { childList: true, subtree: true }); });
     await bannis.locator("li", { hasText: "Kenzo" }).waitFor();
-    // Le site croit encore ce PC hôte jusqu'à sa prochaine lecture : la liste ne doit pas s'effacer.
+    // Le site croit encore ce PC hôte jusqu'à sa prochaine lecture.
     pendant = pendant && !(await p.evaluate(() => window.vus.length)); hote = null;
   }
   await bannis.locator("li", { hasText: "Griffeur" }).locator("button:visible", { hasText: "Débannir" }).click();
@@ -879,12 +825,11 @@ for (const [id, largeur] of [["survie", 1280], ["survie", 390], ["pal", 1280]]) 
   await c.close();
 }
 
-// ---------- joueurs, vu par l'admin : le jeu et les permissions du compte dans la même fiche ----------
 for (const largeur of [1280, 390]) {
   if (!tour()) continue;
   const c = await contexteNeuf({ viewport: { width: largeur, height: 860 }, deviceScaleFactor: captures ? 2 : 1, isMobile: largeur < 500, hasTouch: largeur < 500 }), recus = [], erreurs = [];
   const CLES = ["heberger", "reglages", "sauvegardes", "joueurs", "console", "mods", "inviter"], tous = { heberger: true, ia: false };
-  // Deux comptes ont pris le pseudo de Kenzo ; Yanis n'est jamais venu en jeu ; Mae (page publique) n'a pas de compte.
+  // Deux comptes ont pris le pseudo de Kenzo ; Yanis n'est jamais venu en jeu.
   const gens = [["a", "Tom", true], ["b", "Lina"], ["c", "Kenzo"], ["d", "kenzo"], ["e", "Yanis"]].map(([qui, pseudo, admin]) => ({ qui, pseudo, admin: !!admin, moi: qui === "a", vu: Date.now(), plus: {} }));
   const vue = () => ({ tous, gens: gens.map(({ plus, ...g }) => ({ ...g, propres: Object.keys(plus), droits: Object.fromEntries(CLES.map((k) => [k, g.admin || (plus[k] ?? !!tous[k])])) })) });
   const pc = { pc: "a".repeat(16), nom: "PC", pseudo: "Tom", version: "1", ouvert: true, sait: ["joueursLire", "joueurGerer", "droitsLire", "droitsChanger"], serveurs: ["survie"],
@@ -914,7 +859,6 @@ for (const largeur of [1280, 390]) {
   await c.close();
 }
 
-// PC occupé, puis relancé par sa mise à jour : « Héberger » repart tout seul quand il revient.
 if (tour()) {
   const c = await contexteNeuf({ viewport: { width: 1300, height: 860 } }), recus = [];
   const libre = { mode: "libre", serveur: { id: "survie", nom: "Survie" } };
@@ -937,7 +881,6 @@ if (tour()) {
   await c.close();
 }
 
-// Rien à ouvrir depuis un téléphone. Un autre PC déjà ouvert : l'ouvrir de nouveau ne donnerait pas celui qui crée.
 for (const mobile of [true, false]) {
   if (!tour()) continue;
   const c = await contexteNeuf(mobile ? { viewport: { width: 390, height: 860 }, isMobile: true, hasTouch: true } : { viewport: { width: 1300, height: 860 } }), appels = [];
@@ -957,7 +900,6 @@ for (const mobile of [true, false]) {
   await c.close();
 }
 
-// ---------- « Réparer » : une perte n'est jamais acceptée sans le second clic, et l'accord rendu est celui du bilan affiché ----------
 if (tour()) {
   const c = await contexteNeuf({ viewport: { width: 1100, height: 820 }, deviceScaleFactor: captures ? 2 : 1 });
   const pc = { pc: "a".repeat(16), nom: "PC", pseudo: "Tom", version: "1", ouvert: true, sait: ["heberger", "reparer"], serveurs: ["survie"], etat: { mode: "libre", serveur: { id: "survie", nom: "Survie" }, reparation: { manques: 2, enCours: false } } };
@@ -970,7 +912,6 @@ if (tour()) {
       if (brut === "ping") return;
       const m = JSON.parse(brut); if (m.nom !== "reparer") return;
       ordres.push(m.accord === undefined ? null : m.accord);
-      // Le bilan change entre les deux clics : un nouveau bilan, un nouvel accord.
       const bilan = { exacts: 1, reculs: [], perdus: [{ sorte: "zone", dimension: "the_nether", x: -512, z: 0 }], monde: null };
       w.send(JSON.stringify({ t: "reponse", n: m.n, pc: m.pc, ok: true, bilan, ...(m.accord === "accord-2" ? { fait: true } : { aConfirmer: true, accord: "accord-" + ordres.length }) }));
     });
@@ -993,7 +934,6 @@ if (tour()) {
   await c.close();
 }
 
-// ---------- place prise sur le PC et retours en arrière : rien ne s'efface pour de bon sans le dire d'abord ----------
 for (const [largeur, jeu] of [[1100, "minecraft"], [390, "minecraft"], [1100, "palworld"]]) {
   if (!tour()) continue;
   const id = jeu === "palworld" ? "palpagos" : "survie", c = await contexteNeuf({ viewport: { width: largeur, height: 860 }, deviceScaleFactor: captures ? 2 : 1, isMobile: largeur < 500, hasTouch: largeur < 500 });
@@ -1017,7 +957,6 @@ for (const [largeur, jeu] of [[1100, "minecraft"], [390, "minecraft"], [1100, "p
   const p = suivre(await c.newPage()), erreurs = [], f = p.locator("dialog[open]"), ou = jeu + ", " + largeur + " px";
   p.on("pageerror", (e) => erreurs.push(e.message));
   await p.goto(B + "/" + id); await p.locator(".pl-pages > button").first().waitFor(); await attendre(p);
-  // Réglages : désactiver les retours.
   const page = (nom) => p.locator(".pl-pages button", { hasText: nom }).first().evaluate((b) => b.click());
   await page("Réglages");
   const champ = p.locator(".ge-choix", { hasText: "Retours en arrière" }).locator("select");
@@ -1031,7 +970,6 @@ for (const [largeur, jeu] of [[1100, "minecraft"], [390, "minecraft"], [1100, "p
   verifie("retours en arrière, " + ou + " : désactivés après l'avoir dit", !erreurs.length && depart === "1" && !avant && /effacées pour de bon/.test(dit) && envois.join() === "retours,0,", { depart, avant, dit, envois, erreurs });
   await page("Sauvegardes"); await p.locator(".ge-note", { hasText: "désactivés" }).waitFor(); await attendre(p);
   await capture(p, "retours-sauvegardes-" + jeu + "-" + largeur);
-  // Stockage.
   envois.length = 0;
   if (largeur < 500) { await p.goto(B + "/"); await p.locator(".pl-moi").waitFor(); await attendre(p); }   // au téléphone, le compte s'ouvre de l'accueil
   await p.locator(largeur < 500 ? ".pl-moi" : ".pl-compte").click(); await p.locator(".po-lignes button", { hasText: "Stockage" }).click();
@@ -1047,8 +985,7 @@ for (const [largeur, jeu] of [[1100, "minecraft"], [390, "minecraft"], [1100, "p
   await c.close();
 }
 
-// ---------- passer d'un serveur à l'autre : rien ne bouge à l'écran, et le souvenir ne survit pas au compte ----------
-// Le PC sait tout ce que l'appli annonce (lu dans son code) : un bouton ajouté pour un nouvel ordre est essayé aussi.
+// Ordres lus dans le code de l'appli : un bouton ajouté pour un nouvel ordre est essayé aussi.
 const SAIT = [...new Set(fs.readdirSync(depot + "/app/src").filter((n) => n.endsWith(".cs")).flatMap((n) => [...fs.readFileSync(depot + "/app/src/" + n, "utf8").matchAll(/ordres\["(\w+)"\] =/g)].map((m) => m[1])))];
 for (const largeur of [1920, 1000, 390]) {
   if (!tour()) continue;
@@ -1070,30 +1007,28 @@ for (const largeur of [1920, 1000, 390]) {
   });
   let canalDit = false;
   await c.routeWebSocket("**/api/canal", (w) => { const de = canalDit; setTimeout(() => { w.send(JSON.stringify({ t: "pcs", pcs: [{ ...pc, serveurs: pc.serveurs.filter((x) => x !== retire), etat: { gestion: { admin: true, peutCreer: true } } }] })); if (canalDit === de) canalDit = true; }, 300); });
-  // Chargée : le canal a répondu (une page hors du compte n'en ouvre pas), puis tout est calme.
+  // Une page hors du compte n'ouvre pas de canal.
   const aller = async (id, max) => { canalDit = {}; await p.goto(B + "/" + id); await jusqua(() => canalDit === true, max); await attendre(p); };
-  // Ce qui est là pour de bon dès le premier affichage : le menu, la bannière, la barre. (Les joueurs et le fil arrivent après, dans leurs squelettes.)
   await c.addInitScript(() => {
     window.sauts = []; const nom = (n) => n && n.nodeType === 1 && n.closest(".pl-menu, .haut, .banniere, .tuiles, #page") && !n.closest("#faits, #joueurs, .bas, #pvp, #carte, #progres") ? n.id || n.className : null;
     new PerformanceObserver((l) => { for (const e of l.getEntries()) for (const s of e.sources) if (nom(s.node) && (Math.abs(s.previousRect.x - s.currentRect.x) > 1 || Math.abs(s.previousRect.y - s.currentRect.y) > 1)) window.sauts.push(nom(s.node) + " " + [s.previousRect.x, s.previousRect.y, s.currentRect.x, s.currentRect.y].map(Math.round)); }).observe({ type: "layout-shift", buffered: true });
   });
   const p = suivre(await c.newPage()), erreurs = [], sauts = {};
   p.on("pageerror", (e) => erreurs.push(e.message));
-  for (const id of ["survie", "pvp", "palpagos", "survie", "pvp", "palpagos"]) {   // la première visite de chacun remplit le souvenir
+  for (const id of ["survie", "pvp", "palpagos", "survie", "pvp", "palpagos"]) {
     await aller(id);
     sauts[id] = await p.evaluate(() => window.sauts);
   }
   await aller("survie");
   const la = await p.evaluate(() => [".pl-menu", "#geNouveau", "#poInviter", "#coConsole"].filter((s) => !document.querySelector(s)));
   verifie("changer de serveur, " + largeur + " px : rien ne bouge", !erreurs.length && !la.length && !Object.values(sauts).flat().length, { sauts, la, erreurs });
-  if (largeur === 1000) { await c.close(); continue; }   // la suite ne dépend que du téléphone ou de l'ordinateur
+  if (largeur === 1000) { await c.close(); continue; }
   const etatIci = () => p.evaluate(() => ({ menu: !!document.querySelector(".pl-menu"), barres: document.querySelectorAll(".ap-poste").length, adresse: document.getElementById("adresses").textContent.includes("exemple.fr") }));
   retire = "pvp"; await aller("pvp", 1200);
   const sorti = await etatIci();
   retire = null; await aller("pvp");
   const rentre = await etatIci();
   verifie("serveur sorti du compte puis revenu, " + largeur + " px : menu et adresse suivent", !sorti.menu && !sorti.adresse && rentre.menu && rentre.barres === 1 && rentre.adresse && !erreurs.length, { sorti, rentre, erreurs });
-  // Bannière : un nom et une adresse longs à toutes les largeurs (nom coupé contre l'adresse).
   await p.evaluate(() => { document.getElementById("banniereNom").textContent = "Les aventuriers du lagon perdu"; document.querySelector(".adresse.choisie dd").textContent = "les-aventuriers-du-lagon.exemple.fr"; });
   const rates = [];
   for (const l of largeur === 390 ? [360, 390, 600] : [680, 800, 901, 1016, 1181, 1300, 1900]) {
@@ -1109,13 +1044,12 @@ for (const largeur of [1920, 1000, 390]) {
   await c.close();
 }
 
-// ---------- « Héberger », Cloudex fermé sur un PC connu : ses étapes, sa mise à jour, et quoi faire s'il ne vient pas ----------
 for (const largeur of [1100, 800]) {
   if (!tour()) continue;
   const c = await contexteNeuf({ viewport: { width: largeur, height: 820 }, deviceScaleFactor: captures ? 2 : 1 });
   const base = { pc: "a".repeat(16), nom: "PC", pseudo: "Tom", version: "1", sait: ["heberger"], serveurs: ["survie"] }, ferme = { ...base, ouvert: false, parti: "quitte", vu: Date.now() - 864e5 };
   await c.route("**/*", (r) => { const u = new URL(r.request().url()); return u.origin !== B ? r.abort() : u.pathname === "/api/compte" ? r.fulfill({ json: { relie: true, pseudo: "Tom", serveurs: ["survie"], pcs: [ferme] } }) : r.continue(); });
-  await c.route(B + "/api/serveur?**", async (r) => { const rep = await r.fetch(); return r.fulfill({ response: rep, json: { ...await rep.json(), hebergeur: null } }); });   // éteint
+  await c.route(B + "/api/serveur?**", async (r) => { const rep = await r.fetch(); return r.fulfill({ response: rep, json: { ...await rep.json(), hebergeur: null } }); });
   const ordres = []; let prise, dit; const canalDit = new Promise((vu) => { dit = vu; });
   const envoyer = (pc) => prise.send(JSON.stringify({ t: "pcs", pcs: [pc] }));
   await c.routeWebSocket("**/api/canal", (w) => { prise = w; setTimeout(() => { envoyer(ferme); dit(); }, 100); w.onMessage((brut) => { if (brut !== "ping") ordres.push(JSON.parse(brut).nom); }); });
@@ -1132,7 +1066,7 @@ for (const largeur of [1100, 800]) {
   await f.locator("button", { hasText: "Cloudex.exe a disparu" }).click(); await f.last().locator("h2", { hasText: "disparu" }).waitFor(); await capture(p, "ouvrir-disparu-" + largeur);
   await f.last().locator("button", { hasText: "Fermer" }).click();
   await f.locator("button", { hasText: "Réessayer" }).click(); await f.locator(".encours", { hasText: "Cloudex s’ouvre" }).waitFor();
-  await p.clock.runFor(26000); await f.locator("h2", { hasText: "Cloudex ne répond pas" }).waitFor();   // il vient après
+  await p.clock.runFor(26000); await f.locator("h2", { hasText: "Cloudex ne répond pas" }).waitFor();
   envoyer({ ...base, ouvert: true, etat: { mode: "libre", maj: true, progression: { texte: "Mise à jour", fait: 40, total: 100 } } });
   await p.clock.runFor(40000);
   const maj = await f.locator(".encours", { hasText: "se met à jour" }).locator("progress").evaluate((x) => x.value);
@@ -1143,7 +1077,6 @@ for (const largeur of [1100, 800]) {
   await c.close();
 }
 
-// ---------- antivirus d'un autre éditeur, pare-feu qui bloque, adresse bloquée : le site dit quoi faire ----------
 for (const largeur of [1100, 390]) {
   if (!tour()) continue;
   const c = await contexteNeuf({ viewport: { width: largeur, height: 820 }, deviceScaleFactor: captures ? 2 : 1 });
@@ -1170,7 +1103,6 @@ for (const largeur of [1100, 390]) {
   await c.close();
 }
 
-// ---------- « Héberger », navigateur sur un autre compte que le PC : l'autre onglet prend la suite, et un pote qui héberge ferme la fenêtre ----------
 for (const suite of ["autre compte", "pote"]) {
   if (!tour()) continue;
   const c = await contexteNeuf({ viewport: { width: 1100, height: 820 } }), id = (x, ouvert) => ({ pc: x.repeat(16), nom: "PC", pseudo: "Tom", version: "1", sait: ["heberger"], serveurs: ["survie"], ouvert, parti: ouvert ? undefined : "quitte", vu: 1 });
@@ -1190,7 +1122,6 @@ for (const suite of ["autre compte", "pote"]) {
   await c.close();
 }
 
-// ---------- sans être connecté : les boutons du haut restent à droite, côte à côte, rien ne dépasse ----------
 for (const [fiche, largeur] of [[true, 800], [true, 390], [false, 1101], [false, 901], [false, 700]]) {
   if (!tour()) continue;
   const p = await ouvrir("/survie" + (fiche ? "#joueur/" + uuid(1) : ""), largeur);
@@ -1201,7 +1132,6 @@ for (const [fiche, largeur] of [[true, 800], [true, 390], [false, 1101], [false,
   await p.context().close();
 }
 
-// ---------- pseudo refusé parce qu'il vient d'une autre connexion : « Laisser entrer » ----------
 for (const largeur of [1280, 390]) {
   if (!tour()) continue;
   etat.essai = { pseudo: "Mae", quand: Date.now() - 3 * 60e3, ici: false };
@@ -1224,7 +1154,6 @@ for (const largeur of [1280, 390]) {
   await p.context().close();
 }
 
-// ---------- « Installer » sans invitation dans ce navigateur : Cloudex se télécharge, le lien se colle dans sa fenêtre ----------
 for (const largeur of [1280, 800]) {
   if (!tour()) continue;
   const p = await ouvrir("/survie", largeur), demandes = [];
@@ -1237,7 +1166,6 @@ for (const largeur of [1280, 800]) {
   await p.context().close();
 }
 
-// ---------- accueil d'une installation guidée : la liste de ses serveurs ----------
 for (const largeur of [1100, 390]) {
   if (!tour()) continue;
   const p = await ouvrir("/", largeur);
@@ -1247,7 +1175,6 @@ for (const largeur of [1100, 390]) {
     && r.cartes.map((c) => c[0]).join() === "Survie des potes du lycée,Palpagos,Créatif,Tout neuf"
     && r.cartes.map((c) => c[1].replace(/\u00a0/g, " ")).join("|") === "En ligne chez Tom|Démarre chez Kenzo|Éteint depuis 2 jours|Éteint" && !(await p.content()).includes("exemple.fr"), { ...r, erreurs: p.erreurs });
   await capture(p, "liste-" + largeur);
-  // Une lecture ratée ne vide pas la liste ; une carte inchangée n'est pas refaite.
   await p.evaluate(() => { document.querySelector(".carte").id = "temoin"; });
   etat.echecs["/api/serveurs"] = 1; await sonder(p);
   const apresPanne = await p.locator(".carte").count(); await sonder(p);
@@ -1257,7 +1184,6 @@ for (const largeur of [1100, 390]) {
   await fermer(p);
 }
 
-// ---------- serveur PvP ----------
 for (const largeur of [1280, 390]) {
   if (!tour()) continue;
   const p = await ouvrir("/pvp", largeur), nom = "PvP, " + largeur + " px : ";
@@ -1273,7 +1199,6 @@ for (const largeur of [1280, 390]) {
   await sonder(p); await sonder(p);
   r = await p.evaluate(() => ({ refaits: window.__avant.filter((x) => !x.isConnected).length, n: window.__avant.length, mode: document.querySelector("#modesPvp [aria-pressed=true]").dataset.mode }));
   verifie(nom + "un sondage garde le mode choisi et ne refait rien", !r.refaits && r.n > 20 && r.mode === "", r);
-  // Chaque sorte de combat s'ouvre : égalité, chacun pour soi, avec et sans score.
   for (let i = 0; i < 8; i++) { await p.locator("#listeCombats .duel").nth(i).click(); await dessiner(p); const m = await p.evaluate(() => { const x = document.querySelector(".match"); return x && x.offsetParent && [...x.querySelectorAll("*")].every((e) => e.getBoundingClientRect().right <= x.getBoundingClientRect().right + 1); }); if (!m) p.erreurs.push("combat " + i); await p.keyboard.press("Escape"); await attendre(p); }
   for (const i of [1, 6]) { await p.evaluate((h) => { location.hash = h; }, "#joueur/" + uuid(i)); await attendre(p); }
   r = await vus();

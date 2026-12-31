@@ -1,6 +1,4 @@
-// Adresse d'un serveur sur une installation guidée : un domaine du compte Cloudflare, ou une adresse gratuite
-// deSEC. Le Worker garde les jetons (cloudex-serveurs.js, relierDomaine) et change seul le DNS, même quand ce PC
-// est éteint. deSEC : le mot de passe, tiré au hasard, est oublié dès que le Worker a son propre jeton.
+// deSEC : le mot de passe, tiré au hasard, est oublié dès que le Worker a son propre jeton.
 
 using System;
 using System.Collections.Generic;
@@ -16,8 +14,6 @@ namespace Cloudex
 {
     static class Adresses
     {
-        // Ce que montre le menu : les domaines déjà reliés (prêts), puis les autres du compte Cloudflare.
-        // reconnecter : la connexion à Cloudflare a expiré, ses autres domaines sont inconnus.
         public static Dictionary<string, object> Liste()
         {
             var liste = new List<Dictionary<string, object>>();
@@ -47,8 +43,7 @@ namespace Cloudex
             };
         }
 
-        // Un domaine du compte Cloudflare. ouvrir : la page d'accord, seulement si le Worker n'a pas déjà le
-        // DNS de ce compte ; attend : dit à la page ce qu'on attend de la personne.
+        // Page d'accord ouverte seulement si le Worker n'a pas déjà le DNS de ce compte.
         public static string RelierCloudflare(string nom, string zone, Action<string> ouvrir, Action<string> attend, CancellationToken arret)
         {
             attend("travail");
@@ -77,19 +72,16 @@ namespace Cloudex
         }
     }
 
-    // L'adresse du site d'une installation guidée : workers.dev, ou un sous-domaine d'un domaine du compte.
-    // workers.dev marche toujours à côté. Le registre (/admin/site), que suivent les applis de tous, ne
-    // change qu'une fois la nouvelle adresse vue répondre.
+    // Le registre (/admin/site), que suivent les applis de tous, ne change qu'une fois la nouvelle adresse vue répondre.
     static class AdresseSite
     {
-        const string Worker = "cloudex-web";   // installation.json
-        public static string Forme = "https://{0}/api/serveurs";   // changée par les essais
+        const string Worker = "cloudex-web";
+        public static string Forme = "https://{0}/api/serveurs";
         public static int Pause = 5000;
 
         static string Api { get { return "/accounts/" + CompteCloudflare.Compte + "/workers"; } }
 
-        // null : un cloud d'avant cette fonction (il se met à jour tout seul). reconnecter : la connexion à
-        // Cloudflare a expiré, ses domaines sont inconnus.
+        // null : un cloud d'avant cette fonction (il se met à jour tout seul).
         public static Dictionary<string, object> Infos()
         {
             var d = Demander("GET", null);
@@ -125,14 +117,12 @@ namespace Cloudex
             return r;
         }
 
-        // Le nom chez Cloudflare, ou null si aucun Worker ne le porte.
         static Dictionary<string, object> Branche(string nom)
         {
             return Json.Dicos(CompteCloudflare.Appeler("GET", Api + "/domains?hostname=" + Uri.EscapeDataString(nom)), "result").FirstOrDefault(d => Json.Texte(d, "hostname") == nom);
         }
 
-        // Une fois le registre changé, l'adresse l'est aussi : un nom qui n'a pas pu être rendu n'est pas un échec
-        // (il montre encore le site), mais le journal le dit.
+        // Un nom qui n'a pas pu être rendu n'est pas un échec : il montre encore le site.
         public static string ResteBranche;
         static void Rendre(string nom)
         {
@@ -187,7 +177,7 @@ namespace Cloudex
         {
             var fin = DateTime.UtcNow.AddMilliseconds(Pause * 180.0);
             string raison;
-            int refus = 0;   // réponses qui ne viendront pas du site, même en attendant le certificat
+            int refus = 0;
             do
             {
                 // D'abord la pause : demandé trop tôt, « ce nom n'existe pas » serait retenu en route.
@@ -212,7 +202,6 @@ namespace Cloudex
                 {
                     var rep = ex.Response as HttpWebResponse;
                     raison = ex.Message;
-                    // Règle de sécurité que la personne a mise sur son domaine (robots, pays…).
                     if (rep != null && rep.StatusCode == HttpStatusCode.Forbidden) { raison = "une protection de ce domaine chez Cloudflare le bloque"; refus++; }
                 }
                 catch (ArgumentException) { raison = "autre chose répond à sa place"; refus++; }
@@ -221,7 +210,7 @@ namespace Cloudex
             throw new Exception("ton site ne répond pas encore à " + nom + " (" + raison + "). Rien n'a changé. Réessaie plus tard");
         }
 
-        // Retour à l'adresse de workers.dev. Le registre d'abord : coupé en route, le site a toujours une adresse qui marche.
+        // Le registre d'abord : coupé en route, le site a toujours une adresse qui marche.
         public static string Retirer()
         {
             Installation.RetrouverCompte(Connexion.Installation);
@@ -233,9 +222,7 @@ namespace Cloudex
             return Json.Texte(d, "origine");
         }
 
-        // Nom débranché chez Cloudflare, ou domaine sorti du compte : le site revient à workers.dev, dont
-        // l'adresse est rendue (null : rien à changer). Une panne n'apprend rien : il faut que Cloudflare
-        // l'affirme pour le bon compte.
+        // Une panne n'apprend rien : retour à workers.dev seulement si Cloudflare l'affirme pour le bon compte.
         public static string Verifier()
         {
             var d = Demander("GET", null);
@@ -253,10 +240,10 @@ namespace Cloudex
 
     static class Desec
     {
-        public static string Api = "https://desec.io/api/v1";   // changée par les essais
+        public static string Api = "https://desec.io/api/v1";
         public static int Pause = 8000;                          // entre deux regards sur le mail cliqué (600 par heure au plus)
         const string Fin = ".dedyn.io";
-        static readonly TimeSpan Validite = TimeSpan.FromHours(12);   // du lien reçu par mail
+        static readonly TimeSpan Validite = TimeSpan.FromHours(12);
 
         class Reponse
         {
@@ -300,7 +287,7 @@ namespace Cloudex
             }
         }
 
-        // { id, image } : l'image (PNG en base64) dont recopier les lettres. Ne sert qu'une fois.
+        // Un captcha ne sert qu'une fois.
         public static Dictionary<string, object> Captcha()
         {
             var r = Appeler("POST", "/captcha/", null, null);
@@ -313,8 +300,7 @@ namespace Cloudex
             if (!Regex.IsMatch(nom ?? "", "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")) throw new Exception("Le nom : lettres minuscules, chiffres ou tirets.");
         }
 
-        // Demande de compte en cours (mail envoyé, lien pas encore cliqué) : gardée pour survivre à une
-        // appli fermée entre-temps, le mot de passe chiffré par Windows. null : aucune.
+        // Gardée pour survivre à une appli fermée entre-temps, le mot de passe chiffré par Windows.
         public static Dictionary<string, object> EnAttente()
         {
             try
@@ -337,7 +323,6 @@ namespace Cloudex
             Json.Ecrire(Fichier, d);
         }
 
-        // Crée le compte et son domaine ; deSEC envoie un mail dont le lien les active (voir AttendreMail).
         public static void Inscrire(string nom, string mail, string captcha, string lettres)
         {
             VerifierNom(nom);
@@ -373,7 +358,7 @@ namespace Cloudex
             return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(Json.Texte(Json.Dico(attente, "motsDePasse"), mail)), null, DataProtectionScope.CurrentUser));
         }
 
-        // Attend le clic dans le mail, puis relie le domaine : le compte n'ouvre qu'après. Rend le domaine.
+        // Le compte deSEC n'ouvre qu'après le clic dans le mail.
         public static string AttendreMail(CancellationToken arret)
         {
             while (true)
@@ -385,10 +370,10 @@ namespace Cloudex
                 string mail = Json.Texte(attente, "mail");
                 try { session = Ouvrir(mail, MotDePasse(attente, mail)); }
                 catch (CryptographicException) { Oublier(); throw new Exception("La demande de compte deSEC n'est plus lisible sur ce PC. Recommence."); }
-                catch (Exception) { }   // réseau coupé un instant
+                catch (Exception) { }
                 if (session != null)
                 {
-                    arret.ThrowIfCancellationRequested();   // une autre demande a pris la suite
+                    arret.ThrowIfCancellationRequested();
                     string domaine = Terminer(session, Json.Texte(attente, "nom"));
                     Oublier();
                     return domaine;
@@ -397,7 +382,6 @@ namespace Cloudex
             }
         }
 
-        // Un compte deSEC déjà là : son adresse dedyn.io, ou une neuve s'il n'en a pas (une par compte).
         public static string Connecter(string nom, string mail, string motDePasse)
         {
             string session = Ouvrir(mail, motDePasse);

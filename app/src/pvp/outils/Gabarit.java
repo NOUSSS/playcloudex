@@ -6,15 +6,13 @@ import org.bukkit.event.*;
 import org.bukkit.event.server.ServerCommandEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
-// Plugin d'essai, jamais livré : parcourt les maps du Murder et du Prop Hunt avec le corps d'un joueur et les
-// vraies formes des blocs, et compte les cases sans issue. Cachette.parcourir, qui ne connaît que des blocs
-// entiers, croit franchissable un escalier trop bas sous son plafond.
-// Console, une fois « terrains construits » affiché : « gabarit » (à pied et en sautant), « gabarit marche » (sans sauter), « gabarit secrets »
-// (échelles et passages compris : tout doit être à zéro). Détail : gabarit-<carte>.txt dans le dossier du
-// serveur.
+// Plugin d'essai, jamais livré : cherche les cases sans issue du Murder et du Prop Hunt avec le corps d'un joueur et
+// les vraies formes des blocs, que Cachette.parcourir ignore.
+// Console, après « terrains construits » : « gabarit », « gabarit marche » (sans sauter), « gabarit secrets » (échelles et
+// passages compris : tout doit être à zéro). Détail : gabarit-<carte>.txt dans le dossier du serveur.
 public class Gabarit extends JavaPlugin implements Listener {
     static final double DEMI = .3, HAUT = 1.8, PAS = .25, CHUTE = 3.3, E = 1e-5;
-    static final int OX = 640, BORD = 58;   // le milieu des cartes, le bord de l'île
+    static final int OX = 640, BORD = 58;
 
     record Case(int x, int y, int z) {      // au quart de bloc, la hauteur au seizième
         static Case de(double x, double y, double z) { return new Case((int) Math.round(x * 4), (int) Math.round(y * 16), (int) Math.round(z * 4)); }
@@ -24,7 +22,7 @@ public class Gabarit extends JavaPlugin implements Listener {
     int oz;
     boolean saut, secrets;
     final Map<BlockPosition, List<AxisAlignedBB>> formes = new HashMap<>();
-    final Set<BlockPosition> ouverts = new HashSet<>();   // les portes des passages secrets
+    final Set<BlockPosition> ouverts = new HashSet<>();
 
     @Override public void onEnable() { getServer().getPluginManager().registerEvents(this, this); }
 
@@ -41,7 +39,6 @@ public class Gabarit extends JavaPlugin implements Listener {
         });
     }
 
-    // Les formes qui touchent la colonne du corps, du bloc bas au bloc haut.
     List<AxisAlignedBB> colonne(double x, double z, double bas, double haut) {
         List<AxisAlignedBB> l = new ArrayList<>();
         double ax = x - DEMI + E, bx = x + DEMI - E, az = z - DEMI + E, bz = z + DEMI - E;
@@ -54,7 +51,6 @@ public class Gabarit extends JavaPlugin implements Listener {
 
     boolean echelle(double x, double y, double z) { return secrets && monde.getType(ici(x, y + .01, z)).getBlock() == Blocks.LADDER; }
 
-    // Où l'on s'arrête en tombant de là ; rien si c'est trop haut.
     Case poser(double x, double y, double z) {
         double sol = colonne(x, z, y - 5, y).stream().mapToDouble(q -> q.e).filter(h -> h <= y + E).max().orElse(-1);
         for (double h = Math.ceil(y * 4) / 4; h >= Math.max(sol, y - CHUTE); h -= PAS) if (echelle(x, h, z)) return Case.de(x, h, z);
@@ -69,7 +65,7 @@ public class Gabarit extends JavaPlugin implements Listener {
             double a = x + (d == 0 ? PAS : d == 1 ? -PAS : 0), b = z + (d == 2 ? PAS : d == 3 ? -PAS : 0);
             if (Math.abs(a) > BORD || Math.abs(b) > BORD) continue;
             for (double h : saut ? new double[] { 0, .0625, .5, 1, 1.25 } : new double[] { 0, .0625, .5, .5625 }) {
-                if (h > 0 && !libre(x, y, z, HAUT + h)) break;   // la tête cogne avant d'être monté
+                if (h > 0 && !libre(x, y, z, HAUT + h)) break;
                 if (libre(a, y + h, b, HAUT)) { l.add(poser(a, y + h, b)); break; }
             }
         }
@@ -97,7 +93,6 @@ public class Gabarit extends JavaPlugin implements Listener {
         ouverts.clear();
         if (secrets) for (Object p : (Object[]) champ(cachette, cachette.getClass(), "passages")) for (int h = 0; h < 2; h++) ouverts.add(ici((int) champ(p, p.getClass(), "x"), (int) champ(p, p.getClass(), "y") + h, (int) champ(p, p.getClass(), "z")));
 
-        // Tout ce qu'on atteint depuis chaque case, puis le chemin à l'envers depuis le cœur.
         List<?> places = (List<?>) champ(cachette, cachette.getClass(), "places");
         Map<int[], Case> departs = new LinkedHashMap<>();
         Map<Case, List<Case>> venus = new HashMap<>();
@@ -127,7 +122,7 @@ public class Gabarit extends JavaPlugin implements Listener {
         }
         bilan.forEach((y, n) -> System.out.println("GABARIT " + nom + ", hauteur " + y + " : " + n[0] + " cases, " + n[1] + " sans retour"));
         System.out.println("GABARIT " + nom + ", total : " + bilan.values().stream().mapToInt(n -> n[1]).sum() + " sans retour");
-        // Au Prop Hunt, on part en rond autour du cœur (PropHunt.hall) : personne dans un meuble.
+        // Au Prop Hunt, on part en rond autour du cœur (PropHunt.hall).
         for (int a = 0; a < 360; a += 5) if (!libre(h[0] + .5 + Math.cos(Math.toRadians(a)) * 1.8, h[1] + .0625, h[2] + .5 + Math.sin(Math.toRadians(a)) * 1.8, HAUT)) System.out.println("GABARIT " + nom + ", départ pris à " + a + " degrés");
     }
 }

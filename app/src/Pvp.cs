@@ -1,12 +1,6 @@
-// Serveur PvP : Minecraft 1.8 (PandaSpigot) et le plugin maison de app/src/pvp. Le même pour tout le monde : personne n'y
-// change un plugin, une version ou un réglage du jeu, et ce que ce dépôt y change arrive partout.
-//
-// PVP.jar voyage dans l'exe et contient tout le reste : le plugin, les réglages du serveur (cloudex/reglages), quel
-// PandaSpigot prendre (cloudex/serveur.json) et le Lanceur. Avant chaque lancement, l'appli met le serveur d'accord avec
-// lui. Entre celui de l'exe et celui du monde, le plus récent gagne (sa version est sa date de fabrication) : une appli en
-// retard ne ramène pas un vieux plugin, qui effacerait des fiches ce qu'il ne connaît pas.
-// Jamais touchés : plugins/PVP/ (fiches, combats, ELO, recul), le logo, la description et le nombre de places.
-// PandaSpigot vient de son site, jamais du dépôt : il télécharge lui-même Minecraft chez Mojang au premier lancement.
+// Le PVP.jar le plus récent gagne : un vieux plugin effacerait des fiches ce qu'il ne connaît pas.
+// Jamais touchés : plugins/PVP/, le logo, la description et le nombre de places.
+// PandaSpigot vient de son site, jamais du dépôt.
 
 using System;
 using System.Collections.Generic;
@@ -23,10 +17,10 @@ namespace Cloudex
     {
         public byte[] Jar;
         public long Version;
-        public string Lanceur;                                 // sa classe : « com.x.pvp.Lanceur »
+        public string Lanceur;
         public Dictionary<string, byte[]> Fichiers = new Dictionary<string, byte[]>();
 
-        // null : pas un jar, ou pas notre plugin (n'importe qui peut appeler le sien « PVP »).
+        // null : pas notre plugin (n'importe qui peut appeler le sien « PVP »).
         public static PaquetPvp Lire(byte[] jar)
         {
             if (jar == null) return null;
@@ -55,7 +49,6 @@ namespace Cloudex
             get { return Json.Serialiseur.DeserializeObject(Encoding.UTF8.GetString(Fichiers["cloudex/serveur.json"])) as Dictionary<string, object>; }
         }
 
-        // « spigot.yml » : son contenu.
         public IEnumerable<KeyValuePair<string, byte[]>> Reglages
         {
             get { return Fichiers.Where(f => f.Key.StartsWith("cloudex/reglages/")).Select(f => new KeyValuePair<string, byte[]>(f.Key.Substring(17), f.Value)); }
@@ -71,9 +64,8 @@ namespace Cloudex
     static class ServeurPvp
     {
         public const string Genre = "pvp", Minecraft = "1.8.8", Plugin = "plugins/PVP.jar";
-        // Dans server.jar : de quoi il est fait. Un autre PandaSpigot ou un autre Lanceur, et il est refait.
         const string Marque = "cloudex.txt";
-        // Au choix de chaque groupe. Tout le reste de server.properties est à nous.
+        // Au choix de chaque groupe ; le reste de server.properties est à nous.
         static readonly string[] Libres = { "motd", "max-players", "server-ip", "server-port" };
         public static readonly string[] ReglagesLibres = { "description", "joueursMax" };
 
@@ -97,8 +89,7 @@ namespace Cloudex
             File.Move(chemin + ".tmp", chemin);
         }
 
-        // Avant un lancement. Renvoie ce qui a changé ; « plusTard » : le PandaSpigot à télécharger pendant la partie, mis
-        // au démarrage suivant (null : rien). Un lancement n'attend jamais un téléchargement.
+        // plusTard : PandaSpigot pour le démarrage suivant, un lancement n'attend jamais un téléchargement.
         public static List<string> MettreAJour(string dossier, out PaquetPvp plusTard)
         {
             var faits = new List<string>();
@@ -112,7 +103,7 @@ namespace Cloudex
                 Ecrire(Chemin(dossier, Plugin), paquet.Jar);
                 faits.Add("plugin du " + Date(paquet.Version));
             }
-            if (!paquet.Fichiers.ContainsKey("cloudex/serveur.json")) return faits;   // plugin d'avant : seul
+            if (!paquet.Fichiers.ContainsKey("cloudex/serveur.json")) return faits;
             Regler(dossier, paquet, faits);
             if (MarqueDe(Path.Combine(dossier, "server.jar")) != MarqueVoulue(paquet))
             {
@@ -122,7 +113,6 @@ namespace Cloudex
             return faits;
         }
 
-        // Un serveur neuf, avant son premier lancement.
         public static void Installer(string dossier, string nom, Action<string, long, long> progression, CancellationToken annulation)
         {
             var paquet = DeLExe();
@@ -141,7 +131,7 @@ namespace Cloudex
             return v.Substring(6, 2) + "/" + v.Substring(4, 2) + "/" + v.Substring(0, 4);
         }
 
-        // Nos réglages, valeur par valeur : le serveur réécrit ces fichiers à sa façon à chaque démarrage.
+        // Valeur par valeur : le serveur réécrit ces fichiers à sa façon.
         static void Regler(string dossier, PaquetPvp paquet, List<string> faits)
         {
             foreach (var r in paquet.Reglages)
@@ -167,8 +157,6 @@ namespace Cloudex
                 faits.Add(r.Key);
             }
         }
-
-        // ---------- server.jar ----------
 
         static string Sha(PaquetPvp p) { return (Json.Texte(p.Serveur, "sha256") ?? "").ToLowerInvariant(); }
 
@@ -199,7 +187,7 @@ namespace Cloudex
                 if (vieux != f) try { File.Delete(vieux); } catch { }
         }
 
-        // PandaSpigot tel que téléchargé, avec Lanceur devant (voir Lanceur.java). Faux : réserve abîmée, effacée.
+        // Lanceur passe devant PandaSpigot (Lanceur.java). Faux : réserve abîmée, effacée.
         public static bool PoserServeur(string dossier, PaquetPvp p)
         {
             string reserve = EnReserve(p), jar = Path.Combine(dossier, "server.jar"), tmp = jar + ".tmp";

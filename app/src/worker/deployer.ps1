@@ -46,12 +46,10 @@ if ($existants -notcontains $nom -and $existants -contains 'survie-gifi') {
 $meta = [ordered]@{
     main_module        = 'cloudex-serveurs.js'
     compatibility_date = '2026-06-01'
-    # node:zlib (inflateSync) pour décompresser vite les régions de la carte.
     compatibility_flags = @('nodejs_compat')
     bindings           = @(
         @{ type = 'r2_bucket'; name = 'SEAU'; bucket_name = $reglages.seau },
         @{ type = 'durable_object_namespace'; name = 'COORD'; class_name = 'Coordinateur' },
-        # Réglages de cette installation (reglages.json) : domaine des adresses de jeu, sa zone, le site.
         @{ type = 'plain_text'; name = 'DOMAINE'; text = $reglages.domaine },
         @{ type = 'plain_text'; name = 'ZONE_DNS'; text = $reglages.zone },
         @{ type = 'plain_text'; name = 'SITE'; text = ('https://' + $reglages.site) },
@@ -110,8 +108,7 @@ if ($JetonDns) {
     Verifier (EnvoyerJson PUT "$api/workers/scripts/$nom/secrets" @{ name = 'CF_DNS'; text = $r.result.value; type = 'secret_text' }) 'Secret CF_DNS'
 }
 
-# Après l'envoi : ce que cloudex-serveurs.js lit dans son environnement est bien là. Une liaison absente
-# ne fait pas d'erreur (le Worker s'en passe en silence) : on le dit ici.
+# Une liaison absente ne fait pas d'erreur : le Worker s'en passe en silence.
 try {
     $liaisons = (Invoke-RestMethod -Headers $entete "$api/workers/scripts/$nom/settings").result.bindings | ForEach-Object { $_.name }
     foreach ($attendue in @('SEAU', 'COORD', 'LIMITE_PUBLIC', 'ADMIN', 'CLE_SITE', 'DOMAINE', 'ZONE_DNS', 'SITE')) {

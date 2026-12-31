@@ -1,5 +1,4 @@
-// Banc de l'adresse MCP commune (worker/commun.js) devant deux vrais cloudex-mcp : celui de la maison, et une installation
-// guidée. Tout en mémoire. Usage : node banc-commun.mjs <dépôt>
+// Usage : node banc-commun.mjs <dépôt>
 import { createHash } from "node:crypto";
 const [, , depot] = process.argv;
 // Un module par Worker, comme en ligne : chacun a ses mémoires.

@@ -1,6 +1,3 @@
-// Ordres du site pour créer et régler un serveur (voir Canal.cs). Ils appellent les fonctions de la fenêtre,
-// qui répondent par un message à la page : Reponse l'attend et le rend au site.
-
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -14,8 +11,7 @@ namespace Cloudex
     partial class FenetrePrincipale
     {
         readonly List<Tuple<string, TaskCompletionSource<Dictionary<string, object>>>> reponsesAttendues = new List<Tuple<string, TaskCompletionSource<Dictionary<string, object>>>>();
-        // Création lancée depuis le site : où elle en est (jamais le code d'accès), et les mondes de ce PC à importer.
-        // Le site n'en connaît qu'une empreinte : leur chemin reste ici.
+        // Jamais le code d'accès ; les mondes de ce PC ne vont au site qu'en empreinte, leur chemin reste ici.
         Dictionary<string, object> creationSite;
         bool creationDuSite, mondesPourSite;
         object[] mondesSite;
@@ -90,14 +86,12 @@ namespace Cloudex
             foreach (var sans in new[] { "creationInfos", "creer", "creerAnnuler" }) ordresSansServeur.Add(sans);
         }
 
-        // Les erreurs de l'appli sont des bouts de phrase (« le serveur est occupé ») : le site montre une phrase.
         static void Refuser(string erreur)
         {
             if (string.IsNullOrEmpty(erreur)) return;
             throw new OrdreRefuse(char.ToUpper(erreur[0]) + erreur.Substring(1) + (".!?".IndexOf(erreur[erreur.Length - 1]) >= 0 ? "" : "."));
         }
 
-        // Le message de ce type que « lancer » fera poster à la page.
         async Task<Dictionary<string, object>> Reponse(string type, Action lancer, int secondes)
         {
             var attendue = Tuple.Create(type, new TaskCompletionSource<Dictionary<string, object>>());
@@ -112,7 +106,6 @@ namespace Cloudex
             throw new OrdreRefuse("Ça prend plus de temps que prévu. Regarde dans un instant si c'est fait.", "delai");
         }
 
-        // Appelé par Poster : vrai si ce message répond au site, la page de Cloudex n'a alors rien à montrer.
         bool PourLeSite(Dictionary<string, object> message)
         {
             string type = Json.Texte(message, "type");
@@ -125,21 +118,18 @@ namespace Cloudex
             return true;
         }
 
-        // Champ « gestion » de l'état de ce PC.
         Dictionary<string, object> EtatGestion()
         {
             return new Dictionary<string, object>
             {
                 { "admin", EstAdmin }, { "droits", MesDroits() }, { "peutCreer", EstAdmin && PeutChanger() && serveur == null },
                 { "arretVide", actuel == null || !ResteAllume },
-                { "majMonde", Json.Nombre(distant, "majMonde") }, { "retourEnMarche", true },   // l'hôte revient à une sauvegarde sans arrêter lui-même
-                { "joueursEteint", true },   // liste, bannis et opérateurs serveur éteint
+                { "majMonde", Json.Nombre(distant, "majMonde") }, { "retourEnMarche", true },   // toujours vrai : le site reconnaît ainsi une appli d'avant, qui ne l'envoie pas
+                { "joueursEteint", true },
                 { "creation", creationSite }, { "mondes", mondesSite },
                 { "cloudExpire", cloudExpire && !CompteCloudflare.Relie && Installation.CloudEnRetard(Instance.Cloud) }
             };
         }
-
-        // ---------------------------------------------------------------- réglages
 
         void ExigerMinecraft()
         {
@@ -151,7 +141,7 @@ namespace Cloudex
             var s = actuel;
             bool resteAllume = ResteAllume;
             string mode = Mode();
-            if (mode == "autre") PrevenirHote();   // un changement partira vite
+            if (mode == "autre") PrevenirHote();
             var r = await Reponse("reglages", LireReglages, 60);
             if (Json.Texte(r, "serveur") != s.Id) throw new OrdreRefuse("Un autre serveur a été ouvert sur ce PC entre-temps. Recommence.");
             Refuser(Json.Texte(r, "erreur"));
@@ -167,16 +157,12 @@ namespace Cloudex
             return rendu;
         }
 
-        // Serveur PvP (Pvp.cs) : le même partout, seuls son logo, sa description et ses places se changent.
         bool EstPvp { get { return actuel != null && (actuel.Genre == ServeurPvp.Genre || Json.Texte(distant, "genre") == ServeurPvp.Genre); } }
 
-        // Fabric ou NeoForge : ni Geyser ni Floodgate.
         bool ServeurModde { get { return (Json.Texte(Json.Dico(distant, "mods"), "logiciel") ?? "paper") != "paper"; } }
 
-        // Ce serveur garde ses plugins (Plugins.Garder) : Cloudex n'en ajoute ni n'en retire aucun.
         Task<bool> PluginsFiges() { return DansLeMonde("plugins/" + Plugins.Garder); }
 
-        // Ce fichier du monde existe-t-il ? Chez l'hôte dans son dossier, sinon dans la dernière génération du cloud.
         async Task<bool> DansLeMonde(string fichier)
         {
             if (Mode() == "moi") return File.Exists(Path.Combine(Ici.Dossier, fichier.Replace('/', '\\')));
@@ -196,8 +182,6 @@ namespace Cloudex
             return new Dictionary<string, object> { { "enMarche", r["enMarche"] }, { "redemarrage", r["redemarrage"] } };
         }
 
-        // Bedrock au choix : noté au registre pour tous les PC, fait au prochain démarrage (Plugins.ReglerBedrock). Les plugins
-        // sont téléchargés tout de suite : le démarrage ne les attendra pas.
         async Task<Dictionary<string, object>> OrdreBedrock(Dictionary<string, object> a)
         {
             ExigerMinecraft();
@@ -226,7 +210,7 @@ namespace Cloudex
             return new Dictionary<string, object> { { "enMarche", Mode() != "libre" }, { "pret", pret }, { "panne", panne } };
         }
 
-        // Combien de versions du monde le cloud garde, pour tous les PC. En choisir moins efface les autres tout de suite.
+        // En garder moins efface les autres tout de suite, pour tous les PC.
         async Task<Dictionary<string, object>> OrdreRetours(Dictionary<string, object> a)
         {
             var s = actuel;
@@ -242,7 +226,6 @@ namespace Cloudex
             return null;
         }
 
-        // Ouvrir aux consoles (Consoles.cs) : où en est ce serveur, et ce qui l'empêche.
         async Task<Dictionary<string, object>> OrdreConsolesLire(Dictionary<string, object> a)
         {
             ExigerAdmin();
@@ -266,7 +249,6 @@ namespace Cloudex
             return choisi || await DansLeMonde("plugins/Geyser-Spigot.jar") ? null : BedrockDAbord;
         }
 
-        // Rend la main dès que c'est lancé : la page suit « consoles.ajout » dans l'état.
         async Task<Dictionary<string, object>> OrdreConsolesOuvrir(Dictionary<string, object> a)
         {
             ExigerAdmin();
@@ -285,7 +267,6 @@ namespace Cloudex
             return new Dictionary<string, object>();
         }
 
-        // Tant qu'aucun compte n'est relié. « arret » : le serveur tourne, l'extension part quand il s'arrête.
         async Task<Dictionary<string, object>> OrdreConsolesAnnuler(Dictionary<string, object> a)
         {
             ExigerAdmin();
@@ -318,7 +299,6 @@ namespace Cloudex
             return new Dictionary<string, object>();
         }
 
-        // Quand personne n'héberge : l'extension quitte le monde du cloud. Rend l'erreur, ou null.
         async Task<string> RetirerConsoles()
         {
             majPluginsEnCours = true;
@@ -365,8 +345,6 @@ namespace Cloudex
             }
         }
 
-        // ---------------------------------------------------------------- création
-
         async Task<Dictionary<string, object>> OrdreCreationInfos(Dictionary<string, object> a)
         {
             ExigerAdmin();
@@ -375,7 +353,7 @@ namespace Cloudex
             if (!creationEnCours) creationSite = null;
             var r = await Reponse("infosCreation", InfosCreation, 40);
             Refuser(Json.Texte(r, "erreur"));
-            TrouverPseudo(false);   // la page en fait l'opérateur d'un serveur Minecraft
+            TrouverPseudo(false);
             string[] domaines = null;
             if (Connexion.Installation != null)
                 try { domaines = await Task.Run(() => Json.Dicos(Adresses.Liste(), "domaines").Where(d => Json.Vrai(d, "pret")).Select(d => Json.Texte(d, "nom")).ToArray()); }
@@ -413,8 +391,8 @@ namespace Cloudex
             EnvoyerEtat();
         }
 
-        // « serveur » : { id, nom, jeu, version, bedrock, modes, modpack: { projet, version }, monde, domaine, reglages } ; { id, nom, genre: « pvp », domaine } pour un PvP. La réponse part dès que la création est
-        // lancée ; la suite se lit dans « gestion.creation ».
+        // « serveur » : { id, nom, jeu, version, bedrock, modes, modpack: { projet, version }, monde, domaine, reglages } ;
+        // { id, nom, genre: « pvp », domaine } pour un PvP. La suite se lit dans « gestion.creation ».
         Task<Dictionary<string, object>> OrdreCreer(Dictionary<string, object> a)
         {
             ExigerAdmin();

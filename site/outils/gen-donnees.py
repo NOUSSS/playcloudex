@@ -47,7 +47,7 @@ def nouveaux(liste, motif, connus):
     codes = {c for t in pages(["fr/" + l for l in liens]) for c in re.findall(r"<div>Code</div>\s*<div>([A-Za-z0-9_]+)</div>", t)}
     return sorted(codes - set(connus))
 
-# ---- objets : id -> [nom, icône, rareté]. L'icône est notée sans « T_itemicon_ », ou « +x » pour « T_icon_item_x ».
+# id -> [nom, icône, rareté]. L'icône est notée sans « T_itemicon_ », ou « +x » pour « T_icon_item_x ».
 objets = deja("OBJETS")
 textes = bulles("Items/", sorted(objets))
 textes.update(bulles("Items/", nouveaux("Items", r'<a class="itemname"[^>]* href="([^"]+)"', textes)))
@@ -60,7 +60,7 @@ for oid, t in textes.items():
     if icone and nom:
         objets[oid] = [nom_de(nom.group(1)), ("+" if icone.group(1) == "icon_item" else "") + icone.group(2), int(rar.group(1)) if rar else 0]
 
-# ---- attaques : id -> [nom, élément (0-8), puissance]
+# id -> [nom, élément (0-8), puissance]
 attaques = deja("ATTAQUES")
 textes = bulles("Waza/EPalWazaID::", sorted(attaques))
 textes.update(bulles("Waza/EPalWazaID::", nouveaux("Active_Skills", r'href="([^"]+)" class="element_color_', textes)))
@@ -70,7 +70,7 @@ for wid, t in textes.items():
     if m:
         attaques[wid] = [nom_de(m.group(2)), int(m.group(1)), int(p.group(1)) if p else 0]
 
-# ---- passifs : id -> [nom, rang, effet]
+# id -> [nom, rang, effet]
 passifs = deja("PASSIFS")
 stats_passifs = json.loads(page("json/passives_fr.json"))
 for pid, t in bulles("PassiveSkills/", sorted(set(passifs) | set(stats_passifs))).items():
@@ -81,7 +81,6 @@ for pid, t in bulles("PassiveSkills/", sorted(set(passifs) | set(stats_passifs))
     effet = propre(corps.group(1)) if corps else ""
     effet = re.sub(r"<[^>]*>", "", effet)
     passifs[pid] = [html.unescape(r.group(2)).strip(), min(int(r.group(1)), 5), effet[:260]]   # le site dessine jusqu'au rang 5
-# effets chiffrés (attaque, défense, travail) des passifs, pour les statistiques
 effets = {k: [v.get("ShotAttack", 0), v.get("Defense", 0), v.get("CraftSpeed", 0), 0] for k, v in stats_passifs.items()}
 # Les autres (Arbre-Monde, mutations…) : d'après le texte de l'effet, seulement ce qui touche le pal
 # lui-même (« Attaque + 40 % », « Défense -30 % », « PV max -50 % ») ; « l'attaque du joueur » n'en est pas.
@@ -95,7 +94,7 @@ for k, (nom, rang, effet) in passifs.items():
     if any(e):
         effets[k] = e
 
-# ---- espèces : code -> [pv, attaque, défense, confiance pv, att, déf] (+ boss) et aptitudes au travail
+# code -> [pv, attaque, défense, confiance pv, att, déf] (+ boss) et aptitudes au travail
 especes = {}
 for p in json.loads(page("json/iv_fr.json")):
     e = [p["Hp"], p["ShotAttack"], p["Defense"], p.get("Friendship_Hp", 0), p.get("Friendship_ShotAttack", 0), p.get("Friendship_Defense", 0)]

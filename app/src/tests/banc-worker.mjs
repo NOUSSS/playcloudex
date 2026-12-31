@@ -1,4 +1,3 @@
-// Banc en mémoire pour le Worker cloudex-serveurs : R2 et Durable Objects factices, aucun réseau.
 import { createHash, randomBytes } from "node:crypto";
 import { syncBuiltinESMExports } from "node:module";
 import zlib, { deflateRawSync, deflateSync, gunzipSync, gzipSync, inflateRawSync, inflateSync } from "node:zlib";
@@ -20,7 +19,7 @@ const instances = new Map();
 const env = { SEAU, ADMIN: "admin-test", DOMAINE: "exemple.fr", ZONE_DNS: "zone-essai", SITE: "https://cloudex.exemple.fr" };
 // CALCUL_A_PART=1 : comme une installation guidée, les calculs passent par un Coordinateur à part.
 if (process.env.CALCUL_A_PART) env.CALCUL_A_PART = "1";
-const menages = [];   // lancés pendant une partie, que personne n'attend
+const menages = [];
 env.COORD = {
   idFromName: (n) => n,
   get: (id) => { if (!instances.has(id)) { const st = new Map();
@@ -72,7 +71,6 @@ r = await appel("/prendre", { methode: "POST", entetes: qui, corps: { machine: "
 verifie("pc-b refusé (occupé)", r.statut === 409 && r.j.occupe, r);
 r = await appel("/signal", { methode: "POST", entetes: qui, corps: { jeton, etat: "en-jeu", joueurs: ["A", "C"] } });
 verifie("signal de l'hébergeur", r.statut === 200 && r.j.hebergeur.joueurs.length === 2, r);
-// Avancement pendant le démarrage : vu par les autres (appli et page publique), puis effacé.
 r = await appel("/signal", { methode: "POST", entetes: qui, corps: { jeton, etat: "synchro", joueurs: [], avancement: { texte: "Récupération du monde " + "x".repeat(80), part: 145 } } });
 verifie("avancement gardé, borné (texte 40, part 100)", r.statut === 200 && r.j.hebergeur.avancement && r.j.hebergeur.avancement.texte.length <= 40 && r.j.hebergeur.avancement.part === 100, r);
 { const p = await appel("/public/serveur?id=banc");
@@ -81,7 +79,6 @@ r = await appel("/signal", { methode: "POST", entetes: qui, corps: { jeton, etat
 verifie("avancement effacé au signal suivant", r.statut === 200 && !r.j.hebergeur.avancement, r);
 { const p = await appel("/public/serveur?id=banc");
   verifie("page publique : pas d'avancement une fois en ligne", p.statut === 200 && p.j.hebergeur && !p.j.hebergeur.avancement, p); }
-// Diagnostic de l'adresse chez l'hôte : vu par les autres (appli et page publique), puis effacé.
 r = await appel("/signal", { methode: "POST", entetes: qui, corps: { jeton, etat: "enligne", joueurs: [], souci: { code: "port", texte: "sa box bloque le port" + "x".repeat(200) } } });
 verifie("souci de l'adresse gardé, borné (texte 120)", r.statut === 200 && r.j.hebergeur.souci && r.j.hebergeur.souci.code === "port" && r.j.hebergeur.souci.texte.length <= 120, r);
 { const p = await appel("/public/serveur?id=banc");
@@ -89,7 +86,6 @@ verifie("souci de l'adresse gardé, borné (texte 120)", r.statut === 200 && r.j
 r = await appel("/signal", { methode: "POST", entetes: qui, corps: { jeton, etat: "enligne", joueurs: [] } });
 verifie("souci effacé au signal suivant", r.statut === 200 && !r.j.hebergeur.souci, r);
 
-// Réglages changés pendant qu'un autre PC héberge : la demande passe à l'hôte par son signal, une fois.
 const regler = (corps) => appel("/reglages", { methode: "POST", entetes: qui, corps });
 const signaler = (plus) => appel("/signal", { methode: "POST", entetes: qui, corps: { jeton, etat: "enligne", joueurs: [], ...plus } });
 r = await regler({ valeurs: { pvp: false } });
@@ -126,7 +122,7 @@ verifie("signal avec un faux jeton : perdu", r.statut === 409 && r.j.perdu, r);
 r = await appel("/liberer", { methode: "POST", entetes: qui, corps: { jeton } });
 r = await appel("/etat", { entetes: qui });
 verifie("/etat : libre de nouveau", r.j && r.j.hebergeur === null, r);
-// Générations du monde : une génération sans monde ne remplace jamais une génération qui en a un.
+// Une génération sans monde ne remplace jamais une génération qui en a un.
 {
   for (const c of ["a", "b", "c"]) objets.set("banc/objets/" + h(c), "x");
   r = await appel("/prendre", { methode: "POST", entetes: qui, corps: { machine: "pc-a", pseudo: "A" } });
@@ -144,10 +140,8 @@ verifie("/etat : libre de nouveau", r.j && r.j.hebergeur === null, r);
   r = await appel("/liberer", { methode: "POST", entetes: qui, corps: { jeton: j2 } });
   verifie("libérer après publication", r.statut === 200, r);
 }
-// Tuiles de la carte dessinées d'avance (/tuiles/preparer) : les régions qu'une appli vient de publier.
 {
-  // Une région d'un seul morceau, trafiqué (deux sections à quatre milliards de blocs l'une de l'autre) : la tuile est dessinée
-  // quand même.
+  // Deux sections à quatre milliards de blocs l'une de l'autre.
   const region = new Uint8Array(8192 + 4096), dv = new DataView(region.buffer);
   const nom = (t) => [t.length >> 8, t.length & 255, ...Buffer.from(t)], pierre = [10, ...nom("block_states"), 9, ...nom("palette"), 10, 0, 0, 0, 1, 8, ...nom("Name"), ...nom("minecraft:stone"), 0, 0];
   const nbt = deflateSync(new Uint8Array([10, 0, 0, 8, ...nom("Status"), ...nom("minecraft:full"), 9, ...nom("sections"), 10, 0, 0, 0, 2,
@@ -172,8 +166,6 @@ verifie("/etat : libre de nouveau", r.j && r.j.hebergeur === null, r);
   const png = new Uint8Array(await t.arrayBuffer());
   verifie("la page reçoit la tuile dessinée d'avance", t.status === 200 && png[1] === 80 && png[2] === 78 && png[3] === 71, t.status);
 }
-// Pré-génération (Chunky) : un chunk du carré qui n'existait pas avant et où personne n'est passé
-// reste masqué sur la carte ; les autres sont dessinés comme avant.
 {
   const enc = new TextEncoder();
   const nbt = (racine) => {
@@ -195,7 +187,7 @@ verifie("/etat : libre de nouveau", r.j && r.j.hebergeur === null, r);
   };
   const section = (y, bloc) => ["c", { Y: ["b", y], block_states: ["c", { palette: ["L", "c", [["c", { Name: ["s", "minecraft:" + bloc] }]]] }],
     biomes: ["c", { palette: ["L", "s", [["s", "minecraft:plains"]]] }] }];
-  // haut : un monde de 512 blocs (mod de relief), dont les hauteurs (16 partout) tiennent sur 10 bits au lieu de 9.
+  // haut : 512 blocs (mod de relief), dont les hauteurs tiennent sur 10 bits au lieu de 9.
   const morceau = (habite, haut) => nbt(["c", { Status: ["s", "minecraft:full"], InhabitedTime: ["l", habite], yPos: ["i", 0],
     sections: ["L", "c", haut ? [section(0, "stone"), section(31, "air")] : [section(0, "stone")]],
     ...(haut && { Heightmaps: ["c", { MOTION_BLOCKING: ["A", Array(43).fill([0, 1, 2, 3, 4, 5].reduce((t, i) => t | 16n << BigInt(i * 10), 0n))] }] }) }]);
@@ -235,7 +227,6 @@ verifie("/etat : libre de nouveau", r.j && r.j.hebergeur === null, r);
   verifie("carte : chunk pré-généré où personne n'est passé masqué", t.status === 200 && alpha(0) === 0, [t.status, alpha(0)]);
   verifie("carte : chunk habité dessiné, et son voisin à 2 chunks", alpha(10) === 255 && alpha(12) === 255, [alpha(10), alpha(12)]);
   verifie("carte : chunk qui existait avant la pré-génération dessiné", alpha(900) === 255, alpha(900));
-  // Vues de loin : celles de la génération d'avant ne sont plus servies, l'empreinte donnée par la carte ouvre la neuve.
   const lire = async (chemin) => W.fetch(new Request("https://banc" + chemin), env, {});
   const carte = await (await lire("/public/carte?id=banc")).json();
   for (const n of ["1", "2"]) {
@@ -246,7 +237,6 @@ verifie("/etat : libre de nouveau", r.j && r.j.hebergeur === null, r);
   }
   verifie("carte : un niveau inconnu est refusé", (await lire("/public/tuile?id=banc&dim=overworld&n=3&rx=0&rz=0")).status === 400);
 }
-// Repères (points d'intérêt entrés à la main)
 r = await appel("/reperes", { methode: "POST", entetes: qui, corps: { id: "autre", action: "ajouter", repere: { nom: "x", type: "maison", dim: "overworld", x: 1, y: 2, z: 3 } } });
 verifie("repère : mauvais serveur refusé", r.statut === 403, r);
 r = await appel("/reperes", { methode: "POST", entetes: qui, corps: { id: "banc", action: "ajouter", repere: { nom: "Maison", type: "maison", dim: "overworld", x: 10, y: 64, z: -20 } } });
@@ -260,8 +250,7 @@ r = await appel("/reperes", { methode: "POST", corps: { id: "banc", action: "sup
 verifie("repère sans code : 401", r.statut === 401, r);
 r = await appel("/reperes", { methode: "POST", entetes: qui, corps: { id: "banc", action: "supprimer", repere: { id: idRep } } });
 verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
-// Passage de main : un repreneur dont l'appli donne des nouvelles (battement) puis se tait disparaît
-// de lui-même ; une appli d'avant, sans battement, reste candidate. L'horloge est avancée à la main.
+// Un repreneur qui se tait disparaît ; une appli d'avant, sans battement, reste candidate.
 {
   const vraie = Date.now;
   let avance = 0;
@@ -306,8 +295,6 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
     r = await appel("/renoncer", { methode: "POST", entetes: qui, corps: { machine: "pc-c" } });
     verifie("pc-c renonce : plus de réserve", r.statut === 200 && r.j.reserve === null, r);
 
-    // Hébergeur coupé : son verrou tombe au bout du bail, mais le cloud se souvient qu'il n'a pas envoyé son
-    // monde, jusqu'à ce qu'il soit rattrapé.
     r = await appel("/prendre", { methode: "POST", entetes: qui, corps: { machine: "pc-a", pseudo: "A" } });
     const j5 = r.j && r.j.jeton;
     await appel("/signal", { methode: "POST", entetes: qui, corps: { jeton: j5, etat: "enligne", joueurs: ["A"] } });
@@ -354,12 +341,11 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
     r = await appel("/liberer", { methode: "POST", entetes: qui, corps: { jeton: r.j.jeton } });
     verifie("son serveur a démarré : l'avertissement tombe", r.statut === 200 && r.j.coupure === null, r.j);
 
-    // Présences gardées pour de bon : qui a joué et hébergé, de quand à quand, à travers une panne du cloud.
     const rangees = () => Object.assign({ joueurs: [], hotes: [] }, ...[...objets].filter(([k]) => k.startsWith("banc/presences/")).map(([, v]) => JSON.parse(v)));
     const avantLa = rangees(), debut = Math.floor(Date.now() / 1000), prise = (await appel("/prendre", { methode: "POST", entetes: qui, corps: { machine: "pc-b", pseudo: "Hote" } })).j.jeton;
     const la = (etat, ...joueurs) => appel("/signal", { methode: "POST", entetes: qui, corps: { jeton: prise, etat, joueurs } });
     await la("demarrage"); plus(60); await la("enligne", "Hote"); plus(20); await la("enligne", "Hote", "Zoe"); plus(100); await la("enligne", "Hote");
-    plus(400); await appel("/etat", { entetes: qui });   // panne : la place tombe, puis il la retrouve
+    plus(400); await appel("/etat", { entetes: qui });
     await la("enligne", "Hote"); plus(20); await la("envoi");
     await appel("/liberer", { methode: "POST", entetes: qui, corps: { jeton: prise, raison: "arret" } });
     const neuves = (cle) => rangees()[cle].slice(avantLa[cle].length).map(([nom, a, d]) => [nom, Math.round((a - debut) / 10) * 10, Math.round((d - debut) / 10) * 10]);
@@ -367,8 +353,6 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
     verifie("présences : qui a hébergé", JSON.stringify(neuves("hotes")) === JSON.stringify([["Hote", 60, 180], ["Hote", 180, 600]]), neuves("hotes"));
   } finally { Date.now = vraie; }
 }
-// Envoi par différence (/objet/<sha>/difference) : le Worker refait une région depuis la version
-// d'avant et les seuls secteurs changés, et ne range que ce dont le sha256 est le bon.
 {
   const sha = (o) => createHash("sha256").update(o).digest("hex");
   const S = 4096;
@@ -381,7 +365,6 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
     return { statut: rep.status, j: await rep.json().catch(() => null) };
   };
   const ancien = randomBytes(64 * S), hAncien = sha(ancien);
-  // Nouvelle version : deux secteurs changés, deux ajoutés.
   const nouveau = Buffer.concat([ancien, randomBytes(2 * S)]); randomBytes(S).copy(nouveau, 3 * S); randomBytes(S).copy(nouveau, 10 * S);
   const hNouveau = sha(nouveau);
   r = await envoi("POST", hNouveau, hAncien, nouveau.length, empreintes(nouveau));
@@ -403,8 +386,6 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
   verifie("différence : la version d'avant n'a pas bougé", sha(gunzipSync(objets.get("banc/objets/" + hAncien))) === hAncien);
   r = await envoi("POST", hNouveau, hAncien, nouveau.length, empreintes(nouveau));
   verifie("différence : déjà dans le cloud → rien à envoyer", r.statut === 200 && r.j.deja === true, r);
-  // L'envoi suivant de la même région (2 min plus tard) part de la version refaite : le Worker en
-  // garde les empreintes et compare sans la relire dans R2, avec le même résultat.
   {
     const suivant = Buffer.from(nouveau); randomBytes(S).copy(suivant, 20 * S);
     const lus = [], lire = SEAU.get; SEAU.get = async (k) => { lus.push(k); return lire(k); };
@@ -415,15 +396,13 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
     r = await envoi("PUT", sha(suivant), hNouveau, suivant.length, morceaux(suivant, [20]));
     verifie("différence : puis refaite et rangée", r.statut === 200 && sha(gunzipSync(objets.get("banc/objets/" + sha(suivant)))) === sha(suivant), r);
   }
-  // Plus court que la version d'avant, dernier secteur incomplet.
   const court = Buffer.from(ancien.subarray(0, 10 * S + 100)); randomBytes(50).copy(court, 10 * S + 10);
   const hCourt = sha(court);
   r = await envoi("POST", hCourt, hAncien, court.length, empreintes(court));
   verifie("différence : fichier raccourci, seul le dernier bout est demandé", r.statut === 200 && JSON.stringify(r.j.manquants) === "[10]", r);
   r = await envoi("PUT", hCourt, hAncien, court.length, morceaux(court, [10]));
   verifie("différence : fichier raccourci refait", r.statut === 200 && sha(gunzipSync(objets.get("banc/objets/" + hCourt))) === hCourt, r);
-  // Région pleine : ses tronçons sont déjà compressés, zlib ne doit pas les recompresser (gzipRegion) ; un autre lecteur
-  // doit retrouver le même fichier. La version d'avant n'est demandée qu'une fois à R2.
+  // Tronçons déjà compressés : zlib ne doit pas les recompresser (gzipRegion).
   {
     const pleine = randomBytes(1100 * S); pleine.fill(0, 0, 2 * S);
     for (let i = 2; i < 1100; i += 3) pleine.fill(0, i * S + 1000, (i + (i % 2)) * S + 3000);
@@ -444,7 +423,6 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
   }
   r = await envoi("PUT", sha(Buffer.from("x")), hAncien, 1e9, morceaux(court, [10]));
   verifie("différence : taille hors bornes refusée", r.statut === 400, r);
-  // Par la différence des tronçons (/objet/<sha>/troncons, regions.js).
   {
     const { difference } = await import(new URL("regions.js", new URL(chemin, "file:///")));
     const region = (graine) => { const r = Buffer.alloc(6 * S); for (let i = 0; i < 4; i++) { const z = deflateSync(Buffer.from("tronçon " + i + " " + "bloc ".repeat(500) + (i < 2 ? graine : ""))); r.writeUInt32BE((2 + i) << 8 | 1, 4 * i); r.writeUInt32BE(z.length + 1, (2 + i) * S); r[(2 + i) * S + 4] = 2; z.copy(r, (2 + i) * S + 5); } return r; };
@@ -452,7 +430,6 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
     const troncons = (methode, corps, base = sha(vieille)) => W.fetch(new Request("https://banc/objet/" + cible + "/troncons", { method: methode, body: corps, headers: { ...qui, "x-base": base, "x-taille": String(jouee.length) } }), env, {});
     objets.set("banc/objets/" + sha(vieille), new Uint8Array(gzipSync(vieille)));
     const bonne = Buffer.from(difference(vieille, jouee)), ouverte = inflateRawSync(bonne), casse = [];
-    // Un octet changé ne donne jamais une autre région que la bonne.
     const abimer = async (corps) => { const s = (await troncons("PUT", corps)).status, o = objets.get(cle); if (s === 200 ? sha(gunzipSync(o)) !== cible : s !== 400 && s !== 422 || o) casse.push(s); objets.delete(cle); return s; };
     let refus = 0;
     for (let k = 0; k < 300; k++) { const b = Buffer.from(ouverte); b[k % 2 ? 8 + k % 40 : (k * 7919) % b.length] ^= 1 + k % 255; refus += await abimer(deflateRawSync(b)) !== 200; }
@@ -467,8 +444,7 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
     delete env.SANS_TRONCONS;
     verifie("tronçons : le secret SANS_TRONCONS les coupe, comme un Worker d'avant", coupes.every((x) => x === "404route"), coupes);
   }
-  // Plusieurs à la fois : deux reconstructions au plus, les autres refusées tout de suite (429, l'appli
-  // réessaie), jamais mises en attente sur une autre requête (workerd les couperait). Puis tout repasse.
+  // Mises en attente sur une autre requête, workerd les couperait : refusées (429).
   const lot = Array.from({ length: 6 }, () => { const o = Buffer.from(ancien); randomBytes(S).copy(o, 7 * S); return o; });
   const lentGet = SEAU.get; SEAU.get = async (k) => { await new Promise((ok) => setTimeout(ok, 30)); return lentGet(k); };
   const reps = await Promise.all(lot.map((o) => envoi("PUT", sha(o), hAncien, o.length, morceaux(o, [7]))));
@@ -482,8 +458,7 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
   const appli = await W.fetch(new Request("https://banc/objet/" + hNouveau + "/difference", { method: "POST", headers: { "x-admin": "admin-test", "x-salon": "appli", "x-base": hAncien, "x-taille": "1" }, body: "" }), env, {});
   verifie("différence : jamais pour les fichiers de l'appli", appli.status === 400, appli.status);
 }
-// Domaines reliés depuis l'appli : faux Cloudflare et faux deSEC. Un autre exemplaire du Worker, qui garde
-// son registre en mémoire.
+// Un autre exemplaire du Worker, qui garde son registre en mémoire.
 {
   const W2 = await import(chemin + "?domaines"), rangement = new Map(), objets2 = new Map(), coords = new Map();
   const seau = { async get(k) { return objets2.has(k) ? { text: async () => objets2.get(k), json: async () => JSON.parse(objets2.get(k)) } : null; }, async put(k, v) { objets2.set(k, v); return { key: k }; },
@@ -566,7 +541,6 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
     q = await creer("pirate", { domaine: "autre.fr" });
     verifie("domaines : jamais un domaine pas relié", q.j.erreur === "jeton-dns", q);
     await demande("/admin/dns", { id: "creatif" });
-    // Registre effacé : refait avec ce que l'appli a reçu de /serveur, chaque domaine retrouve son jeton.
     {
       const lire = () => JSON.parse(objets2.get("registre/serveurs.json")), avant = lire(), serveurs = [];
       for (const s of Object.values(avant.serveurs)) serveurs.push({ ...(await demande("/serveur", undefined, { "x-code": s.code })).j, code: s.code });
@@ -581,12 +555,10 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
         && (await demande("/dns", {}, codeSurvie)).j.ok, [avant.serveurs, apres.serveurs]);
       objets2.set("registre/serveurs.json", JSON.stringify(avant));
     }
-    // Accès d'une heure expiré : deux demandes à la fois, un seul renouvellement.
     const st = rangement.get("#dns"), [cle] = [...st.keys()], avant = cf.echanges;
     st.set(cle, { ...st.get(cle), fin: 0 }); cf.acces.clear();
     const deux = await Promise.all(["survie", "creatif"].map((id) => demande("/admin/dns", { id })));
     verifie("domaines : accès expiré, renouvelé une seule fois", deux.every((x) => x.j.ok) && cf.echanges === avant + 1, [deux, cf.echanges - avant]);
-    // Accès retiré par la personne : dit clairement, et un nouveau jeton remet tous ses domaines.
     st.set(cle, { ...st.get(cle), quand: 0 }); cf.acces.clear(); cf.vivants.clear();
     q = await demande("/admin/dns", { id: "survie" });
     verifie("domaines : accès retiré, dit avec le nom du domaine", !q.j.ok && /plus accès au domaine kenzo-jeux.com/.test(q.j.detail), q);
@@ -597,7 +569,6 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
     const apres = await demande("/admin/domaines"), dns = await demande("/admin/dns", { id: "survie" });
     verifie("domaines : un seul nouvel accord remet les deux", q.j.ok && apres.j.domaines.every((d) => !d.perdu) && dns.j.ok, [q, apres, dns]);
 
-    // Accès refusé avant son heure : renouvelé, la connexion n'est pas jetée.
     st.set([...st.keys()].at(-1), { ...st.get([...st.keys()].at(-1)), quand: 0 }); cf.acces.clear();
     q = await relier("kenzo-jeux.com", Z2);
     verifie("domaines : accès refusé avant l'heure, renouvelé sans rien perdre", q.j.ok && (await demande("/admin/domaines")).j.domaines.every((d) => !d.perdu), q);
@@ -606,7 +577,6 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
     cf.panne = false;
     verifie("domaines : une panne de Cloudflare n'est pas un refus", q.j.erreur === "dns" && /502/.test(q.j.detail), q);
 
-    // deSEC : adresse gratuite, TTL minimal du domaine, tout en un envoi.
     q = await relier("kenzo.dedyn.io", undefined, "ds-faux");
     verifie("deSEC : mauvais jeton refusé", q.j.erreur === "domaine-refus", q);
     q = await relier("kenzo.dedyn.io", undefined, "ds-bon");
@@ -640,7 +610,7 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
     verifie("deSEC : domaine perdu, son serveur se supprime quand même", q.j.ok, q);
   } finally { globalThis.fetch = vraiFetch; }
 }
-// Serveur PvP : fiches et journal des combats au format du plugin (Fiche.java, Journal.java).
+// Format du plugin PvP (Fiche.java, Journal.java).
 {
   await appel("/admin/serveur", { methode: "POST", entetes: { "x-admin": "admin-test" }, corps: { id: "pvp", nom: "PvP", nouveau: true, genre: "pvp" } });
   verifie("PvP créé par l'appli : reconnu avant sa première partie", (await appel("/public/serveur?id=pvp")).j.genre === "pvp");
@@ -675,14 +645,13 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
   verifie("PvP : bilans et face à face", tom.modes.sumo.v === 2 && tom.modes.sumo.elo === 1016 && tom.combo === 1 && tom.faces[u(2)].join() === "1,0", tom);
   verifie("PvP : ELO global, et rien pour une fiche d'avant", tom.elo === 1029 && tom.classes === 3 && p.joueurs.find((x) => x.nom === "Kenzo").classes === 0, p.joueurs);
   verifie("PvP : ni inventaire ni réglage d'un joueur", !/IRON_SWORD|secret/.test(JSON.stringify(p)));
-  const registre = JSON.parse(objets.get("registre/serveurs.json"));   // réglé à la main, dans le registre
+  const registre = JSON.parse(objets.get("registre/serveurs.json"));
   registre.serveurs.pvp.joueursMasques = [u(2)];
   objets.set("registre/serveurs.json", JSON.stringify(registre));
-  await appel("/admin/serveur", { methode: "POST", entetes: { "x-admin": "admin-test" }, corps: { id: "pvp", nom: "PvP" } });   // le registre gardé en mémoire est relu
+  await appel("/admin/serveur", { methode: "POST", entetes: { "x-admin": "admin-test" }, corps: { id: "pvp", nom: "PvP" } });
   p = (await appel("/public/joueurs?id=pvp")).j;
   verifie("PvP : un joueur masqué n'apparaît dans aucun combat ni face à face", !JSON.stringify(p).includes(u(2)), p);
 }
-// Le cloud ou Internet en panne plus de 3 min : l'hôte garde sa place, sauf si quelqu'un l'a prise.
 {
   const adm = { "x-admin": "admin-test", "x-salon": "panne" }, poster = (c, corps) => appel(c, { methode: "POST", entetes: adm, corps });
   await appel("/admin/serveur", { methode: "POST", entetes: adm, corps: { id: "panne", nom: "Panne", nouveau: true } });
@@ -716,8 +685,7 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
     verifie("place prise puis rendue : l'hôte d'avant ne revient pas", r.statut === 409 && r.j.perdu && !r.j.hebergeur, r);
   } finally { Date.now = vraie; }
 }
-// Logiciel d'un serveur (cloudex-mods.json, qui voyage avec le monde) : une appli d'avant lancerait Paper sur un monde
-// Fabric et en perdrait les blocs.
+// Une appli d'avant lancerait Paper sur un monde Fabric et en perdrait les blocs.
 {
   const adm = { "x-admin": "admin-test", "x-salon": "modde" }, sha = (o) => createHash("sha256").update(o).digest("hex");
   await appel("/admin/serveur", { methode: "POST", entetes: adm, corps: { id: "modde", nom: "Moddé", nouveau: true } });
@@ -755,8 +723,7 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
   verifie("mods : liste illisible, appli d'avant refusée", (await jouer("{")).logiciel === "inconnu" && (await vieille()).statut === 409);
   verifie("mods : retour à une sauvegarde de Paper, tout le monde peut héberger", (await jouer(null)) === null && !!(await vieille()).j.jeton && (await appel("/public/pack?id=modde")).statut === 404);
 }
-// Une génération neuve où un seul joueur sur trente a bougé : la page ne relit que ses fichiers à lui, plusieurs à la fois et six au plus (ce
-// que Cloudflare ouvre par requête). Les morts d'une partie que personne n'a regardée se lisent de même.
+// Six fichiers lus à la fois au plus : ce que Cloudflare ouvre par requête.
 {
   const adm = { "x-admin": "admin-test", "x-salon": "foule" }, poster = (c, corps) => appel(c, { methode: "POST", entetes: adm, corps }), fichiers = {}, aQui = new Map(), vraiGet = SEAU.get, lent = [], large = [];
   await poster("/admin/serveur", { id: "foule", nom: "Foule", nouveau: true });
@@ -791,7 +758,6 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
     verifie("page d'un serveur créé aujourd'hui : ses premières parties sont dans la semaine et le mois", sem.semaine[uuid(7)].morts === 2 && sem.mois[uuid(8)].morts === 1 && sem.jours.length === 7, sem);
     verifie("page d'un serveur, génération neuve : les fichiers qui n'ont pas changé ne sont pas relus (passe par tirerDesFichiers)", !relus.length, relus.length + " relus");
     verifie("page d'un serveur, génération neuve : son manifeste n'est lu qu'une fois (passe par manifestePublic)", lus.filter((k) => k === "foule/mondes/" + g + ".json").length === 1, lus.filter((k) => k.includes("/mondes/")));
-    // Un ménage en cours de partie lit aussi les morts : fini, et ce qu'il a lu défait.
     const mortsAvant = objets.get("foule/morts.json");
     for (let k = 0; k < 14; k++) { joueur(7, g + 1); await publier(); }
     await Promise.all(menages); objets.set("foule/morts.json", mortsAvant);

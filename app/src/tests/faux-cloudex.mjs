@@ -1,12 +1,11 @@
-// Une installation guidée entière pour parcours.mjs : ses trois vrais Workers (installation.json) dans workerd, et de faux PC
-// qui répondent aux ordres du site comme Canal*.cs. Rien ne sort sur Internet, sauf par « dehors ».
+// Les faux PC répondent aux ordres du site comme Canal*.cs. Rien ne sort sur Internet, sauf par « dehors ».
 import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 
 const SOUS = "cloudex-7f3k2p", CLE = "cle-admin";
 export const SITE = "https://cloudex-web." + SOUS + ".workers.dev";
-export const PHRASE = "loup lune sable vent";   // montrée à la place de la vraie, tirée au sort
+export const PHRASE = "loup lune sable vent";
 
 export async function installation(depot, dehors) {
   const { Miniflare } = createRequire(import.meta.url)("miniflare");
@@ -31,9 +30,8 @@ export async function installation(depot, dehors) {
     const r = await w.fetch("https://interne" + chemin, { method: "POST", headers: { "content-type": "application/json", ...entetes }, body: JSON.stringify(corps) }), t = await r.text();
     try { return { statut: r.status, ...JSON.parse(t) }; } catch (e) { throw new Error(chemin + " : " + r.status + " " + t.slice(0, 200)); }
   };
-  // Les ordres que l'appli de ce dépôt annonce : un nouvel ordre que le faux PC ne connaît pas fait échouer le parcours qui s'en sert.
+  // Lus dans l'appli : un nouvel ordre que le faux PC ne connaît pas fait échouer le parcours qui s'en sert.
   const ordres = readdirSync(depot + "/app/src").filter((f) => f.endsWith(".cs")).flatMap((f) => [...readFileSync(depot + "/app/src/" + f, "utf8").matchAll(/\bordres\["(\w+)"\]/g)].map((m) => m[1]));
-  // De même, ce que la page peut attendre d'une appli à jour : les « { "…", true } » d'EtatGestion.
   const [etat] = /EtatGestion\(\)\s*\{[^;]*;/.exec(readFileSync(depot + "/app/src/CanalGestion.cs", "utf8")) || [""];
   const atouts = Object.fromEntries([...etat.matchAll(/\{ "(\w+)", true \}/g)].map((m) => [m[1], true]));
   if (!Object.keys(atouts).length) throw new Error("CanalGestion.cs : EtatGestion() ne se lit plus, change la lecture ci-dessus");
@@ -48,7 +46,6 @@ const DEFAUTS_PAL = { ExpRate: 1, PalCaptureRate: 1, PalEggDefaultHatchingTime: 
 const reglagesNeufs = () => ({ description: "La bande", difficulte: "normal", mode: "survival", hardcore: false, sommeil: 1, joueursMax: 20, distanceVue: 10, distanceSimulation: 8, pvp: true, garderInventaire: false, monstres: true, phantoms: true, nether: true,
   blocsCommande: false, verifComptes: true });
 
-// Un PC avec Cloudex ouvert, relié à un compte. « admin » : celui qui crée les serveurs.
 export class FauxPc {
   constructor(cloud, nom, pseudo, admin) {
     Object.assign(this, { cloud, nom, pseudo, admin: !!admin, serveurs: [], invitations: [], choix: {}, id: createHash("md5").update(nom).digest("hex"), etat: { etat: "arrete", mode: "libre", joueurs: [] }, creation: null, mondes: null });
@@ -64,13 +61,12 @@ export class FauxPc {
   }
   async ouvrir() {
     const compte = createHash("sha256").update("cloudex-site:" + this.mots).digest("hex");
-    // SignalerConnexion (Cloudex.cs) : le cloud sait ensuite qui a quelles permissions, Cloudex fermé.
     for (const s of this.serveurs) await this.cloud.jeu("/acces/jeton", s.code, { pseudo: this.pseudo }, { "x-compte": compte, ...(this.admin ? { "x-admin": CLE } : {}) });
     const c = await this.cloud.canal({ "x-code": this.serveurs[0].code, "x-compte": compte });
     if (!c.webSocket) throw new Error("canal refusé : " + c.status);
     this.prise = c.webSocket; this.prise.accept();
     this.prise.addEventListener("message", (ev) => this.recevoir(ev.data));
-    this.bonjour(); await this.ticket();   // le cloud a traité le bonjour
+    this.bonjour(); await this.ticket();
   }
   dire(m) { if (this.prise) this.prise.send(JSON.stringify(m)); }
   bonjour() { this.dire({ t: "bonjour", pc: this.id, nom: this.nom, pseudo: this.pseudo, version: "200", sait: this.sait, codes: this.serveurs.map((s) => s.code) }); this.change({}); }
@@ -81,7 +77,7 @@ export class FauxPc {
       gestion: { admin: this.admin, peutCreer: this.admin && this.etat.mode === "libre", arretVide: true, ...this.cloud.atouts, majMonde: 1, creation: this.creation, mondes: this.mondes, droits } } });
   }
   ticket() { return new Promise((ok) => { this.surTicket = ok; this.dire({ t: "ticket" }); }); }
-  // Cloudex se ferme en disant pourquoi (DirePourquoi, Canal.cs), ou rien s'il est coupé net : le site ne parle plus qu'au cloud.
+  // Raison vide : coupé net.
   fermer(raison = "quitte") { if (raison) this.dire({ t: "parti", raison }); this.prise.close(1000, "fini"); this.prise = null; }
   signaler() { return this.cloud.jeu("/signal", this.la.code, { jeton: this.jeton, etat: this.etat.etat, joueurs: this.etat.joueurs }); }
   async recevoir(brut) {

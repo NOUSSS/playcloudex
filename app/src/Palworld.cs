@@ -1,13 +1,4 @@
-﻿// Un monde Palworld sur le serveur dédié officiel (application Steam 2394010), installé et mis à jour par SteamCMD dans
-// app\palserver, partagé par tous les serveurs Palworld de ce PC.
-//
-// Le monde (serveurs\<id>\) est tel que le serveur dédié l'écrit, plus PalWorldSettings.ini. Au lancement,
-// une jonction le branche dans Pal\Saved\SaveGames\0\<identifiant du monde>. Cet identifiant est le même sur
-// tous les PC : c'est sous ce nom que chaque joueur garde sa carte découverte.
-//
-// Le jeu se joint en UDP chez l'hôte ; la PS5 n'entre que par la liste « Serveurs communautaires », où le
-// serveur s'inscrit (-publiclobby) avec l'adresse de sa box. L'appli le pilote par son API REST, sur
-// 127.0.0.1, avec un mot de passe d'admin tiré à chaque lancement.
+﻿// Le même identifiant de monde sur tous les PC : c'est sous ce nom que chaque joueur garde sa carte découverte.
 
 using System;
 using System.Collections.Generic;
@@ -28,7 +19,7 @@ namespace Cloudex
     static class Palworld
     {
         public const string AppSteam = "2394010";
-        public const int PortJeu = 8211;   // UDP, sur ce PC : la box y amène les joueurs
+        public const int PortJeu = 8211;   // UDP
         public static readonly string Dossier = Path.Combine(Chemins.App, "palserver");
         public static readonly string DossierSteamCmd = Path.Combine(Chemins.App, "steamcmd");
         public static readonly string SteamCmd = Path.Combine(DossierSteamCmd, "steamcmd.exe");
@@ -54,8 +45,7 @@ namespace Cloudex
             }
         }
 
-        // Plusieurs Go la première fois : lève une exception si ça n'a pas marché. Déjà installé, une panne de Steam ou une
-        // mise à jour ratée ne doit pas empêcher de jouer ni de créer un monde.
+        // Déjà installé, une panne de Steam ou une mise à jour ratée ne doit pas empêcher de jouer ni de créer un monde.
         public static void Installer(Action<string> journal, Action<string, long, long> progression)
         {
             bool deja = Installe();
@@ -108,25 +98,21 @@ namespace Cloudex
             for (int essai = 1; essai <= 3; essai++)
             {
                 var sortie = new StringBuilder();
-                // Au tout premier lancement, SteamCMD se met d'abord à jour lui-même puis s'arrête : on recommence.
+                // Au tout premier lancement, SteamCMD se met à jour puis s'arrête : recommencer.
                 bool ok = LancerSteamCmd("+force_install_dir \"" + Dossier + "\" +login anonymous +app_update " + AppSteam
                     + (premiere ? " validate" : "") + " +quit", journal, progression, 0, sortie, out muet, out erreur);
                 if (ok && File.Exists(Exe)) return;
-                // Pas trois attentes de suite pour un serveur qui peut se lancer tel quel.
                 if (!premiere && (muet || ConnexionRefusee(sortie))) break;
             }
             throw new Exception("SteamCMD n'a pas pu installer le serveur dédié" + (erreur != null ? " (" + erreur + ")" : ""));
         }
 
-        // Demander sa version à Steam ne touche à aucun fichier : on peut l'arrêter sans risque. 5 s
-        // d'habitude, 33 au premier lancement ; sans réseau, SteamCMD écrit « Retrying… » pendant des
-        // minutes, d'où une durée totale et pas un silence.
+        // Durée totale et pas un silence : sans réseau, SteamCMD écrit « Retrying… » pendant des minutes (33 s au premier
+        // lancement avec réseau).
         static int SecondesVersion = 45;   // pas const : l'essai la raccourcit
         const int SecondesSaMiseAJour = 240;
         static readonly Regex VersionPublique = new Regex("\"branches\"\\s*\\{.*?\"public\"\\s*\\{[^}]*?\"buildid\"\\s*\"(\\d+)\"", RegexOptions.Singleline);
 
-        // Le numéro de la dernière version chez Steam ; null si SteamCMD a répondu sans le donner (il vient
-        // de se mettre à jour, forme inconnue) : la mise à jour habituelle tranche alors.
         static string DerniereVersion(Action<string> journal, out bool repondu)
         {
             var sortie = new StringBuilder();
@@ -140,21 +126,18 @@ namespace Cloudex
             return m.Success ? m.Groups[1].Value : null;
         }
 
-        // Ce que SteamCMD a téléchargé pour lui-même ; ne change pas d'un lancement ordinaire à l'autre.
         static long TaillePaquets()
         {
             try { return new DirectoryInfo(Path.Combine(DossierSteamCmd, "package")).GetFiles().Sum(f => f.Length); }
-            catch (IOException) { return 0; }   // pas encore de dossier, ou un fichier qui bouge
+            catch (IOException) { return 0; }
         }
 
-        // « FAILED (No Connection) », « FAILED (Service Unavailable) »… : SteamCMD s'arrête seul sans avoir rien pu demander.
         static bool ConnexionRefusee(StringBuilder sortie)
         {
             lock (sortie) return sortie.ToString().Contains("FAILED (");
         }
 
-        // Le numéro de la version installée, dans le fichier que tient SteamCMD ; null si elle est incomplète
-        // (StateFlags différent de 4 : mise à jour commencée et pas finie) ou inconnue.
+        // StateFlags différent de 4 : mise à jour commencée et pas finie.
         static string VersionInstallee()
         {
             try
@@ -167,12 +150,8 @@ namespace Cloudex
         }
 
         static readonly Regex ProgresSteam = new Regex(@"progress: ([0-9.]+) \((\d+) / (\d+)\)");
-        // SteamCMD écrit sans arrêt pendant qu'il travaille. Muet aussi longtemps, il est bloqué
-        // (connexion à Steam figée, disque plein…) : on l'arrête au lieu d'attendre pour toujours.
         const int MinutesSilenceSteamCmd = 15;
 
-        // secondesMax : durée totale au plus (0 : seul un long silence l'arrête). sortie : reçoit tout ce
-        // qu'il écrit, ou null. muet : il a fallu l'arrêter.
         static bool LancerSteamCmd(string arguments, Action<string> journal, Action<string, long, long> progression, int secondesMax, StringBuilder sortie, out bool muet, out string erreur)
         {
             erreur = null;
@@ -180,7 +159,7 @@ namespace Cloudex
             bool succes = false;
             string derniere = null;
             long paquets = secondesMax > 0 ? TaillePaquets() : 0;
-            long activite = DateTime.UtcNow.Ticks;   // dernière ligne reçue de SteamCMD
+            long activite = DateTime.UtcNow.Ticks;
             var infos = new ProcessStartInfo(SteamCmd, arguments)
             {
                 WorkingDirectory = DossierSteamCmd,
@@ -223,8 +202,8 @@ namespace Cloudex
                     if (secondesMax > 0)
                     {
                         if (depuis.Elapsed.TotalSeconds < secondesMax) continue;
-                        // Il télécharge sa propre mise à jour (40 Mo), donc Steam répond : l'arrêter la ferait recommencer
-                        // à chaque lancement sur une connexion lente. Il n'en écrit rien avant la fin, seul ce dossier change.
+                        // Sa propre mise à jour (40 Mo), sans rien écrire : l'arrêter la ferait recommencer à chaque lancement. Seul ce dossier
+                        // change.
                         if (depuis.Elapsed.TotalSeconds < SecondesSaMiseAJour && TaillePaquets() != paquets) continue;
                     }
                     else if (DateTime.UtcNow.Ticks - Interlocked.Read(ref activite) < TimeSpan.FromMinutes(MinutesSilenceSteamCmd).Ticks) continue;
@@ -234,8 +213,7 @@ namespace Cloudex
                     catch { }
                     break;
                 }
-                // Fin du processus et des dernières lignes de sa sortie. Après un arrêt forcé, un
-                // processus enfant peut garder la sortie ouverte : l'attente est alors bornée.
+                // Après un arrêt forcé, un processus enfant peut garder la sortie ouverte : attente bornée.
                 if (muet) p.WaitForExit(10000);
                 else p.WaitForExit();
                 if (progression != null) progression(null, 0, 0);
@@ -245,8 +223,6 @@ namespace Cloudex
             return succes;
         }
 
-        // Branche le monde là où le serveur dédié le cherche. Un vrai dossier déjà à ce nom est mis de côté,
-        // jamais effacé.
         public static void Brancher(string dossierMonde, string monde, Action<string> journal)
         {
             if (!MondeValide.IsMatch(monde ?? "")) throw new Exception("identifiant du monde invalide");
@@ -268,21 +244,18 @@ namespace Cloudex
                 throw new Exception("le monde n'a pas pu être branché au serveur dédié");
         }
 
-        // Ce monde a déjà tourné sur ce PC : son lien reste après l'arrêt.
         public static bool DejaBranche(string monde)
         {
             string lien = Path.Combine(SaveGames, monde ?? "");
             return MondeValide.IsMatch(monde ?? "") && Directory.Exists(lien) && (File.GetAttributes(lien) & FileAttributes.ReparsePoint) != 0;
         }
 
-        // Retire le lien vers un monde (après le premier lancement d'une création : le dossier visé
-        // change de nom ensuite). Un vrai dossier n'est jamais touché.
+        // Un vrai dossier n'est jamais touché.
         public static void Debrancher(string monde)
         {
             if (DejaBranche(monde)) RetirerJonction(Path.Combine(SaveGames, monde));
         }
 
-        // Enlève le serveur dédié de ce PC ; il se retélécharge. Les mondes n'y sont que des liens, sauf ceux mis de côté.
         public static void Desinstaller()
         {
             if (Directory.Exists(SaveGames))
@@ -293,7 +266,7 @@ namespace Cloudex
             foreach (var d in new[] { Dossier, DossierSteamCmd }) if (Directory.Exists(d)) Directory.Delete(d, true);
         }
 
-        // rmdir sur une jonction n'enlève que le lien, jamais ce qu'il y a dans le dossier visé.
+        // rmdir sur une jonction n'enlève que le lien, jamais le dossier visé.
         static void RetirerJonction(string lien)
         {
             Commande("/c rmdir \"" + lien + "\"");
@@ -311,9 +284,6 @@ namespace Cloudex
             }
         }
 
-        // Avant chaque lancement. GameUserSettings.ini : quel monde ouvrir. PalWorldSettings.ini : les
-        // défauts du serveur dédié, ceux du monde par-dessus, puis ce que l'appli fixe à chaque fois. Rend les
-        // réglages du monde laissés de côté.
         public static List<string> Regler(string dossierMonde, string monde, string nom, string motDePasse, string motAdmin,
             int portApi, string ipPublique, int portPublic)
         {
@@ -329,7 +299,7 @@ namespace Cloudex
                 if (CleSimple.IsMatch(cle) && ValeurSimple.IsMatch(valeur) && !DuServeur.Contains(cle, StringComparer.OrdinalIgnoreCase)) options = Remplacer(options, cle, valeur);
                 else if (!string.Equals(Valeur(options, cle), valeur.Trim('"'), StringComparison.OrdinalIgnoreCase)) laisses.Add(cle.Length > 40 ? cle.Substring(0, 40) + "…" : cle);
             }
-            // Réglages d'une partie solo : ils passeraient avant tous ceux-ci.
+            // Réglages d'une partie solo : ils passeraient avant ceux-ci.
             string partie = Path.Combine(dossierMonde, "WorldOption.sav");
             if (File.Exists(partie))
             {
@@ -354,14 +324,11 @@ namespace Cloudex
             return laisses;
         }
 
-        // Ce qu'un monde peut régler : un nombre, un mot, un texte sur une ligne sans guillemet ni « \ » dedans, ou une liste de ceux-là.
         static readonly Regex CleSimple = new Regex(@"^[A-Za-z0-9_]+\z");
         static readonly Regex ValeurSimple = new Regex(@"^(?:[A-Za-z0-9_.+-]*|""[^""\\\x00-\x1f\x7f-\x9f\u2028\u2029]*""|\((?:[A-Za-z0-9_.+-]*|""[^""\\\x00-\x1f\x7f-\x9f\u2028\u2029]*"")(?:, *(?:[A-Za-z0-9_.+-]*|""[^""\\\x00-\x1f\x7f-\x9f\u2028\u2029]*""))*\))\z");
         // Jamais ceux du monde : qui peut entrer.
         static readonly string[] DuServeur = { "bUseAuth", "BanListURL" };
 
-        // PalWorldSettings.ini d'un monde importé : les réglages par défaut du serveur dédié, avec ceux
-        // de la partie. Un réglage que cette version du serveur ne connaît pas est laissé de côté.
         public static void EcrireReglages(string dossierMonde, Dictionary<string, object> reglages)
         {
             if (reglages == null || reglages.Count == 0) return;
@@ -388,7 +355,6 @@ namespace Cloudex
             catch { return "()"; }
         }
 
-        // « (Cle=Valeur,…) » d'un PalWorldSettings.ini.
         public static string Options(string ini)
         {
             foreach (var ligne in (ini ?? "").Split('\n'))
@@ -399,7 +365,6 @@ namespace Cloudex
             return "()";
         }
 
-        // Les éléments de « (Cle=Valeur,Cle2="…",Cle3=(a,b)) », séparés aux virgules du premier niveau.
         public static List<string> Elements(string options)
         {
             var liste = new List<string>();
@@ -453,7 +418,6 @@ namespace Cloudex
             return null;
         }
 
-        // Écrit « cle=valeur » dans la section voulue d'un .ini, sans toucher au reste.
         static void EcrireCle(string chemin, string section, string cle, string valeur)
         {
             var lignes = File.Exists(chemin) ? File.ReadAllLines(chemin).ToList() : new List<string>();
@@ -477,11 +441,10 @@ namespace Cloudex
             File.WriteAllLines(chemin, lignes, new UTF8Encoding(false));
         }
 
-        // Lance le serveur dédié sur un monde déjà branché et réglé. Sa sortie part au journal.
         public static Process Lancer(bool publique, Action<string> ligne)
         {
-            // -publiclobby (serveurs communautaires) : seul moyen d'entrer pour la PS5. Ne pas remettre « -useperfthreads
-            // -NoAsyncLoadingThread -UseMultithreadForDS » : depuis la 1.0, la doc officielle dit que le serveur va plus vite sans.
+            // -publiclobby : seul moyen d'entrer pour la PS5. Ne pas remettre « -useperfthreads -NoAsyncLoadingThread
+            // -UseMultithreadForDS » : depuis la 1.0, la doc officielle dit que le serveur va plus vite sans.
             var infos = new ProcessStartInfo(Exe, "-port=" + PortJeu + (publique ? " -publiclobby" : ""))
             {
                 WorkingDirectory = Path.GetDirectoryName(Exe),
@@ -499,8 +462,7 @@ namespace Cloudex
             return p;
         }
 
-        // Un premier lancement, hors de la liste publique, jusqu'à la première sauvegarde (Level.sav). Le
-        // lien vers le dossier est retiré à la fin, car le dossier de création change de nom ensuite.
+        // Lien retiré à la fin : le dossier de création change de nom ensuite.
         public static void PremierLancement(string dossierMonde, string monde, string nom, Action<string> journal, CancellationToken annulation)
         {
             Brancher(dossierMonde, monde, journal);
@@ -537,8 +499,6 @@ namespace Cloudex
             }
         }
 
-        // Mondes à importer : ceux du serveur dédié (un vrai dossier, pas le lien vers un serveur déjà créé)
-        // et les parties en coop, converties à l'import (ConversionCoop).
         public static List<Dictionary<string, object>> MondesTrouves()
         {
             var liste = new List<Dictionary<string, object>>();
@@ -565,8 +525,6 @@ namespace Cloudex
             return liste.OrderByDescending(x => (long)x["date"]).ToList();
         }
 
-        // Un dossier de monde : identifiant, date et taille de Level.sav, joueurs, compte Steam d'une partie
-        // en coop. null si ce n'est pas un monde.
         public static Dictionary<string, object> DecrireMonde(string dossier)
         {
             string level = Path.Combine(dossier, "Level.sav");
@@ -583,9 +541,7 @@ namespace Cloudex
             };
         }
 
-        // Compte Steam de l'hôte d'une partie en coop, seulement d'après son dossier
-        // (SaveGames\<compte>\<monde>) : en deviner un autre donnerait le personnage de l'hôte à quelqu'un
-        // d'autre. null ailleurs.
+        // Seulement d'après le dossier : en deviner un autre donnerait le personnage de l'hôte à quelqu'un.
         public static string CompteSteam(string dossier)
         {
             string compte = Path.GetFileName(Path.GetDirectoryName(dossier.TrimEnd('\\', '/')) ?? "");
@@ -614,10 +570,7 @@ namespace Cloudex
             return port;
         }
 
-        // Un .sav entier : en-tête (tailles décompressée et compressée, « PlM » ou « PlZ ») et longueur du
-        // fichier d'accord. Un fichier en cours d'écriture ne passe pas. Sorte 0x32 (« PlZ » des anciennes
-        // versions) : zlib deux fois, et la taille de l'en-tête est celle d'après la première décompression,
-        // qui doit tomber juste.
+        // Sorte 0x32 (anciens « PlZ ») : zlib deux fois, et la taille de l'en-tête est celle d'après la première décompression.
         public static bool SavComplet(string chemin)
         {
             try
@@ -637,12 +590,10 @@ namespace Cloudex
             catch { return false; }
         }
 
-        // Le flux zlib qui commence à « debut » donne exactement « attendu » octets, et le fichier finit par
-        // leur Adler-32 (4 octets, gros-boutiste). Rien n'est gardé en mémoire.
         static bool ZlibEntier(FileStream f, long debut, long attendu)
         {
             if (f.Length < debut + 6) return false;
-            f.Position = debut + 2;   // après les 2 octets d'en-tête de zlib
+            f.Position = debut + 2;
             long compte = 0;
             ulong a = 1, b = 0;
             var bloc = new byte[65536];
@@ -666,7 +617,6 @@ namespace Cloudex
             return adler == (uint)((b << 16) | a);
         }
 
-        // Les .sav du monde (sans backup\) et leur date : pour voir si le serveur écrit encore.
         public static Dictionary<string, DateTime> EtatSav(string dossierMonde)
         {
             var d = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
@@ -677,8 +627,6 @@ namespace Cloudex
             return d;
         }
 
-        // Attend que le serveur ait fini d'écrire sa sauvegarde : tous les .sav entiers et plus
-        // rien qui bouge pendant 3 s. Faux au bout du délai.
         public static bool AttendreSauvegardeStable(string dossierMonde, int delaiMs)
         {
             var fin = DateTime.Now.AddMilliseconds(delaiMs);
@@ -696,14 +644,12 @@ namespace Cloudex
             return false;
         }
 
-        // Tous les .sav du monde entiers (pas un arrêt en pleine écriture).
         public static bool SavesEntiers(string dossierMonde)
         {
             return EtatSav(dossierMonde).Keys.All(SavComplet);
         }
 
-        // Importe un monde existant (dossier avec Level.sav) dans le dossier du serveur : copie, jamais
-        // de déplacement, et sans backup\ (les sauvegardes du serveur dédié d'où il vient).
+        // Copie, jamais de déplacement.
         public static void Importer(string source, string dossierMonde)
         {
             if (!File.Exists(Path.Combine(source, "Level.sav"))) throw new Exception("pas de Level.sav dans " + source);
@@ -719,17 +665,14 @@ namespace Cloudex
                 string cible = Path.Combine(dossierMonde, relatif);
                 Directory.CreateDirectory(Path.GetDirectoryName(cible));
                 File.Copy(f, cible, false);
-                // Un original en lecture seule donnerait une copie que le serveur ne pourrait pas réécrire.
+                // Le serveur ne pourrait pas réécrire une copie en lecture seule.
                 File.SetAttributes(cible, FileAttributes.Normal);
                 if (Nuage.HacherFichier(f) != Nuage.HacherFichier(cible)) throw new Exception("copie différente de l'original : " + relatif);
             }
         }
     }
 
-    // Partie en coop importée : son hôte (joueur 000…001) prend l'identifiant que le serveur dédié tire de
-    // son compte Steam. La conversion est faite par coop\coop.js dans la vue, .NET ne sachant pas ouvrir le
-    // format du jeu. Ici, on lui prête une copie du monde, et on ne remplace les fichiers du futur serveur
-    // qu'une fois tous arrivés entiers.
+    // Dans la vue (.NET ne sait pas ouvrir ce format), sur une copie : rien n'est remplacé avant que tout soit arrivé entier.
     class ConversionCoop
     {
         const string Hote = "00000000000000000000000000000001";
@@ -748,7 +691,6 @@ namespace Cloudex
 
         public ConversionCoop(string dossier, string compteSteam) { this.dossier = dossier; this.compteSteam = compteSteam; }
 
-        // Tout se passe ici, hors de la fenêtre. demander : envoie le message à la vue.
         public void Lancer(Action<Dictionary<string, object>> demander, CancellationToken annulation)
         {
             if (!Palworld.SavesEntiers(dossier)) throw new Exception("la partie est en cours d'enregistrement. Ferme Palworld, puis réessaie");
@@ -797,7 +739,6 @@ namespace Cloudex
             File.WriteAllBytes(Path.Combine(Prete, nom), octets);
         }
 
-        // Messages de la vue : un morceau de fichier, la fin, ou une erreur.
         public void Recevoir(Dictionary<string, object> m)
         {
             lock (verrou)
@@ -825,8 +766,6 @@ namespace Cloudex
             }
         }
 
-        // Les fichiers convertis prennent leur place dans le dossier du futur serveur. Une erreur en route
-        // fait rater la création, qui efface ce dossier : jamais de monde à moitié converti.
         void Appliquer()
         {
             string uid = Json.Texte(fin, "uid") ?? "";
@@ -836,17 +775,14 @@ namespace Cloudex
             File.Delete(Reel(dossier, "Players/" + Hote + ".sav"));
             File.Delete(Reel(dossier, "Players/" + Hote + "_dps.sav"));
             if (!Palworld.SavesEntiers(dossier) || Palworld.EstCoop(dossier)) throw new Exception("la conversion de la partie en coop est incomplète");
-            // WorldOption.sav resterait prioritaire sur ce que l'appli fixe (mot de passe, API) ;
-            // LocalData.sav est la carte de l'hôte, que son jeu garde de son côté.
+            // WorldOption.sav passerait avant ce que l'appli fixe (mot de passe, API). LocalData.sav : la carte de l'hôte.
             Palworld.EcrireReglages(dossier, Json.Dico(fin, "reglages"));
             File.Delete(Path.Combine(dossier, "WorldOption.sav"));
             File.Delete(Path.Combine(dossier, "LocalData.sav"));
         }
     }
 
-    // La tenue du serveur, lue chaque minute (/v1/api/metrics) : une ligne au journal toutes les 5 minutes,
-    // un bilan à l'arrêt. À 60 images/s avec du délai en jeu, c'est le réseau ; à 30, c'est le serveur ou le
-    // PC qui héberge.
+    // Pour lire ces lignes : à 60 images/s avec du délai en jeu, c'est le réseau ; à 30, le serveur ou le PC qui héberge.
     class MesurePalworld
     {
         public const int SecondesEntreMesures = 60;
@@ -876,8 +812,6 @@ namespace Cloudex
         static string Ms(double v) { return Math.Round(v).ToString(CultureInfo.InvariantCulture) + " ms"; }
         static string Entier(double v) { return Math.Round(v).ToString(CultureInfo.InvariantCulture); }
 
-        // Une mesure (réponse de /metrics) ; renvoie la ligne du journal quand une période de
-        // 5 minutes se termine, sinon null.
         public string Noter(Dictionary<string, object> m)
         {
             double f = Nombre(m, "serverfps"), t = Nombre(m, "serverframetime"), j = Nombre(m, "currentplayernum"), b = Nombre(m, "basecampnum");
@@ -899,7 +833,6 @@ namespace Cloudex
             return ligne;
         }
 
-        // Bilan de l'hébergement, ou null sans aucune mesure.
         public string Bilan()
         {
             if (fps.Count == 0 && images.Count == 0) return null;
@@ -912,8 +845,6 @@ namespace Cloudex
         }
     }
 
-    // L'API REST du serveur dédié, sur ce PC seulement (127.0.0.1), avec le mot de passe d'admin
-    // tiré au lancement.
     class ApiPalworld
     {
         readonly string racine, autorisation;
@@ -935,7 +866,6 @@ namespace Cloudex
             return r;
         }
 
-        // null si le serveur ne répond pas (encore).
         public Dictionary<string, object> Lire(string chemin, int delaiMs = 5000)
         {
             try
@@ -964,7 +894,6 @@ namespace Cloudex
             catch { return false; }
         }
 
-        // Joueurs connectés : nom, niveau, position (/players).
         public List<Dictionary<string, object>> Joueurs()
         {
             var d = Lire("players");

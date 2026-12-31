@@ -1,8 +1,4 @@
-// Survies Minecraft de ce PC, à importer comme serveur : les trouver, les décrire, les copier. L'original
-// n'est jamais ouvert en écriture.
-//
-// Paper convertit lui-même un monde du jeu et garde les personnages : un compte a le même UUID en solo et sur
-// un serveur. Un monde ne revient jamais à une version plus ancienne.
+// L'original n'est jamais ouvert en écriture. Un monde ne revient jamais à une version plus ancienne.
 
 using System;
 using System.Collections.Generic;
@@ -18,7 +14,6 @@ namespace Cloudex
 {
     static class Flux
     {
-        // Tout le contenu d'un flux ; au-delà de « maxi » octets, c'est un fichier abîmé.
         public static byte[] Lire(Stream source, long maxi)
         {
             using (var m = new MemoryStream())
@@ -35,8 +30,7 @@ namespace Cloudex
         }
     }
 
-    // Les fichiers d'un dossier apporté par quelqu'un. Un lien (jonction, lien symbolique) mène hors du monde : jamais
-    // suivi, seulement noté dans « liens ».
+    // Un lien (jonction, lien symbolique) mène hors du monde : jamais suivi.
     static class DossierApporte
     {
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
@@ -44,7 +38,7 @@ namespace Cloudex
         [DllImport("kernel32.dll")]
         static extern bool FindClose(IntPtr h);
 
-        // Un fichier de OneDrive ou compressé par Windows a aussi cet attribut : son étiquette dit si c'est un lien.
+        // Un fichier de OneDrive ou compressé par Windows a aussi cet attribut : l'étiquette tranche.
         static bool Lien(FileSystemInfo f)
         {
             if ((f.Attributes & FileAttributes.ReparsePoint) == 0) return false;
@@ -93,8 +87,6 @@ namespace Cloudex
         public static string Refus(List<string> liens) { return "« " + liens[0] + " » est un lien vers un autre dossier : mets le vrai à la place"; }
     }
 
-    // Lecture d'un petit fichier NBT (level.dat) : dictionnaires, listes, nombres, textes. Les
-    // tableaux de nombres sont sautés (null).
     class Nbt
     {
         const int TailleMax = 64 << 20, ValeursMax = 2000000;
@@ -183,14 +175,12 @@ namespace Cloudex
 
     static class MondesSolo
     {
-        // Dossiers « saves » du jeu et des lanceurs connus.
         static IEnumerable<string> DossiersSaves()
         {
             string donnees = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
             string profil = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             string jeu = Path.Combine(donnees, ".minecraft");
             yield return Path.Combine(jeu, "saves");
-            // Profils du lanceur officiel rangés ailleurs.
             var profils = new List<string>();
             try
             {
@@ -219,7 +209,6 @@ namespace Cloudex
             }
         }
 
-        // Survies de ce PC, la plus récente d'abord.
         public static List<Dictionary<string, object>> Trouves()
         {
             var liste = new List<Dictionary<string, object>>();
@@ -237,14 +226,12 @@ namespace Cloudex
                         var m = Decrire(d);
                         if (m != null) liste.Add(m);
                     }
-                    catch { }   // level.dat illisible : pas proposé
+                    catch { }
                 }
             }
             return liste.OrderByDescending(m => (long)m["date"]).ToList();
         }
 
-        // Un dossier de monde (ou celui d'un serveur, qui contient world\) ; null si ce n'en est pas un.
-        // « refus » : pourquoi il ne s'importe pas.
         public static Dictionary<string, object> Decrire(string dossier)
         {
             dossier = dossier.TrimEnd('\\', '/');
@@ -280,8 +267,7 @@ namespace Cloudex
             return DossierApporte.Fichiers(dossier, liens).Where(f => !string.Equals(Path.GetFileName(f), "session.lock", StringComparison.OrdinalIgnoreCase)).ToList();
         }
 
-        // Le monde a-t-il déjà tourné avec des mods ? « Fabric » ne veut pas dire que le monde en dépend
-        // (Sodium et les autres mods d'affichage n'y laissent rien) : ses blocs tranchent (BlocDeMod).
+        // « Fabric » ne veut pas dire que le monde en dépend (Sodium) : ses blocs tranchent (BlocDeMod).
         static string Mods(Dictionary<string, object> d)
         {
             var marques = Json.Textes(d, "ServerBrands").Select(x => x.ToLowerInvariant()).ToList();
@@ -290,8 +276,6 @@ namespace Cloudex
             return d.ContainsKey("fml") || d.ContainsKey("FML") ? "Forge" : null;
         }
 
-        // Empreinte du monde, la même après une réinstallation : sa graine et le nom de son dossier.
-        // null si la graine n'est pas lisible.
         static string Origine(string dossier, Dictionary<string, object> level)
         {
             var g = Json.Dico(level, "WorldGenSettings");
@@ -309,13 +293,9 @@ namespace Cloudex
             return Nuage.Sha("minecraft:" + graine + ":" + Path.GetFileName(dossier).ToLowerInvariant()).Substring(0, 32);
         }
 
-        // ---------------------------------------------------------------- blocs de mods
-
         static readonly byte[] MarqueNom = { 8, 0, 4, (byte)'N', (byte)'a', (byte)'m', (byte)'e' };
         static readonly Regex NomDeBloc = new Regex("^[a-z0-9_.-]+:[a-z0-9_./-]+$");
 
-        // Premier bloc qui n'est pas de Minecraft dans les tronçons du monde (« create:cogwheel »), ou
-        // null. maxi : tronçons lus au plus (0 : tous) ; un monde moddé en montre un dès les premiers.
         public static string BlocDeMod(string dossier, int maxi, CancellationToken annulation)
         {
             var regions = DossierApporte.Fichiers(dossier)
@@ -378,9 +358,7 @@ namespace Cloudex
             return null;
         }
 
-        // ---------------------------------------------------------------- import
-
-        // Ouvert dans Minecraft : le jeu tient un verrou sur session.lock, et une copie serait à moitié écrite.
+        // Le jeu tient un verrou sur session.lock : une copie serait à moitié écrite.
         const string OuvertAilleurs = "ce monde est ouvert dans Minecraft. Quitte-le d'abord";
 
         static bool Ouvert(string source)
@@ -396,7 +374,6 @@ namespace Cloudex
             catch { return false; }   // droits : la copie le dira
         }
 
-        // Refus avant de télécharger quoi que ce soit. Rend la description du monde.
         public static Dictionary<string, object> Verifier(string source, string version, CancellationToken annulation)
         {
             var m = Decrire(source);
@@ -414,8 +391,6 @@ namespace Cloudex
             return m;
         }
 
-        // Mode, difficulté et hardcore du monde, dans les réglages du serveur ; ses règles de jeu sont
-        // dans le monde et le suivent toutes seules.
         public static void Regler(string source, ReglagesServeur r)
         {
             var d = Json.Dico(Nbt.Lire(Path.Combine(source, "level.dat")), "Data");

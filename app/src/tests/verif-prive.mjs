@@ -44,7 +44,7 @@ const suivis = execFileSync("git", ["-C", racine, "ls-files", "-z"], { maxBuffer
 for (const f of suivis) {
   if (cherche(f)) { console.log("ECHEC " + f + " : nom de fichier privé"); fautes++; }
   let octets;
-  try { octets = readFileSync(join(racine, f)); } catch { continue; }   // effacé, pas encore commité
+  try { octets = readFileSync(join(racine, f)); } catch { continue; }
   if (octets.subarray(0, 8000).includes(0)) continue;
   octets.toString().split("\n").forEach((l, i) => { if (cherche(l)) { console.log("ECHEC " + f + ":" + (i + 1) + " : un nom privé"); fautes++; } });
 }

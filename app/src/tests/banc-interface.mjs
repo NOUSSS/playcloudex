@@ -1,5 +1,3 @@
-// Banc de l'interface de l'appli (app/ui/index.html) dans Chromium, avec l'hôte factice et une fausse page du
-// site.
 // Prérequis : Playwright et son Chromium. Usage : node banc-interface.mjs <dépôt> [captures]
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
@@ -9,7 +7,7 @@ import { enMorceaux, partie, tour } from "./morceaux.mjs";
 import { attendre as calme, dessiner, laisserPasser, suivre } from "./attente.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
-const depot = process.argv[2], captures = process.argv[3] || null;   // dossier de captures, facultatif
+const depot = process.argv[2], captures = process.argv[3] || null;
 await enMorceaux();
 const port = 8100 + partie * 100 + Math.floor(Math.random() * 100);   // sous 9300 : Chromium refuse 10080
 const serveur = spawn(process.execPath, [depot + "/app/src/navigateur/servir.mjs", String(port)], { stdio: ["ignore", "pipe", "inherit"] });
@@ -21,14 +19,13 @@ const verifier = (nom, bon, detail) => {
   bon ? reussis++ : rates++;
 };
 
-// Tout ce qui n'est pas cette machine est coupé. Faux site : « absent » (serveur pas sur le site, l'écran de
-// l'appli revient), « pret » (la page prend la place), « muet » (elle ne s'annonce jamais), ou une fonction
-// qui répond. `horloge` : celle de Playwright, installée avant le chargement.
+// Tout ce qui n'est pas cette machine est coupé. site : « absent » (l'écran de l'appli revient), « pret » (la page prend
+// la place), « muet » (elle ne s'annonce jamais), ou une fonction qui répond.
 const ORIGINE_SITE = "https://cloudex.exemple.fr";
 async function ouvrir(requete, largeur = 1000, hauteur = 820, site = "absent", horloge = false) {
   const page = suivre(await navigateur.newPage({ viewport: { width: largeur, height: hauteur } }));
-  page.setDefaultTimeout(60000);   // le runner porte d'autres jobs
-  page.pagesDuSite = [];   // les pages que le faux site a servies
+  page.setDefaultTimeout(60000);
+  page.pagesDuSite = [];
   await page.route("**/*", (r) => {
     const demande = r.request(), adresse = new URL(demande.url());
     if (adresse.hostname === "localhost") return r.continue();
@@ -40,17 +37,15 @@ async function ouvrir(requete, largeur = 1000, hauteur = 820, site = "absent", h
   });
   // Arrêtée d'emblée : seul fastForward la fait avancer, même sur une machine lente.
   if (horloge) { await page.clock.install({ time: 0 }); await page.clock.pauseAt(1000); }
-  // Les pages du site qui se sont annoncées : leur cadre existe bien avant, sur une machine chargée.
+  // Le cadre d'une page existe bien avant qu'elle s'annonce.
   await page.addInitScript(() => { window.annonces = []; addEventListener("message", (ev) => window.annonces.push(ev.source)); });
   await page.goto("http://localhost:" + port + "/" + requete);
-  // L'hôte factice répond par minuterie : avancer à petits pas jusqu'à l'attente de la page, pas plus.
+  // L'hôte factice répond par minuterie : avancer à petits pas.
   for (const fin = Date.now() + 60000; horloge && Date.now() < fin && !(await page.$('#cadre[data-integre="attente"]'));) await page.clock.runFor(20);
   await page.waitForSelector("#cadre[data-vue]");
-  // Serveur absent du site : premier état reçu et écran de l'appli revenu. À l'accueil, data-integre n'est
-  // jamais posé : rien à attendre.
+  // À l'accueil, data-integre n'est jamais posé : rien à attendre.
   if (site === "absent")
     await page.waitForFunction(() => { const c = document.getElementById("cadre"); return (c.hidden || c.dataset.jeu) && !c.hasAttribute("data-integre"); });
-  // Les actions envoyées à l'hôte, pour les relire.
   await page.evaluate(() => {
     window.actionsEnvoyees = [];
     const hote = window.chrome.webview, envoi = hote.postMessage.bind(hote);
@@ -58,17 +53,14 @@ async function ouvrir(requete, largeur = 1000, hauteur = 820, site = "absent", h
   });
   return page;
 }
-// Afficher un autre serveur, comme le fait l'appli pour cloudex://serveur/<id>.
 const choisir = async (page, id, nom) => {
   await page.evaluate((i) => window.chrome.webview.postMessage({ action: "choisir", id: i }), id);
   await page.waitForFunction((n) => document.title.endsWith(n), nom);
 };
 const actions = (page, nom) => page.evaluate((n) => window.actionsEnvoyees.filter((m) => m.action === n), nom);
-// Le même état renvoyé par l'hôte, comme le sondage du cloud ou une progression.
 const memeEtat = async (page) => { await page.evaluate(() => window.hoteFactice.envoyerEtat()); await dessiner(page); };
 
 try {
-  // ---- Bandeaux : un état identique ne doit pas remplacer les boutons ----
   if (tour()) {
     const page = await ouvrir("");
     const accepter = page.locator("#bandeaux button", { hasText: "Accepter" }).first();
@@ -92,7 +84,6 @@ try {
     await page.close();
   }
   if (tour()) {
-    // Un état qui change vraiment les bandeaux doit, lui, être affiché.
     const page = await ouvrir("");
     await page.locator("#bandeaux button", { hasText: "Accepter" }).first().click();
     await dessiner(page);
@@ -100,7 +91,6 @@ try {
     await page.close();
   }
 
-  // ---- Sauvegardes : la liste n'est refaite que si elle change ----
   if (tour()) {
     const page = await ouvrir("?s=test");
     await page.click("#btnGerer");
@@ -123,9 +113,7 @@ try {
     await page.close();
   }
 
-  // ---- Serveur affiché changé sans la page (lien du site, serveur supprimé) : « Gérer » et les fenêtres se ferment ----
   if (tour()) {
-    // Le dernier état reçu, pour en renvoyer un sans serveur (le dernier vient d'être supprimé).
     const garderEtats = (page) => page.evaluate(() => window.chrome.webview.addEventListener("message", (ev) => { if (ev.data.type === "etat") window.dernierEtat = ev.data; }));
     const ouvert = (page, id) => page.evaluate((i) => !document.getElementById(i).hidden, id);
 
@@ -153,7 +141,6 @@ try {
     verifier("fenêtre : « " + titre + " » se ferme quand un autre serveur s'affiche", !(await ouvert(page, "modal")));
     await page.close();
 
-    // Les fenêtres qui ne parlent pas du serveur affiché restent.
     page = await ouvrir("?s=test");
     await page.evaluate(() => window.hoteFactice.poster({ type: "pseudo", actuel: "" }));
     await page.waitForSelector("#modal:not([hidden])");
@@ -168,7 +155,6 @@ try {
     verifier("fenêtre : « Serveur supprimé » reste quand un autre serveur s'affiche", await ouvert(page, "modal"));
     await page.close();
 
-    // Fichiers effacés dans R2 : rien ne recule sans que l'accord de ce bilan-là reparte.
     page = await ouvrir("?s=test&manques=recul");
     await page.locator("#bandeaux button", { hasText: "Réparer" }).click();
     await page.locator("#modalBoutons button", { hasText: "Réparer quand même" }).waitFor();
@@ -181,7 +167,6 @@ try {
       reparations.length === 2 && !reparations[0].texte && reparations[1].texte === "essai" && reparations[1].pour === "test", JSON.stringify(reparations));
     await page.close();
 
-    // Les actions qui visent le serveur affiché disent lequel.
     page = await ouvrir("?s=test");
     await page.click("#btnGerer");
     const t = Date.now();
@@ -190,7 +175,6 @@ try {
       { id: "g:41", date: t - 7200000, par: "Kenzo92", cloud: true, actuelle: false },
     ] });
     await page.locator("#svListe button", { hasText: "Revenir ici" }).first().click();
-    // Le monde recule pour tout le monde : Entrée annule, il faut cliquer.
     await page.keyboard.press("Enter");
     await dessiner(page);
     verifier("sauvegardes : Entrée annule le retour, et le bouton qui a ouvert la fenêtre ne se reclique pas",
@@ -206,7 +190,6 @@ try {
     verifier("action : « supprimerServeur » dit pour quel serveur", suppressions.length === 1 && suppressions[0].pour === "test", JSON.stringify(suppressions));
     await page.close();
 
-    // Côté appli (lu dans la source, rien n'est compilé ici) : chaque action de la liste existe, et le refus aussi.
     const source = readFileSync(depot + "/app/ui/index.html", "utf8");
     const liste = (/const ACTIONS_DU_SERVEUR = \[([^\]]*)\]/.exec(source) || ["", ""])[1].match(/"[a-zA-Z]+"/g) || [];
     const appli = readFileSync(depot + "/app/src/Cloudex.cs", "utf8");
@@ -216,16 +199,13 @@ try {
       liste.length + " action(s) dans la page" + (absentes.length ? ", inconnues : " + absentes.join(", ") : ""));
   }
 
-  // ---- Clavier : sous « Gérer » ou une fenêtre, rien ne reçoit le focus ; il revient d'où il était parti ----
   if (tour()) {
-    // Où est le focus : la couche (ou « page ») et l'identifiant ou le texte de l'élément.
     const focus = (page) => page.evaluate(() => {
       const a = document.activeElement;
       if (!a || a === document.body) return "page";
       const c = a.closest("#modal, #creation, #ajout, #feuille, #cadre, #accueil");
       return (c ? c.id : "?") + ":" + (a.id || a.textContent.trim().slice(0, 20) || a.className);
     });
-    // Tab plusieurs fois : la liste des couches traversées.
     const tabuler = async (page, fois) => {
       const vues = new Set();
       for (let i = 0; i < fois; i++) { await page.keyboard.press("Tab"); vues.add((await focus(page)).split(":")[0]); }
@@ -245,7 +225,6 @@ try {
     verifier("clavier : « Gérer » fermée, l'écran n'est plus inerte", !(await inerte(page, "cadre")));
     await page.close();
 
-    // Une fenêtre ouverte depuis « Gérer ».
     page = await ouvrir("?s=test");
     await page.click("#btnGerer");
     await page.click("#ongletReglages");
@@ -257,14 +236,12 @@ try {
     await page.locator("#modalBoutons button", { hasText: "Annuler" }).click();
     verifier("clavier : fenêtre fermée, le focus revient sur le bouton qui l'avait ouverte", (await focus(page)) === "feuille:btnSupprimer", await focus(page));
     verifier("clavier : fenêtre fermée, « Gérer » n'est plus inerte", !(await inerte(page, "feuille")) && (await inerte(page, "cadre")));
-    // Fenêtre sans bouton (l'appli travaille) : le focus est sur la fenêtre, pas derrière.
     await page.click("#btnSupprimer");
     await page.locator("#modalBoutons button", { hasText: "Supprimer" }).click();
     await page.waitForFunction(() => document.getElementById("modalTexte").textContent === "Suppression…");
     verifier("clavier : fenêtre sans bouton, le focus est sur la fenêtre", (await focus(page)).startsWith("modal:"), await focus(page));
     await page.close();
 
-    // « Créer un serveur », ouverte depuis « Ajouter un serveur ».
     page = await ouvrir("?s=test");
     await page.focus("#btnAjouter");
     await page.keyboard.press("Enter");
@@ -281,14 +258,12 @@ try {
     await page.close();
   }
 
-  // ---- « + » : importer un monde de ce PC, ouvrir celui qui est déjà un serveur, phrase de compte ----
   if (tour()) {
     const dernier = (page, action) => page.evaluate((a) => window.actionsEnvoyees.filter((m) => m.action === a).pop() || null, action);
     let page = await ouvrir("?s=test");
     await page.click("#btnAjouter");
     const importer = (nom) => page.getByRole("button", { name: "Importer " + nom }).click();
     await page.getByRole("button", { name: "Importer Château" }).waitFor();
-    // Choisi à la main, puis devenu un serveur : la recherche suivante le dit.
     const choisi = { jeu: "minecraft", chemin: "D:\\Mondes\\Ferme", nom: "Ferme", version: "1.21.10", taille: 1e6, date: 1.7e12, refus: null };
     const poster = (m) => page.evaluate((x) => window.hoteFactice.poster(x), m);
     await poster({ type: "mondeChoisi", monde: choisi });
@@ -314,7 +289,6 @@ try {
     verifier("import Palworld : la création part avec la partie en coop", m && m.jeu === "palworld" && /3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5D$/.test(m.source || ""), JSON.stringify(m));
     await page.close();
 
-    // Un monde importé ne reste pas accroché à une création neuve ouverte ensuite.
     page = await ouvrir("?s=test");
     await page.click("#btnAjouter");
     await page.getByRole("button", { name: "Importer Château" }).click();
@@ -323,7 +297,7 @@ try {
     await page.click("#btnNeuf");
     await page.fill("#creaNom", "Neuf");
     // Une version trop neuve plante Geyser : aucun joueur Bedrock n'entre.
-    await page.locator("#creaVersion:enabled").waitFor();   // les versions arrivent après la fenêtre
+    await page.locator("#creaVersion:enabled").waitFor();
     const choisie = await page.locator("#creaVersion").inputValue();
     await page.selectOption("#creaVersion", "26.4.1");
     const aide = await page.locator("#creaAide").innerText();
@@ -365,7 +339,6 @@ try {
     await page.close();
   }
 
-  // ---- Installation guidée : Cloudex tout neuf ----
   const neuf = async (suite, largeur = 1000) => {
     const page = await navigateur.newPage({ viewport: { width: largeur, height: 720 } });
     await page.goto("http://localhost:" + port + "/?installer=" + suite);
@@ -405,11 +378,11 @@ try {
     await page.click("#btnPret");
     await page.locator("#creation").waitFor({ timeout: 45000 }).catch(() => {});
     verifier("premier serveur : le site muet, la création s'ouvre ici avec le domaine choisi", await page.locator("#creation").isVisible() && (await page.innerText("#btnDomaine")) === ".exemple.fr");
-    // Même liste d'étapes aux deux endroits : le style de l'une ne doit pas défaire l'autre.
+    // Le style d'une liste d'étapes ne doit pas défaire l'autre.
     await page.fill("#creaNom", "Survie");
     await page.locator("#creaValider:enabled").waitFor({ timeout: 45000 }).catch(() => {});
     await page.click("#creaValider");
-    // L'étape ne dure que 700 ms : les deux se regardent d'un coup, sinon elle finit entre deux lectures.
+    // L'étape ne dure que 700 ms : les deux se regardent d'un coup.
     const vues = await page.waitForFunction(() => ["spin", "barre"].every((c) => {
       const e = document.querySelector("#creaEtapes li.encours ." + c);
       return e && e.checkVisibility({ visibilityProperty: true }) && e.getBoundingClientRect().width > 0;
@@ -448,7 +421,6 @@ try {
     await page.close();
   }
 
-  // ---- Adresse gratuite deSEC, sans quitter la création ----
   if (tour()) {
     const page = await navigateur.newPage({ viewport: { width: 560, height: 700 } });
     await page.goto("http://localhost:" + port + "/?s=test&domaines=pret,refus&mail");
@@ -460,7 +432,7 @@ try {
     await page.click("#btnDomaine");
     const [champ, menu] = await page.evaluate(() => [document.getElementById("btnDomaine").parentElement, document.getElementById("menuDomaine")].map((e) => { const r = e.getBoundingClientRect(); return { haut: r.top, bas: r.bottom }; }));
     verifier("menu du domaine : entier dans une fenêtre basse, sans couvrir l'adresse", menu.haut >= 0 && menu.bas <= 700 && (menu.haut >= champ.bas || menu.bas <= champ.haut), JSON.stringify([champ, menu]));
-    // L'événement d'un défilement d'avant le clic, arrivé après l'ouverture (PC lent).
+    // Défilement d'avant le clic, arrivé après l'ouverture (PC lent).
     await page.evaluate(() => document.querySelector("#creation .dialog").dispatchEvent(new Event("scroll")));
     verifier("menu du domaine : un défilement déjà fini ne le ferme pas", await page.locator("#menuDomaine").isVisible());
     await page.keyboard.press("Escape");
@@ -496,11 +468,9 @@ try {
     await page.close();
   }
 
-  // ---- Démarrage : la page n'attend pas la feuille de polices de Google ----
   if (tour()) {
     const page = await navigateur.newPage({ viewport: { width: 1000, height: 820 } });
-    // Une feuille de polices jouée ici même (rien ne part sur internet), retenue tant que la page n'est pas
-    // prête : une page qui l'attendrait ne le serait jamais, quelle que soit la vitesse de la machine.
+    // Feuille de polices retenue tant que la page n'est pas prête : une page qui l'attendrait ne le serait jamais.
     let livrer;
     const liberee = new Promise((ok) => { livrer = ok; });
     await page.route("**/*", async (r) => {
@@ -511,7 +481,7 @@ try {
       return r.fulfill({ status: 200, contentType: "text/css", body: "/* polices */" }).catch(() => {});
     });
     await page.goto("http://localhost:" + port + "/?s=test", { waitUntil: "commit" });
-    // Le titre porte le nom du serveur une fois le premier état reçu, donc après « pret ».
+    // Le titre ne porte le nom du serveur qu'après « pret ».
     const prete = await page.waitForFunction(() => document.title.startsWith("Cloudex – "), null, { timeout: 45000 }).then(() => true, () => false);
     verifier("démarrage : la page est prête sans attendre la feuille de polices", prete);
     livrer();
@@ -528,7 +498,6 @@ try {
       liens.length === 1 && /#joueur\//.test(liens[0].url) && await page.evaluate(() => document.getElementById("feuille").hidden), JSON.stringify(liens));
     await page.close();
   }
-  // ---- Réglages : rien ne part avant « Enregistrer », et rien ne se perd en quittant ----
   if (tour()) {
     const page = await ouvrir("?e=enligne");
     const barre = () => page.evaluate(() => !document.getElementById("barreReglages").classList.contains("cachee"));
@@ -543,7 +512,6 @@ try {
     verifier("réglages : on ne quitte pas avec des changements en attente", await page.evaluate(() => !document.getElementById("vueReglages").hidden && !document.getElementById("feuille").hidden));
     await page.click("#pucesReglages .rg-puce:has-text('PvP') button");
     verifier("réglages : la croix remet la valeur d'avant", await page.isChecked("#partieBascules label:has-text('PvP') input"));
-    // Un état qui arrive (toutes les deux secondes) ne remet pas la valeur d'avant.
     await page.evaluate(() => window.chrome.webview.postMessage({ action: "reglages" }));
     await dessiner(page);
     await page.click("#btnEnregistrer");
@@ -564,7 +532,6 @@ try {
     await page.close();
   }
 
-  // ---- Goûts du propriétaire : pas de petit texte maigre, filets de 2 px dans « Gérer » ----
   for (const [nom, requete, clics] of [["Gérer, Réglages", "?e=enligne", ["#btnGerer", "#ongletReglages", "#verifComptes + span"]],
     ["Gérer, Sauvegardes", "?s=test", ["#btnGerer"]]]) {
     if (!tour()) continue;
@@ -578,7 +545,6 @@ try {
     }
     await calme(page);
     const r = await page.evaluate(() => {
-      // Textes visibles de 12 px ou moins, hors police à chasse fixe (console, adresses, codes).
       const maigres = new Set(), fins = new Set();
       const marche = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       for (let n = marche.nextNode(); n; n = marche.nextNode()) {
@@ -588,7 +554,6 @@ try {
         if (style.visibility === "hidden" || /mono/i.test(style.fontFamily)) continue;
         if (parseFloat(style.fontSize) <= 12 && Number(style.fontWeight) < 500) maigres.add((e.id ? "#" + e.id : e.tagName.toLowerCase() + "." + e.className) + " « " + n.textContent.trim().slice(0, 30) + " »");
       }
-      // Filets des listes de « Gérer ».
       for (const e of document.querySelectorAll("#feuille .feuille-tete, #feuille .rg-tuile, #feuille .rg-barre, #feuille .sv-ligne")) {
         if (!e.getClientRects().length) continue;
         const style = getComputedStyle(e);
@@ -602,7 +567,6 @@ try {
     await page.close();
   }
 
-  // ---- Rapport de plantage : rien ne part sans un clic, et un envoi raté laisse choisir de nouveau ----
   if (tour()) {
     for (const [largeur, hauteur] of [[560, 560], [1000, 820]]) {
       const page = await ouvrir("?rapport=serveur,rate", largeur, hauteur);
@@ -629,21 +593,18 @@ try {
     await page.close();
   }
 
-  // ---- Page du site dans l'appli : l'écran de l'appli est caché tant que la page ne s'est pas annoncée ----
   if (tour()) {
-    // Où en est l'écran : l'attribut de #cadre (null : l'écran de l'appli), ce qui se voit et ce qui reçoit les clics.
     const ecran = (page) => page.evaluate(() => ({
       integre: document.getElementById("cadre").getAttribute("data-integre"),
       appli: getComputedStyle(document.querySelector("#cadre > .app")).visibility,
       vueSite: getComputedStyle(document.getElementById("vueSite")).display,
       clics: document.getElementById("cadreSite") && getComputedStyle(document.getElementById("cadreSite")).pointerEvents,
       adresse: document.getElementById("cadreSite") && document.getElementById("cadreSite").getAttribute("src") }));
-    // Le focus demandé sans attendre (page.focus attendrait un bouton caché) : true s'il est pris.
+    // page.focus attendrait un bouton caché.
     const prendFocus = (page, id) => page.evaluate((i) => { document.getElementById(i).focus(); return document.activeElement.id === i; }, id);
     const attendre = (page, selecteur) => page.waitForSelector(selecteur, { state: "attached", timeout: 45000 }).then(() => true, () => false);
     const PAGE_TEST = ORIGINE_SITE + "/test?appli";
 
-    // Site muet (injoignable) : l'attente, puis l'écran de l'appli au bout de 3 s (horloge de Playwright, rien n'est attendu pour de vrai).
     let page = await ouvrir("?s=test", 1000, 820, "muet", true);
     await attendre(page, '#cadre[data-integre="attente"]');
     let e = await ecran(page);
@@ -658,22 +619,19 @@ try {
     verifier("page du site : muette, l'écran de l'appli revient au bout de 3 s et « Gérer » prend le focus",
       e.integre === null && e.appli === "visible" && e.vueSite === "none" && (await prendFocus(page, "btnGerer")), JSON.stringify(e));
     await page.clock.resume();
-    // Site toujours muet : changer de serveur ne refait pas attendre (l'hôte garde ses boutons).
     await choisir(page, "creatif", "Créatif");
     e = await ecran(page);
     verifier("page du site : muette une fois, le serveur suivant ne refait pas attendre",
       e.integre === null && e.appli === "visible", JSON.stringify(e));
     await page.close();
 
-    // Serveur absent du site : l'écran de l'appli revient dès que la page le dit.
     page = await ouvrir("?s=test");
     e = await ecran(page);
     verifier("page du site : serveur absent, l'écran de l'appli est là",
       e.integre === null && e.appli === "visible" && page.pagesDuSite.join() === PAGE_TEST && (await prendFocus(page, "btnGerer")),
       JSON.stringify(e) + " " + page.pagesDuSite.join());
 
-    // Absent retenu : revenir à ce serveur ne repasse pas par l'attente. Chaque changement de
-    // data-integre est noté (l'attente d'un faux site qui répond aussitôt ne se verrait pas autrement).
+    // L'attente d'un faux site qui répond aussitôt ne se verrait pas autrement.
     await page.evaluate(() => {
       window.integreVus = [];
       new MutationObserver((l) => l.forEach(() => window.integreVus.push(document.getElementById("cadre").getAttribute("data-integre"))))
@@ -691,18 +649,15 @@ try {
       "autre serveur : " + autre + " ; retour : " + retour + " " + JSON.stringify(e));
     await page.close();
 
-    // Page prête : elle prend la place de l'écran de l'appli et reçoit les clics.
     page = await ouvrir("?s=test", 1000, 820, "pret");
     await attendre(page, '#cadre[data-integre=""]');
     e = await ecran(page);
     verifier("page du site : prête, elle remplace l'écran de l'appli et reçoit les clics",
       e.integre === "" && e.appli === "hidden" && e.vueSite === "block" && e.clics !== "none" && page.pagesDuSite[0] === PAGE_TEST && page.pagesDuSite.filter((x) => x === PAGE_TEST).length === 1, JSON.stringify(e));
-    // Changer de serveur : la page choisie se montre dès le clic dans la barre, et revenir ne recharge rien.
     const cliquer = (nom) => page.evaluate((n) => {
       [...document.querySelectorAll("#listeServeurs .srv")].find((b) => b.textContent.includes(n)).click();
       return document.getElementById("cadreSite").getAttribute("src");
     }, nom);
-    // La page de Créatif se charge d'avance, une fois celle de Test prête.
     await page.waitForFunction(() => [...document.querySelectorAll("#vueSite iframe")].some((f) => f.src.includes("/creatif?") && window.annonces.includes(f.contentWindow)), null, { timeout: 45000 }).catch(() => {});
     const aussitot = await cliquer("Créatif");
     await page.waitForFunction(() => document.title.endsWith("Créatif"));
@@ -714,14 +669,13 @@ try {
       aussitot + " " + retour2 + " " + page.pagesDuSite.join());
     await page.close();
   }
-  // ---- La vraie page du site dans l'appli : « Gérer » reste à sa place, la tuile dit l'état de ce PC ----
   if (tour()) {
     const site = fauxSite(depot).serveur;
     await new Promise((pret) => site.listen(0, "127.0.0.1", pret));
     const page = await ouvrir("?s=test&e=enligne", 1280, 820, async (r, adresse) => {
       const rep = await fetch("http://127.0.0.1:" + site.address().port + adresse.pathname + adresse.search, { method: r.request().method(), body: r.request().postData() || undefined });
       const html = /html/.test(rep.headers.get("content-type"));
-      // Dans l'appli, l'interface vient de https://appli.survie ; ici, de cette machine.
+      // Dans l'appli, l'interface vient de https://appli.survie.
       const corps = html ? (await rep.text()).replace('"https://appli.survie"', '"http://localhost:' + port + '"') : Buffer.from(await rep.arrayBuffer());
       return r.fulfill({ status: rep.status, contentType: rep.headers.get("content-type"), body: corps });
     });
@@ -750,7 +704,6 @@ try {
     await page.close();
     site.close();
   }
-  // ---- Demandé sur le site (Fenetre.cs, MontrerLocale) : le bon écran s'ouvre, même par-dessus l'autre ----
   if (tour()) {
     const page = await ouvrir("?s=test&stockage=ok&domaines=pret", 820, 760);
     await page.evaluate(() => window.hoteFactice.poster({ type: "ecran", nom: "domaine" }));
@@ -762,7 +715,6 @@ try {
     if (captures) await page.screenshot({ path: captures + "/ecran-site.png" });
     await page.close();
   }
-  // ---- Mon compte > Stockage ----
   if (tour()) {
     let page = await ouvrir("?s=test&stockage=plein", 820, 760);
     await page.click("#btnCompte");
@@ -776,7 +728,6 @@ try {
     verifier("stockage : pas d'onglet hors d'une installation guidée", await page.evaluate(() => document.getElementById("compteOnglets").hidden && !document.getElementById("creaQuota").textContent));
     await page.close();
   }
-  // ---- La box fermée se voit avant d'héberger ----
   {
     const cas = [["upnp", "free", /Freebox/], ["upnp", "orange", /Livebox/], ["port", "bouygues", /25602/], ["ferme", "sfr", /box SFR/], ["ip", "free", /full-stack/],
       ["ip", "orange", /IPv4 dédiée/], ["mobile", "free-mobile", /4G/], ["vpn", "", /VPN/], ["parefeu", "", /Windows/], ["ipv6", "free", /IPv6/], ["upnp", "", /ta box/]];

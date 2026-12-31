@@ -1,5 +1,5 @@
-// Ordres du site pour ce PC et le compte (voir Canal.cs). Ce qui ouvre un accès (code, phrase, ticket) ne
-// sort que dans la réponse à l'ordre qui le demande, jamais dans l'état envoyé en continu.
+// Ce qui ouvre un accès (code, phrase, ticket) ne sort que dans la réponse à l'ordre qui le demande, jamais dans
+// l'état envoyé en continu.
 
 using System;
 using System.Collections.Generic;
@@ -13,13 +13,12 @@ namespace Cloudex
 {
     partial class FenetrePrincipale
     {
-        Action<string> codeAttendu;   // le site attend l'issue du code qu'il a donné (ResultatCode)
-        string relierVers;            // lien cloudex://relier/<id> : page à ouvrir déjà connectée, dès que le lien avec le site est là
+        Action<string> codeAttendu;
+        string relierVers;
         DateTime relierFin;
 
         void OrdresPoste()
         {
-            // ---------- premier hébergement
             ordres["parefeu"] = a =>
             {
                 ReglerParefeuDirect();
@@ -32,7 +31,6 @@ namespace Cloudex
             ordres["boxPasser"] = a => { PasserOutre(); return Fait(); };
             ordres["diagnostic"] = a => { if (diagnostiquerAdresse != null) diagnostiquerAdresse(); return Fait(); };
 
-            // ---------- compte
             ordres["pseudo"] = a =>
             {
                 string texte = (Json.Texte(a, "texte") ?? "").Trim();
@@ -69,7 +67,7 @@ namespace Cloudex
             };
             foreach (var nom in new[] { "pseudo", "distance", "codeAjouter", "compteLire", "compteRejoindre", "compteCouper", "ticketAppareil", "phraseMontrer", "phraseChanger" }) ordresSansServeur.Add(nom);
 
-            // ---------- sécurité : la phrase ne part vers le site qu'après un oui sur ce PC, ou un clic dans la fenêtre Cloudex
+            // La phrase ne part vers le site qu'après un oui sur ce PC, ou un clic dans la fenêtre Cloudex.
             ordres["phraseMontrer"] = async a =>
             {
                 if (!CliqueIci("phraseMontrer", a)) await ExigerAccordDuSite("phraseMontrer", "Montrer ta phrase de compte sur le site ?", 60000);
@@ -100,7 +98,6 @@ namespace Cloudex
             ordresSi["adminsLire"] = ordresSi["adminRetirer"] = () => EstAdmin && Connexion.Installation != null;
             ordresSi["lienChanger"] = () => EstAdmin;
 
-            // ---------- annoncé seulement par un PC qui le peut (Annonces)
             ordres["inviter"] = a =>
             {
                 // Sans l'afficher ici : inviter marche aussi pendant que ce PC héberge un autre serveur.
@@ -120,7 +117,6 @@ namespace Cloudex
                 if (rate != null) throw new OrdreRefuse(rate);
                 return null;
             };
-            // Pour tout le monde : la place prise sur ce PC.
             ordres["placeLire"] = a => VuePlace();
             // « id » est déjà pris : le serveur de la page.
             ordres["placeLiberer"] = async a =>
@@ -129,7 +125,6 @@ namespace Cloudex
                 return await VuePlace();
             };
             foreach (var nom in new[] { "placeLire", "placeLiberer" }) ordresSansServeur.Add(nom);
-            // Ce que seule l'interface locale sait faire : relier un domaine, changer l'adresse du site.
             ordres["ouvrirIci"] = a =>
             {
                 ExigerStockage();
@@ -146,9 +141,6 @@ namespace Cloudex
             }
         }
 
-        // ---------------------------------------------------------------- compte
-
-        // Le code d'un serveur, tapé sur le site : ce PC l'ajoute comme s'il avait été tapé ici.
         async Task<Dictionary<string, object>> OrdreCodeAjouter(Dictionary<string, object> a)
         {
             string code = (Json.Texte(a, "code") ?? "").Trim();
@@ -191,7 +183,7 @@ namespace Cloudex
             siteAccepte = null;
         }
 
-        string cliqueIci;   // « <ordre>|<numéro> » annoncé par la page de la fenêtre Cloudex
+        string cliqueIci;   // « <ordre>|<numéro> »
         DateTime cliqueIciFin;
 
         // La fenêtre Cloudex annonce son clic à l'appli, sans passer par le site : l'ordre qui arrive avec le même numéro vient de ce
@@ -210,8 +202,6 @@ namespace Cloudex
             return true;
         }
 
-        // « J'ai déjà une phrase » : ce PC passe dans ce compte. Le lien se rouvre sous le nouveau (SuivreCanal),
-        // et la page s'y connecte avec la même phrase.
         async Task<Dictionary<string, object>> OrdreCompteRejoindre(Dictionary<string, object> a)
         {
             var parties = Connexion.Separer(Json.Texte(a, "phrase"));
@@ -224,13 +214,12 @@ namespace Cloudex
             return null;
         }
 
-        // Un serveur (ou un compte) d'une autre installation. « ouvre » : Cloudex s'y relance, la page perd ce PC.
         async Task<Dictionary<string, object>> OrdreAilleurs(string[] parties, bool ouvrir)
         {
             var r = await AjouterAilleurs(parties[0], parties[1], false, ouvrir);
             if (r.Item1 != null) throw new OrdreRefuse(r.Item1);
             var ici = MesServeurs.Liste.FirstOrDefault(x => string.Equals(x.Code, parties[0], StringComparison.OrdinalIgnoreCase));
-            if (ici != null) { DireBonjour(); return new Dictionary<string, object> { { "serveur", ici.Id } }; }   // c'était le cloud d'ici
+            if (ici != null) { DireBonjour(); return new Dictionary<string, object> { { "serveur", ici.Id } }; }
             return new Dictionary<string, object> { { "ailleurs", true }, { "ouvre", r.Item2 } };
         }
 
@@ -251,21 +240,17 @@ namespace Cloudex
 
         Dictionary<string, object> VuePhrase() { return new Dictionary<string, object> { { "phrase", Connexion.Complet(moi.Phrase) } }; }
 
-        // ---------------------------------------------------------------- admin d'une installation guidée
-
         readonly HashSet<string> adminsRetires = new HashSet<string>();   // le Worker met quelques secondes à le savoir
 
         async Task<Dictionary<string, object>> LireAdmins()
         {
             ExigerAdmin();
             var r = await Task.Run(() => Nuage.Appeler("GET", "/admin/cles", null, null, Admin.Cle, 15000, ""));
-            // Cloud pas encore à jour : pas de liste.
             var admins = r.Ok ? Json.Dicos(r.Donnees, "admins").Where(x => !adminsRetires.Contains(Json.Texte(x, "id") ?? "")).ToArray() : new Dictionary<string, object>[0];
             return new Dictionary<string, object> { { "admins", admins } };
         }
 
-        // Un lien d'invitation neuf : l'ancien n'ouvre plus rien. Jamais pendant qu'un pote héberge, son PC ne pourrait plus
-        // envoyer le monde.
+        // Jamais pendant qu'un pote héberge : son PC ne pourrait plus envoyer le monde.
         async Task<Dictionary<string, object>> OrdreLienChanger(Dictionary<string, object> a)
         {
             ExigerAdmin();
@@ -289,15 +274,12 @@ namespace Cloudex
             var infos = await Task.Run(() => { try { return Nuage.Appeler("GET", "/serveur", null, null, null, 15000, code); } catch (Exception) { return null; } });
             if (infos != null && infos.Ok) { neuf.MajDepuis(infos.Donnees); MesServeurs.Ajouter(neuf); }
             Journal("[Appli] Lien d'invitation de « " + neuf.Nom + " » changé. L'ancien ne marche plus.");
-            DireBonjour();   // le site vérifie les serveurs de ce PC par leur code
+            DireBonjour();
             EnvoyerEtat();
             return null;
         }
 
-        // ---------------------------------------------------------------- relier un navigateur
-
-        // cloudex://relier/<id> : « Ouvrir Cloudex » sur la page d'un serveur. La page se rouvre avec un
-        // ticket, toujours à l'adresse du site de l'installation.
+        // Toujours à l'adresse du site de l'installation, avec un ticket.
         void RelierNavigateur(string id)
         {
             relierVers = id;
@@ -324,12 +306,9 @@ namespace Cloudex
                 if (!Regex.IsMatch(ticket, "^[0-9a-f.]{1,200}$")) return;
                 try { Process.Start(new ProcessStartInfo(Instance.PageSite("entrer#" + ticket + "/" + id)) { UseShellExecute = true }); }
                 catch (Exception ex) { Journal("[Appli] Site pas ouvert : " + ex.Message); return; }
-                // Fenêtre montrée seulement pour demander d'ajouter ce serveur : la suite est dans l'onglet.
                 if (rangerApresLien) { RangerPresDeLHorloge(); AttendreOnglet("cloudex://fond/" + id, false); }
             });
         }
-
-        // ---------------------------------------------------------------- stockage
 
         async Task<Dictionary<string, object>> VuePlace()
         {
@@ -339,8 +318,7 @@ namespace Cloudex
         bool liberationEnCours;
         DateTime prochaineLiberation = DateTime.Now.AddMinutes(20);
 
-        // Rend la place d'un serveur sur ce PC ; l'erreur, ou null. tout : ses parties mises de côté aussi. malgre : un serveur
-        // que ce PC ne connaît plus, dont le cloud ne dit rien.
+        // tout : ses parties mises de côté aussi. malgre : un serveur que ce PC ne connaît plus, dont le cloud ne dit rien.
         async Task<string> Liberer(string id, bool tout, bool malgre)
         {
             if (id == Place.Cache)
@@ -392,7 +370,7 @@ namespace Cloudex
             }
         }
 
-        // Un monde que ce PC n'héberge plus : un autre l'a hébergé depuis, le cloud l'a. Jamais chez le dernier hôte.
+        // Le cloud a ce monde, hébergé depuis par un autre PC. Jamais chez le dernier hôte.
         async void LibererInutile(DateTime t)
         {
             if (!PeutChanger() || serveur != null || fermetureDemandee || apercu) return;
@@ -420,7 +398,6 @@ namespace Cloudex
             if (!StockageVisible) throw new OrdreRefuse("Le stockage se suit seulement sur une installation à toi.");
         }
 
-        // Les deux lectures du cloud de Mon compte > Stockage, en une réponse ; chacune dit elle-même si elle a raté.
         async Task<Dictionary<string, object>> LireStockage()
         {
             ExigerStockage();

@@ -1,6 +1,5 @@
-// Celui qui héberge reçoit les joueurs chez lui, sans relais. Avant de réserver, Cloudex ouvre le port sur la
-// box, y écoute et demande au Worker de s'y connecter (/direct/essai). Fermé : l'hôte voit quoi régler.
-// Serveur prêt : le Worker fait viser la box par l'adresse (/direct), puis surveillance.
+// Le port de la box est essayé par le Worker (/direct/essai) avant de réserver ; l'adresse ne vise la box (/direct)
+// qu'une fois le serveur prêt.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -18,19 +17,18 @@ namespace Cloudex
         public class Constat
         {
             public string RaisonBox;            // pourquoi la box n'a pas ouvert (upnp, ip, port-pris), ou null
-            public string IpBox;                // IPv4 que la box dit avoir, si elle a ouvert
-            public string IpVue, Ip6Vue;        // adresses d'où le Worker a vu ce PC
-            public bool Joint4, Joint6;         // le Worker est entré, en IPv4 ou en IPv6
-            public bool Locale;                 // ... mais son adresse arrive ici remplacée par une adresse locale
+            public string IpBox;
+            public string IpVue, Ip6Vue;
+            public bool Joint4, Joint6;
+            public bool Locale;                 // le Worker est entré, mais son adresse arrive ici remplacée par une adresse locale
             public string Fai;                  // free, orange, sfr, bouygues, free-mobile ou null
             public bool Vpn, Muet;              // VPN actif ; Muet : le Worker n'a répondu ni en IPv4 ni en IPv6
             public string Passerelle;
             public Box.Ouverture Ouverture;
         }
 
-        // null : les joueurs peuvent entrer, ou l'essai n'a rien pu dire. Sinon : ipv6 (seulement en IPv6),
-        // upnp (réglage de la box), port (pris par un autre appareil), ip (IPv4 partagée par l'opérateur),
-        // mobile, vpn, ferme (ouvert, mais rien n'arrive), adresse-locale (la garde à l'entrée ne verrait pas qui vient).
+        // null : entrée possible ou essai muet. Sinon ipv6 (seulement en IPv6), upnp, port (pris), ip (IPv4 partagée),
+        // mobile, vpn, ferme (ouvert mais rien n'arrive), adresse-locale (la garde ne verrait pas qui vient).
         public static string Conclure(Constat c)
         {
             if (c.Locale) return "adresse-locale";
@@ -39,17 +37,14 @@ namespace Cloudex
             if (c.Vpn && (c.IpBox == null || c.IpBox != c.IpVue)) return "vpn";
             if (c.Fai == "free-mobile") return "mobile";
             if (c.RaisonBox == "port-pris") return "port";
-            // La box a ouvert le port, mais l'adresse d'Internet n'est pas la sienne : partagée. Free ne donne
-            // qu'un quart des ports d'une IPv4 partagée : la box dit oui et rien n'arrive.
+            // Adresse d'Internet différente : IPv4 partagée. Free n'en donne qu'un quart des ports : la box dit oui, rien n'arrive.
             if (c.RaisonBox == "ip") return "ip";
             if (c.RaisonBox == null && (c.IpBox != c.IpVue || c.Fai == "free")) return "ip";
             return c.RaisonBox == null ? "ferme" : "upnp";
         }
 
-        // Réglé pendant que la fenêtre est ouverte, Cloudex le voit tout seul.
         public static bool SeRegle(string cas) { return cas != "mobile" && cas != "ipv6"; }
 
-        // Où régler ça ; null : rien à ouvrir.
         public static string Page(string cas, string fai, string passerelle)
         {
             if (cas == "ip") return fai == "free" ? "https://subscribe.free.fr/login/" : null;
@@ -59,14 +54,14 @@ namespace Cloudex
             return passerelle == null ? null : "http://" + passerelle + "/";
         }
 
-        // Hors du fil de l'interface (10 s quand la box ne répond pas). ipv6 : essayé si l'IPv4 ne laisse
-        // pas entrer. Une box qui a refusé l'UPnP est quand même essayée : port ouvert à la main, ou PC sans box.
+        // Hors du fil de l'interface (10 s si la box ne répond pas). Un refus d'UPnP est quand même essayé : port ouvert à
+        // la main, ou PC sans box.
         public static Constat Faire(string code, int externe, int interne, bool ipv6, Action<string> journal)
         {
             var c = new Constat();
             string ipLocale = null;
             try { ipLocale = ConnexionDirecte.IpLocale(); c.Passerelle = Box.Passerelle(ipLocale); }
-            catch (Exception) { c.Muet = true; return c; }   // pas de réseau : la réservation le dira
+            catch (Exception) { c.Muet = true; return c; }
             try { c.Ouverture = ConnexionDirecte.Ouvrir("TCP", externe, interne, ipLocale, journal, c.Passerelle); c.IpBox = c.Ouverture.IpExterne; }
             catch (InvalidOperationException ex) { c.RaisonBox = ex.Message; }
             catch (Exception ex) { c.RaisonBox = "upnp"; journal(ex.Message); }
@@ -104,7 +99,6 @@ namespace Cloudex
             return c;
         }
 
-        // IPv4 et IPv6 sur la même prise ; IPv4 seule si Windows n'a pas l'IPv6.
         static TcpListener Ecouter(int port)
         {
             TcpListener l = null;
@@ -121,8 +115,7 @@ namespace Cloudex
             return l;
         }
 
-        // Donne le mot à chacun sans rien attendre de lui. « publiques » : familles d'où quelqu'un est venu avec une
-        // adresse d'Internet.
+        // N'attend rien du client. « publiques » : familles d'où est venue une adresse d'Internet.
         static void Repondre(TcpListener ecoute, string mot, HashSet<AddressFamily> publiques)
         {
             byte[] octets = Encoding.ASCII.GetBytes(mot + "\n");
@@ -143,8 +136,8 @@ namespace Cloudex
                         client.Send(octets);
                         client.Shutdown(SocketShutdown.Send);
                     }
-                    catch (SocketException) { Thread.Sleep(20); }     // ce client-là est parti, ou écoute arrêtée : dit au tour suivant
-                    catch (InvalidOperationException) { return; }     // écoute arrêtée
+                    catch (SocketException) { Thread.Sleep(20); }
+                    catch (InvalidOperationException) { return; }
             }
             finally { foreach (var s in servis) s.Close(); }
         }
@@ -168,20 +161,19 @@ namespace Cloudex
 
     partial class FenetrePrincipale
     {
-        const int MinutesBoxVerifiee = 30;       // un essai réussi vaut pour les lancements qui suivent
+        const int MinutesBoxVerifiee = 30;
         const int SecondesEntreEssais = 6;
 
         Dictionary<string, object> box;          // fenêtre « ta box » : essai, bloque, regle ; null : rien
-        Action boxSuite;                         // ce qui attend la box (héberger, prendre la main)
+        Action boxSuite;
         int boxEssai;                            // change à chaque essai, annulation ou passage outre : l'ancien s'arrête
         bool boxPassee, boxIpv6Accepte, boxPrise;
-        bool boxLocale;                          // dernier essai : les joueurs arriveraient avec une adresse locale
+        bool boxLocale;
         bool boxALaMain;                         // le Worker est entré sans que la box ait rien ouvert : port ouvert à la main
-        string boxOutre;                         // « Jouer seul » choisi en prenant la main : pas redemandé au lancement
-        string boxIp, boxIp6, boxPour, boxPage;  // adresses vues par le Worker, serveur essayé, page à ouvrir
+        string boxOutre;
+        string boxIp, boxIp6, boxPour, boxPage;
         DateTime boxQuand;
 
-        // Ce serveur a une adresse : ses ports s'ouvrent sur la box de celui qui héberge.
         bool AvecAdresse { get { return actuel != null && actuel.Joignable && !options.SansAdresse; } }
 
         int PortEmplacement(string sorte)
@@ -196,7 +188,6 @@ namespace Cloudex
                 && !(boxPour == actuel.Id && (DateTime.Now - boxQuand).TotalMinutes < MinutesBoxVerifiee);
         }
 
-        // À l'arrêt : les joueurs entraient, la box n'est pas réessayée avant le lancement suivant.
         void NoterBoxOuverte()
         {
             if (directEtat != "actif" || actuel == null) return;
@@ -204,9 +195,7 @@ namespace Cloudex
             boxQuand = DateTime.Now;
         }
 
-        // Essaie la box, puis fait la suite. Fermée : l'essai se refait tout seul, 20 minutes au plus.
-        // prise : prise de main. Un autre PC de la maison peut tenir le port jusqu'à son arrêt : l'essai se
-        // refait au lancement.
+        // prise (de main) : un autre PC de la maison peut tenir le port jusqu'à son arrêt, l'essai se refait au lancement.
         async void VerifierBox(Action suite, bool prise = false)
         {
             if (box != null) return;
@@ -275,24 +264,22 @@ namespace Cloudex
                 if (!montree) Journal("[Appli] Tes potes ne pourraient pas entrer (" + cas + ") : serveur pas lancé.");
                 montree = true;
                 EnvoyerEtat();
-                if (!EssaiBox.SeRegle(cas)) return;   // la fenêtre reste
+                if (!EssaiBox.SeRegle(cas)) return;
                 if ((DateTime.Now - debut).TotalMinutes > 20) { box["fini"] = true; EnvoyerEtat(); return; }
                 await Task.Delay(SecondesEntreEssais * 1000);
                 if (n != boxEssai) return;
             }
         }
 
-        // Pour la page : « reglage » pendant que Windows demande son accord (cas parefeu).
         Dictionary<string, object> BoxPourPage()
         {
             if (box != null) box["reglage"] = reglageDirectEnCours;
             return box;
         }
 
-        Dictionary<string, object> antivirus;    // celui d'un autre éditeur, et ce qu'il doit laisser tranquille
+        Dictionary<string, object> antivirus;
         bool antivirusLu;
 
-        // Lu une fois en arrière-plan ; l'état suivant le porte.
         Dictionary<string, object> AntivirusPourPage()
         {
             if (antivirusLu) return antivirus;
@@ -322,7 +309,6 @@ namespace Cloudex
             EnvoyerEtat();
         }
 
-        // « Annuler ».
         void FermerBox()
         {
             boxEssai++;
@@ -333,7 +319,6 @@ namespace Cloudex
             EnvoyerEtat();
         }
 
-        // « Réessayer », quand l'essai ne se refait plus tout seul.
         void RevoirBox()
         {
             if (box == null || boxSuite == null || !Json.Vrai(box, "fini")) return;
@@ -342,7 +327,6 @@ namespace Cloudex
             VerifierBox(suite, boxPrise);
         }
 
-        // « Jouer seul », ou « Héberger » quand on n'entre qu'en IPv6.
         void PasserOutre()
         {
             if (box == null || boxSuite == null || Json.Texte(box, "etat") != "bloque") return;
@@ -351,7 +335,6 @@ namespace Cloudex
             PasserBox(boxSuite);
         }
 
-        // La place est à nous (prise de main) : lancer, sans redemander ce que l'hôte a déjà tranché.
         void DemarrerApresPassage()
         {
             boxPassee = boxOutre == actuel.Id;
@@ -360,7 +343,6 @@ namespace Cloudex
             finally { boxPassee = false; }
         }
 
-        // Prise de main qui n'aboutit pas : le port ouvert par l'essai se referme.
         void OublierBox()
         {
             boxOutre = null;
@@ -374,9 +356,6 @@ namespace Cloudex
             catch (Exception ex) { Journal("[Appli] Page de la box pas ouverte : " + ex.Message); }
         }
 
-        // ---------------------------------------------------------------- une fois le serveur prêt
-
-        // Serveur lancé, pas encore prêt : rien à connecter, l'adresse suivra (OuvrirAuxJoueurs).
         void PreparerAdresse()
         {
             directAvertiPour = null;
@@ -389,8 +368,7 @@ namespace Cloudex
         // Minecraft : quelqu'un trie à l'entrée, et voit d'où viennent les joueurs. Palworld : son mot de passe suffit.
         bool GardeEnPlace { get { return EstPalworld || directPrevu && gardeDirect && !boxLocale; } }
 
-        // Serveur prêt. « garde » : Windows laisse entrer et le plugin Cloudex trie à l'entrée ; sans elle,
-        // le serveur reste fermé à Internet.
+        // Sans « garde » (pare-feu ouvert et plugin Cloudex), le serveur reste fermé à Internet.
         void OuvrirAuxJoueurs(bool garde)
         {
             if (garde && GardeEnPlace) { EssayerDirect(); SurveillerDirect(serveur); return; }
@@ -405,9 +383,8 @@ namespace Cloudex
         }
 
         bool directEnCours;
-        string directAvertiPour;   // l'avertissement déjà écrit au journal (une fois par raison)
+        string directAvertiPour;
 
-        // Ports ouverts sur la box, puis le Worker fait viser la box par l'adresse et dit si on y entre.
         async void EssayerDirect()
         {
             string j = jeton;
@@ -438,7 +415,7 @@ namespace Cloudex
                 if (directEtape != null) directEtape = "fini";
                 InfoAdresse("ok", "Adresse prête, tes potes peuvent se connecter.");
             };
-            // L'adresse seule, avant le reste. ip : celle que la box dit avoir, null sans réponse d'elle.
+            // ip : celle que la box dit avoir, null sans réponse d'elle.
             Func<string, Task<bool>> annoncer = async ip =>
             {
                 var x = new Dictionary<string, object> { { "jeton", j }, { "port", externe }, { "udp", pal } };
@@ -515,7 +492,7 @@ namespace Cloudex
             EnvoyerEtat();
         }
 
-        // 25565 (jeux qui ne lisent pas le SRV) et le port Bedrock, en plus du port Java. Refusés : sans gravité.
+        // 25565 pour les jeux qui ne lisent pas le SRV ; un refus de ces ports est sans gravité.
         async Task OuvrirEnPlus(Box.Ouverture o, int interne, string ipLocale, Func<bool> fini, Func<bool> portRepris)
         {
             var notes = new List<string>();
@@ -546,8 +523,6 @@ namespace Cloudex
                 Solution = "Relance le serveur : Cloudex te montre quoi régler sur ta box." };
         }
 
-        // Toutes les minutes : ports redemandés à la box avant la fin de leur durée, adresse redonnée quand
-        // la box change d'IP ou que le Worker l'a rangée (coupure d'internet), nouvel essai quand on n'entre pas.
         async void SurveillerDirect(Process p)
         {
             DateTime renouvele = DateTime.Now;

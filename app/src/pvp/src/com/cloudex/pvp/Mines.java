@@ -8,8 +8,6 @@ import com.cloudex.pvp.Chantier.B;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 
-// Deathrun, sous les cimes : les mines. Un gouffre à ciel ouvert dans la montagne, ses rails, ses échelles, ses
-// cristaux ; on se jette dans le puits du milieu et on remonte par la galerie du rocher.
 final class Mines extends Acte {
     static final int FOND = 52;
     static final B BOIS = de(Material.LOG, 1), CLAIE = de(Material.SPRUCE_FENCE), VIVE = de(Material.ICE), ANDESITE = de(Material.STONE, 5);
@@ -84,7 +82,6 @@ final class Mines extends Acte {
         });
     }
 
-    // Trois parois à gravir par des échelles pendant que des blocs dévalent.
     private void eboulis(Bati r) {
         p.etape(r, 9, 6, 13, pt(0, 0, 0), pt(0, 0, 12), pt(0, 6, 13), pt(0, 6, 24), pt(0, 12, 25), pt(0, 12, 36), pt(0, 18, 37), pt(0, 18, BOUT)).arche(r.a(0, 18, BOUT), 2, 4).bord(r, 2, 7, 43);
         for (int n = 0; n < 3; n++) for (int l = 0; l < 2; l++) {
@@ -150,7 +147,6 @@ final class Mines extends Acte {
             Bati b = r.sur(c);
             b.boite(-1, 0, 25, 2, 0, 28, PIERRE).boite(-1, -1, 25, 2, -2, 28, PAVE).boite(-2, 0, 44, 2, 0, 47, PAVE);
             for (int e = -3; b.y + e > FOND - 2; e--) b.boite(0, e, 26, 1, e, 27, choix(c, MINE.mur(), 0, e, 0));
-            // Des gerbes de cristal qui montent du gouffre.
             B[] l = { verre(3), verre(5), verre(14), verre(10) };
             for (int n = 0; n < 14; n++) { int u = (n % 2 == 0 ? 1 : -1) * (7 + n * 5 % 6), v = 5 + n * 3, haut = -6 + n * 7 % 15; for (int e = FOND - b.y; e <= haut; e++) { b.bloc(u + (e + 40) / 9 * (n % 3 - 1), e, v, l[n % 4]); if (e < haut - 5) b.bloc(u + (e + 40) / 9 * (n % 3 - 1) + 1, e, v, l[n % 4]).bloc(u + (e + 40) / 9 * (n % 3 - 1), e, v + 1, e % 7 == 0 ? LUEUR : l[n % 4]); } }
         });
@@ -169,7 +165,6 @@ final class Mines extends Acte {
         });
     }
 
-    // On saute dans le puits : trois disques entaillés tournent dans la chute.
     private void puits() {
         Bati r = r(-9, 80, 0, 0);
         p.etape(r, 4, 6, 10, pt(0, 0, 0), pt(0, 0, 4), pt(0, -6, 7), pt(0, -25, 9), pt(0, -25, 13)).arche(r(6, 55, 0, 0), 1, 3);
@@ -186,7 +181,6 @@ final class Mines extends Acte {
             Bati b = r.sur(c);
             b.boite(-4, 0, -4, 3, 0, 3, AIR).boite(-3, 0, -5, 3, 0, 3, SAPIN).boite(-3, 1, -5, 3, 5, 2, AIR).boite(-3, -1, -5, 3, -1, 1, BOIS);
             for (int v = -5; v <= 2; v++) for (int q = -1; q <= 1; q += 2) b.bloc(q * 3, 1, v, CLAIE);
-            // Le chevalement et sa roue, au-dessus.
             for (int a = -1; a <= 1; a += 2) for (int o = -1; o <= 1; o += 2) for (int e = 0; e < 14; e++) c.bloc(dx + a * (8 - e / 3), 80 + e, o * (8 - e / 3), BOIS);
             c.boite(dx - 4, 93, -4, dx + 4, 93, 4, SAPIN); for (int k = 0; k < 40; k++) { double a = k * Math.PI / 20; c.bloc(dx + (int) Math.round(Math.cos(a) * 4), 98 + (int) Math.round(Math.sin(a) * 4), 0, OR); } c.boite(dx, 94, 0, dx, 98, 0, ACIER);
             c.boite(dx + 5, 55, -2, dx + 9, 55, 2, PAVE); c.boite(dx + 5, 56, -1, dx + 9, 58, 1, AIR);
@@ -194,7 +188,6 @@ final class Mines extends Acte {
         });
     }
 
-    // Le plafond tombe par vagues : il faut suivre le creux.
     private void effondrement(Bati r0) {
         Bati r = r0.a(0, 0, 9);
         droite(r, 27, PLAT, 3);
@@ -206,7 +199,6 @@ final class Mines extends Acte {
         });
     }
 
-    // Un rocher rond remplit la galerie ; on l'évite dans les niches.
     private void rocher(Bati r) {
         Profil h = pente(6, 34, 9);
         droite(r, 40, h, 0);
@@ -221,7 +213,6 @@ final class Mines extends Acte {
 
     private static void rocherEn(Image i, int s, int v, int q) { for (int o = -1; o <= 1; o++) for (int u = -2; u <= 2; u++) for (int e = 1; e <= 5; e++) if (Math.abs(u) + Math.abs(e - 3) + Math.abs(o) < 4) i.masse(u, s + e, v + o, u, s + e, v + o, Math.floorMod(u + e * 2 + q, 4) == 0 ? ANDESITE : PAVE); }
 
-    // La montagne tout autour, le gouffre au milieu, un lac noir au fond.
     private void terrain(Chantier c) {
         ile(c, dx, 89, (x, z, m) -> {
             int bas = FOND - 8 - (int) ((1 - m) * 22 * (.6 + c.bruit(x * .07, z * .07) * .8));

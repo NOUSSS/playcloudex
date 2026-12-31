@@ -1,7 +1,6 @@
 ﻿# Roslyn et les références de .NET Framework, pour compiler sous Linux (compiler.ps1). Pris sur NuGet à une version fixe,
 # vérifiée par son sha256.
-# Références de la 4.7.1 et pas d'après : dès la 4.7.2, l'exe demanderait un System.IO.Compression 4.2.0.0 au
-# lieu du 4.0.0.0 que demande celui compilé par Windows.
+# Pas après la 4.7.1 : l'exe demanderait un System.IO.Compression 4.2.0.0 au lieu du 4.0.0.0 de Windows.
 . (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'prendre.ps1')
 function Compilateur([string]$dossier) {
     $ErrorActionPreference = 'Stop'
@@ -13,7 +12,7 @@ function Compilateur([string]$dossier) {
         $nom, $version, $sha = $p
         $ici = Join-Path $dossier "$nom-$version"
         if (-not (Test-Path $ici)) {
-            # Dézippé à côté puis renommé : un téléchargement coupé ne laisse pas un dossier à moitié plein.
+            # Renommé une fois entier : un téléchargement coupé ne laisse pas un dossier à moitié plein.
             $tmp = "$ici.$PID"
             New-Item -ItemType Directory -Force $tmp | Out-Null
             Prendre "https://api.nuget.org/v3-flatcontainer/$nom/$version/$nom.$version.nupkg" $sha "$tmp.zip"

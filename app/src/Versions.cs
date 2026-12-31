@@ -1,9 +1,4 @@
-// Les versions publiées sur GitHub (publier-github.ps1, version.yml) :
-// - « Cloudex.zip », l'appli complète avec Java ;
-// - « maj.zip », la même sans Java ;
-// - « version.json » : numéro, étiquette et sha256 de chaque fichier.
-// Une installation faite avec les scripts se met à jour depuis le Worker (/appli) à la place. L'adresse n'est
-// que dans l'exe : un code tapé choisit un cloud, jamais le programme qui tourne sur ce PC.
+// Adresse seulement dans l'exe : un code tapé ne doit jamais choisir le programme de ce PC.
 
 using System;
 using System.Collections.Generic;
@@ -18,10 +13,9 @@ namespace Cloudex
 {
     static class Versions
     {
-        public static string Depot = "https://github.com/NOUSSS/playcloudex";   // changé par les essais
+        public static string Depot = "https://github.com/NOUSSS/playcloudex";
 
-        // Le numéro de cet exe (date et heure UTC de sa fabrication, aaaaMMjjHHmm), posé par
-        // compiler.ps1 -Version. 0 : compilé à la main, il ne se remplace pas et ne touche pas au cloud.
+        // 0 (compilé à la main) : cet exe ne se remplace pas et ne touche pas au cloud.
         public static long DeLExe = LireDeLExe();
 
         static long LireDeLExe()
@@ -31,9 +25,8 @@ namespace Cloudex
                 return flux != null && long.TryParse(new StreamReader(flux).ReadToEnd().Trim(), out version) ? version : 0;
         }
 
-        // Cet exe se met à jour par GitHub : pas encore de cloud, ou celui d'une installation guidée (groupe de la racine).
         public static bool Suivies { get { return DeLExe > 0 && !ParLeCloud; } }
-        // La racine n'a plus aucun serveur et un autre groupe est suivi : son cloud ne répondrait plus.
+        // Racine sans serveur et autre groupe suivi : son cloud ne répondrait plus.
         public static bool ParLeCloud
         {
             get
@@ -51,7 +44,6 @@ namespace Cloudex
             return req;
         }
 
-        // Le contenu de version.json, ou null si rien n'est publié.
         public static Dictionary<string, object> Derniere()
         {
             try
@@ -72,7 +64,6 @@ namespace Cloudex
             }
         }
 
-        // Les fichiers d'une version, dans un zip téléchargé le temps de la mise à jour. complet : avec Java.
         public sealed class Paquet : IDisposable
         {
             readonly string chemin;
@@ -84,7 +75,7 @@ namespace Cloudex
                 chemin = Path.Combine(Chemins.Cache, "maj-" + Guid.NewGuid().ToString("N") + ".zip");
                 try
                 {
-                    // Par l'étiquette et pas « latest » : une version sortie entre-temps n'aurait pas les mêmes fichiers.
+                    // Pas « latest » : une version sortie entre-temps n'aurait pas les mêmes fichiers.
                     Nuage.Reessayer(() =>
                     {
                         using (var rep = Requete("download/" + etiquette + "/" + (complet ? "Cloudex.zip" : "maj.zip")).GetResponse())
@@ -107,7 +98,6 @@ namespace Cloudex
                 catch { Dispose(); throw; }
             }
 
-            // Met en place un fichier de la version, seulement si c'est bien celui annoncé par version.json.
             public void Extraire(string relatif, string hash, string destination)
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(destination));

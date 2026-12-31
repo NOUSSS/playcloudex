@@ -1,5 +1,3 @@
-// Ce que parcours.mjs --avant donne à regarder : chaque écran changé, avant et après côte à côte, la planche de son parcours
-// entier, et les textes remplacés à un endroit mais encore affichés ailleurs.
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -11,7 +9,7 @@ export async function comparer(chromium, sortie, noms, rendus) {
   for (const d of ["changes", "planches"]) { rmSync(join(sortie, d), { recursive: true, force: true }); mkdirSync(join(sortie, d), { recursive: true }); }
   const nav = await chromium.launch(), p = await nav.newPage({ viewport: { width: 1600, height: 900 } });
   const image = (nom, cote, i) => "data:image/png;base64," + readFileSync(join(sortie, "ecrans", nom, cote, String(i + 1).padStart(2, "0") + ".png")).toString("base64");
-  // Le rectangle qui a changé, ou null. Quelques points à peine différents : le rendu d'une lettre, pas un changement.
+  // null aussi pour quelques points à peine différents : le rendu d'une lettre varie.
   const zone = (a, b) => p.evaluate(async ([a, b]) => {
     const lire = async (u) => { const i = new Image(); i.src = u; await i.decode(); return i; }, [x, y] = [await lire(a), await lire(b)], l = Math.max(x.width, y.width), h = Math.max(x.height, y.height);
     const points = (i) => { const c = new OffscreenCanvas(l, h).getContext("2d"); c.drawImage(i, 0, 0); return c.getImageData(0, 0, l, h).data; }, m = points(x), n = points(y);

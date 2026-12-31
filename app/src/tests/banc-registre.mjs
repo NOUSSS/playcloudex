@@ -9,6 +9,11 @@ import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 const [, , chemin] = process.argv;
+// Le jour de jeu change à 4 h (UTC) : lancé dans l'heure qui suit, le banc verrait ses parties à cheval sur deux jours.
+if (new Date().getUTCHours() === 4) {
+  const Vraie = Date;
+  globalThis.Date = class extends Vraie { constructor(...a) { super(...(a.length ? a : [Vraie.now() + 36e5])); } static now() { return Vraie.now() + 36e5; } };
+}
 const mod = await import(pathToFileURL(resolve(chemin)).href);
 const W = mod.default, Coordinateur = mod.Coordinateur;
 
@@ -27,7 +32,7 @@ const SEAU = {
   async put(k, v, options = {}) {
     const avant = objets.get(k), cond = options.onlyIf && options.onlyIf.etagMatches;
     if (options.onlyIf instanceof Headers && options.onlyIf.get("if-none-match") === "*" && avant) return null;
-    if (cond && (!avant || avant.etag !== cond)) return null;   // comme R2 : rien d'écrit, null
+    if (cond && (!avant || avant.etag !== cond)) return null;   // comme R2
     const o = { v, etag: "e" + (++numero), quand: new Date(), meta: options.customMetadata };
     objets.set(k, o);
     return { key: k, etag: o.etag };
@@ -48,9 +53,8 @@ env.COORD = { idFromName: (n) => n, get: (id) => {
   if (!instances.has(id)) { const st = new Map();
     instances.set(id, new Coordinateur({ storage: { get: async (k) => st.get(k), put: async (k, v) => { st.set(k, structuredClone(v)); } }, blockConcurrencyWhile: (f) => f() }, env)); }
   const o = instances.get(id); return { fetch: (r) => { const p = appels.run({ n: 0 }, async () => { const rep = await o.fetch(r); plusLongue = Math.max(plusLongue, appels.getStore().n); return rep; }); if (id.startsWith("calcul:menage:")) elagages.push(p.catch(() => {})); return p; } }; } };
-// Les ménages lancés pendant une partie, que personne n'attend.
 const elagages = [];
-// Appels à R2 de la requête la plus gourmande (1 000 au plus en offre gratuite), comptés requête par requête.
+// Requête par requête : 1 000 appels à R2 au plus en offre gratuite.
 const appels = new AsyncLocalStorage();
 let plusLongue = 0;
 for (const f of ["get", "head", "put", "delete", "list"]) { const vrai = SEAU[f]; SEAU[f] = function (...x) { const a = appels.getStore(); if (a) a.n++; return vrai.apply(this, x); }; }
@@ -67,13 +71,10 @@ const admin = { "x-admin": "admin-test" };
 const registre = () => JSON.parse(objets.get("registre/serveurs.json").v);
 const menage = async () => { const attentes = []; await W.scheduled({}, env, { waitUntil: (p) => attentes.push(p) }); await Promise.all(attentes); };
 
-// ---------------------------------------------------------------- registre
 let r = await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id: "banc", nom: "Banc", nouveau: true } });
 verifie("(banc) premier serveur créé", r.statut === 200 && !!registre().serveurs.banc, r);
 const code = registre().serveurs.banc.code;
 
-// Deux changements du registre lancés ensemble : chacun lit le registre avant que l'autre ait
-// écrit (la première lecture attend la seconde, une demi-seconde au plus).
 async function ensemble(un, deux) {
   let lectures = 0, lacher;
   const lues = new Promise((x) => { lacher = x; });
@@ -94,8 +95,6 @@ const [a, b] = await ensemble(
 let reg = registre();
 verifie("deux créations ensemble : les deux serveurs sont au registre", a.statut === 200 && b.statut === 200 && !!reg.serveurs.aa1 && !!reg.serveurs.bb2 && !!reg.serveurs.banc, [a.statut, b.statut, Object.keys(reg.serveurs)]);
 
-// Le même serveur changé des deux côtés : pas de fusion possible, la seconde écriture est refusée
-// (409 « conflit »), la première reste.
 const [c, d] = await ensemble(
   { id: "aa1", nom: "Un bis" },
   { id: "aa1", nom: "Un ter" });
@@ -107,8 +106,6 @@ verifie("après un conflit, l'écriture suivante passe", r.statut === 200 && reg
 r = await appel("/serveur", { entetes: { "x-code": code } });
 verifie("le code du premier serveur marche toujours", r.statut === 200 && r.j.nom === "Banc", r);
 
-// Deux serveurs différents qui prennent ensemble le premier emplacement libre : chaque changement est
-// bon seul, leur fusion ne l'est pas. Un seul passe.
 env.CF_DNS = "jeton";
 reg = registre();
 reg.serveurs.aa1.dns = "aa1.exemple.fr"; reg.serveurs.bb2.dns = "bb2.exemple.fr";
@@ -121,7 +118,6 @@ const sur = Object.keys(reg.serveurs).filter((i) => reg.serveurs[i].relais === "
 verifie("même emplacement pris des deux côtés : un seul l'a, l'autre répond 409 conflit",
   [e.statut, f.statut].sort().join(",") === "200,409" && [e, f].some((x) => x.j && x.j.erreur === "conflit") && sur.length === 1, [e, f, sur]);
 
-// Un monde déjà enregistré ne devient pas un second serveur : Minecraft par son empreinte, Palworld par son dossier.
 const creer = (corps) => appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { nouveau: true, ...corps } });
 const origine = "ab".repeat(16), mondePal = "3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5D";
 r = await creer({ id: "imp1", nom: "Survie", origine });
@@ -134,7 +130,6 @@ verifie("le même monde Palworld une 2e fois : 409 aussi", r.statut === 200 && p
 r = await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id: "imp1", nom: "Survie bis" } });
 verifie("le serveur importé se renomme et garde son empreinte", r.statut === 200 && registre().serveurs.imp1.origine === origine, r);
 
-// ---------------------------------------------------------------- ménage
 const sha = (c) => c.repeat(64);
 const h1 = sha("1"), h2 = sha("2"), h3 = sha("3");
 for (const h of [h1, h2, h3]) await SEAU.put("banc/objets/" + h, "x");
@@ -142,9 +137,7 @@ let p = await appel("/prendre", { methode: "POST", entetes: { "x-code": code }, 
 const jeton = p.j.jeton;
 r = await appel("/monde", { methode: "POST", entetes: { "x-code": code }, corps: { jeton, base: 0, fichiers: { "a.txt": { h: h1, t: 1 } } } });
 verifie("(banc) génération 1 publiée", r.statut === 200 && r.j.generation === 1, r);
-// Tous les objets ont plus de 24 h : h2 et h3 ne sont cités par aucune génération.
 for (const [k, o] of objets) if (k.startsWith("banc/objets/")) o.quand = new Date(Date.now() - 3 * 86400000);
-// Pendant le ménage, juste avant qu'il liste les objets : une génération 2 qui cite h2 est publiée.
 let publie = null;
 SEAU.avantListe = async (prefixe) => {
   if (prefixe !== "banc/objets/" || publie) return;
@@ -156,8 +149,6 @@ verifie("(banc) génération 2 publiée pendant le ménage", publie && publie.st
 verifie("ménage : l'objet cité par la génération publiée entre-temps est toujours là", objets.has("banc/objets/" + h2) && objets.has("banc/objets/" + h1), [...objets.keys()].filter((k) => k.startsWith("banc/objets/")));
 await menage();
 verifie("ménage suivant : l'objet que rien ne cite est effacé, les autres restent", !objets.has("banc/objets/" + h3) && objets.has("banc/objets/" + h2) && objets.has("banc/objets/" + h1), [...objets.keys()].filter((k) => k.startsWith("banc/objets/")));
-// Tuiles de la carte (un cache) : celle d'une région qu'aucune génération gardée ne cite part, un jour
-// après son dessin ; celle d'une région citée et une toute récente restent.
 {
   const t = (h) => "banc/tuiles/v2/overworld/" + h + ".png", h4 = sha("4");
   for (const h of [h1, h3, h4]) await SEAU.put(t(h), "png");
@@ -166,14 +157,13 @@ verifie("ménage suivant : l'objet que rien ne cite est effacé, les autres rest
   verifie("ménage : tuile d'une région plus citée effacée, les autres restent", !objets.has(t(h3)) && objets.has(t(h1)) && objets.has(t(h4)),
     [...objets.keys()].filter((k) => k.startsWith("banc/tuiles/")));
 }
-// L'effacement par le Coordinateur ne se commande pas du dehors, même avec la clé d'admin.
+// Même avec la clé d'admin.
 const dehors = { generation: 2, majPersonnages: 0, cles: ["banc/objets/" + h1] };
 r = await appel("/admin/menage", { methode: "POST", entetes: admin, corps: dehors });
 const r2 = await appel("/admin/menage", { methode: "POST", entetes: { "x-code": code }, corps: dehors });
 verifie("garde : /admin/menage n'est pas joignable du dehors (404 pour l'admin, 403 avec un code)", r.statut === 404 && r2.statut === 403 && objets.has("banc/objets/" + h1), [r, r2]);
 
-// Version publiée d'un serveur : l'admin seul la change, jamais avec ce que le jeu écrit, et le ménage
-// garde ses fichiers, même publiés pendant son passage.
+// Le ménage garde les fichiers publiés, même pendant son passage.
 {
   const joueur = { "x-code": code }, chez = { ...admin, "x-salon": "banc" };
   const [p1, p2, p3] = ["d", "e", "f"].map(sha);
@@ -205,7 +195,6 @@ verifie("garde : /admin/menage n'est pas joignable du dehors (404 pour l'admin, 
   verifie("publiée de nouveau : les jars d'avant sont quand même à retirer", r.j.retires.map((x) => x.chemin).join() === "plugins/PVP-1.0.jar,plugins/PVP-1.1.jar", r);
 }
 
-// Même chose pour l'appli : une version publiée pendant le ménage cite un objet ancien.
 const hA = sha("a"), hB = sha("b"), hC = sha("c");
 for (const h of [hA, hB, hC]) await SEAU.put("appli/objets/" + h, "x");
 r = await appel("/appli", { methode: "POST", entetes: admin, corps: { fichiers: { "a.dll": { h: hA } } } });
@@ -223,13 +212,12 @@ verifie("ménage : l'objet cité par la version publiée entre-temps est toujour
 await menage();
 verifie("ménage suivant : l'objet de l'appli que rien ne cite est effacé, les autres restent", !objets.has("appli/objets/" + hC) && objets.has("appli/objets/" + hB) && objets.has("appli/objets/" + hA), [...objets.keys()].filter((k) => k.startsWith("appli/objets/")));
 
-// Générations gardées : comptées en temps de jeu, et ce que /mondes montre survit au ménage qui suit.
 {
   const maintenant = Date.now(), min = 60000, jour = 86400000;
   const poser = (n, quand, retour) => { const k = "garde/mondes/" + n + ".json"; objets.set(k, { v: '{"fichiers":{}}', etag: "g" + n, quand: new Date(quand), meta: retour ? { retour: "1" } : {} }); };
-  for (let i = 0; i < 40; i++) poser(900 + i, maintenant - 3 * jour + i * 2 * min);     // il y a 3 jours
-  for (let i = 0; i < 145; i++) poser(1000 + i, maintenant - jour - (144 - i) * 2 * min, i === 130);   // près de 5 h hier
-  for (let i = 145; i < 150; i++) poser(1000 + i, maintenant - (149 - i) * 2 * min);       // relancé il y a 8 minutes
+  for (let i = 0; i < 40; i++) poser(900 + i, maintenant - 3 * jour + i * 2 * min);
+  for (let i = 0; i < 145; i++) poser(1000 + i, maintenant - jour - (144 - i) * 2 * min, i === 130);
+  for (let i = 145; i < 150; i++) poser(1000 + i, maintenant - (149 - i) * 2 * min);
   const coord = env.COORD.get("garde"), numeros = () => [...objets.keys()].filter((k) => k.startsWith("garde/mondes/")).map((k) => parseInt(k.split("/").pop())).sort((a, b) => b - a);
   const vues = (await (await coord.fetch(new Request("https://coordinateur/mondes", { headers: { "x-salon": "garde" } }))).json()).generations.map((g) => g.generation);
   await menage();
@@ -238,12 +226,10 @@ verifie("ménage suivant : l'objet de l'appli que rien ne cite est effacé, les 
   verifie("ménage : relancer le lendemain laisse un point par demi-heure de jeu, puis un par 2 h", !trous.length && restes.length < 20, { trous, restes });
   verifie("ménage : le monde d'avant un retour en arrière reste", vues.includes(1129) && restes.includes(1129), restes);
   verifie("ménage : plus rien d'il y a 3 jours", !restes.some((n) => n < 1000), restes);
-  // Une sauvegarde choisie, le serveur s'arrête et publie : elle est toujours là.
   for (let i = 150; i < 160; i++) poser(1000 + i, maintenant);
   for (const [k, o] of objets) if (k.startsWith("garde/")) o.quand = new Date(o.quand - 9 * min);
   await menage();
   verifie("ménage : une sauvegarde montrée dix envois plus tôt n'est pas partie", vues.every((n) => numeros().includes(n)), { vues, apres: numeros() });
-  // La fin de la partie d'hier, montrée tout juste relancé.
   for (const k of [...objets.keys()]) if (k.startsWith("garde/")) objets.delete(k);
   for (let n = 1; n <= 42; n++) poser(n, n <= 40 ? maintenant - jour + n * 2 * min : maintenant - (43 - n) * 2 * min);
   const reprise = (await (await coord.fetch(new Request("https://coordinateur/mondes", { headers: { "x-salon": "garde" } }))).json()).generations.map((g) => g.generation);
@@ -252,9 +238,7 @@ verifie("ménage suivant : l'objet de l'appli que rien ne cite est effacé, les 
   verifie("ménage : la fin de la partie d'hier, montrée, reste quand le serveur s'arrête", reprise.includes(40) && reprise.every((n) => numeros().includes(n)), { reprise, apres: numeros() });
 }
 
-// Place des serveurs (/admin/stockage) et « Retours en arrière » de chacun (/retours). Une génération par jour depuis 60
-// jours, chacune avec un objet à elle, un objet commun à toutes, et une partie de 3 générations il y a 25 minutes
-// (donc la veille juste après minuit : les jours se comptent depuis elle).
+// Juste après minuit, la partie d'il y a 25 min tombe la veille.
 {
   const jour = 86400000, partie = Date.now() - 1500000, midi = Math.floor((partie - 3000) / jour) * jour - jour / 2, h = (n) => String(n).padStart(64, "0"), id = "place";
   await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id, nom: "Place", nouveau: true } });
@@ -301,7 +285,6 @@ verifie("ménage suivant : l'objet de l'appli que rien ne cite est effacé, les 
   verifie("place : 0 jour refusé, et rien sans la clé d'admin", r.statut === 400 && registre().garderJours === 14 && r3.statut === 403, [r, r3]);
 }
 
-// Une partie : les versions en trop et leurs objets partent pendant qu'elle dure, sans attendre la nuit ni un jour.
 {
   await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id: "longue", nom: "Longue", nouveau: true } });
   const code = registre().serveurs.longue.code, ent = { "x-code": code }, h = (n) => String(7000 + n).padStart(64, "0");
@@ -311,7 +294,6 @@ verifie("ménage suivant : l'objet de l'appli que rien ne cite est effacé, les 
   for (let n = 1; n <= 30; n++) {
     await SEAU.put("longue/objets/" + h(n), "x");
     r = await appel("/monde", { methode: "POST", entetes: ent, corps: { jeton, base: n - 1, fichiers: { "world/level.dat": { h: h(n), t: 1 } } } });
-    // Une génération toutes les 2 min.
     for (const [k, o] of objets) if (k.startsWith("longue/")) o.quand = new Date(o.quand - 120000);
     await Promise.all(elagages);
     plus = Math.max(plus, la("objets"));
@@ -323,8 +305,6 @@ verifie("ménage suivant : l'objet de l'appli que rien ne cite est effacé, les 
   verifie("partie : les objets partent avec leurs versions, pas ceux d'un envoi en cours", la("objets") === la("mondes") + 1 && objets.has("longue/objets/" + h(99)) && objets.has("longue/objets/" + h(30)), { objets: la("objets"), mondes: la("mondes") });
 }
 
-// Offre gratuite : dix heures de jeu à trois dans la journée, une génération toutes les 2 min. Le ménage tient
-// dans les limites d'une requête, et aucune mort ne se perd.
 if (env.CALCUL_A_PART) {
   await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id: "gros", nom: "Gros", nouveau: true } });
   const hier = Date.now() - 40 * 86400000, N = 300;
@@ -339,7 +319,6 @@ if (env.CALCUL_A_PART) {
     await SEAU.put("gros/mondes/" + n + ".json", JSON.stringify({ generation: n, fichiers }));
     objets.get("gros/mondes/" + n + ".json").quand = new Date(hier + n * 120000);
   }
-  // Une panne pendant la lecture des morts : rien ne s'efface cette nuit-là.
   SEAU.avantLecture = async (k) => { if (k === "gros/mondes/100.json") throw new Error("R2 en panne"); };
   await menage().catch(() => {});
   SEAU.avantLecture = null;
@@ -352,13 +331,12 @@ if (env.CALCUL_A_PART) {
   verifie("grosse journée : les vieilles générations et leurs fichiers partent", restes("mondes") < 40 && restes("objets") < 120, [restes("mondes"), restes("objets")]);
 }
 
-// Les blocs changés d'un jour à l'autre survivent au ménage, et une panne au milieu n'en perd ni n'en répète aucun.
 {
   await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id: "blocs", nom: "Blocs", nouveau: true } });
   const minuit = Math.floor(Date.now() / 86400000) * 86400000, mot = (t) => { const o = Buffer.from(t), n = Buffer.alloc(2); n.writeUInt16BE(o.length); return Buffer.concat([n, o]); };
   const e = (type, nom, v) => Buffer.concat([Buffer.from([type]), mot(nom), v]), i32 = (n) => { const b = Buffer.alloc(4); b.writeInt32BE(n); return b; }, i64 = (n) => { const b = Buffer.alloc(8); b.writeBigInt64BE(BigInt(n)); return b; };
   const fin = Buffer.from([0]), liste = (type, l) => Buffer.concat([Buffer.from([type]), i32(l.length), ...l]);
-  // Une région d'un seul chunk (case 5), une section (Y = 4) : palette de 2 à 16 blocs, « blocs » : { place: rang }.
+  // Un seul chunk (case 5), une section (Y = 4). blocs : { place: rang dans la palette }.
   const region = (palette, blocs, temps, statut = "minecraft:full") => {
     const longs = Array(256).fill(0n);
     for (const [k, v] of Object.entries(blocs)) longs[k >> 4] |= BigInt(v) << BigInt((k & 15) * 4);
@@ -378,7 +356,7 @@ if (env.CALCUL_A_PART) {
   };
   const P = [["air"], ["stone"], ["oak_door", { open: "false", facing: "east" }], ["oak_door", { open: "true", facing: "east" }]];
   await envoyer(1, 9, { [R]: region(P, { 0: 1, 1: 1, 2: 2 }, 1000), [N]: region(P, {}, 0) });
-  await envoyer(2, 8, { [R]: region(P, { 2: 3, 300: 1 }, 6000), [N]: region(P, { 7: 1 }, 50) });   // porte ouverte : pas un bloc changé
+  await envoyer(2, 8, { [R]: region(P, { 2: 3, 300: 1 }, 6000), [N]: region(P, { 7: 1 }, 50) });
   await envoyer(3, 7, { [R]: region(P, { 2: 3, 300: 1 }, 6000), [N]: region(P, {}, 60, "minecraft:features") });
   const casse = async (k) => { if (k.startsWith("blocs/objets/") && casse.apres-- <= 0) throw new Error("R2 en panne"); };
   casse.apres = 2; SEAU.avantLecture = casse;
@@ -391,7 +369,6 @@ if (env.CALCUL_A_PART) {
     { f: R, t: [5, 5], p: ["stone", "air"], b: { "5,4": [0, 2, 0, 1, 298, 1, 1, 0] } }, { f: N, n: [5], p: ["air", "stone"], b: { "5,4": [7, 1, 0, 1] } }]), jour2);
 }
 
-// Les compteurs de chaque jour survivent au ménage et aux retours à une sauvegarde, dès le premier jour, quel que soit le choix « Retours en arrière ».
 {
   await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id: "jours", nom: "Jours", nouveau: true } });
   await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id: "lagune", nom: "Lagune", jeu: "palworld", nouveau: true } });
@@ -409,7 +386,7 @@ if (env.CALCUL_A_PART) {
   await envoyer(2, 9, 23, { [A]: temps(20, pierre(9)) });
   await envoyer(3, 8, 2, { [A]: temps(30, pierre(9)), [B]: temps(7) });      // après minuit : encore la même soirée
   await envoyer(4, 7, 20, { [A]: temps(50, pierre(9)), [B]: temps(7) });
-  await envoyer(5, 7, 21, { [A]: temps(10, pierre(5)) }, true);               // retour à la génération 1, d'avant B
+  await envoyer(5, 7, 21, { [A]: temps(10, pierre(5)) }, true);
   for (let n = 6; n < 12; n++) await envoyer(n, 7, 22, { [A]: temps(n * 10) });
   for (const n of [1, 2, 3]) { objets.set("lagune/mondes/" + n + ".json", { v: JSON.stringify({ generation: n, fichiers: { "Level.sav": { h: "9".repeat(64), t: 1 } } }), etag: "i" + n, quand: new Date(minuit - (10 - 3 * n) * 86400000) }); }
   for (let n = 4; n < 8; n++) objets.set("lagune/mondes/" + n + ".json", { v: "{}", etag: "i" + n, quand: new Date(minuit - 86400000 / 2 + n) });
@@ -420,7 +397,6 @@ if (env.CALCUL_A_PART) {
   verifie("relevés : un joueur absent du monde où l'on revient n'y a plus rien", releves[2].j[B] === null, releves);
   verifie("relevés : tous les compteurs, pas seulement ceux de la page, et le pseudo", releves[0].j[A]["custom/play_time"] === 30 && releves[0].j[A]["mined/stone"] === 9 && releves[0].j[B]["custom/play_time"] === 7 && totaux[A]["custom/play_time"] === 110 && totaux[A]["mined/stone"] === 0 && tout[0].noms[A] === "Zoe", releves);
   const mondes = (id) => [...objets.keys()].filter((k) => k.startsWith(id + "/mondes/")).map((k) => parseInt(k.split("/").pop())).sort((x, y) => x - y).join();
-  // La semaine de la page : le temps d'avant un retour compte, revenir en arrière n'enlève ni n'ajoute rien, et un vieux serveur ne « gagne » pas ses totaux au premier relevé.
   const { resumeSemaine, sansDepart, etatFinal } = await import(new URL("semaine.js", new URL(process.argv[2], "file:///"))), jourDe = (d) => new Date(d - 4 * 3600000).toISOString().slice(0, 10);
   const resume = (ne) => resumeSemaine({ jeu: "minecraft", mois: tout, direct: { d: minuit - 5 * 86400000, j: { [A]: { "custom/play_time": 170 }, [B]: { "custom/play_time": 40, "killed/wither": 1 } } }, ne, maintenant: minuit - 5 * 86400000 + 3600000, jourDe });
   const page = resume(null), neuf = resume(jourDe(releves[0].d));
@@ -447,7 +423,6 @@ if (env.CALCUL_A_PART) {
   }
   verifie("relevés : une fois relevées, les vieilles générations partent", mondes("jours") === "9,10,11", mondes("jours"));
   verifie("relevés : un monde illisible garde une génération par jour en attendant", mondes("lagune") === "1,2,3,5,6,7" && ![...objets.keys()].some((k) => k.startsWith("lagune/releves/")), mondes("lagune"));
-  // Illisible depuis plus de 30 jours, puis un relevé qui plante : le ménage continue, sans perdre un jour à relever.
   for (const n of [1, 2]) objets.get("lagune/mondes/" + n + ".json").quand = new Date(minuit - (40 - n) * 86400000);
   await menage();
   verifie("relevés : rien n'est relevé deux fois", JSON.stringify(lus()) === JSON.stringify(tout), lus());
@@ -459,8 +434,7 @@ if (env.CALCUL_A_PART) {
   verifie("relevés : en panne, ils n'arrêtent pas le ménage", mondes("jours") === "11,13,15,16,17", mondes("jours"));
 }
 
-// Serveur d'un jeu que Cloudex ne fait plus tourner, encore au registre : il compte comme supprimé, et rien
-// de lui ne s'efface, pas même les personnages que seul le Coordinateur cite.
+// Jeu que Cloudex ne fait plus tourner : compté comme supprimé, mais rien de lui ne s'efface.
 {
   const h = (n) => "ab" + String(n).padStart(62, "0"), vieux = new Date(Date.now() - 3 * 86400000);
   const avant = registre();
@@ -470,7 +444,6 @@ if (env.CALCUL_A_PART) {
   objets.set("foret/mondes/1.json", { v: JSON.stringify({ generation: 1, fichiers: { "monde/partie.zip": { h: h(1) } } }), etag: "f", quand: vieux });
   await env.COORD.get("foret").fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": "foret" } }));
   Object.assign(instances.get("foret").s, { generation: 1, personnages: { zoe: { pseudo: "Zoé", h: h(2), date: 1 } }, majPersonnages: 1 });
-  // Un autre serveur change : le registre s'écrit, l'entrée retirée passe dans supprimes sans rien perdre.
   r = await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id: "banc", nom: "Banc" } });
   const apres = registre();
   verifie("jeu retiré : rangé avec les supprimés, code et nom gardés", r.statut === 200 && !apres.serveurs.foret && apres.supprimes.foret.code === "PQRS-TUVW-XYZ2" && apres.supprimes.foret.supprime === 1000, apres);
@@ -482,7 +455,6 @@ if (env.CALCUL_A_PART) {
   verifie("jeu retiré : le ménage garde sa partie et ses personnages, pas le reste", objets.has("foret/mondes/1.json") && objets.has("foret/objets/" + h(1)) && objets.has("foret/objets/" + h(2)) && !objets.has("foret/objets/" + h(3)), [...objets.keys()].filter((k) => k.startsWith("foret/")));
 }
 
-// Fichiers effacés à la main dans R2 : vus, comptés, et chacun retrouvé dans la version la plus récente qui reste.
 {
   const h = (n) => "cd" + String(n).padStart(62, "0"), poster = (chemin, corps, entetes) => appel(chemin, { methode: "POST", entetes, corps });
   const monde = (id, n, fichiers) => { const k = id + "/mondes/" + n + ".json";
@@ -519,7 +491,6 @@ if (env.CALCUL_A_PART) {
   verifie("monde réparé et publié : plus rien ne manque", r.j.generation === 4 && !("manques" in r.j) && await manques() === undefined, r);
   await poster("/liberer", { jeton }, c);
 
-  // Le manifeste courant : le monde repart de la génération d'avant, et le ménage n'efface pas ce qu'il citait.
   objets.set("abime/objets/" + h(50), { v: "x", etag: "o", quand: new Date(Date.now() - 3 * 86400000) });
   objets.delete("abime/mondes/4.json");
   await menage();
@@ -537,7 +508,7 @@ if (env.CALCUL_A_PART) {
   verifie("Palworld : la dernière partie entière, réglages à part", r.j.manquants["Players/A.sav"].ancienne.generation === 2 && r.j.complete.generation === 1 && r.j.complete.fichiers["Level.sav"].h === h(21), r);
 }
 
-// Registre effacé à la main : jamais pris pour une installation neuve, refait une seule fois.
+// Registre effacé à la main : jamais pris pour une installation neuve.
 {
   const avant = registre(), ile = avant.serveurs.ile, cles = () => [...objets.keys()].sort().join();
   const serveurs = [{ id: "banc", nom: "Banc", code: avant.serveurs.banc.code, adresses: {}, relais: null },
@@ -545,7 +516,6 @@ if (env.CALCUL_A_PART) {
   const refaire = (corps) => appel("/admin/registre/refaire", { methode: "POST", entetes: admin, corps });
   r = await refaire({ serveurs });
   verifie("registre encore là : jamais refait", r.statut === 409 && r.j.erreur === "present" && !!registre().serveurs.abime, r);
-  // Effacé entre la lecture et l'écriture d'une route : l'écriture n'en fait pas un registre à un seul serveur.
   const ecrire = SEAU.put;
   SEAU.put = async function (k, ...x) { if (k === "registre/serveurs.json") objets.delete(k); return ecrire.call(this, k, ...x); };
   r = await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id: "banc", nom: "Autre" } });

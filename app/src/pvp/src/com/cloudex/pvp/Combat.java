@@ -21,8 +21,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
-// Un combat : ses équipes, ses manches, ses spectateurs, du décompte au retour au lobby. « libre » : le
-// combat permanent où l'on entre et sort quand on veut.
+// « libre » : le combat permanent, où l'on entre et sort quand on veut.
 final class Combat {
     enum Etat { DECOMPTE, COURS, ENTRE, FINI }
 
@@ -30,31 +29,29 @@ final class Combat {
         final int n; final String nom; final ChatColor couleur; final DyeColor teinture;
         final List<Combattant> membres = new ArrayList<>();
         int points; boolean lit = true;
-        int rang;                        // place dans la manche, 1 : gagnante ; 0 : encore en jeu
+        int rang;                        // 0 : encore en jeu
         Equipe(int n, String nom, ChatColor c, DyeColor t) { this.n = n; this.nom = nom; couleur = c; teinture = t; }
-        // En vie, ou en train de revenir.
         boolean enVie() { return membres.stream().anyMatch(m -> m.present && (m.vivant || m.retour >= 0)); }
         boolean presente() { return membres.stream().anyMatch(m -> m.present); }
         String noms() { StringBuilder s = new StringBuilder(); for (Combattant m : membres) s.append(s.length() == 0 ? "" : ", ").append(m.nom); return s.toString(); }
-        // À l'écran, trois noms ne tiennent plus.
         String court() { return membres.size() < 3 ? noms() : "Équipe " + nom.toLowerCase(); }
     }
 
     static final class Combattant {
         final UUID id; final String nom; Equipe equipe;
-        boolean vivant = true, present = true, abandon;   // abandon : parti avant d'être éliminé
+        boolean vivant = true, present = true, abandon;
         long tenu = -1;                  // secondes de la manche avant d'être éliminé, -1 : pas éliminé
-        boolean rentre;                  // au lobby avant la fin, sans se déconnecter
+        boolean rentre;
         final long entree = System.currentTimeMillis();
         int eloAvant, eloApres, globalAvant, globalApres;
-        long pings; int releves;         // ping relevé chaque seconde de combat, pour le journal
+        long pings; int releves;
         int coups, serie, meilleureSerie, critiques, soins, soinsRates, tues, morts, vies, buts;
-        int retour = -1;                 // tic où il réapparaît
-        long perle;                      // fin de l'attente de la perle (ms)
-        int fleche = -1;                 // tic où sa flèche revient (Bridge)
-        UUID dernier; long dernierCoup;  // dernier à l'avoir touché
+        int retour = -1;
+        long perle;                      // ms
+        int fleche = -1;
+        UUID dernier; long dernierCoup;
         ItemStack[] sac, armure; double sante; Collection<PotionEffect> effets = List.of();
-        Location place;                  // où il a commencé la manche
+        Location place;
         Combattant(UUID id, String nom, Equipe e) { this.id = id; this.nom = nom; equipe = e; }
         Player joueur() { return Bukkit.getPlayer(id); }
     }
@@ -74,19 +71,17 @@ final class Combat {
     final Map<UUID, Combattant> combattants = new LinkedHashMap<>();
     final Set<UUID> spectateurs = new HashSet<>();
     final Set<Long> poses = new HashSet<>();
-    final boolean classe, libre, chacun;       // chacun : chacun pour soi
-    boolean file;                              // trouvé par la file
-    boolean groupe;                            // des camps formés par un groupe ou un défi, pas par une salle d'attente
+    final boolean classe, libre, chacun;
+    boolean file;
+    boolean groupe;                            // camps formés par un groupe ou un défi
     int points;
     Etat etat = Etat.DECOMPTE;
-    int reste;                                 // tics avant la suite (décompte, entre deux manches, fin)
+    int reste;
     final long cree = System.currentTimeMillis();
     long debut, debutManche;
     int manche = 1;
     Equipe gagnante;
 
-    // equipes : les joueurs de chaque camp. Chacun pour soi : le mode le dit pour une partie à plusieurs,
-    // sinon c'est quand il y a plus de deux camps.
     Combat(Pvp pvp, Mode mode, Terrain terrain, List<List<Player>> camps, boolean classe, int points, boolean libre) {
         this.pvp = pvp; this.mode = mode; this.terrain = terrain; this.classe = classe && !mode.partie(); this.libre = libre; this.points = points > 0 && mode.roles == null ? points : mode.points;
         chacun = libre || (mode.partie() ? mode.parEquipe == 1 && camps.stream().allMatch(l -> l.size() == 1) : camps.size() > 2);
@@ -117,8 +112,6 @@ final class Combat {
 
     void son(Sound s, float hauteur) { for (Player j : presents()) Texte.son(j, s, 1, hauteur); }
 
-    // ---------- déroulement ----------
-
     void commencer() {
         for (Combattant m : combattants.values()) { m.vies = mode.vies; Player j = m.joueur(); if (j != null) pvp.combats.put(m.id, this); }
         if (!libre) for (Combattant m : combattants.values()) {
@@ -143,7 +136,7 @@ final class Combat {
         montrer();
     }
 
-    // Après une téléportation, la 1.8 oublie parfois d'afficher un joueur : on les remontre un peu après.
+    // Après une téléportation, la 1.8 oublie parfois d'afficher un joueur.
     void montrer() {
         Bukkit.getScheduler().runTaskLater(pvp, () -> {
             List<Player> l = presents();
@@ -183,8 +176,7 @@ final class Combat {
 
     void eclairer(Player j) { if (mode.heure >= 0) j.setPlayerTime(mode.heure, false); if (mode.clair) j.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION, Integer.MAX_VALUE, 0, true, false), true); }
 
-    // Immobile pendant le décompte : il plane au ras du sol, à vitesse nulle. Au sol, courir en sautant
-    // pousserait quand même ; vider sa nourriture se voyait.
+    // En vol à vitesse nulle : au sol, courir en sautant pousserait quand même, et vider la nourriture se voit.
     static void figer(Player j, boolean oui) {
         j.setWalkSpeed(oui ? 0 : .2f); j.setFlySpeed(oui ? 0 : .1f);
         j.setAllowFlight(oui); j.setFlying(oui);
@@ -224,7 +216,6 @@ final class Combat {
             }
             if (m.fleche >= 0 && pvp.tic >= m.fleche) { m.fleche = -1; if (!j.getInventory().contains(Material.ARROW)) { ItemStack f = new ItemStack(Material.ARROW); if (j.getInventory().getItem(8) == null) j.getInventory().setItem(8, f); else j.getInventory().addItem(f); } }
         }
-        // Au bout d'un moment (15 minutes d'ordinaire), personne ne gagnera plus.
         if (!libre && System.currentTimeMillis() - debut > mode.limite * 60_000L) jeu.tempsEcoule();
     }
 
@@ -238,8 +229,6 @@ final class Combat {
     }
 
     String score() { return equipes.get(0).couleur + "" + equipes.get(0).points + " §7- " + equipes.get(1).couleur + equipes.get(1).points; }
-
-    // ---------- coups, morts ----------
 
     void coup(Combattant a, Combattant v, Player ja, Player jv) {
         v.dernier = a.id; v.dernierCoup = System.currentTimeMillis();
@@ -260,17 +249,15 @@ final class Combat {
     static ItemStack[] copie(ItemStack[] t) { ItemStack[] c = new ItemStack[t.length]; for (int i = 0; i < t.length; i++) c[i] = t[i] == null ? null : t[i].clone(); return c; }
 
 
-    // Reviendra-t-il après cette mort ? Compte la vie perdue des modes à vies.
+    // Effet de bord : compte la vie perdue.
     boolean revient(Combattant m) { return mode.respawn() && !(mode.but == Mode.But.LITS && !m.equipe.lit) && !(mode.but == Mode.But.VIES && --m.vies <= 0); }
 
-    // Le rang des équipes qui viennent d'être éliminées, d'après ce qu'il en reste.
     void ranger() {
         int restent = (int) equipes.stream().filter(Equipe::enVie).count();
         for (Equipe e : equipes) if (e.rang == 0 && !e.enVie()) e.rang = restent + 1;
     }
 
-    // Blesse sans coup d'épée ni flèche (explosion, tempête). La 1.8 n'annonce pas ces dégâts-là : le joueur
-    // mourrait pour de bon, et serait compté comme parti.
+    // La 1.8 n'annonce pas ces dégâts-là : le joueur mourrait pour de bon, et serait compté comme parti.
     void blesser(Combattant m, Player j, double d) { if (d >= j.getHealth() + ((org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer) j).getHandle().getAbsorptionHearts()) mourir(m, j, false); else j.damage(d); }
 
     void mourir(Combattant m, Player j, boolean chute) {
@@ -297,7 +284,6 @@ final class Combat {
         if (jeu.eliminer(m, j)) return;
         ranger();
         List<Equipe> restent = equipes.stream().filter(Equipe::enVie).toList();
-        // Une mort se voit : le corps tombe là où il était, avec un éclair, et le joueur devient spectateur.
         if (!chute) { Cadavre.poser(j, presents()); jeu.eclat(j.getLocation()); }
         if (restent.size() <= 1) { manche(restent.isEmpty() ? null : restent.get(0), j); }
         else fantome(j, chute);
@@ -306,7 +292,6 @@ final class Combat {
 
     void recompenser(Combattant t, Player j) { j.setHealth(j.getMaxHealth()); equiper(t, j); t.perle = 0; j.setExp(0); j.setLevel(0); }
 
-    // Fin d'une manche : un point, puis la suite ou la victoire.
     void manche(Equipe e, Player tombe) {
         if (e == null) { finir(null); return; }
         e.points++;
@@ -328,8 +313,6 @@ final class Combat {
 
     void revenir(Combattant m, Player j) { m.vivant = true; m.retour = -1; placer(m, j, false); montrer(); }
 
-    // ---------- buts et lits ----------
-
     void buts(Combattant m, Player j, Location l) {
         double x = terrain.x(l), z = terrain.z(l), y = l.getY();
         if (terrain.carte.but(m.equipe.n).contient(x, y, z)) { mourir(m, j, true); return; }
@@ -346,7 +329,6 @@ final class Combat {
         manche(3);
     }
 
-    // Lit cassé : 0 rouge, 1 bleu, d'après le camp où il est. Vrai si c'est fait.
     boolean casserLit(Combattant m, Block b) {
         int camp = b.getZ() < terrain.oz ? 0 : 1;
         Equipe e = equipes.get(camp);
@@ -360,8 +342,6 @@ final class Combat {
         for (Player p : presents()) { boolean victime = membre(p) != null && membre(p).equipe == e; Texte.titre(p, victime ? "§cLit détruit" : "", victime ? "§fTu ne reviendras plus" : e.couleur + "Lit " + e.nom.toLowerCase() + " détruit", 0, 40, 10); Texte.son(p, victime ? Sound.WITHER_DEATH : Sound.ENDERDRAGON_GROWL, .7f, 1); }
         return true;
     }
-
-    // ---------- fin ----------
 
     void remettre() { poses.clear(); terrain.nettoyer(); for (Equipe e : equipes) e.lit = true; }
 
@@ -389,24 +369,20 @@ final class Combat {
         jeu.fini();
     }
 
-    // Tout le monde au lobby, terrain rendu.
     void fermer() {
         for (Player j : presents()) { pvp.combats.remove(j.getUniqueId()); pvp.accueil.accueillir(j, true); }
         spectateurs.clear();
         pvp.enCours.remove(this);
         jeu.fermer();
         terrain.rendre();
-        // Une arène vient de se libérer : peut-être celle qu'attendaient des joueurs de la file.
         Bukkit.getScheduler().runTask(pvp, pvp.attente::apparier);
     }
 
-    // Un joueur s'en va (déconnexion ou /spawn).
     void partir(Player j, boolean deconnecte) {
         if (spectateurs.remove(j.getUniqueId())) return;
         Combattant m = membre(j);
         if (m == null || !m.present) return;
         if (etat != Etat.FINI && m.vivant) garder(m, j);
-        // Éliminé d'une partie à plusieurs, il peut s'en aller sans rien interrompre.
         boolean elimine = mode.partie() && points == 1 && m.tenu >= 0;
         m.present = false; m.vivant = false; m.retour = -1; m.abandon = !elimine; m.rentre = !deconnecte;
         if (libre) { pvp.resultats.quitterLibre(this, m, "depart"); combattants.remove(m.id); equipes.remove(m.equipe); if (combattants.isEmpty()) { etat = Etat.FINI; reste = 0; } return; }

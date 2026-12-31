@@ -1,9 +1,8 @@
-// Lien permanent (WebSocket) entre ce PC et le Worker : état et console vers le site, ordres du site vers ce
-// PC. Contrat des messages : en tête de worker/canal.js.
+// Contrat des messages : en tête de worker/canal.js.
 // Ordres en liste fermée, jamais un chemin, une commande ni une adresse venus du site. Ce PC revérifie tout :
 // le site peut avoir du retard. Le lien coupé n'arrête jamais un serveur de jeu.
-// Ajouter un ordre : dans OrdresGestion, OrdresDroits, OrdresJoueurs, OrdresMods ou OrdresPoste, et dans ORDRES de canal.js. Une réponse
-// n'emploie pas t, n, pc, ok, erreur ni texte pour ses données : ces noms portent le message.
+// Ajouter un ordre : dans OrdresGestion, OrdresDroits, OrdresJoueurs, OrdresMods ou OrdresPoste, et dans ORDRES de
+// canal.js. Une réponse n'emploie pas t, n, pc, ok, erreur ni texte pour ses données : ces noms portent le message.
 
 using System;
 using System.Collections.Generic;
@@ -20,18 +19,17 @@ using Timer = System.Threading.Timer;
 
 namespace Cloudex
 {
-    // Le lien lui-même, sans rien savoir de l'appli : il s'ouvre, reçoit, envoie, et dit quand il se ferme.
     class Canal
     {
         const int SecondesPing = 45, SecondesMuet = 100, TailleMax = 1024 * 1024;
         readonly ClientWebSocket ws = new ClientWebSocket();
         readonly SemaphoreSlim tour = new SemaphoreSlim(1, 1);
-        long dernier;   // Environment.TickCount du dernier signe de vie
+        long dernier;
 
         public bool Ouvert { get { return ws.State == WebSocketState.Open; } }
         public bool FiniNormalement { get { return ws.CloseStatus == WebSocketCloseStatus.NormalClosure; } }
 
-        // Le site a fermé ce compte : sa phrase a été changée (4005 sur un lien ouvert, 410 à l'ouverture, « fermer » dans canal.js).
+        // 4005 sur un lien ouvert, 410 à l'ouverture, « fermer » dans canal.js : la phrase du compte a été changée.
         public static bool CompteFerme(Exception ex)
         {
             for (; ex != null; ex = ex.InnerException)
@@ -44,7 +42,7 @@ namespace Cloudex
             return false;
         }
 
-        // Empreinte de la phrase de compte : le même calcul que canal.js (empreintePhrase). null : pas 4 mots.
+        // Le même calcul que canal.js (empreintePhrase).
         public static string Empreinte(string phrase)
         {
             string sans = (phrase ?? "");
@@ -58,7 +56,6 @@ namespace Cloudex
             return Nuage.Sha("cloudex-site:" + string.Join(" ", mots));
         }
 
-        // Vit jusqu'à la coupure (exception ou fermeture en face). « pret » : le lien est ouvert.
         // code null : pas encore de serveur, la clé d'admin de ce cloud le remplace.
         public async Task Vivre(string url, string code, string compte, Action pret, Action<Dictionary<string, object>> recu)
         {
@@ -125,7 +122,6 @@ namespace Cloudex
 
     class CompteFermeException : Exception { }
 
-    // Un ordre refusé, avec la phrase montrée sur le site.
     class OrdreRefuse : Exception
     {
         public const string Attend = "attend";   // rien n'est fait, et ça ne durera pas : le site redonne l'ordre tout seul (pilote.html, ordreA)
@@ -138,19 +134,18 @@ namespace Cloudex
         delegate Task<Dictionary<string, object>> Ordre(Dictionary<string, object> arguments);
         Dictionary<string, Ordre> ordres;
         readonly HashSet<string> ordresSansServeur = new HashSet<string>();
-        // Ordres que ce PC n'annonce au site que s'il les accepterait (clé d'admin…) : le site ne montre pas le reste.
         readonly Dictionary<string, Func<bool>> ordresSi = new Dictionary<string, Func<bool>>();
 
         Canal canal;
         bool canalPret, siteRegarde, siteEtatChange;
-        bool regardDit;   // le site a répondu au bonjour : siteRegarde est sûr
+        bool regardDit;
         DateTime regardDitLe;
         int essaisCanal;
         DateTime prochainCanal = DateTime.MinValue;
-        string canalDe;   // installation et phrase du lien ouvert
+        string canalDe;
         string canalCode;
         bool departEnCours;
-        string phraseRemplacee;   // installation et phrase que le site n'accepte plus : changée depuis un autre PC
+        string phraseRemplacee;
         bool PhraseRemplacee { get { return phraseRemplacee != null && phraseRemplacee == Connexion.Url + "|" + moi.Phrase; } }
         DateTime prochainDepart;
         string bonjourDit, etatDit;
@@ -168,10 +163,6 @@ namespace Cloudex
             return Task.FromResult(donnees ?? new Dictionary<string, object>());
         }
 
-        // ---------------------------------------------------------------- le lien
-
-        // Appelé chaque seconde (TicNuage) : ouvre le lien, le rouvre après une coupure, et redit bonjour quand
-        // les serveurs ou le pseudo de ce PC ont changé.
         void SuivreCanal(DateTime t)
         {
             // Autre phrase de compte, ou autre installation : l'ancien compte ne doit plus rien pouvoir sur ce PC.
@@ -188,7 +179,6 @@ namespace Cloudex
             if (Compte.Base == null || (vide && !(siteVide && EstAdmin))) return;
             if (moi.Phrase == null)
             {
-                // Le compte se crée tout seul : c'est lui qui relie ce PC au site.
                 if (!CompteEnCours && t >= prochainCompte) SynchroCompte();
                 return;
             }
@@ -226,14 +216,12 @@ namespace Cloudex
             if (minuteurSite != null) minuteurSite.Stop();
             foreach (var attendu in ticketsAttendus.Values.ToArray()) attendu(null);
             essaisCanal = etaitPret ? 1 : essaisCanal + 1;
-            // 2 s, 4 s, 8 s… une minute au plus, cinq après une dizaine d'échecs ; avec du hasard, pour que les PC ne
-            // reviennent pas tous ensemble après un déploiement du Worker.
+            // Avec du hasard, pour que les PC ne reviennent pas tous ensemble après un déploiement du Worker.
             double attente = essaisCanal > 10 ? 300 : Math.Min(60, Math.Pow(2, essaisCanal));
             prochainCanal = DateTime.Now.AddSeconds(attente * (0.75 + hasardCanal.NextDouble() / 2));
             if (rate != null && essaisCanal == 3) Program.JournalFichier("[Appli] Lien avec le site pas ouvert, nouvel essai plus tard : " + rate);
         }
 
-        // Ce PC a gardé l'ancienne phrase : le site ne le voit plus, et la nouvelle se tape dans l'interface locale.
         void PhraseChangeeAilleurs(string pour)
         {
             if (phraseRemplacee == pour) return;
@@ -248,8 +236,7 @@ namespace Cloudex
             return new Dictionary<string, object> { { "t", "quitter" }, { "phraseChangee", change } };
         }
 
-        // Le compte d'avant apprend que ce PC l'a quitté, même si le lien était coupé à ce moment-là : par un lien à son nom,
-        // juste le temps de le dire. Redit jusqu'à ce qu'il réponde.
+        // Le compte d'avant doit l'apprendre même si le lien était coupé à ce moment-là : redit jusqu'à ce qu'il réponde.
         async void DireDepart(string code, string compte)
         {
             bool dit = false;
@@ -270,7 +257,7 @@ namespace Cloudex
                 }, m => { }));
                 dit = c.FiniNormalement;
             }
-            catch (Exception ex) { dit = Canal.CompteFerme(ex); }   // sinon, redit plus tard
+            catch (Exception ex) { dit = Canal.CompteFerme(ex); }
             c.Couper();
             departEnCours = false;
             if (!dit || moi.Quitte != compte) return;
@@ -302,7 +289,7 @@ namespace Cloudex
             return new Dictionary<string, object>
             {
                 { "t", "bonjour" },
-                // Tiré de l'identifiant de ce PC, sans le donner : il sert de preuve à celui qui héberge.
+                // Jamais l'identifiant du PC lui-même : il sert de preuve à celui qui héberge.
                 { "pc", Nuage.Sha("canal:" + moi.Machine).Substring(0, 32) },
                 { "nom", Environment.MachineName }, { "pseudo", moi.Pseudo }, { "pseudoPalworld", moi.PseudoPalworld }, { "version", MajAppli.VersionLocale().ToString() },
                 { "sait", Annonces() }, { "codes", Compte.Codes() }, { "distance", moi.Distance }
@@ -315,8 +302,7 @@ namespace Cloudex
             if (c != null && canalPret) { var t = c.Envoyer(m); }
         }
 
-        // Pourquoi ce PC ne répondra plus (« quitte », « extinction », « session », « veille », « maj ») : le site le dit à qui
-        // voudrait y lancer son serveur. Coupé net, il ne dit rien, et le site le sait aussi.
+        // raison : « quitte », « extinction », « session », « veille », « maj », lue par le site.
         void DirePourquoi(string raison, int attente)
         {
             var c = canal;
@@ -325,8 +311,7 @@ namespace Cloudex
             catch (AggregateException) { }
         }
 
-        // Une page attend ce PC et ne le voit pas : le lien est coupé, peut-être sans le savoir, ou attend son prochain
-        // essai (plusieurs minutes après des échecs). Un essai déjà en route continue.
+        // Lien peut-être coupé sans le savoir, ou prochain essai à plusieurs minutes après des échecs.
         void RelierMaintenant()
         {
             essaisCanal = 0;
@@ -334,7 +319,6 @@ namespace Cloudex
             if (canal != null && canalPret) canal.Couper();
         }
 
-        // Réveil du PC : l'ancien lien est mort sans le savoir.
         void RefaireLien()
         {
             essaisCanal = 0;
@@ -375,7 +359,6 @@ namespace Cloudex
 
         static string Courte(string ligne) { return ligne.Length > 1000 ? ligne.Substring(0, 1000) + "…" : ligne; }
 
-        // La console et l'état, trois fois par seconde au plus, et seulement quand quelqu'un a le site ouvert.
         void EnvoyerAuSite()
         {
             if (siteEtatChange)
@@ -396,8 +379,8 @@ namespace Cloudex
             if (consoleSite.Count > LignesPourSite) consoleSite.RemoveRange(0, consoleSite.Count - LignesPourSite);
         }
 
-        // Ce que le site reçoit de l'état de ce PC : seulement ces champs. Jamais les codes d'accès ni la phrase. « consoles »
-        // porte le code qui relie le compte Xbox du serveur, seulement chez l'admin : le lien ne va qu'à son compte.
+        // Seulement ces champs, jamais les codes d'accès ni la phrase. « consoles » porte le code qui relie le compte
+        // Xbox du serveur, seulement chez l'admin : le lien ne va qu'à son compte.
         static readonly string[] ChampsPourSite = { "etat", "mode", "detail", "joueurs", "maxJoueurs", "debut", "hebergeur", "passage", "reserve", "coupure", "relais", "annulable",
             "arretAuto", "garderAllume", "fermeture", "pseudo", "progression", "alerte", "souciAdresse", "direct", "directPropose", "box", "antivirus", "envoiRate", "maj", "majPlugins", "reglages", "retour", "peutChanger", "codeRefuse",
             "gestion", "mods", "consoles", "reparation", "cloudPerdu", "cloudPerduAdmin" };
@@ -409,17 +392,15 @@ namespace Cloudex
             object v;
             foreach (string k in ChampsPourSite) if (etat.TryGetValue(k, out v)) d[k] = v;
             d["serveur"] = actuel == null ? null : new Dictionary<string, object> { { "id", actuel.Id }, { "nom", actuel.Nom }, { "jeu", actuel.Jeu ?? "minecraft" } };
-            // La liste d'entrée du cloud, pour la page Joueurs : refus récents, bannis, pseudos peut-être changés.
             var acces = EstPalworld ? null : Json.Dico(distant, "acces");
             d["entrees"] = acces == null ? null : new Dictionary<string, object> { { "essais", Json.Dicos(acces, "essais") }, { "refuses", Json.Dicos(acces, "refuses") },
                 { "peutEtre", Json.Dicos(acces, "joueurs").Where(j => Json.Texte(j, "peutEtre") != null).Select(j => new Dictionary<string, object> { { "nouveau", Json.Texte(j, "pseudo") }, { "ancien", Json.Texte(j, "peutEtre") } }).ToList() } };
-            // Palworld : le mot de passe du serveur, que le joueur tape en jeu. La page publique ne le montre jamais.
+            // La page publique ne montre jamais le mot de passe Palworld.
             d["motDePasse"] = EstPalworld ? actuel.MotDePasse : null;
             etatSite = d;
             siteEtatChange = true;
         }
 
-        // La fenêtre Cloudex ouvre le site déjà connecté : un ticket à usage unique, ou null (lien coupé).
         void TicketDuSite(Action<string> recu)
         {
             if (canal == null || !canalPret) { recu(null); return; }
@@ -430,8 +411,6 @@ namespace Cloudex
             Dire(new Dictionary<string, object> { { "t", "ticket" }, { "n", n } });
         }
 
-
-        // ---------------------------------------------------------------- les ordres
 
         Dictionary<string, Ordre> LesOrdres()
         {
@@ -484,16 +463,14 @@ namespace Cloudex
             return ordres;
         }
 
-        // Créer, supprimer, changer de logiciel ou de mods : réservé à l'admin. Le compte ne pilote que ses propres
-        // PC, donc c'est la clé d'admin de CE PC qui compte.
+        // Le compte ne pilote que ses propres PC : c'est la clé d'admin de CE PC qui compte.
         void ExigerAdmin()
         {
             if (!EstAdmin) throw new OrdreRefuse("Seul l'admin du serveur peut faire ça.", "admin");
         }
 
-        // Le serveur d'un pote, sur son cloud à lui : ses plugins et ses mods ne se lancent ici qu'après un oui donné sur ce PC,
-        // une fois par serveur. Demarrer, PrendreRelais, RevenirA et Reparer le vérifient ; ces ordres le demandent d'abord, pour que le
-        // site ait la réponse. Un nouvel ordre qui lance ou pose quelque chose d'un serveur s'ajoute ici.
+        // Plugins et mods d'un serveur ne se lancent ici qu'après un oui sur ce PC, une fois par serveur (vérifié par
+        // Demarrer, PrendreRelais, RevenirA et Reparer). Un nouvel ordre qui lance ou pose quelque chose d'un serveur s'ajoute ici.
         static readonly HashSet<string> OrdresAvecAccord = new HashSet<string> { "heberger", "prendre", "packInstaller", "sauvegardeRevenir", "reparer" };
 
         readonly HashSet<string> confianceDonnee = new HashSet<string>();
@@ -546,7 +523,6 @@ namespace Cloudex
             catch (UnauthorizedAccessException) { }
         }
 
-        // Pour ce qui part de l'interface de ce PC : la question reste jusqu'à la réponse.
         async void AvecConfiance(Action suite, Action<string> refus = null)
         {
             try { await ExigerConfiance(Timeout.Infinite); }
@@ -572,7 +548,6 @@ namespace Cloudex
             if (actuel != s) throw new OrdreRefuse("Ce PC est passé à un autre serveur. Réessaie.");
         }
 
-        // Pourquoi ce PC refuse un changement (PeutChanger) : l'ordre ne repart tout seul que si c'est l'affaire d'un instant.
         OrdreRefuse RefusOccupe()
         {
             if (envoiRate) return new OrdreRefuse("Le monde n'est pas encore dans le cloud. Cloudex réessaie tout seul : laisse-le ouvert sur ce PC.");
@@ -583,7 +558,7 @@ namespace Cloudex
         static void NoterConfiance(string note, string cloud)
         {
             try { Directory.CreateDirectory(Path.GetDirectoryName(note)); File.WriteAllText(note, cloud); }
-            catch (IOException) { }   // redemandé au prochain lancement
+            catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
 
@@ -595,7 +570,7 @@ namespace Cloudex
         }
 
         bool accordDemande;
-        int refusAccord;            // « Non » de suite : au troisième, le site attend avant de reposer la question
+        int refusAccord;
         DateTime accordRefuse;
 
         // Un oui donné sur ce PC même, jamais par le site. Sans réponse à temps, l'ordre est refusé, mais le oui compte encore
@@ -694,10 +669,10 @@ namespace Cloudex
             Dire(reponse);
         }
 
-        readonly Dictionary<string, Task> relectures = new Dictionary<string, Task>();   // id → dernière lecture ; en cours, ses ordres la partagent
+        readonly Dictionary<string, Task> relectures = new Dictionary<string, Task>();
 
-        // Liste cachée, l'état d'un autre serveur peut dater (AutresARelire) : relu avant de l'afficher, pour que deux ordres
-        // au même moment ne se gênent pas. Cloud muet : AfficherPourOrdre fait avec ce qu'il sait.
+        // Liste cachée, l'état d'un autre serveur peut dater : relu avant de l'afficher, pour que deux ordres au même moment
+        // ne se gênent pas.
         async Task RelirePourOrdre(string id)
         {
             var s = MesServeurs.Trouver(id);
@@ -722,7 +697,6 @@ namespace Cloudex
             catch (Exception ex) { Program.JournalFichier("[Appli] État de « " + s.Nom + " » pas relu avant un ordre : " + ex.Message); }
         }
 
-        // L'appli ne s'occupe que d'un serveur à la fois : celui de l'ordre est affiché d'abord, une fois son état lu.
         async Task AfficherPourOrdre(string id)
         {
             var s = MesServeurs.Trouver(id);

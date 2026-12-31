@@ -6,8 +6,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 
-// Les sols du Pixel Party : un carré de laines de couleur, tiré au sort à chaque manche. Rien du serveur ici : on peut
-// en tirer des milliers à part, pour régler le rythme (outils d'essai).
+// Rien du serveur ici : les outils d'essai en tirent des milliers à part.
 final class Motifs {
     static final int VIDE = -1;
 
@@ -15,7 +14,7 @@ final class Motifs {
     private static final int[][] FAMILLES = { { 0 }, { 1 }, { 4 }, { 14 }, { 12 }, { 6 }, { 10 }, { 11, 3, 9 }, { 5, 13 }, { 15, 7 } };
     static final double PART = .035;    // une couleur plus rare que ça n'est pas annoncée
 
-    // ---------- images : . laisse voir le motif du dessous ----------
+    // « . » laisse voir le motif du dessous.
 
     private static final String[][] IMAGES = {
         { "................", "....nnnnnnnn....", "...nbbbbbbbbn...", "..nbbbbbbbbbbn..", "..nbbbbbbbbbbn..", "..nbnnnbbnnnbn..", "..nbnnnbbnnnbn..", "..nbnnbnnbnnbn..",
@@ -35,7 +34,6 @@ final class Motifs {
         "jjjj.jjjj.j...j.jjjj", "j....j..j.jj.jj.j...", "j.jj.jjjj.j.j.j.jjj.", "o..o.o..o.o...o.o...", "oooo.o..o.o...o.oooo", "....................",
         "jjjj.j...j.jjjj.jjj.", "j..j.j...j.j....j..j", "j..j.j...j.jjj..jjj.", "o..o..o.o..o....o..o", "oooo...o...oooo.o..o" };
 
-    // Le nuage de Cloudex et ses trois lettres.
     private static final String[] ENTREE = {
         "........bbbbb.......", ".....bbbbbbbbbb.....", "...bbbbbbbbbbbbbbb..", "..bbbbbbbbbbbbbbbbb.", ".bbbbbbbbbbbbbbbbbbb", ".bbbbbbbbbbbbbbbbbbb", "..ccccccccccccccccc.", "....................",
         "..jjjj..j..j..jjjj..", "..j..j..j..j..j..j..", "..jjjj..j..j..jjjj..", "..o.....o..o..o.....", "..o......oo...o....." };
@@ -50,8 +48,6 @@ final class Motifs {
             for (int a = 0; a < k; a++) for (int b = 0; b < k; b++) { int i = dx + x * k + a, j = dz + l * k + b; if (i >= 0 && j >= 0 && i < n && j < n) s[i][j] = t; }
         }
     }
-
-    // ---------- le premier et le dernier sol ----------
 
     static int[][] entree(int n) {
         int[][] s = new int[n][n];
@@ -72,16 +68,13 @@ final class Motifs {
 
     private static int bord(int n, int x, int z) { return Math.min(Math.min(x, z), Math.min(n - 1 - x, n - 1 - z)); }
 
-    // ---------- les autres ----------
-
-    private interface Trace { int en(double x, double z); }    // le numéro de la forme en ce point, autour du centre
+    private interface Trace { int en(double x, double z); }
 
     final Random r;
     private int dernier = -1;
 
     Motifs(Random r) { this.r = r; }
 
-    // Un sol de n blocs de côté. grain : la taille d'une tache, en blocs ; plus elle est grande, plus on court.
     int[][] tirer(int n, double grain) {
         for (;;) {
             int f; do f = r.nextInt(grain >= 3 ? 14 : 12); while (f == dernier);
@@ -92,7 +85,6 @@ final class Motifs {
         }
     }
 
-    // Les couleurs qu'on peut annoncer.
     static List<Integer> couleurs(int[][] s) {
         int[] c = new int[16];
         for (int[] l : s) for (int t : l) if (t != VIDE) c[t]++;
@@ -101,7 +93,6 @@ final class Motifs {
         return l;
     }
 
-    // k couleurs au hasard, d'autant de familles.
     private int[] palette(int k) {
         List<int[]> l = new ArrayList<>(Arrays.asList(FAMILLES));
         Collections.shuffle(l, r);
@@ -116,18 +107,18 @@ final class Motifs {
         boolean couche = r.nextBoolean();
         long h = r.nextLong();
         Trace t = switch (f) {
-            case 1 -> (x, z) -> (int) Math.floor((x + 100) / Math.max(2, gi * .6));                                              // rayures
-            case 2 -> (x, z) -> (int) Math.floor((x + sens * z + 200) / Math.max(2, gi * .8));                                 // en biais
-            case 3 -> (x, z) -> (int) (Math.max(Math.abs(x), Math.abs(z)) / Math.max(1.5, gi * .55));                           // cadres
-            case 4 -> (x, z) -> (int) (Math.hypot(x, z) / Math.max(1.5, gi * .55));                                            // ronds
-            case 5 -> (x, z) -> cellule(h, x + 100 + (int) Math.floor((z + 100) / gi) * gi * .75, z + 100, gi * 1.5, gi);           // briques
-            case 6 -> (x, z) -> (int) Math.floor((x + 100 + Math.sin(z / g * 1.1 + dx) * g * .5) / Math.max(2, g * .65));       // vagues
-            case 7 -> (x, z) -> tesselle(h, x + dx, z + dz, g * 1.15);                                                               // vitrail
-            case 8 -> (x, z) -> cellule(h, (x + z + 200) * .7, (x - z + 200) * .7, g, g);                                        // losanges
-            case 9 -> (x, z) -> hasard(h, (int) Math.floor((Math.atan2(z, x) / Math.PI / 2 + .5) * 12), (int) (Math.hypot(x, z) / (g * 1.3)));                  // roue
-            case 10 -> (x, z) -> { boolean trame = Math.floorMod((int) x + 100, gi + 1) == 0 || Math.floorMod((int) z + 100, gi + 1) == 0; return trame ? cellule(h ^ 7, x + 100, z + 100, (gi + 1) * 2, (gi + 1) * 2) : cellule(h, x + 100, z + 100, gi + 1, gi + 1); };   // grillage
-            case 11 -> (x, z) -> (int) Math.floor((Math.atan2(z, x) / Math.PI / 2 + .5) * k + sens * Math.hypot(x, z) / (g * 2.2) + 50);   // spirale
-            default -> (x, z) -> cellule(h, x + 100, z + 100, gi, gi);                                                            // carreaux, seuls ou sous une image
+            case 1 -> (x, z) -> (int) Math.floor((x + 100) / Math.max(2, gi * .6));
+            case 2 -> (x, z) -> (int) Math.floor((x + sens * z + 200) / Math.max(2, gi * .8));
+            case 3 -> (x, z) -> (int) (Math.max(Math.abs(x), Math.abs(z)) / Math.max(1.5, gi * .55));
+            case 4 -> (x, z) -> (int) (Math.hypot(x, z) / Math.max(1.5, gi * .55));
+            case 5 -> (x, z) -> cellule(h, x + 100 + (int) Math.floor((z + 100) / gi) * gi * .75, z + 100, gi * 1.5, gi);
+            case 6 -> (x, z) -> (int) Math.floor((x + 100 + Math.sin(z / g * 1.1 + dx) * g * .5) / Math.max(2, g * .65));
+            case 7 -> (x, z) -> tesselle(h, x + dx, z + dz, g * 1.15);
+            case 8 -> (x, z) -> cellule(h, (x + z + 200) * .7, (x - z + 200) * .7, g, g);
+            case 9 -> (x, z) -> hasard(h, (int) Math.floor((Math.atan2(z, x) / Math.PI / 2 + .5) * 12), (int) (Math.hypot(x, z) / (g * 1.3)));
+            case 10 -> (x, z) -> { boolean trame = Math.floorMod((int) x + 100, gi + 1) == 0 || Math.floorMod((int) z + 100, gi + 1) == 0; return trame ? cellule(h ^ 7, x + 100, z + 100, (gi + 1) * 2, (gi + 1) * 2) : cellule(h, x + 100, z + 100, gi + 1, gi + 1); };
+            case 11 -> (x, z) -> (int) Math.floor((Math.atan2(z, x) / Math.PI / 2 + .5) * k + sens * Math.hypot(x, z) / (g * 2.2) + 50);
+            default -> (x, z) -> cellule(h, x + 100, z + 100, gi, gi);
         };
         boolean suite = f >= 1 && f <= 4 || f == 6 || f == 11;    // formes à la file : la palette dans l'ordre, sinon deux voisines se confondent
         int[] p = palette(k);
@@ -137,14 +128,13 @@ final class Motifs {
         return s;
     }
 
-    // Dans une suite, pas deux fois le même cycle : le second passe par un autre ordre.
+    // Dans une suite, pas deux fois le même cycle.
     private static int melange(int v, int k) { int tour = Math.floorDiv(v, k), i = Math.floorMod(v, k); return i + (tour % 2 == 0 ? 0 : 2); }
 
     private static int cellule(long h, double x, double z, double a, double b) { return hasard(h, (int) Math.floor(x / a), (int) Math.floor(z / b)); }
 
     private static int hasard(long h, int x, int z) { return (int) (Chantier.alea(h, x, z) * 5040); }
 
-    // Le point le plus proche parmi un par case : des éclats irréguliers.
     private static int tesselle(long h, double x, double z, double g) {
         int cx = (int) Math.floor(x / g), cz = (int) Math.floor(z / g), v = 0; double m = 1e9;
         for (int a = cx - 1; a <= cx + 1; a++) for (int b = cz - 1; b <= cz + 1; b++) {

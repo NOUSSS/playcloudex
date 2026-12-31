@@ -29,7 +29,7 @@ def fraction(X, Y):
     return (g, h) if 0 <= g < 1 and 0 <= h < 1 else None
 texte = lambda s: re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", s or ""))).strip()
 
-# --- Zones des pals : cases de 32 px de la carte de 8192 px, en texte (« 0a3f » = case 10, 63).
+# Cases de 32 px de la carte de 8192 px, en texte (« 0a3f » = case 10, 63).
 table = json.loads(lire("https://paldb.cc/DataTable/UI/DT_PaldexDistributionData.json", "DT_PaldexDistributionData.json"))[0]["Rows"]
 def cases(liste):
     s = set()
@@ -44,11 +44,9 @@ for pid, r in table.items():
     if not j and not n: continue
     zones[pid] = [j] if j == n else [j, n]   # une seule chaîne quand le jour et la nuit sont pareils
 
-# --- Repères : map_data_fr.js = suite de « var nom = <JSON>; », découpée puis lue comme du JSON.
 src = lire("https://paldb.cc/js/map_data_fr.js", "map_data_fr.js")
 morceaux = re.split(r"(?:^|;)\s*var\s+([A-Za-z_]+)\s*=\s*", src)
 donnees = {nom: json.loads(v.strip().rstrip(";")) for nom, v in zip(morceaux[1::2], morceaux[2::2])}
-# type de paldb → [couche, nom affiché par défaut]
 COUCHES = {
     "Dungeon": "donjon", "Alpha Pal": "alpha", "Tower": "tour", "Fast Travel": "voyage", "Enemy Camp": "camp",
     "Bounty": "recherche", "Wandering Merchant": "marchand", "Pal Merchant": "marchand", "Black Marketeer": "marchand",

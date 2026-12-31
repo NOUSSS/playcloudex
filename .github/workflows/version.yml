@@ -1,6 +1,5 @@
-# Fabrique une version de Cloudex et la publie dans les Releases, d'où l'appli se met à jour
-# (app/src/Versions.cs). Publiée seulement si les bancs et essai-windows.yml réussissent. Sur une PR :
-# fabrique le zip, sans le publier. Dépôt privé : rien n'est publié. Toujours des machines jetables de GitHub.
+# L'appli se met à jour depuis les Releases (app/src/Versions.cs) : publié seulement si les bancs et
+# essai-windows.yml réussissent. Sur une PR ou un dépôt privé, rien n'est publié.
 name: Version de Cloudex
 
 on:
@@ -62,8 +61,6 @@ jobs:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && !github.event.repository.private
     uses: ./.github/workflows/verifier.yml
 
-  # Le zip fabriqué plus haut, celui que tout le monde téléchargera. En même temps que les bancs : « publier » attend
-  # les deux.
   essai:
     needs: fabriquer
     if: github.event_name != 'pull_request' && !github.event.repository.private

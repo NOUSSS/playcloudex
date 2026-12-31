@@ -32,9 +32,7 @@ fichiers = jar.namelist()
 dans = lambda prefixe: sorted(f for f in fichiers if f.startswith(prefixe) and f.endswith(".json"))
 court = lambda i: i.split(":", 1)[-1]
 
-# ---------- objets : nom et icône (texture plate de l'objet, sinon rendu 3D du wiki par son nom anglais)
 def modele(m):
-    # Premier modèle d'une définition d'objet (les sélecteurs prennent le cas par défaut, sinon le premier).
     if not isinstance(m, dict): return None
     if m.get("type") in ("minecraft:model", "model"): return m.get("model")
     for k in ("fallback", "on_false", "model"):
@@ -57,7 +55,6 @@ def texture(nom_modele, profondeur=0):
     return None
 
 def texture_bloc(nom_modele, profondeur=0):
-    # Texture de repli d'un bloc (si le wiki n'a pas son rendu) : face « all », « side », « texture »… de son modèle.
     chemin = "assets/minecraft/models/" + court(nom_modele) + ".json"
     if profondeur > 6 or chemin not in fichiers: return None
     m = lire(chemin); t = m.get("textures") or {}
@@ -80,12 +77,10 @@ for f in dans("assets/minecraft/items/"):
         o["w"] = (EN.get("block.minecraft." + nu) or EN.get("item.minecraft." + nu) or nu).replace(" ", "_")
         b = texture_bloc(m) if m else None
         if b and b != "block/" + id_: o["b"] = b
-    # Nom anglais pour la recherche (« e »), omis quand le nom du wiki le donne déjà.
     en = EN.get("item.minecraft." + id_) or EN.get("block.minecraft." + id_)
     if en and en.replace(" ", "_") != o.get("w"): o["e"] = en
     O[id_] = o
 
-# ---------- étiquettes d'objets (#minecraft:planks…), déroulées
 ETIQ_BRUTES = {f[len("data/minecraft/tags/item/"):-5]: lire(f)["values"] for f in dans("data/minecraft/tags/item/")}
 def derouler(nom, vu=()):
     r = []
@@ -97,7 +92,6 @@ def derouler(nom, vu=()):
     return r
 ETIQ = {}
 def ingredient(x):
-    # Un ingrédient : « id », « #étiquette » ou liste d'ids ; rendu en liste d'ids ou « #étiquette » (gardée à part).
     if isinstance(x, dict): x = x.get("item") or ("#" + x["tag"] if "tag" in x else None)
     if isinstance(x, list):
         l = [court(i) for i in x if court(i) in O]
@@ -109,7 +103,6 @@ def ingredient(x):
         return "#" + e
     return court(x)
 
-# ---------- recettes, par objet obtenu
 R = {}
 SORTES = {"minecraft:smelting": "four", "minecraft:blasting": "haut", "minecraft:smoking": "fumoir", "minecraft:campfire_cooking": "camp", "minecraft:stonecutting": "taille"}
 for f in dans("data/minecraft/recipe/"):
@@ -133,8 +126,6 @@ for f in dans("data/minecraft/recipe/"):
         e = {"s": "forge", "l": [ingredient(r["template"]), ingredient(r["base"]), ingredient(r["addition"])]}
     if not e: continue
     if n > 1: e["n"] = n
-    # Les recettes qui reteignent un objet déjà fait passent après la vraie recette ; défaire ou refaire un
-    # bloc, après la vraie façon ; le minerai cuit (Toucher de soie), après le minerai brut.
     ings = [json.dumps(x) for x in (e.get("l") or sum(e.get("g") or [], []) or [e.get("i")]) if x]
     neuf = (len(ings) == 1 and n == 9) or (len(ings) == 9 and len(set(ings)) == 1)
     e["_ordre"] = (1 if f.rsplit("/", 1)[1].startswith("dye_") or "_dye" in (r.get("group") or "") else 0, neuf,
@@ -143,7 +134,6 @@ for f in dans("data/minecraft/recipe/"):
     R.setdefault(cible, []).append(e)
 for l in R.values():
     l.sort(key=lambda e: e.pop("_ordre"))
-    # Même recette au four et au haut-fourneau (ou au fumoir, au feu de camp) : une seule fiche, plusieurs postes.
     vus = {}
     for e in list(l):
         if e["s"] in ("four", "haut", "fumoir", "camp"):
@@ -151,7 +141,6 @@ for l in R.values():
             if cle in vus: vus[cle].setdefault("aussi", []).append(e["s"]); l.remove(e)
             else: vus[cle] = e
 
-# ---------- comment l'obtenir : tables de butin
 STRUCTURES = {
     "abandoned_mineshaft": "Puits de mine abandonné", "ancient_city": "Cité antique", "ancient_city_ice_box": "Cité antique (glacière)",
     "bastion_bridge": "Vestige de bastion (pont)", "bastion_hoglin_stable": "Vestige de bastion (écurie à hoglins)",
@@ -177,7 +166,7 @@ GAMEPLAY = {
     "spawners/trial_chamber": "Générateur d'épreuves", "spawners/ominous": "Générateur d'épreuves sinistre", "till/rooted_dirt": "Houe sur de la terre racineuse", "equipment": None, "dispensers": None, "pots": None,
 }
 def conditions(x):
-    # Conditions d'une entrée ou d'un pool, à plat ; un nom (« tool/can_shear ») renvoie à data/minecraft/predicate.
+    # Une condition donnée par son nom (« tool/can_shear ») renvoie à data/minecraft/predicate.
     c = x.get("condition")
     if c is None: return []
     if isinstance(c, str): c = lire("data/minecraft/predicate/" + court(c) + ".json")
@@ -190,7 +179,6 @@ def chance_de(conds):
         if court(c["type"]) == "random_chance" and isinstance(c.get("chance"), (int, float)): p *= c["chance"]
     return p
 def exige(conds):
-    # Outil demandé, sans ce qu'une condition inversée exclut.
     t = json.dumps([c for c in conds if court(c["type"]) != "inverted"])
     return ({"soie"} if "silk_touch" in t else set()) | ({"cisailles"} if '"minecraft:shears"' in t or '"#minecraft:shears"' in t else set())
 def tirages(t):
@@ -199,7 +187,6 @@ def tirages(t):
     return 1.0
 
 def objets_de(entree, notes, chance, pool_poids, r, profondeur=0):
-    # Parcourt une entrée de table : ajoute à r[id] la meilleure chance trouvée et ses notes (toucher de soie, cisailles).
     ty = court(entree.get("type", ""))
     conds = conditions(entree)
     n = set(notes) | exige(conds)
@@ -232,7 +219,6 @@ def objets_de(entree, notes, chance, pool_poids, r, profondeur=0):
         objets_de(c, n, p, 0, r, profondeur)
 
 def table(t, r, notes=frozenset(), profondeur=0):
-    # Chance d'avoir au moins une fois chaque objet. Présent plusieurs fois dans un pool, ses poids s'additionnent.
     for pool in t.get("pools", []):
         conds = conditions(pool)
         n = set(notes) | exige(conds)
@@ -296,7 +282,7 @@ for f in dans("data/minecraft/loot_table/"):
         if notes and src[0] != "coffre": src.append(notes)
         ajouter(i, src)
 
-# Ce que les tables de butin ne disent pas (codé dans le jeu).
+# Codé dans le jeu : les tables de butin ne le disent pas.
 MAIN = {
     "elytra": "Cadre d'objet du navire, dans une cité de l'End", "dragon_egg": "Sur le portail de l'End, après le dragon",
     "dragon_head": "Proue du navire, dans une cité de l'End", "dragon_breath": "Fiole dans le souffle du dragon",
@@ -314,7 +300,6 @@ for i, t in MAIN.items():
         S[i] = [s for s in S.get(i, []) if s[0] != "bloc"]
         S[i].insert(0, ["autre", t])
 
-# Coffres : une ligne par structure, la meilleure chance.
 for i, l in S.items():
     meilleurs = {}
     for s in l:
@@ -322,8 +307,7 @@ for i, l in S.items():
     autres = [s for s in l if s[0] != "coffre"]
     S[i] = autres + [["coffre", k, c] for k, c in sorted(meilleurs.items(), key=lambda x: -x[1])]
 
-# ---------- villageois et marchand ambulant
-# Le jeu calcule lui-même le prix d'un livre enchanté (niveau de l'enchantement, doublé pour un trésor) : 5 à 64 émeraudes.
+# Le jeu calcule lui-même le prix d'un livre enchanté (niveau, doublé pour un trésor) : 5 à 64 émeraudes.
 PRIX_LIVRE = (5, 64)
 TROC_CONNU = {"gives", "wants", "additional_wants", "given_item_modifier", "merchant_predicate", "double_trade_price_enchantments", "max_uses", "reputation_discount", "xp"}
 def inconnu(f, quoi): sys.exit("troc inconnu dans " + f + " : " + quoi + ". Apprendre à le lire ici avant de refaire le relevé, sinon son prix serait faux.")
@@ -351,14 +335,12 @@ for f in dans("data/minecraft/villager_trade/"):
         else: inconnu(f, m["type"])
     ajouter(i, ["troc", qui, niveau, prix] + ([demande(f, t["additional_wants"])] if "additional_wants" in t else []))
 
-# ---------- noms des monstres, des métiers, des blocs cassés (pour la page)
 NOMS = {}
 for l in S.values():
     for s in l:
         if s[0] == "monstre": NOMS["m:" + s[1]] = FR.get("entity.minecraft." + s[1], s[1])
         if s[0] == "troc": NOMS["t:" + s[1]] = FR.get("entity.minecraft.villager." + s[1]) or FR.get("entity.minecraft." + s[1]) or {"smith": "Forgeron"}.get(s[1], s[1])
 
-# Ne garder que les objets qu'on peut avoir en survie (recette ou source), triés par nom.
 garder = {i for i in O if i in R or i in S}
 for l in R.values():
     for e in l:

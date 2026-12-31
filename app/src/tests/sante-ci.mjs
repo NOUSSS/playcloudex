@@ -1,6 +1,5 @@
-// La CI de main va-t-elle bien ? Lancé sur chaque PR (.github/workflows/sante.yml), car personne ne regarde main.
-// Deux défauts : un workflow qui échoue deux fois de suite, ou redevenu lent. Le plus rapide des cinq derniers passages
-// compte : une machine lente ne suffit pas à échouer, et un seul passage rapide après la réparation suffit à réussir.
+// Le plus rapide des cinq derniers passages compte : une machine lente ne suffit pas à échouer, et un seul passage rapide
+// après la réparation suffit à réussir.
 // Usage : GITHUB_TOKEN=<jeton> node sante-ci.mjs <propriétaire/dépôt> [date ISO : la CI telle qu'elle était alors]
 const [depot, date] = process.argv.slice(2);
 // Durée permise au plus long de ses jobs, en secondes ; l'attente d'une machine n'y est pas. Les bancs que les

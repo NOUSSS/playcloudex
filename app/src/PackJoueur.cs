@@ -1,10 +1,6 @@
-﻿// Les mods d'un serveur Fabric ou NeoForge chez un joueur : une version de Minecraft à part, « cloudex-<serveur> », avec son
-// propre dossier de jeu. Le Minecraft normal et ses mods ne sont pas touchés.
-//
-// La version est écrite sans « inheritsFrom », dossier du jeu en dur : TLauncher n'a pas de dossier par
-// version. Le lanceur officiel ne la montre que si elle est aussi dans launcher_profiles*.json.
-//
-// La liste vient du cloud (/public/pack) ; un jar n'est posé que si Modrinth reconnaît son empreinte dans le projet annoncé.
+﻿// Sans « inheritsFrom » : TLauncher n'a pas de dossier par version. Le lanceur officiel ne montre la version que si elle
+// est aussi dans launcher_profiles*.json.
+// Un jar n'est posé que si Modrinth reconnaît son empreinte dans le projet annoncé.
 
 using System;
 using System.Collections.Generic;
@@ -21,7 +17,7 @@ namespace Cloudex
     {
         public string Id, Nom, Logiciel, Minecraft, Chargeur;
         public List<ModServeur> Mods = new List<ModServeur>();
-        public Modpack Modpack;           // en plus : le modpack du serveur, lu ici dans son .mrpack
+        public Modpack Modpack;
 
         const string Versions = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
         const string FichierEtat = "cloudex-pack.json";
@@ -50,7 +46,7 @@ namespace Cloudex
                 Id = id, Nom = Json.Texte(d, "nom") ?? id, Logiciel = Json.Texte(d, "logiciel"), Minecraft = Json.Texte(d, "minecraft"), Chargeur = Json.Texte(d, "chargeur")
             };
             if (p.Logiciel != "fabric" && p.Logiciel != "neoforge") throw new Exception("ce serveur demande une version plus récente de Cloudex");
-            // Ces deux-là vont dans des adresses et des noms de fichiers.
+            // Vont dans des adresses et des noms de fichiers.
             if (!Paper.VersionFinale.IsMatch(p.Minecraft ?? "") || !Regex.IsMatch(p.Chargeur ?? "", @"^[0-9A-Za-z.+-]{1,40}$")) throw new Exception("la liste des mods est illisible");
             p.Modpack = Modpack.Depuis(Json.Dico(d, "modpack"));
             if (p.Modpack != null && !Modrinth.EmpreinteSure(p.Modpack.Sha512)) throw new Exception("la liste des mods est illisible");
@@ -67,9 +63,7 @@ namespace Cloudex
             return p;
         }
 
-        // sans : projets que ce joueur ne veut pas, parmi ceux qui n'agissent que chez lui (« envie ») ; null : la liste a
-        // changé sans lui, ses choix restent et un mod facultatif jamais vu attend qu'il le demande. cle : version de la liste.
-        // Renvoie les mods laissés, que Modrinth ne reconnaît pas.
+        // sans : projets « envie » refusés ; null : la liste a changé sans le joueur, ses choix restent.
         public List<string> Installer(string jeu, ICollection<string> sans, string cle, Action<string, long, long> suivre, CancellationToken annulation)
         {
             if (!Directory.Exists(jeu)) throw new Exception("Minecraft n'a jamais été lancé sur ce PC. Lance-le une fois, puis réessaie");
@@ -85,13 +79,12 @@ namespace Cloudex
             string temp = Path.Combine(Chemins.Cache, "modpack-joueur-" + Id);
             try
             {
-                // Tout est téléchargé avant de toucher à quoi que ce soit.
                 var jars = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 Dictionary<string, string> notes = Json.Dico(avant, "fichiers") == null ? new Dictionary<string, string>() : Json.Dico(avant, "fichiers").ToDictionary(f => f.Key, f => f.Value as string),
                     reglages = new Dictionary<string, string>();
                 string options = null;
                 if (Modpack != null) reglages = LireModpack(temp, voulus, jars, ref notes, out options, suivre, annulation);
-                else if (notes.Count > 0) reglages = Modpacks.Changements(notes, new Dictionary<string, string>(), out notes);   // le serveur n'a plus de modpack
+                else if (notes.Count > 0) reglages = Modpacks.Changements(notes, new Dictionary<string, string>(), out notes);
                 long total = voulus.Sum(m => m.Taille), fait = 0;
                 foreach (var m in voulus)
                 {
@@ -119,8 +112,6 @@ namespace Cloudex
             return laisses.Select(m => m.Titre + " (" + m.Fichier + ")").ToList();
         }
 
-        // Les mods dont l'empreinte n'est pas celle d'une version publiée de leur projet, d'un seul appel à Modrinth. Un jar
-        // déjà posé n'est pas redemandé. Modpack inconnu ou Modrinth muet : erreur, avant d'avoir rien changé.
         List<ModServeur> NonReconnus(string mods, List<ModServeur> voulus, string modpackPose)
         {
             var neufs = voulus.Where(m => { string f = Path.Combine(mods, m.Fichier); return !File.Exists(f) || Modrinth.Sha512(f) != m.Sha512; }).ToList();
@@ -132,10 +123,8 @@ namespace Cloudex
             return neufs.Where(m => !reconnu(m.Projet, m.Sha512)).ToList();
         }
 
-        // Où les modpacks rangent les options du jeu proposées à la première ouverture.
         static readonly string[] OptionsDuPack = { "options.txt", "config/yosbr/options.txt", "config/defaultoptions/options.txt", "configureddefaults/options.txt" };
 
-        // Les mods du modpack vont dans « voulus » et « jars » ; renvoie les autres fichiers à poser ou à retirer (null).
         Dictionary<string, string> LireModpack(string temp, List<ModServeur> voulus, Dictionary<string, string> jars, ref Dictionary<string, string> notes, out string options,
             Action<string, long, long> suivre, CancellationToken annulation)
         {
@@ -159,7 +148,7 @@ namespace Cloudex
                 }
                 var fichiers = Modpacks.Extraire(contenu, false, temp, suivre, annulation);
                 options = OptionsDuPack.Where(fichiers.ContainsKey).Select(o => fichiers[o]).FirstOrDefault();
-                // Ses options et sa liste de serveurs sont au joueur ; notre état n'est à personne d'autre.
+                // Au joueur : ses options et sa liste de serveurs. Le pack ne doit pas non plus fournir notre état.
                 foreach (string f in new[] { "options.txt", "servers.dat", FichierEtat }) fichiers.Remove(f);
                 // Un monde solo du pack serait écrasé, partie du joueur comprise, à la version suivante.
                 foreach (string f in fichiers.Keys.Where(k => k.StartsWith("saves/", StringComparison.OrdinalIgnoreCase)).ToList()) fichiers.Remove(f);
@@ -187,7 +176,6 @@ namespace Cloudex
                 else if (chemin.Length < 248 && File.Exists(chemin)) File.Delete(chemin);
             }
             if (longs > 0) Program.JournalFichier("[Appli] Modpack de " + Nom + " : " + longs + " fichiers laissés, leur chemin est trop long pour Windows.");
-            // Nos jars d'avant partent, ceux que le joueur a ajoutés restent.
             foreach (var f in Json.Textes(avant, "jars").Where(f => Modrinth.NomSur(f) && !jars.ContainsKey(f))) File.Delete(Path.Combine(mods, f));
             foreach (var j in jars)
             {
@@ -202,13 +190,12 @@ namespace Cloudex
             {
                 string f = Json_(jeu, Id);
                 Directory.CreateDirectory(Path.GetDirectoryName(f));
-                // Le jar du jeu d'une autre version : le lanceur le reprend.
+                // Jar du jeu d'une autre version : le lanceur le reprend.
                 File.Delete(Path.ChangeExtension(f, ".jar"));
                 File.WriteAllText(f, Json.Serialiseur.Serialize(version), new UTF8Encoding(false));
             }
         }
 
-        // Les options du modpack (packs de textures, réglages de ses mods), avec la langue, les touches de base, la souris et le son du joueur.
         static readonly Regex AuJoueur = new Regex(@"^(lang|mouseSensitivity|invertYMouse|mainHand|guiScale|fov|soundCategory_\w+|key_key\.(forward|left|back|right|jump|sneak|sprint|inventory|drop|chat|swapOffhand|hotbar\.\d)):");
         static void OptionsDuJoueur(string siennes, string pack, string vers)
         {
@@ -223,14 +210,12 @@ namespace Cloudex
             File.WriteAllLines(vers, l, new UTF8Encoding(false));
         }
 
-        // Première fois : ses touches, ses réglages et sa liste de serveurs, comme dans son Minecraft normal.
         static void Reprendre(string jeu, string dossier)
         {
             foreach (var f in new[] { "options.txt", "servers.dat" })
                 if (File.Exists(Path.Combine(jeu, f)) && !File.Exists(Path.Combine(dossier, f))) File.Copy(Path.Combine(jeu, f), Path.Combine(dossier, f));
         }
 
-        // La version complète : celle de Mojang, et par-dessus ce que le chargeur de mods ajoute.
         Dictionary<string, object> Fabriquer(string jeu, string dossier, Action<string, long, long> suivre, CancellationToken annulation)
         {
             suivre("Minecraft " + Minecraft + " avec " + Logiciels.Noms[Logiciel], 0, 0);
@@ -249,7 +234,7 @@ namespace Cloudex
             v["id"] = id;
             v["type"] = "release";
             v["mainClass"] = Json.Texte(plus, "mainClass");
-            // La même bibliothèque des deux côtés : celle du chargeur, Fabric refuse d'en voir deux.
+            // Fabric refuse de voir deux fois la même bibliothèque : garder celle du chargeur.
             var ajoutees = Json.Dicos(plus, "libraries");
             var noms = new HashSet<string>(ajoutees.Select(SansVersion));
             v["libraries"] = ajoutees.Concat(Json.Dicos(base_, "libraries").Where(l => !noms.Contains(SansVersion(l)))).ToArray();
@@ -267,15 +252,14 @@ namespace Cloudex
 
         static object ValeurDe(Dictionary<string, object> d, string cle) { object v; return d.TryGetValue(cle, out v) ? v : null; }
 
-        // « org.ow2.asm:asm:9.10 » et « org.ow2.asm:asm:9.6 » : la même. « …:natives-windows » reste à part.
+        // « org.ow2.asm:asm:9.10 » et « …:9.6 » : la même. « …:natives-windows » reste à part.
         static string SansVersion(Dictionary<string, object> l)
         {
             var c = (Json.Texte(l, "name") ?? "").Split(':');
             return c.Length < 3 ? string.Join(":", c) : c[0] + ":" + c[1] + ":" + string.Join(":", c.Skip(3)) + (l.ContainsKey("rules") ? Json.Serialiseur.Serialize(l["rules"]) : "");
         }
 
-        // L'installateur de NeoForge prépare ses bibliothèques. Il travaille dans un dossier à lui : dans .minecraft, il
-        // ajouterait son propre profil au lanceur.
+        // Dans .minecraft, l'installateur de NeoForge ajouterait son propre profil au lanceur.
         Dictionary<string, object> InstallerNeo(string jeu, CancellationToken annulation)
         {
             if (!File.Exists(Chemins.Java)) throw new Exception("Cloudex finit de s'installer. Réessaie dans un instant");
@@ -303,8 +287,7 @@ namespace Cloudex
             finally { try { Directory.Delete(t, true); } catch { } }
         }
 
-        // Les listes de profils du lanceur officiel (site de Minecraft, Microsoft Store). Il réécrit la sienne en se
-        // fermant : un profil disparu est remis au passage suivant (Inscrit).
+        // Le lanceur officiel réécrit sa liste en se fermant : un profil disparu est remis ensuite (Inscrit).
         static IEnumerable<string> Profils(string jeu)
         {
             return new[] { "launcher_profiles.json", "launcher_profiles_microsoft_store.json" }.Select(f => Path.Combine(jeu, f)).Where(File.Exists);
@@ -313,7 +296,7 @@ namespace Cloudex
         public static bool Inscrit(string jeu, string id)
         {
             try { return Profils(jeu).All(f => { var p = Json.Dico(Json.Lire(f), "profiles"); return p != null && p.ContainsKey(Version(id)); }); }
-            catch { return true; }   // illisible : le lanceur est en train d'écrire
+            catch { return true; }   // le lanceur est en train d'écrire
         }
 
         // Les 2 Go du lanceur ne suffisent pas à un modpack. Un choix du joueur reste.
@@ -342,7 +325,6 @@ namespace Cloudex
 
         static string Maintenant() { return DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fff") + "Z"; }
 
-        // Le lanceur que ce joueur utilise, d'après les comptes écrits en dernier.
         public static string Lanceur(string jeu)
         {
             Func<string, DateTime> quand = f => File.Exists(Path.Combine(jeu, f)) ? File.GetLastWriteTimeUtc(Path.Combine(jeu, f)) : DateTime.MinValue;
@@ -355,11 +337,11 @@ namespace Cloudex
     partial class FenetrePrincipale
     {
         bool packEnCours;
-        string packTexte;                 // étape, montrée par le site
-        string packErreurDe;              // mise à jour ratée de cette liste : réessayée plus tard, pas à chaque sondage
+        string packTexte;
+        string packErreurDe;
         DateTime packReessai;
 
-        Dictionary<string, object> packs;   // ceux installés sur ce PC : serveur -> { cle, sans } ; relus à chaque sondage
+        Dictionary<string, object> packs;
 
         Dictionary<string, object> LirePacks()
         {
@@ -374,14 +356,12 @@ namespace Cloudex
             return r;
         }
 
-        // Ce que le site montre au joueur de ce PC.
         Dictionary<string, object> EtatPacks()
         {
             if (packs == null) try { packs = LirePacks(); } catch { packs = new Dictionary<string, object>(); }
             return new Dictionary<string, object> { { "packs", packs }, { "enCours", packEnCours }, { "etape", packTexte }, { "lanceur", apercu ? null : PackJoueur.Lanceur(PackJoueur.Jeu) } };
         }
 
-        // Le pack du serveur affiché, d'après le cloud : null s'il n'en a pas.
         Dictionary<string, object> PackDuCloud()
         {
             var m = actuel == null || EstPalworld || apercu ? null : Json.Dico(distant, "mods");
@@ -391,11 +371,9 @@ namespace Cloudex
         async Task<Dictionary<string, object>> PackInstaller(Dictionary<string, object> args)
         {
             var s = actuel;
-            // Ce PC vient peut-être de changer de serveur : son état arrive.
             for (int i = 0; i < 50 && distant == null; i++) await Task.Delay(200);
             if (PackDuCloud() == null) return Reponse("ce serveur n'a pas de mods à installer");
             if (majEnCours) return Reponse("Cloudex se met à jour sur ce PC. Réessaie dans une minute");
-            // Une mise à jour toute seule vient de partir : le choix du joueur passe juste après.
             for (int i = 0; i < 1500 && packEnCours; i++) await Task.Delay(200);
             if (actuel != s || ConfianceAFaire()) return Reponse("ce PC est passé à un autre serveur. Réessaie");
             if (packEnCours || PackDuCloud() == null) return Reponse("l'installation est déjà en cours");
@@ -440,7 +418,6 @@ namespace Cloudex
             finally { packEnCours = false; packTexte = null; packs = null; EnvoyerEtat(); }
         }
 
-        // Le serveur a changé de mods : ceux de ce PC suivent, s'il les avait. À chaque sondage du cloud.
         async void SuivrePack()
         {
             if (packEnCours || actuel == null) return;
@@ -450,8 +427,7 @@ namespace Cloudex
                 var m = PackDuCloud();
                 var e = Json.Dico(packs, actuel.Id);
                 if (m == null || e == null) return;
-                // Le même identifiant dans un autre cloud est un autre serveur : ses mods attendent « Installer ».
-                // Posés par une appli d'avant, sans cloud noté : la confiance décide.
+                // Le même identifiant dans un autre cloud est un autre serveur. Sans cloud noté (appli d'avant) : la confiance décide.
                 string chez = Json.Texte(PackJoueur.Etat(PackJoueur.Jeu, actuel.Id), "cloud");
                 if (chez == null ? ConfianceAFaire() : !Connexion.MemeCloud(chez)) return;
                 string cle = actuel.Id + Json.Texte(m, "cle");

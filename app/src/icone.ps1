@@ -1,7 +1,4 @@
-﻿# Dessine icone.ico, même dessin que le symbole #cloudex de app/ui/index.html :
-#   - 40 à 256 px : le dessin complet, penché de 12° ;
-#   - 20 à 32 px : droit, lentille et nuage plus gros, sans cerne ni reflet ;
-#   - 16 px : case par case, sans nuage (en trois cases, il devient un pied).
+﻿# Dessine icone.ico, même dessin que le symbole #cloudex de app/ui/index.html.
 Add-Type -AssemblyName System.Drawing
 $ici = Split-Path -Parent $MyInvocation.MyCommand.Path
 
@@ -17,7 +14,6 @@ function Disque([float]$cx, [float]$cy, [float]$r) {
     $c = New-Object Drawing.Drawing2D.GraphicsPath
     $c.AddEllipse($cx - $r, $cy - $r, 2 * $r, 2 * $r); $c
 }
-# Le porte-clés : pointe en haut, coins du bas arrondis (rayon 2,25).
 function PorteCle([float]$dx, [float]$dy) {
     $c = New-Object Drawing.Drawing2D.GraphicsPath
     $c.AddLine(7 + $dx, .75 + $dy, 13.25 + $dx, 5 + $dy)
@@ -28,7 +24,6 @@ function PorteCle([float]$dx, [float]$dy) {
     $c.AddLine(.75 + $dx, 19 + $dy, .75 + $dx, 5 + $dy)
     $c.CloseFigure(); $c
 }
-# Le nuage : trois bosses posées sur une barre aux bouts ronds.
 function Nuage($bosses, [float]$x, [float]$y, [float]$l, [float]$h) {
     $c = New-Object Drawing.Drawing2D.GraphicsPath
     $c.FillMode = 'Winding'
@@ -41,7 +36,6 @@ function Nuage($bosses, [float]$x, [float]$y, [float]$l, [float]$h) {
 function Angle([float]$cx, [float]$cy, [float]$x, [float]$y) { [Math]::Atan2($y - $cy, $x - $cx) * 180 / [Math]::PI }
 
 function Complet($g, [int]$taille) {
-    # translate(128 128) rotate(-12) translate(-65.8 -103.4) scale(9.4), dans un carré de 256
     $g.ScaleTransform($taille / 256, $taille / 256)
     $g.TranslateTransform(128, 128); $g.RotateTransform(-12)
     $g.TranslateTransform(-65.8, -103.4); $g.ScaleTransform(9.4, 9.4)
@@ -50,7 +44,6 @@ function Complet($g, [int]$taille) {
     Remplir $g $encre (Disque 7 6.7 3.45)
     Remplir $g $blanc (Disque 7 6.7 2.9)
     Remplir $g $bleu (Disque 7 6.7 2.25)
-    # Ombre de la lentille : le disque bleu moins un disque de 2,6 décalé vers le haut à gauche
     $c = New-Object Drawing.Drawing2D.GraphicsPath
     $a = Angle 7 6.7 9.1 5.9; $b = Angle 7 6.7 5.4 8.3
     $c.AddArc(4.75, 4.45, 4.5, 4.5, $a, $b - $a)
@@ -63,7 +56,6 @@ function Complet($g, [int]$taille) {
 }
 
 function Petit($g, [int]$taille) {
-    # translate(6.6 1.4) scale(1.32), dans un carré de 32
     $g.ScaleTransform($taille / 32, $taille / 32)
     $g.TranslateTransform(6.6, 1.4); $g.ScaleTransform(1.32, 1.32)
     Remplir $g $epaisseur (PorteCle .45 .55)
@@ -73,7 +65,6 @@ function Petit($g, [int]$taille) {
     Remplir $g $blanc (Nuage @(@(5.1, 16, 1.9), @(7.3, 14.8, 2.4), @(9.4, 16.1, 1.7)) 3.2 16 8 2.1)
 }
 
-# 16 px, une lettre par case : O orange, D épaisseur, W blanc, B bleu, N bleu foncé, H reflet.
 $grille = @(
     '................',
     '.......OD.......',
@@ -104,8 +95,7 @@ function Cases($g) {
     }
 }
 
-# Image d'icône classique (DIB 32 bits, ligne du bas en premier, puis le masque 1 bit) : la
-# classe Icon du .NET Framework, qui donne son icône à la fenêtre, lit mal les images PNG.
+# DIB et pas PNG : la classe Icon du .NET Framework, qui donne son icône à la fenêtre, lit mal les images PNG.
 function Dib($bmp) {
     $t = $bmp.Width
     $zone = $bmp.LockBits((New-Object Drawing.Rectangle 0, 0, $t, $t), 'ReadOnly', ([Drawing.Imaging.PixelFormat]::Format32bppArgb))
@@ -132,7 +122,6 @@ function Dib($bmp) {
     $w.Flush(); ,$f.ToArray()   # la virgule : rendu en un seul tableau, pas octet par octet
 }
 
-# 20 et 40 px : tailles de Windows à 125 %.
 $images = foreach ($taille in 16, 20, 24, 32, 40, 48, 64, 128, 256) {
     $bmp = New-Object Drawing.Bitmap $taille, $taille, ([Drawing.Imaging.PixelFormat]::Format32bppArgb)
     $g = [Drawing.Graphics]::FromImage($bmp)
@@ -153,7 +142,7 @@ $images = foreach ($taille in 16, 20, 24, 32, 40, 48, 64, 128, 256) {
     [pscustomobject]@{ Taille = $taille; Octets = $octets }
 }
 
-# Fichier .ico (le 256 px en PNG, format accepté depuis Windows Vista)
+# 256 px en PNG : accepté depuis Windows Vista.
 $sortie = New-Object IO.MemoryStream
 $w = New-Object IO.BinaryWriter $sortie
 $w.Write([uint16]0); $w.Write([uint16]1); $w.Write([uint16]$images.Count)

@@ -25,33 +25,28 @@ import org.bukkit.Material;
 import org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 
-// Les corps qui restent par terre : des copies des joueurs, qui n'existent que chez les autres. En 1.8, on
-// n'est couché que dans un lit : chaque corps a le sien, tout en bas du monde. Un vrai bloc, sinon le jeu
-// plante en dessinant le dormeur.
+// En 1.8, on n'est couché que dans un lit : un par corps, tout en bas du monde. Un vrai bloc, sinon le jeu plante.
 final class Corps {
     private static final class Mort { int id; Location ou; BlockPosition lit; boolean pose; List<Packet<?>> paquets = new ArrayList<>(); final Set<UUID> vus = new HashSet<>(); }
 
-    private static final int ATTENTE = 40;                // tics avant de montrer les corps à qui arrive
-    private final Map<UUID, Integer> depuis = new HashMap<>();   // ceux qui regardent, et depuis combien de tics
+    private static final int ATTENTE = 40;
+    private final Map<UUID, Integer> depuis = new HashMap<>();
 
     final List<Mort> morts = new ArrayList<>();
 
     void poser(Player j, List<Player> temoins) {
         EntityPlayer e = ((CraftPlayer) j).getHandle();
         Location l = j.getLocation();
-        // Au sol, même tué en plein saut.
         double y = Math.min(l.getY(), 256);
         while (y > 1 && !Cachette.plein(l.getWorld().getBlockAt(l.getBlockX(), (int) Math.ceil(y) - 1, l.getBlockZ()).getTypeId())) y = Math.ceil(y) - 1;
         Mort m = new Mort();
         m.id = Cadavre.numero++; m.ou = new Location(l.getWorld(), l.getBlockX(), 1, l.getBlockZ()); m.lit = new BlockPosition(l.getBlockX(), 1, l.getBlockZ());
-        // Mort au même endroit qu'un autre : le même lit.
         m.pose = m.ou.getBlock().getType() != Material.BED_BLOCK;
         if (m.pose) m.ou.getBlock().setTypeIdAndData(Material.BED_BLOCK.getId(), (byte) Math.floorMod(Math.round(l.getYaw() / 90), 4), false);
         morts.add(m);
         try {
             var p = new PacketPlayOutNamedEntitySpawn(e);
             Cadavre.champ(p, "a").setInt(p, m.id);
-            // Seulement l'apparence : ni la course, ni l'invisibilité du spectateur qu'il devient.
             DataWatcher w = new DataWatcher(null);
             w.a(0, (byte) 0); w.a(6, 20f); w.a(10, e.getDataWatcher().getByte(10));
             Cadavre.champ(p, "i").set(p, w);
@@ -64,8 +59,7 @@ final class Corps {
         montrer(temoins);
     }
 
-    // Ceux qui arrivent après (spectateurs) les voient aussi, une fois le lit reçu : sans lui, le corps reste debout.
-    // Ce qui part vers eux n'est mis en file qu'après leur premier mouvement, d'où l'attente.
+    // Sans le lit déjà reçu, le corps reste debout ; et rien n'est mis en file avant le premier mouvement du joueur.
     void tic(List<Player> presents) {
         depuis.keySet().removeIf(u -> {
             if (presents.stream().anyMatch(t -> t.getUniqueId().equals(u))) return false;

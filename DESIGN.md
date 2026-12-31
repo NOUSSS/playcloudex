@@ -6,9 +6,17 @@ description: "Le tableau à clés : chaque serveur a son porte-clés, et l'écra
 # Identité visuelle de Cloudex
 
 Vaut pour le site (`site/`, l'écran que montre la fenêtre) et pour l'interface locale (`app/ui/index.html`, le
-secours). Ce qui est propre au site est dans `site/DESIGN.md`. Les valeurs sont dans le code
+secours). Les valeurs sont dans le code
 (`site/commun.html` pour tout le site, `:root` de l'interface locale) ; ici, quand s'en servir. `--texte-2` et
 `--texte-3` sont plus clairs sur le site exprès.
+
+## Changer un écran
+
+- Mise en page qui change à l'œil : montrer des variantes (prototypes cliquables et captures, PC et téléphone) avant de
+  mettre en ligne.
+- Un écran, un texte ou un ordre du PC change : `node app/src/tests/parcours.mjs . --avant origin/main`, puis regarder
+  ses images, l'écran changé et la planche autour : ce qui devait changer avec, ce qui n'est pas clair. Le corriger ou
+  le dire dans la PR.
 
 ## Le tableau à clés
 
@@ -47,6 +55,7 @@ dense, à la manière d'une appli Windows soignée.
 
 ## Composants
 
+- Icônes en SVG et composants maison (`verif-interface.mjs`). Peu de texte, pas de doublons ; graisse normale hors du ruban.
 - Une seule action principale par écran, en couleur de clé ; les autres boutons en contour.
 - Survol : un seul effet (le fond, ou le soulignement d'un lien), et seulement sur ce qui se clique.
 - Sélection : par le fond ou par le contour, jamais les deux. Onglet actif : ni soulignement ni barre colorée.
@@ -54,6 +63,8 @@ dense, à la manière d'une appli Windows soignée.
 
 ## Le jeu
 
+- Un maximum d'images à la place du texte : tout objet, jeu ou service nommé a son image du jeu ou son logo officiel,
+  jamais une icône générique.
 - Un jeu se montre par son image, ses objets, ses lieux et ses personnages, dans ses propres vues, jamais en
   repeignant l'écran : ses couleurs, biseaux et ombres dures n'en sortent pas.
 - L'inventaire, les infobulles et la ligne du serveur de Minecraft sont dessinés comme en jeu, relevés sur le vrai

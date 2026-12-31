@@ -10,7 +10,7 @@ $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $ici = Split-Path -Parent $MyInvocation.MyCommand.Path
-# En entier : .NET (les zips) part du dossier du processus, que « cd » ne change pas.
+# .NET part du dossier du processus, que « cd » ne change pas.
 $Sortie = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Sortie)
 $racine = (Resolve-Path (Join-Path $ici '..\..')).Path
 
@@ -42,7 +42,7 @@ Prendre $java $javaSha "$tmp/java.zip"
 [IO.Compression.ZipFile]::ExtractToDirectory("$tmp/java.zip", "$tmp/java")
 Move-Item (Get-ChildItem "$tmp/java" -Directory | Select-Object -First 1).FullName (Join-Path $dossier 'app\java')
 
-# Chemins comme dans MajAppli.Arbre : relatifs, séparés par « / » (dans les zips aussi).
+# Chemins comme dans MajAppli.Arbre : relatifs, séparés par « / ».
 $fichiers = [ordered]@{}
 Get-ChildItem $dossier -Recurse -File | ForEach-Object {
     $relatif = $_.FullName.Substring($dossier.Length + 1) -replace '\\', '/'

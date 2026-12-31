@@ -4,19 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cloudex</title>
-<!-- Archivo large : les étiquettes Dymo. media="print" puis "all" : quand internet est lent, la feuille
-     de Google ne retient ni
-     l'affichage ni le démarrage de l'appli. -->
+<!-- media="print" puis "all" : quand internet est lent, la feuille de Google ne retient ni l'affichage ni le
+démarrage de l'appli. -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,800&display=swap">
 <style>
-  /* Le tableau à clés : chaque serveur a son porte-clés, plein quand quelqu'un héberge, en contour sinon.
-     Son nom et celui de l'hôte
-     sont sur des étiquettes Dymo. */
   :root {
     color-scheme: dark;
-    /* le mur et le tableau */
     --mur: #2b2926;
     --tableau: #242220;
     --puits: #1d1b19;
@@ -27,21 +22,16 @@
     --texte: #f4f1ea;
     --texte-2: #b0a99e;
     --texte-3: #8f887e;
-    /* étiquettes Dymo : ruban noir, lettres claires */
     --ruban: #121110;
     --lettre: #f4f1ea;
-    /* porte-clés en plastique teinté ; --cle : celui du serveur affiché, --encre : texte posé dessus */
     --cle: #f0682a;
     --encre: #141210;
-    /* états */
     --ok: #6cc28a;
     --attente: #f0b43c;
     --erreur: #ff7b6b;
     --danger: #c9372c;
     --danger-presse: #b02f25;
-    /* console : texte du serveur */
     --console: #ddd8ce;
-    /* typographie */
     --ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
     --dymo: "Archivo", "Segoe UI", sans-serif;
     --mono: "Cascadia Mono", Consolas, monospace;
@@ -49,7 +39,6 @@
     --t2: 14px;
     --t3: 18px;
     --t4: 24px;
-    /* formes et mouvement */
     --r: 4px;
     --r-fenetre: 8px;
     --ombre: 0 12px 32px rgba(0, 0, 0, .45), 0 2px 6px rgba(0, 0, 0, .3);
@@ -74,22 +63,17 @@
   h2 { font-size: var(--t2); line-height: 20px; font-weight: 600; }
   b { font-weight: 600; }
 
-  /* ---------- étiquettes Dymo (nom du serveur, qui a la clé) ---------- */
   .dymo { display: inline-block; max-width: 100%; padding: 4px 12px; overflow: hidden; background: var(--ruban); color: var(--lettre);
     font: 800 var(--t4)/28px var(--dymo); font-stretch: 125%; white-space: nowrap; text-overflow: ellipsis;
     box-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
   .dymo.petit { padding: 2px 8px; font-size: var(--t1); line-height: 16px; }
-  /* Une étiquette qui change sort de la pince : imprimée de gauche à droite. */
   .dymo.imprime { animation: imprime .32s var(--sortie) both; }
   @keyframes imprime { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 
-  /* ---------- porte-clés ---------- */
   .cle { width: 14px; height: 22px; color: var(--c, var(--cle)); fill: currentColor; stroke: currentColor; stroke-width: 0; transition: fill-opacity .2s; }
   .cle.libre, .cle.inconnue { fill-opacity: 0; stroke-width: 1.5px; stroke-linejoin: round; }
-  /* État pas encore reçu, ou cloud injoignable : ni prise ni libre, le contour en pointillé. */
   .cle.inconnue { stroke-dasharray: 2 2; opacity: .6; }
 
-  /* ---------- boutons ---------- */
   .bouton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 32px; padding: 0 16px; flex: none;
     border: 1px solid var(--bord); border-radius: var(--r); background: transparent; color: var(--texte); font-weight: 600; line-height: 30px;
     white-space: nowrap; transition: background-color .12s; }
@@ -97,7 +81,6 @@
   .bouton:active:not(:disabled) { background: var(--choisi); }
   .bouton:disabled { color: var(--texte-3); border-color: var(--filet); }
   .bouton.principal { background: var(--cle); border-color: var(--cle); color: var(--encre); }
-  /* Survol éclairci plutôt qu'assombri : le texte foncé reste lisible sur chaque couleur. */
   .bouton.principal:hover:not(:disabled) { background: color-mix(in srgb, var(--cle) 86%, #fff); border-color: color-mix(in srgb, var(--cle) 86%, #fff); }
   .bouton.principal:active:not(:disabled) { background: color-mix(in srgb, var(--cle) 92%, #000); border-color: color-mix(in srgb, var(--cle) 92%, #000); }
   .bouton.principal:disabled { background: var(--choisi); border-color: var(--choisi); color: var(--texte-2); }
@@ -108,7 +91,6 @@
   .bouton .spin { display: none; width: 14px; height: 14px; animation: tourne .8s linear infinite; }
   .bouton.occupe .spin { display: block; }
   @keyframes tourne { to { transform: rotate(360deg); } }
-  /* Bouton qui attend une réponse (code, accès, réglages…) : une roue à la place du texte, même taille. */
   .bouton.charge { position: relative; color: transparent !important; cursor: progress; }
   .bouton.charge > * { visibility: hidden; }
   .bouton.charge::after { content: ""; position: absolute; inset: 0; margin: auto; width: 14px; height: 14px; border-radius: 50%;
@@ -120,7 +102,6 @@
   .lien:hover:not(:disabled) { text-decoration-color: currentColor; }
   .lien:disabled { color: var(--texte-3); text-decoration-color: transparent; }
 
-  /* ---------- champs ---------- */
   .champ { width: 100%; height: 32px; padding: 0 12px; background: var(--puits); border: 1px solid var(--bord); border-radius: var(--r);
     color: var(--texte); user-select: text; transition: border-color .12s; }
   .champ::placeholder { color: var(--texte-3); }
@@ -135,7 +116,6 @@
   .aide.err { color: var(--erreur); }
   .aide.attention { color: var(--attente); }
 
-  /* ---------- premier lancement : code d'accès ---------- */
   .accueil { height: 100%; display: grid; place-items: center; padding: 24px; }
   .accueil-corps { width: min(400px, 100%); display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
   .accueil-corps .logo { width: 41px; height: 56px; }
@@ -144,23 +124,17 @@
   .accueil-corps form .champ { height: 40px; min-width: 0; }
   .accueil-corps .bouton { height: 40px; }
   .accueil-corps .aide { margin-top: -8px; }
-  /* Installation guidée : #accueil[data-ecran] choisit ce qui se montre, chaque élément disant dans
-     data-sur les
-     écrans où il paraît (montrerEcran). */
   .accueil { overflow-y: auto; }
   .accueil[data-ecran="choix"] .accueil-corps { width: min(680px, 100%); }
-  /* D'une étape à l'autre, logo et titre ne bougent pas : seul ce qui est dessous change. */
   .accueil:not([data-ecran="choix"]) { align-items: start; padding-top: max(24px, 14vh); }
   .accueil:not([data-ecran="choix"]) .accueil-corps { width: min(480px, 100%); }
-  /* Ce qui apparaît entre en douceur ; ce qui reste à l'écran ne rejoue rien. */
   .accueil-corps > :not(.logo, h1), .accueil-corps > #suiteDomaine > * { animation: entree .24s ease-out backwards; }
   .accueil-corps { transition: opacity .24s; }
-  .accueil.part .accueil-corps { opacity: 0; }   /* le site prend la suite, sur le même fond */
+  .accueil.part .accueil-corps { opacity: 0; }
   .accueil-corps > #btnPret { animation-delay: .16s; }
   #adressePrete { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 12px 16px; border-radius: var(--r); background: var(--tableau); }
   #adressePrete svg { flex: none; width: 20px; height: 20px; }
   #adressePrete code { flex: 1; min-width: 0; overflow-wrap: anywhere; font: var(--t2)/20px var(--mono); }
-  /* Tant qu'il n'y a pas de serveur : les couleurs du site, qui prend la suite dans cette fenêtre. */
   html:has(#accueil:not([hidden])) { --cle: #9b7cf0; --mur: #1d1b19; }
   .accueil-corps .retour { display: inline-flex; align-items: center; gap: 8px; height: 32px; margin-left: -8px; padding: 0 12px 0 8px; border: 0; border-radius: var(--r);
     background: none; color: var(--texte-2); font-weight: 600; }
@@ -178,12 +152,10 @@
   .accueil-corps .bouton.clair.charge::after { border-color: var(--encre); border-right-color: transparent; }
   .attente-navigateur { display: flex; align-items: center; gap: 12px; }
   .roue { width: 16px; height: 16px; flex: none; border: 2px solid var(--texte-2); border-right-color: transparent; border-radius: 50%; animation: tourne .7s linear infinite; }
-  /* Les étapes sont celles de la création d'un serveur (.etapes, plus bas). */
   #etapesInstall { width: 100%; }
   #etapesInstall .prog { margin: 4px 0; }
   #etapesInstall li.attend { color: var(--texte); }
   #etapesInstall li.attend .marque i { background: var(--attente); }
-  /* Ce que l'étape attend de la personne : sous l'étape même, sans cadre. */
   .encart { grid-column: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 4px 0 8px; color: var(--texte); }
   .encart .bouton { margin-top: 4px; }
   .encart p { overflow-wrap: anywhere; user-select: text; }
@@ -193,7 +165,6 @@
   .comptes button:hover { background: var(--choisi); }
   .comptes svg { width: 12px; height: 12px; }
 
-  /* ---------- rapport de plantage (Plantage.cs), au-dessus de tout l'écran ---------- */
   .rapport { position: fixed; inset: 0; z-index: 29; display: flex; justify-content: center; padding: 32px 24px; background: var(--mur); }
   .rapport-corps { width: min(680px, 100%); min-height: 0; margin: auto 0; max-height: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
   .rapport:focus { outline: none; }
@@ -206,9 +177,7 @@
   .rapport-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
   .rapport .bouton { height: 40px; }
 
-  /* ---------- cadre : rail des clés | serveur affiché ---------- */
   .cadre { height: 100%; display: grid; grid-template-columns: 72px minmax(0, 1fr); }
-  /* Le tableau à clés : une clé par serveur, son nom et son état au survol. */
   .cote { position: relative; z-index: 15; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 0; background: var(--tableau); border-right: 2px solid var(--filet); }
   .liste { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
   .srv { position: relative; width: 52px; height: 60px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r); background: none; transition: background-color .12s; }
@@ -220,15 +189,12 @@
   .srv[aria-current] .logo-jeu { box-shadow: 0 0 0 2px var(--choisi); }
   .srv:hover:not(:disabled) .logo-jeu, .srv:focus-visible .logo-jeu { box-shadow: 0 0 0 2px var(--survol); }
   .srv .point { position: absolute; top: 6px; right: 6px; width: 10px; height: 10px; border: 2px solid var(--tableau); }
-  /* Nom et état : bulle à droite de la clé, au survol ou au clavier. */
   .srv .txt { position: absolute; z-index: 25; left: 60px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 2px; padding: 6px 10px;
     background: var(--ruban); box-shadow: 0 1px 2px rgba(0, 0, 0, .5); text-align: left; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .12s; }
   .srv:hover .txt, .srv:focus-visible .txt { opacity: 1; }
   .srv .nom { font: 800 var(--t1)/16px var(--dymo); font-stretch: 125%; color: var(--lettre); }
   .srv .sous { font-size: var(--t1); line-height: 16px; font-weight: 500; color: var(--texte-2); }
   .srv .sous[data-teinte="ambre"] { color: var(--attente); }
-  /* Utilitaire : le livre enchanté au pied du rail ouvre la page <site>/utilitaire à la place du serveur.
-     */
   .livre { width: 52px; height: 52px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r); background: none; transition: background-color .12s; }
   .livre:hover, .livre:focus-visible { background: var(--survol); }
   .livre[aria-current] { background: var(--choisi); }
@@ -241,7 +207,6 @@
   .vue-utilitaire p { position: absolute; inset: 0; display: grid; place-items: center; color: var(--texte-2); }
   #cadre[data-utilitaire] > .vue-utilitaire, #cadre[data-compte] > .vue-compte { display: block; animation: fondu .15s both; }
   #cadre:is([data-utilitaire], [data-compte]) > :is(.app, .vue-site) { grid-column: 2; grid-row: 1; visibility: hidden; }
-  /* Mon compte : à la place du serveur, comme l'Utilitaire. */
   .livre .tete { width: 30px; height: 30px; }
   .vue-compte { display: none; position: relative; z-index: 1; min-width: 0; min-height: 0; grid-column: 2; grid-row: 1; overflow-y: auto; background: var(--mur); }
   .compte-tete { display: flex; align-items: center; gap: 12px; padding: 28px 40px; border-bottom: 2px solid var(--filet); }
@@ -256,7 +221,6 @@
   .mots .ico { flex: none; width: 18px; height: 18px; margin-left: 4px; color: var(--texte-2); } .mots.copie .ico { color: var(--ok); }
   .mots:has(.nuage) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); } button.mots:has(.nuage) { grid-template-columns: repeat(4, minmax(0, 1fr)) 24px; }
   .mot.nuage { grid-area: 2 / 1 / 3 / 5; } .mot.vide { color: var(--texte-3); border-style: dashed; }
-  /* Où trouver la phrase, comme sur le site (pilote.html, chemin). */
   .chemin { display: flex; align-items: center; gap: 4px; width: 100%; padding: 12px 8px; background: var(--puits); border-radius: 8px; }
   .accueil .chemin { background: var(--tableau); } #cheminAjout { margin-top: 12px; } #cheminAjout .chemin { margin-top: 8px; }
   .chemin span { flex: 1; position: relative; display: grid; justify-items: center; gap: 6px; font-size: var(--t1); line-height: 18px; text-align: center; }
@@ -284,12 +248,10 @@
   #formPhrase { display: flex; flex-direction: column; gap: 12px; }
   #formPhrase .champ { height: 48px; font-size: var(--t3); }
   @media (max-width: 1000px) { .compte-tete { padding: 24px; } .compte-corps { padding: 0 24px 24px; } }
-  /* Adresse du site (installation guidée) : dans Mon compte. */
   #siteChoix { display: flex; flex-direction: column; gap: 12px; }
   #siteChoix > :empty, #siteChoix > [hidden] { display: none; }
   #blocSite:not([hidden]) ~ #compteContenu > .compte-bloc:first-of-type { border-top: 2px solid var(--filet); }
   #siteForm { display: flex; flex-direction: column; gap: 12px; }
-  /* Mon compte > Stockage : ce que les serveurs prennent chez Cloudflare et sur ce PC. */
   .compte-tete .onglets { margin-left: 12px; }
   .livre { position: relative; }
   .livre > .point { position: absolute; top: 2px; right: 2px; width: 10px; height: 10px; border: 2px solid var(--tableau); }
@@ -328,31 +290,21 @@
   .point { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--attente); }
 
   .app { position: relative; min-width: 0; min-height: 0; overflow-y: auto; }
-  /* Palworld : comme un serveur (console, joueurs, passer la main), sans ce qui est propre à Minecraft. */
   #cadre[data-jeu="palworld"] .pas-pal, #cadre:not([data-jeu="palworld"]) .pal-seul,
   #feuille[data-jeu="palworld"] .pas-pal, #feuille:not([data-jeu="palworld"]) .pal-seul { display: none !important; }
   .outils { position: absolute; z-index: 2; top: 16px; right: 16px; display: flex; align-items: center; gap: 16px; }
   .gerer .ico { width: 16px; height: 16px; }
-  /* Tout en un : la page publique du serveur (site, ?appli) prend la place de l'écran du serveur, avec
-     l'état et les boutons que
-     l'appli lui envoie (miroirPage). L'écran de l'appli reste dessous, invisible : un clic de la page y
-     déclenche le vrai bouton. Page
-     muette : il s'affiche. */
+  /* L'écran de l'appli reste dessous, invisible : un clic de la page du site y déclenche le vrai bouton. */
   .vue-site { display: none; position: relative; min-width: 0; min-height: 0; grid-column: 2; grid-row: 1; background: var(--mur); }
-  /* Une page par serveur, gardée ouverte : seule #cadreSite (celle du serveur affiché) se voit. */
   .vue-site iframe { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border: 0; background: var(--mur); visibility: hidden; }
   .vue-site #cadreSite { visibility: visible; }
   #cadre[data-integre] > .vue-site { display: block; animation: fondu .15s both; }
-  /* Changement vers un serveur dont la page n'est pas chargée : l'ancienne reste, pâlie, au lieu de
-     clignoter. */
   #cadre[data-integre="attente"] > .vue-site iframe { pointer-events: none; }
   #cadre[data-integre="attente"] > .vue-site #cadreSite { opacity: .5; transition: opacity .15s .1s; }
   #cadre[data-integre] > .app { grid-column: 2; grid-row: 1; visibility: hidden; }
   .fleche { width: 12px; height: 12px; margin-left: 4px; vertical-align: -1px; }
   .lib-cote { font-size: var(--t1); line-height: 16px; font-weight: 600; color: var(--texte-2); }
 
-  /* ---------- scène : libre, chez un autre, préparation, envoi ---------- */
-  /* Tout se range en une colonne centrée : la clé, le nom, la phrase, ce qui compte, l'action. */
   #cadre[data-vue="scene"] .app { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 64px 24px 48px; text-align: center; }
   #cadre[data-vue="scene"] .top, #cadre[data-vue="scene"] .corps-vue, #cadre[data-vue="scene"] .poste-cote { display: contents; }
   #cadre[data-vue="scene"] .poste-console, #cadre[data-vue="scene"] #cleEntete, #cadre[data-vue="scene"] #cleServeur,
@@ -374,13 +326,11 @@
   .cle.grande { order: 1; width: 56px; height: 88px; }
   .cle.grande.libre { stroke-width: 1.4px; }
   #cadre[data-vue="poste"] .cle.grande { display: none; }
-  /* Le logo du jeu, en pastille au coin de la clé (rail, grande clé) ou devant le nom (poste). */
   .logo-jeu { display: block; flex: none; width: 20px; height: 20px; border-radius: 4px; object-fit: cover; }
   #logoJeu { order: 1; width: 32px; height: 32px; margin-top: -52px; transform: translateX(30px); box-shadow: 0 0 0 3px var(--mur); }
   #cadre[data-vue="poste"] #logoJeu, #cadre[data-vue="scene"] #logoJeuEntete { display: none; }
   #logoJeuEntete { width: 28px; height: 28px; }
 
-  /* ---------- poste de l'hôte : console au centre, le reste à côté ---------- */
   #cadre[data-vue="poste"] .app { display: grid; grid-template-rows: auto auto minmax(0, 1fr); overflow: hidden; }
   #cadre[data-vue="poste"] .top { grid-row: 1; grid-column: 1; }
   #cadre[data-vue="poste"] .prog { grid-row: 2; }
@@ -399,7 +349,6 @@
   #cadre[data-vue="poste"] .copiable .a-copier { height: 40px; }
   #cadre[data-vue="poste"] .copiable code { font-size: 13px; }
 
-  /* ---------- en-tête du serveur (poste) ---------- */
   .top { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; padding: 20px 24px 16px; padding-right: 260px; }
   .titre { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
   .etiquettes { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
@@ -413,7 +362,6 @@
   #cadre[data-vue="poste"] .actions { position: absolute; top: 20px; right: 24px; }
   #cadre[data-vue="poste"] .outils { position: absolute; top: 26px; right: 260px; margin: 0; padding: 0; }
 
-  /* Adresse : une à la fois, le choix Java / Bedrock / Consoles au-dessus, comme sur le site. */
   .tete-adresse { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .choix { display: inline-flex; gap: 4px; }
   .choix button { height: 28px; padding: 0 10px; border: 2px solid transparent; border-radius: var(--r); background: none; color: var(--texte-2); font-weight: 600; font-size: var(--t1); }
@@ -442,7 +390,6 @@
   .lien.port code { font-size: var(--t1); line-height: 16px; }
   .lien.port.copie { color: var(--ok); }
 
-  /* ---------- Gérer : feuille par-dessus ---------- */
   .feuille { position: fixed; inset: 0; z-index: 20; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--mur); animation: fondu .15s both; }
   @keyframes fondu { from { opacity: 0; } }
   .feuille-tete { display: flex; align-items: center; gap: 24px; padding: 16px 24px; border-bottom: 2px solid var(--filet); }
@@ -450,17 +397,14 @@
   .feuille-tete .onglets { flex: 1; }
   .feuille-corps { overflow-y: auto; padding: 24px; }
   .feuille-corps > section { max-width: 760px; margin: 0 auto; }
-  /* Onglets sans soulignement : l'onglet actif est imprimé sur un ruban Dymo. */
   .onglet { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border: 0; background: none; color: var(--texte-2); font-weight: 600; transition: color .12s; }
   .onglet:hover { color: var(--texte); }
   .onglet[aria-selected="true"], .onglet.actif { background: var(--ruban); color: var(--lettre); font: 800 var(--t1)/28px var(--dymo); font-stretch: 125%; box-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
 
-  /* ---------- réglages du serveur ---------- */
   .rg { display: flex; flex-direction: column; gap: 16px; }
   .rg .bouton .ico, #svActualiser .ico { width: 16px; height: 16px; }
   .rg.attente .rg-du-monde { opacity: .5; }
-  /* La ligne choisie de l'écran Multijoueur, relevée sur le client officiel (26.3) : fond noir, cadre
-     blanc, 305 × 36 pixels du jeu, 2 pixels d'écran par pixel du jeu. Texte et barres : dessinerLigne. */
+  /* Mesures relevées sur le client officiel (26.3) : 305 × 36 pixels du jeu, 2 pixels d'écran par pixel du jeu. */
   .rg-mc { display: flex; flex-wrap: wrap; gap: 12px; }
   .rg-mc-ligne { position: relative; box-sizing: border-box; flex: 0 1 610px; min-width: 0; height: 72px; background: #000; border: 2px solid #fff; }
   .rg-mc-ligne img { position: absolute; left: 2px; top: 2px; width: 64px; height: 64px; display: block; image-rendering: pixelated; }
@@ -502,7 +446,6 @@
   .rg-fin { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
   .rg-fin .bouton { background: none; border-color: transparent; }
   .rg-fin .bouton:hover:not(:disabled) { text-decoration: underline; }
-  /* Changements pas encore enregistrés, comme sur Discord : rien ne part avant « Enregistrer ». */
   .rg-barre { position: absolute; left: 50%; bottom: 20px; z-index: 5; width: min(760px, calc(100% - 32px)); box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 16px; align-items: center;
     padding: 12px 12px 12px 16px; background: var(--choisi); border: 2px solid var(--bord); border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, .5); transform: translate(-50%, 0); transition: transform .18s ease-out, opacity .18s, background .15s; }
   .rg-barre.cachee { transform: translate(-50%, calc(100% + 32px)); opacity: 0; visibility: hidden; transition: transform .18s ease-in, opacity .18s, visibility 0s .18s; }
@@ -535,7 +478,6 @@
     .rg-barre-boutons > * { flex: 1; justify-content: center; }
   }
 
-  /* ---------- progression, bandeaux ---------- */
   .prog { flex: none; display: flex; flex-direction: column; gap: 6px; margin: 0 24px 16px; }
   #cadre[data-vue="scene"] .prog { margin: 0; }
   .prog .lib { display: flex; justify-content: space-between; gap: 16px; font-size: var(--t1); line-height: 16px; font-weight: 600; color: var(--texte-2); }
@@ -550,7 +492,6 @@
   .alerte::before { content: ""; width: 8px; height: 8px; margin-top: 12px; flex: none; border-radius: 50%; background: var(--attente); }
   .alerte.ok::before { background: var(--ok); }
   .alerte.info::before { background: var(--texte-2); }
-  /* Adresse bloquée : le serveur tourne mais personne n'entre (rouge, comme la tuile « Bloqué »). */
   .alerte.bloque { border-color: var(--erreur); background: color-mix(in srgb, var(--erreur) 10%, var(--tableau)); }
   .alerte.bloque::before { background: var(--erreur); }
   .titre-bloque { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; color: var(--erreur); }
@@ -561,12 +502,10 @@
   #adresseNote:empty { display: none; }
   .alerte p { flex: 1 1 240px; margin: 6px 0; overflow-wrap: anywhere; }
   .alerte .boutons { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; }
-  /* Une demande d'entrée, avec la tête du joueur. */
   .alerte.demande { align-items: center; border: 2px solid var(--cle); }
   .alerte.demande::before { display: none; }
   .alerte.demande > .av { width: 32px; height: 32px; }
 
-  /* ---------- onglet Serveur ---------- */
   .boutons { display: flex; flex-wrap: wrap; gap: 8px; }
   .liste-joueurs { display: flex; flex-wrap: wrap; gap: 8px; }
   .liste-joueurs .joueur { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0; border: 0; background: none; font-weight: 600; text-align: left; }
@@ -579,7 +518,6 @@
 
   .rouge, .bouton.rouge { color: var(--erreur); }
 
-  /* Console : elle prend la hauteur qui reste, cinq lignes au moins. */
   .console { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
   .log { flex: 1; min-height: 120px; padding: 12px 16px; overflow: auto; background: var(--puits); border: 2px solid var(--filet); border-radius: var(--r);
     font: var(--t1)/20px var(--mono); color: var(--console); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
@@ -592,7 +530,6 @@
   .cmd { display: flex; gap: 8px; }
   .cmd .champ { font: var(--t1) var(--mono); }
 
-  /* ---------- toast, fenêtres ---------- */
   .toast { position: fixed; z-index: 40; left: 50%; bottom: 24px; max-width: calc(100% - 32px); padding: 8px 16px; background: var(--choisi); border: 1px solid var(--bord);
     border-radius: var(--r); box-shadow: var(--ombre); opacity: 0; transform: translate(-50%, 8px); pointer-events: none; transition: opacity .16s, transform .24s var(--sortie); }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
@@ -612,7 +549,6 @@
   #modal .aide { margin-bottom: 16px; }
   .row { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 
-  /* ---------- « ta box » : le trajet jusqu'aux potes, coupé là où ça bloque ---------- */
   #fenBox .dialog { width: min(500px, 100%); }
   #fenBox h3 { margin-bottom: 2px; }
   #fenBox .sous-titre { margin-bottom: 16px; color: var(--texte-2); }
@@ -645,11 +581,9 @@
   .attente-box.ok { color: var(--ok); }
   @media (max-width: 520px) { .trajet { grid-template-columns: 1fr 20px 1fr 20px 1fr; } .a-regler { flex-wrap: wrap; } }
 
-  /* ---------- création d'un serveur (admin) ---------- */
   .dialog.large { width: min(640px, 100%); }
   #creaForm { display: flex; flex-direction: column; gap: 16px; }
   #creaForm.jeu-palworld .crea-mc, #creaForm:not(.jeu-palworld) .crea-pal { display: none !important; }
-  /* Monde importé : nom, version et adresse suffisent, le reste vient du monde. */
   #creaForm.importe .neuf, #creaForm.importe .choix-jeu, #creaForm.importe .intro { display: none !important; }
   .monde-importe { display: flex; align-items: center; gap: 12px; padding: 12px; border: 2px solid var(--filet); border-radius: var(--r); }
   .logo-monde { width: 28px; height: 28px; flex: none; }
@@ -657,7 +591,6 @@
   .monde-importe span, .mondes-pc span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .monde-importe small, .mondes-pc small { display: block; font-size: var(--t1); line-height: 16px; color: var(--texte-2); }
 
-  /* ---------- le bouton + : rejoindre, importer un monde de ce PC, créer ---------- */
   #ajout .dialog { width: min(560px, 100%); display: flex; flex-direction: column; gap: 20px; }
   #ajout h3 { margin: 0; }
   #ajoutLeTien .bouton { gap: 8px; margin-top: 10px; }
@@ -697,12 +630,11 @@
   #creaForm.jeu-palworld #champId { grid-column: auto; }
   .coches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
   .champ-form { display: flex; flex-direction: column; gap: 4px; font-size: var(--t1); line-height: 16px; font-weight: 500; color: var(--texte-2); }
-  .champ-form .champ { font-weight: 400; }   /* ce qu'on tape reste en 400 */
+  .champ-form .champ { font-weight: 400; }
   .suffixe { display: flex; align-items: center; background: var(--puits); border: 1px solid var(--bord); border-radius: var(--r); transition: border-color .12s; }
   .suffixe:focus-within { border-color: var(--cle); }
   .suffixe .champ { border: 0; background: transparent; font-family: var(--mono); }
   .suffixe span { padding-right: 12px; color: var(--texte-2); font: var(--t2) var(--mono); white-space: nowrap; }
-  /* Installation guidée : le domaine se choisit dans un menu, au bout de l'adresse. */
   #creaForm.domaines #champId { grid-column: 1 / -1; }
   .suffixe .champ { min-width: 0; }
   .btn-domaine { flex: none; max-width: 65%; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border: 0; border-radius: var(--r); background: none;
@@ -775,7 +707,6 @@
   .etapes .info .err { color: var(--erreur); }
   .service { white-space: nowrap; }
   .service img { width: 1.25em; height: 1.25em; margin-right: .3em; object-fit: contain; vertical-align: -.25em; }
-  /* Connexion sans détour pas possible cette fois : rien de grave, pas de rouge. */
   .etapes li.passe { color: var(--texte-2); }
   .etapes .info .prog { width: 100%; margin: 0; }
   .fin { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; }
@@ -786,7 +717,6 @@
   .val:hover svg { color: var(--texte); }
   .val:hover { border-color: var(--texte-2); background: var(--survol); }
 
-  /* ---------- onglet Sauvegardes ---------- */
   .vide { color: var(--texte-2); }
   .vue-sauv { display: flex; flex-direction: column; gap: 16px; }
   .sv-liste { display: flex; flex-direction: column; }
@@ -802,9 +732,7 @@
   .sv-ligne.actuelle .heure { color: var(--cle); }
   .sv-taille { font-size: var(--t1); line-height: 16px; font-weight: 500; color: var(--texte-3); }
 
-  /* ---------- fenêtre étroite (560 px au plus petit) ---------- */
   @media (max-width: 760px) {
-    /* Fenêtre étroite : l'en-tête du poste passe sur plusieurs lignes, la colonne d'à côté sous la console. */
     .top { padding: 16px; }
     #cadre[data-vue="poste"] .top { padding-top: 56px; }
     #cadre[data-vue="poste"] .actions { position: static; }
@@ -862,7 +790,7 @@
 <section class="accueil" id="accueil" data-ecran="choix" hidden>
   <div class="accueil-corps">
     <button class="retour" id="btnRetourAccueil" data-sur="rejoindre retrouver phrase connexion navigateur installation adresse" hidden><svg aria-hidden="true"><use href="#i-retour"/></svg>Retour</button>
-    <!-- Le logo de Cloudex : même dessin que l'icône de l'exe (src/icone.ps1). -->
+    <!-- Même dessin que l'icône de l'exe (src/icone.ps1). -->
     <svg class="logo" viewBox="58.5 33.5 149 202" aria-hidden="true">
       <g id="logo-cloudex" transform="translate(128 128) rotate(-12) translate(-65.8 -103.4) scale(9.4)">
         <path fill="#b8471a" transform="translate(.5 .6)" d="M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z"/>
@@ -936,9 +864,6 @@
   </div>
 </section>
 
-<!-- L'écran suit la situation. Libre, chez un autre, préparation ou envoi : une scène centrée. Chez
-     moi : le poste de l'hôte. Le
-     reste est derrière « Gérer ». -->
 <div class="cadre" id="cadre" data-vue="scene">
 <nav class="cote" aria-label="Serveurs">
   <div class="liste" id="listeServeurs"></div>
@@ -999,7 +924,6 @@
         <ul class="liste-joueurs" id="chips"></ul>
       </section>
 
-      <!-- Une adresse à la fois (Java, Bedrock ou consoles) ; un clic sur elle la copie. -->
       <section class="pas-pal" id="secAcces">
         <div class="tete-adresse">
           <h2 class="lib-cote">Adresse</h2>
@@ -1026,8 +950,6 @@
         </div>
       </section>
 
-      <!-- Palworld : sur PC, l'adresse (avec son port) ; sur PS5, le nom à chercher dans les serveurs
-           communautaires. Le mot de passe en dessous, pour les deux. Un clic copie. -->
       <section class="pal-seul" id="secPalworld">
         <div class="tete-adresse">
           <h2 class="lib-cote">Pour entrer</h2>
@@ -1124,7 +1046,6 @@
 <section class="vue-utilitaire" id="vueUtilitaire"><p id="utilitaireAttente" hidden>Le site ne répond pas. Réessaie dans un moment.</p></section>
 </div>
 
-<!-- « Gérer » : ce qui sert rarement, par-dessus l'écran du serveur. -->
 <div class="feuille" id="feuille" hidden>
   <header class="feuille-tete">
     <span class="dymo petit" id="feuilleNom"></span>
@@ -1202,8 +1123,6 @@
   </div>
 </div>
 
-<!-- Adresse bloquée pendant l'hébergement (pare-feu, box) : au milieu de l'écran, une fois
-     par souci ; le bandeau rouge reste ensuite tant que ce n'est pas réglé. -->
 <div class="modal" id="fenAdresse" hidden>
   <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="adresseTitre" aria-describedby="adresseTexte" tabindex="-1">
     <div class="titre-bloque"><svg width="22" height="22"><use href="#i-bloque"/></svg><h3 id="adresseTitre">Tes potes ne peuvent pas entrer</h3></div>
@@ -1222,7 +1141,6 @@
   </div>
 </div>
 
-<!-- Box fermée : ce qu'il faut régler avant d'héberger (e.box, voir Direct.cs). -->
 <div class="modal" id="fenBox" hidden>
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="boxTitre" tabindex="-1"></div>
 </div>
@@ -1364,9 +1282,8 @@
 <script>
   const hote = window.chrome && window.chrome.webview;
   const $ = (id) => document.getElementById(id);
-  // Ces actions visent le serveur affiché : elles disent lequel (« pour »), et l'appli refuse celle
-  // qui a été préparée pour un autre. Le serveur affiché peut changer sans la page : lien du site,
-  // serveur supprimé par l'admin.
+  // Ces actions disent le serveur visé (« pour ») : l'appli refuse celle préparée pour un autre, le serveur affiché
+  // pouvant changer sans la page.
   const ACTIONS_DU_SERVEUR = ["demarrer", "relais", "acces", "majPlugins", "changerReglages", "ouvrirConsoles",
     "donnerAdresse", "supprimerServeur", "revenir", "reparer"];
   const envoyer = (message) => {
@@ -1378,8 +1295,6 @@
   // « initial » : rien d'affiché tant que l'appli n'a pas dit s'il y a un serveur (pas d'écran d'accueil qui clignote).
   let etat = { etat: "arrete", mode: "libre", serveurs: [], initial: true };
   let debut = 0;
-  // Roue dans un bouton le temps d'une réponse. attendreEtat : jusqu'au prochain état envoyé par
-  // l'appli (qui suit chaque action), sans attendre plus de 20 s.
   function charger(b, oui) {
     if (!b) return;
     b.classList.toggle("charge", oui);
@@ -1393,15 +1308,12 @@
     setTimeout(() => { if (enAttenteEtat.delete(b)) charger(b, false); }, 20000);
   }
   function libererAttente() { for (const b of enAttenteEtat) charger(b, false); enAttenteEtat.clear(); }
-  let attenteCode = null;   // « accueil » ou « modal » : où afficher la réponse au code tapé
+  let attenteCode = null;
 
-  // ---------- état ----------
   const estPal = (e) => !!(e && e.serveur && e.serveur.jeu === "palworld");
 
-  // « Chez X, 2 joueurs » : ligne d'un serveur en ligne dans la liste.
   const chez = (qui, n) => "Chez " + qui + (n ? ", " + n + " joueur" + (n > 1 ? "s" : "") : "");
 
-  // Où en est le serveur chez un autre.
   function etatChez(h, joueurs) {
     if (h.etat === "enligne") return [chez(h.pseudo, joueurs), "vert"];
     if (h.etat === "arret" || h.etat === "envoi") return [h.pseudo + " arrête le serveur…", "ambre"];
@@ -1427,18 +1339,13 @@
     return [e.maj ? "Mise à jour de l’appli…" : "Éteint", e.maj ? "ambre" : ""];
   }
 
-  // En-tête du serveur affiché : l'état seul, sans « chez X » (l'étiquette de la clé le dit).
   function etatEntete(e) {
     if (e.mode === "moi" && e.etat === "enligne" && !e.majPlugins && !e.reglages && !e.retour) return ["En ligne", "vert"];
     return texteEtat(e);
   }
 
-  // Un autre héberge et veut arrêter : « Prendre la main » devient l'action de la scène.
   const passageOffert = (e) => !!(e.passage && !e.passage.moi && !e.passage.candidat && !e.relais && e.mode === "autre" && e.hebergeur);
 
-  // ---------- porte-clés : une couleur par serveur ----------
-  // « principal » garde l'orange ; les autres prennent la couleur de leur identifiant, ou la suivante si elle
-  // est déjà prise.
   const COULEURS_CLE = ["#f0682a", "#4a8af0", "#2d9b5a", "#f2c12e", "#e8659b", "#9b7cf0", "#2fb3b3"];
   let couleursCles = {}, cleCouleurs = null;
   function couleurCle(id, serveurs) {
@@ -1458,7 +1365,6 @@
     return couleursCles[id] || COULEURS_CLE[0];
   }
 
-  // Une étiquette Dymo qui change est réimprimée (animation « imprime »).
   function etiquette(el, texte) {
     el.hidden = !texte;
     if (el.textContent === texte) return;
@@ -1476,8 +1382,6 @@
     retourHote(e);
   }
 
-  // « Tu as quitté la partie » : la fenêtre se ferme toute seule quand l'hôte revient en jeu
-  // (ou que le serveur n'est plus en ligne), sinon elle reste là pendant qu'il joue.
   let modalHotePartiOuverte = false;
   function retourHote(e) {
     if (!modalHotePartiOuverte) return;
@@ -1488,20 +1392,17 @@
     if (!$("modal").hidden) fermerModal();
   }
 
-  // Serveur vide depuis un moment : il s'arrête tout seul à l'heure donnée par l'appli
-  // (e.arretAuto, en ms). Compte à rebours dans une fenêtre, « Laisser tourner » relance le délai.
   let arretAutoVu = null, arretAutoMinuteur = null, modalArretAuto = false;
   function arretAutomatique(e) {
     const a = e.arretAuto || null;
     if (!a) {
-      // Quelqu'un est arrivé pendant le compte à rebours : l'arrêt est annulé.
       if (arretAutoVu && e.etat === "enligne" && (e.joueurs || []).length) toast("Quelqu’un s’est connecté, le serveur reste allumé");
       arretAutoVu = null;
       clearInterval(arretAutoMinuteur);
       if (modalArretAuto) { modalArretAuto = false; fermerModal(); }
       return;
     }
-    if (a === arretAutoVu) return;   // déjà montré (ou remplacé par une autre fenêtre)
+    if (a === arretAutoVu) return;
     arretAutoVu = a;
     const texte = () => {
       const s = Math.max(0, Math.ceil((a - Date.now()) / 1000));
@@ -1537,15 +1438,13 @@
     modalAttente = true;
   }
 
-  // Le serveur affiché a changé sans que la page l'ait demandé (lien du site, serveur supprimé) :
-  // « Gérer » et les fenêtres ouvertes parlaient de l'ancien, on les ferme.
   let serveurAffiche = null;
   function suivreServeurAffiche(e) {
     const id = e.serveur ? e.serveur.id : null;
     if (id === serveurAffiche) return;
     const avant = serveurAffiche;
     serveurAffiche = id;
-    if (avant === null) return;   // premier serveur affiché : rien d'ouvert ne parlait d'un autre
+    if (avant === null) return;
     if (!$("feuille").hidden) choisirOnglet("serveur");
     if (!$("modal").hidden && !modalGardee) fermerModal();
   }
@@ -1553,16 +1452,14 @@
   function afficher(e) {
     suivreServeurAffiche(e);
     afficherAccueil(e);
-    if (!e.serveur || e.invitation) return;   // plus aucun serveur (le dernier vient d'être supprimé) : l'accueil
+    if (!e.serveur || e.invitation) return;
     $("cadre").dataset.jeu = $("feuille").dataset.jeu = estPal(e) ? "palworld" : "minecraft";
-    // Poste de l'hôte quand le serveur (Minecraft, Palworld) tourne (ou démarre) ici ; sinon la scène centrée.
     const poste = e.mode === "moi" && ["demarrage", "enligne"].includes(e.etat);
     $("cadre").dataset.vue = poste ? "poste" : "scene";
     $("feuilleNom").textContent = e.serveur.nom;
     document.documentElement.style.setProperty("--cle", couleurCle(e.serveur.id, e.serveurs));
     etiquette($("nomServeur"), e.serveur.nom);
     etiquette($("cleServeur"), "Chez toi");
-    // Le porte-clés du serveur affiché, à côté de l'étiquette : plein quand la clé est prise.
     $("grandeCle").setAttribute("class", "cle grande" + (e.mode === "libre" ? " libre" : ""));
     logoJeu(jeuConnu(e.serveur.jeu), $("logoJeu"));
     logoJeu(jeuConnu(e.serveur.jeu), $("logoJeuEntete"));
@@ -1570,7 +1467,6 @@
     afficherServeurs(e);
 
     const h = e.hebergeur;
-    // Scène : une phrase qui dit qui a la clé (« Personne n’héberge », « Chez Tom, 2 joueurs »…).
     const offre = passageOffert(e);
     let [libelle, teinte] = poste ? etatEntete(e) : texteEtat(e);
     if (!poste && e.mode === "libre" && !e.maj) libelle = "Personne n’héberge";
@@ -1590,21 +1486,15 @@
         ? h.pseudo + " remet le monde à une sauvegarde. Le serveur sera libre dans un instant."
         : h.pseudo + " s’occupe du serveur. Il sera joignable aux adresses habituelles dans un instant.";
     }
-    // Le diagnostic de l'hôte : pourquoi le serveur en ligne est injoignable.
     if (e.mode === "autre" && h && h.etat === "enligne" && h.souci && h.souci.texte)
       detail = "Injoignable chez " + h.pseudo + " : " + h.souci.texte + ".";
-    // L'hôte dit où il en est (étape et pourcentage de sa barre) : on le montre tel quel.
     if (e.mode === "autre" && h && h.etat !== "enligne" && h.avancement && h.avancement.texte)
       detail = h.avancement.texte + (h.avancement.part > 0 ? ", " + h.avancement.part + " %" : "") + " chez " + h.pseudo + ".";
-    // Au repos, l'appli dit « Clique sur Démarrer chez moi… » : le bouton et le journal le disent déjà.
     if (e.mode === "libre" && /^(Clique sur «\s*(Démarrer|Héberger) chez moi\s*»|Prêt\.?$)/.test(detail)) detail = "";
-    // Libre : d'où vient le monde.
     const nu = e.nuage || {};
     if (e.mode === "libre" && !detail && nu.majMonde)
       detail = "Le monde est dans le cloud, envoyé par " + (nu.parQui || "quelqu’un") + " " + quand(nu.majMonde) + ".";
-    // Poste : « adresse prête » est déjà sur la ligne d'état.
     if (poste && e.adresseEtat === "ok") detail = "";
-    // Préparation ou envoi ici : la barre de progression le dit déjà.
     if (!poste && e.mode === "moi") detail = "";
     $("detail").textContent = detail;
 
@@ -1639,28 +1529,24 @@
     suivreSauvegardes(e);
   }
 
-  // ---------- serveurs ----------
-  // Installation guidée : le code (ou la phrase) porte à la fin le cloud où aller, ABCD-EFGH-JKMN@cloudex-7f3k2p.
-  // Un lien d'invitation (<site>/<serveur>#invite/<code>) porte ce même code ; sans « @ », le site du lien dit où aller.
+  // Le code (ou la phrase) porte à la fin son cloud : ABCD-EFGH-JKMN@cloudex-7f3k2p. Un lien <site>/<serveur>#invite/<code>
+  // porte ce même code ; sans « @ », le site du lien dit où aller.
   const codeInvite = (t) => {
     const m = /(?:(?:https?:\/\/)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)\/[^#\s]*)?#invite\/([0-9A-Za-z-]+)(@[a-z0-9-]+(?:\.[a-z0-9-]+)*)?/i.exec(t);
     if (!m) return String(t || "").trim();
-    if (estPhrase(m[2])) return "";   // un lien invite sur un serveur, il ne change pas de compte
+    if (estPhrase(m[2])) return "";
     const h = (m[1] || "").toLowerCase(), g = /^cloudex-web\.([a-z0-9-]+)\.workers\.dev$/.exec(h);
     return m[2] + (m[3] || (g ? "@" + g[1] : /\.[a-z][a-z0-9-]*$/.test(h) ? "@" + h : ""));
   };
   const sansInstallation = (t) => String(t || "").replace(/\s*@.*$/, "");
   const normaliserCode = (t) => String(t || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 
-  // Aucun serveur encore : on demande un code d'accès avant tout le reste.
   function afficherAccueil(e) {
-    const sans = !e.serveur || !!e.invitation;   // jusqu'au site (LireInvitation)
+    const sans = !e.serveur || !!e.invitation;
     $("accueil").hidden = !sans || !!e.initial;
     $("cadre").hidden = sans;
     if (!sans || e.initial || attenteCode === "accueil") return;
     const n = e.nuage || {};
-    // Un seul menu de départ. Venu d'une invitation : rien à choisir, son serveur arrive. Installation prête : l'écran
-    // qui le dit reste jusqu'au premier serveur ; ensuite (appli relancée), le menu.
     const ecran = $("accueil").dataset.ecran, aMoi = n.pret && n.guidee && e.admin;
     if (e.invitation) {
       $("attenteServeurs").textContent = { cherche: "On cherche tes serveurs…", retour: "On ouvre tes serveurs…" }[e.reprise] || "On ouvre le serveur de tes potes…";
@@ -1676,11 +1562,9 @@
     else aideAccueil(e.migration ? "Récupération de ton serveur…" : "", false);
   }
 
-  // ---------- installation guidée (Installation.cs) ----------
   const TITRES_ACCUEIL = { invitation: "Cloudex", choix: "Cloudex", rejoindre: "Rejoindre des potes", retrouver: "Retrouver mes serveurs", phrase: "Retrouver mes serveurs", prete: "C’est prêt", adresse: "Choisis ton adresse" };
-  let installation = null;       // dernier message « installation »
+  let installation = null;
   let installationVoulue = false;   // faux après « Retour » : les messages encore en route ne comptent plus
-  // Venu créer le sien depuis les serveurs d'un pote (Groupes.cs) : « Retour » y ramène.
   const revientAilleurs = () => (etat.ailleurs || []).length > 0;
   function titrer(texte) {
     const t = $("titreAccueil");
@@ -1701,7 +1585,6 @@
     remplirCases();
     champ.focus();
   }
-  // Une case par mot, et une pour la fin quand ce PC ne sait pas encore dans quel cloud est le compte : ce qui manque reste vide.
   function casesMots(phrase, avecFin) {
     const [mots, fin] = String(phrase || "").split("@"), m = mots.match(/\p{L}+/gu) || [], c = (t, x) => '<span class="mot' + (x || "") + '">' + esc(t) + "</span>";
     return Array.from({ length: 4 }, (_, i) => c(m[i] || "")).join("") + (fin || avecFin ? c("@" + (fin || "…"), " nuage" + (fin ? "" : " vide")) : "");
@@ -1709,7 +1592,7 @@
   function remplirCases() { $("casesPhrase").innerHTML = casesMots(codeInvite($("champCode").value), !(etat.nuage || {}).pret); }
   $("champCode").addEventListener("input", remplirCases);
 
-  const encartInstall = $("encartInstall");   // voyage d'une étape à l'autre
+  const encartInstall = $("encartInstall");
   const ETAPES_INSTALL = [["compte", "Compte Cloudflare"], ["stockage", "Stockage des mondes"], ["cloud", "Le cloud qui sait qui héberge"], ["site", "Le site de tes serveurs"]];
   const ENCARTS = {
     // Le prix est celui de PRIX_GO, arrondi. L'avertissement : Stockage.DoitAvertir.
@@ -1726,8 +1609,7 @@
     if (m.attend === "navigateur" && !m.erreur) { montrerEcran("navigateur"); return; }
     montrerEcran(m.fini ? "prete" : "installation");
     const i = m.fini ? ETAPES_INSTALL.length : ETAPES_INSTALL.findIndex(([cle]) => cle === m.etape);
-    // Mêmes étapes, même allure que la création d'un serveur : coche, roue, barre qui va et vient.
-    $("etapesInstall").after(encartInstall);   // pas effacé avec les étapes d'avant
+    $("etapesInstall").after(encartInstall);
     $("etapesInstall").replaceChildren(...ETAPES_INSTALL.map(([cle, libelle], n) => {
       const li = document.createElement("li"), detail = cle === "compte" ? m.mail : "";
       li.className = n < i ? "fait" : n > i ? "" : m.erreur ? "rate" : m.attend ? "attend" : "encours";
@@ -1757,7 +1639,6 @@
       $("comptesCloudflare").hidden = !(m.comptes || []).length;
     }
     if (m.fini && !m.erreur && !m.serveurs) { if ($("creation").hidden) montrerAdresse(); return; }
-    // Un compte qui avait déjà ses serveurs : ils reviennent, pas de « premier serveur » à créer.
     if (m.fini) {
       $("btnPret").hidden = !!m.erreur;
       charger($("btnPret"), m.serveurs > 0);
@@ -1775,7 +1656,7 @@
   $("btnRejoints").addEventListener("click", () => montrerEcran("phrase"));
   $("btnLesMiens").addEventListener("click", () => montrerConnexion(true));
   const TEXTE_CONNEXION = $("texteConnexion").textContent;
-  let retour = false;   // connexion à Cloudflare pour retrouver ses serveurs, pas pour les premiers
+  let retour = false;
   function montrerConnexion(oui) {
     retour = oui;
     montrerEcran("connexion");
@@ -1783,7 +1664,6 @@
     $("texteConnexion").textContent = oui ? "Prends le même compte Cloudflare qu’avant. Tes serveurs reviennent, et tu restes leur admin." : TEXTE_CONNEXION;
   }
   $("btnRejoindreDes").addEventListener("click", () => montrerEcran("rejoindre"));
-  // En secours : le lien d'un pote s'ouvre d'habitude tout seul dans Cloudex.
   function montrerColler(b, form, champ) { b.hidden = true; form.hidden = false; champ.focus(); }
   $("btnColler").addEventListener("click", () => montrerColler($("btnColler"), $("formCode"), $("champCode")));
   $("btnConnecter").addEventListener("click", () => installer($("btnConnecter")));
@@ -1800,7 +1680,6 @@
     if (enCours) montrerConnexion(retour);
     else montrerEcran(ecran === "connexion" && retour || ecran === "phrase" && parCloudflare() ? "retrouver" : "choix");
   });
-  // Le domaine de l'adresse, demandé une seule fois : le site crée ensuite le serveur (Fenetre.cs, CreerPremier).
   function montrerAdresse() {
     $("choixDomaines").after($("suiteDomaine"));
     charger($("btnPret"), false);
@@ -1812,7 +1691,7 @@
   $("btnChangerAdresse").addEventListener("click", () => { domaine.changer = true; afficherDomaine(); });
   $("btnPret").addEventListener("click", () => { charger($("btnPret"), true); $("btnChangerAdresse").disabled = true; envoyer({ action: "premierServeur", domaine: domainePret() }); });
 
-  let erreurCode = null;   // dernier code refusé, affiché sous le champ de l'accueil
+  let erreurCode = null;
   function aideAccueil(texte, erreur) {
     $("aideCode").textContent = texte;
     $("aideCode").className = erreur ? "aide err" : "aide";
@@ -1829,7 +1708,6 @@
     return etatChez(h, r.joueurs);
   }
 
-  // Les jeux et leur logo (app/ui/jeux/<jeu>.png : icônes officielles des jeux).
   const JEUX = { minecraft: "Minecraft", palworld: "Palworld" };
   const jeuConnu = (j) => (JEUX[j] ? j : "minecraft");
   function logoJeu(jeu, img) {
@@ -1847,14 +1725,12 @@
     const demande = dem ? [sansPoint(dem.pseudo) + " demande à entrer", "ambre"] : null;
     const lignes = (e.serveurs || []).map((s) => {
       const [texte, teinte] = s.id === actuel ? demande || texteEtat(e) : resumeServeur(s.resume);
-      // Clé prise : quelqu'un héberge (ou ce PC s'en occupe) ; sinon elle est au tableau.
       const prise = s.id === actuel ? e.mode !== "libre" : !!(s.resume && s.resume.hebergeur);
-      const inconnue = s.id !== actuel && (!s.resume || !!s.resume.erreur);   // on ne sait pas qui l'a
+      const inconnue = s.id !== actuel && (!s.resume || !!s.resume.erreur);
       return { id: s.id, nom: s.nom, jeu: jeuConnu(s.jeu), texte, teinte, prise, inconnue, couleur: couleurCle(s.id, e.serveurs),
         actif: s.id === actuel, bloque: s.id !== actuel && !e.peutChanger };
     }).concat((e.ailleurs || []).map((s) => ({ id: s.id, groupe: s.groupe, nom: s.nom, jeu: jeuConnu(s.jeu), texte: s.aMoi ? "Ton Cloudflare" : "Cloudflare d’un pote", teinte: "", inconnue: true,
       couleur: couleurCle(s.id, e.ailleurs), actif: false, bloque: !e.peutChanger })));
-    // Reconstruite seulement si elle change : un clic ne tombe pas sur un bouton remplacé.
     const cle = JSON.stringify(lignes);
     if (cle === serveursAffiches) return;
     serveursAffiches = cle;
@@ -1866,7 +1742,6 @@
       b.disabled = l.actif || l.bloque;
       if (l.actif) b.setAttribute("aria-current", "true");
       if (l.bloque) b.title = "Arrête d’abord le serveur dont tu t’occupes pour changer.";
-      // Le porte-clés du serveur : plein quand quelqu'un a la clé, en contour quand elle est au tableau.
       const cle = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       cle.setAttribute("class", "cle" + (l.inconnue ? " inconnue" : l.prise ? "" : " libre"));
       cle.setAttribute("aria-hidden", "true");
@@ -1886,16 +1761,13 @@
       b.setAttribute("aria-label", l.nom + " : " + l.texte + " (" + JEUX[l.jeu] + ")");
       if (l.teinte === "ambre") b.append(Object.assign(document.createElement("span"), { className: "point" }));
       b.addEventListener("click", () => {
-        // Retour immédiat : le serveur choisi est marqué et sa page montrée avant la réponse de l'appli.
         for (const x of zone.children) x.removeAttribute("aria-current");
         b.setAttribute("aria-current", "true");
         b.disabled = true;
-        // D'un autre groupe : Cloudex se relance dessus, ou dit pourquoi pas (modalLienServeur).
         if (l.groupe != null) { envoyer({ action: "ouvrirAilleurs", groupe: l.groupe, id: l.id }); return; }
         const s = (etat.serveurs || []).find((x) => x.id === l.id);
         if (s) allerVers(s);
         envoyer({ action: "choisir", id: l.id });
-        // Changement refusé par l'appli : la barre et la page reviennent à ce qu'elle dit.
         setTimeout(() => {
           if (!etat.serveur || etat.serveur.id === l.id) return;
           serveursAffiches = null; afficherServeurs(etat);
@@ -1921,7 +1793,7 @@
       charger($("modalBoutons").lastElementChild, true);
       attenteCode = "modal";
       envoyer({ action: "code", texte: v });
-      return false;   // la fenêtre se ferme quand le code est accepté
+      return false;
     };
     ouvrirModal({ titre: titre || "Ajouter un serveur", texte: texte || "Colle le lien d’invitation de ton pote.",
       champ: { placeholder: "Lien d’invitation", aide: "", max: 300 },
@@ -1946,7 +1818,7 @@
       charger($("btnRejoindre"), false);
       erreurCode = m.ok ? null : m.erreur;
       aideAccueil(erreurCode || "", !m.ok);
-    } else if (!m.ok) { erreurCode = m.erreur; aideAccueil(erreurCode, true); }   // invitation refusée, ou lien cliqué
+    } else if (!m.ok) { erreurCode = m.erreur; aideAccueil(erreurCode, true); }
   }
 
   function boutons(e) {
@@ -1956,7 +1828,7 @@
     if (e.mode === "moi") {
       if (e.etat === "demarrage" || e.etat === "enligne") texte = "Arrêter";
       else if (e.etat === "arrete") { texte = "Envoi en attente"; desactive = true; }
-      else if (e.etat === "synchro" && e.annulable) texte = "Annuler";   // clic par erreur : rien n'est encore lancé
+      else if (e.etat === "synchro" && e.annulable) texte = "Annuler";
       else { texte = { synchro: "Préparation…", arret: "Arrêt…", envoi: "Envoi…" }[e.etat] || "…"; occupe = desactive = true; }
     } else if (e.mode === "autre") {
       cache = !passageOffert(e);
@@ -1966,7 +1838,7 @@
       desactive = e.maj || e.relais || reserveAutre || !(e.nuage && e.nuage.pret);
       if (e.relais) { texte = "Démarrage…"; occupe = true; }
     }
-    if (e.box) {   // la box est essayée avant d'héberger ou de prendre la main
+    if (e.box) {
       texte = "Vérification…"; occupe = desactive = true;
     }
     btn.hidden = cache;
@@ -2003,7 +1875,6 @@
     return d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + " à " + heure(ms);
   }
 
-  // ---------- bandeaux ----------
   function bandeau(type, html, boutons) {
     const div = document.createElement("div");
     div.className = "alerte " + (type || "");
@@ -2026,21 +1897,16 @@
     return div;
   }
 
-  // Style d'un bouton de bandeau ou de fenêtre : « vert » pour l'action principale (couleur du
-  // porte-clés), « danger » pour ce qui arrête ou supprime ; sinon un bouton à contour.
   const classeBouton = (style) => "bouton" + (style === "vert" ? " principal" : style === "danger" ? " danger" : "");
 
   const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-  // Au premier « Héberger » sur ce PC, Windows demande son accord et cette fenêtre montre les étapes ;
-  // ensuite plus rien quand ça marche. La box est essayée avant le lancement.
   const ETAPES_DIRECT = [["windows", "Accord de Windows (une seule fois sur ce PC)"], ["port", "Essai de ta box depuis Internet"],
     ["demarrage", "Démarrage du serveur"], ["verif", "Adresse de jeu dirigée vers ton PC"]];
   let fenDirectOuverte = 0;
   function afficherFenDirect(e) {
     const d = e.direct;
     if ($("fenDirect").hidden) return;
-    // Lancement qui n'a pas eu lieu (place prise, annulé, mise à jour en cours) : plus rien à suivre.
     if (!d || !d.etape) { if (Date.now() - fenDirectOuverte > 1500) couche("fenDirect", false); return; }
     const i = d.etape === "fini" ? ETAPES_DIRECT.length : ETAPES_DIRECT.findIndex(([k]) => k === d.etape);
     const passe = ["parefeu", "bloque"].includes(d.etat);
@@ -2048,8 +1914,6 @@
     liste.textContent = "";
     ETAPES_DIRECT.forEach(([, libelle], n) => {
       const li = document.createElement("li");
-      // Raté seulement quand l'appli le dit (box fermée, ou Windows qui refuse) ; sinon
-      // l'étape en cours tourne, comme à la création d'un serveur.
       const rate = n === i && passe;
       li.className = n < i ? "fait" : n === i ? (rate ? "passe" : "encours") : "";
       li.innerHTML = marque(n < i, n === i && !rate);
@@ -2062,9 +1926,7 @@
   }
   $("directFermer").addEventListener("click", () => couche("fenDirect", false));
 
-  // ---------- « ta box » ----------
-  // Cloudex refait l'essai tout seul ; réglé, la fenêtre le dit et le serveur part. Chemins des menus : lus
-  // dans l'aide des opérateurs ; Orange ne publie pas le sien, d'où le seul nom du réglage.
+  // Chemins des menus : lus dans l'aide des opérateurs ; Orange ne publie pas le sien, d'où le seul nom du réglage.
   const BOX = {
     free: { nom: "Freebox", ta: "ta Freebox", upnp: ["Paramètres de la Freebox", "Mode avancé", "UPnP IGD"] },
     orange: { nom: "Livebox", ta: "ta Livebox", upnp: ["Réglage UPnP"], plein: true },
@@ -2074,7 +1936,6 @@
   };
   const BOX_INCONNUE = { nom: "Ta box", ta: "ta box", upnp: ["Réglage UPnP"], logo: null };
   const icone = (id, classe) => "<svg" + (classe ? ' class="' + classe + '"' : "") + ' aria-hidden="true"><use href="#' + id + '"/></svg>';
-  // Pour chaque cas de EssaiBox.Conclure : [titre, sous-titre, contenu, l'essai se refait]. « pc » : c'est le PC qui bloque.
   function vueBox(x, b) {
     const aRegler = (menus, bouton, action) => '<div class="a-regler"><span>' + menus.map(esc).join(icone("i-chevron")) + "</span>"
       + (bouton ? '<button class="bouton petit" data-box="' + action + '">' + bouton + "</button>" : "") + "</div>";
@@ -2103,12 +1964,12 @@
       default: return { titre: "Tes potes ne peuvent pas entrer", sous: "Cette connexion (4G, 5G ou réseau partagé) ne laisse entrer personne.", corps: note("Laisse un pote héberger, le monde l’attend déjà dans le cloud.") };
     }
   }
-  let boxAffichee = null, boxVue = null;   // boxVue : le dernier blocage, montré réglé avec le même logo
+  let boxAffichee = null, boxVue = null;
   function afficherFenBox(e) {
     const x = e.box && e.box.etat === "bloque" ? e.box : null, regle = !!(e.box && e.box.etat === "regle" && boxVue);
     if (!x && !regle) { boxAffichee = boxVue = null; if (!$("fenBox").hidden) couche("fenBox", false); return; }
     if (x) boxVue = x;
-    // Refait seulement s'il change : un clic ne tombe pas sur un bouton remplacé, et « à la main » reste déplié.
+    // Refait seulement s'il change : « à la main » reste déplié.
     const jeu = jeuConnu(e.serveur && e.serveur.jeu), cle = JSON.stringify([boxVue, regle, jeu]);
     if (cle === boxAffichee) return;
     boxAffichee = cle;
@@ -2135,19 +1996,15 @@
     else envoyer({ action: { ouvrir: "boxOuvrir", annuler: "boxAnnuler", passer: "boxPasser" }[b.dataset.box] });
   });
 
-  // Adresse bloquée pendant que ce PC héberge : personne d'autre n'entre. Fenêtre une fois par souci, bandeau
-  // rouge et tuile « Bloqué » tant que ce n'est pas réglé.
   const adresseBloquee = (e) => e.mode === "moi" && e.etat === "enligne" && !!e.souciAdresse;
   let souciVu = false;
   function afficherFenAdresse(e) {
-    // Une fois par blocage.
     if (!adresseBloquee(e)) { souciVu = false; if (!$("fenAdresse").hidden) couche("fenAdresse", false); return; }
     if (!souciVu && $("modal").hidden && $("creation").hidden) { souciVu = true; couche("fenAdresse", true); $("fenAdresse").querySelector(".dialog").focus(); }
     if ($("fenAdresse").hidden) return;
     const sa = e.souciAdresse;
     $("adresseTexte").textContent = sa.probleme + " " + sa.raison;
     $("adresseNote").textContent = "À faire : " + sa.solution;
-    // Boutons posés une fois : un clic ne tombe pas sur un bouton remplacé.
     if ($("adresseBoutons").children.length) return;
     $("adresseBoutons").replaceChildren(...bandeau("", "", [{ texte: "Plus tard", action: () => couche("fenAdresse", false) },
       { texte: "Revérifier", style: "vert", attente: true, action: () => envoyer({ action: "diagnostic" }) }]).querySelector(".boutons").children);
@@ -2167,12 +2024,10 @@
     const rep = e.reparation;
     if (rep && !e.cloudPerdu) liste.push(bandeau("", "Il manque des fichiers à ce monde.", [{ texte: "Réparer", style: "vert", enCours: rep.enCours, action: () => envoyer({ action: "reparer" }) }]));
     if (e.alerte) liste.push(bandeau("", esc(e.alerte), [{ texte: "OK", action: () => envoyer({ action: "alerteOk" }) }]));
-    // Tes potes ne peuvent pas entrer : ce qui cloche, pourquoi, quoi faire.
     const sa = e.souciAdresse;
     if (sa) liste.push(bandeau("bloque", "<b>" + esc(sa.probleme) + "</b> " + esc(sa.raison) + " À faire : " + esc(sa.solution),
       [{ texte: "Revérifier", attente: true, action: () => envoyer({ action: "diagnostic" }) }]));
     afficherFenAdresse(e);
-    // Qui peut entrer : chaque demande, avec la tête du joueur (les trois plus récentes, le reste dans le texte).
     const demandes = (e.acces && e.acces.demandes) || [];
     demandes.slice(0, 3).forEach((d, i) => {
       const endroit = d.sorte === "endroit";
@@ -2184,7 +2039,7 @@
         endroit ? [{ texte: "Non", attente: true, action: choix("refuser") }, { texte: "Oui, c’est lui", style: "vert", attente: true, action: choix("accepter") }]
                 : [{ texte: "Refuser", attente: true, action: choix("refuser") }, { texte: "Accepter", style: "vert", attente: true, action: choix("accepter") }]);
       b.prepend(avatar(d.pseudo));
-      b.dataset.pseudo = d.pseudo;   // pour la page du serveur (tout en un)
+      b.dataset.pseudo = d.pseudo;
       liste.push(b);
     });
 
@@ -2201,14 +2056,10 @@
         : "<b>" + esc(h.pseudo) + "</b> enregistre et envoie le monde. Le serveur démarre chez toi dans un instant, à la même adresse.",
         [{ texte: "Annuler", attente: true, action: () => envoyer({ action: "renoncer" }) }]));
       else if (p.candidat) liste.push(bandeau("info", "<b>" + esc(p.candidat) + "</b> prend la main de " + esc(h.pseudo) + "."));
-      // Sinon (il veut arrêter) : « Prendre la main » est le bouton de la scène.
     }
-    // L'hébergeur d'avant a été coupé (courant, plantage) sans envoyer son monde : héberger ici
-    // partirait d'un monde plus ancien (voir modalCoupure).
     if (e.coupure && e.mode === "libre" && !e.reserve)
       liste.push(bandeau("", "<b>" + esc(e.coupure.pseudo) + "</b> a été coupé " + quand(e.coupure.quand).replace("aujourd’hui ", "")
         + " sans envoyer son monde (dernier envoi : " + heure(e.coupure.envoi) + "). Attends qu’il rouvre Cloudex."));
-    // L'hébergeur ne donne plus de nouvelles depuis 1 min : le cloud libère le serveur au bout de 3.
     if (h && h.muet && e.mode === "autre" && !p)
       liste.push(bandeau("", "<b>" + esc(h.pseudo) + "</b> ne répond plus (coupure ?). Sans nouvelles dans 2 minutes, le serveur sera libéré."));
     if (e.reserve && e.mode === "libre") {
@@ -2220,7 +2071,6 @@
     if (!e.serveur.joignable && n.pret && !e.codeRefuse)
       liste.push(bandeau("info", "<b>" + esc(e.serveur.nom) + "</b> n’a pas d’adresse. On ne peut le rejoindre que depuis le PC qui l’héberge.",
         e.admin ? [{ texte: "Lui donner une adresse", action: ouvrirAdresse }] : []));
-    // Consoles : MCXboxBroadcast attend qu'on relie le compte Microsoft du serveur (admin seulement).
     const co = e.consoles || {};
     if (co.connexion && e.mode === "moi")
       liste.push(bandeau("info", "Connecte le compte console du serveur. Ouvre <b>" + esc(co.connexion.lien) + "</b> et entre le code <button class='code-copie' title='Copier le code'>"
@@ -2231,8 +2081,8 @@
     if (co.alerte === "age" && e.mode === "moi")
       liste.push(bandeau("", "Le compte console doit faire vérifier son âge sur xbox.com, sinon le serveur peut ne pas apparaître chez ses amis."));
 
-    // Refaits seulement s'ils changent : un clic ne tombe pas sur un bouton remplacé (l'état arrive jusqu'à
-    // quatre fois par seconde).
+    // Refaits seulement s'ils changent : un clic ne tombe pas sur un bouton remplacé (l'état arrive jusqu'à 4 fois par
+    // seconde).
     const cle = liste.map((b) => b.outerHTML).join("") + JSON.stringify(demandes.slice(0, 3).map((d) => d.pseudo));
     if (cle !== bandeauxAffiches) {
       bandeauxAffiches = cle;
@@ -2247,21 +2097,16 @@
   // de l'appli (OuvrirLien) refuse.
   const nomDansLien = (nom) => encodeURIComponent(nom).replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
 
-  // Adresses données par le Worker, affichées même serveur arrêté. Page publique : toujours <site>/<id> ;
-  // <id>.<domaine> est l'adresse de jeu.
   function pageServeur(e) {
     return ORIGINE_SITE ? ORIGINE_SITE + "/" + e.serveur.id : null;
   }
 
-  // Tout en un, protocole (postMessage, origines vérifiées des deux côtés) :
-  //  page → appli : { cloudex: "pret" } ; { cloudex: "absent" } (serveur introuvable sur le site) ; { cloudex: "clic", cible } (`cible` donnée
-  //    par miroirPage) ; { cloudex: "commande", texte } (console).
-  //  appli → page : { cloudex: "etat", … } (voir etatPourPage) ; { cloudex: "console", lignes } ; { cloudex: "veille", oui } (page cachée ou
-  //    remontrée).
+  // Page → appli, par postMessage : { cloudex: "pret" }, "absent" (serveur introuvable sur le site), "clic" (cible, donnée par
+  // miroirPage), "commande" (texte). Appli → page : "etat" (etatPourPage), "console" (lignes), "veille" (oui : page cachée).
   // window.cloudexOrigineSite : autre origine, essais hors de l'appli (hote-factice.js).
   let ORIGINE_SITE = window.cloudexOrigineSite || null, DOMAINE = null;
   function reglerInstance(m) {
-    const site = m.site ? "https://" + m.site : null;   // null : autre cloud, son site pas encore connu
+    const site = m.site ? "https://" + m.site : null;
     if (!window.cloudexOrigineSite && ORIGINE_SITE !== site) {
       const avant = ORIGINE_SITE;
       ORIGINE_SITE = site;
@@ -2286,12 +2131,7 @@
   }
   const pageDe = (id) => ORIGINE_SITE + "/" + encodeURIComponent(id) + "?appli";
   const adressePage = (e) => pageServeur(e) && pageDe(e.serveur.id);
-  // Une page par serveur, gardée ouverte : revenir à un serveur ne recharge rien, et celles des autres se
-  // chargent en avance, cachées et en veille. Entrée : { url, f (iframe), pret, absent (serveur pas sur le
-  // site), dernier, lignes, synchro (a reçu l'état depuis qu'elle est montrée : avant, ses clics ne comptent
-  // pas), vu }. La page montrée porte l'id cadreSite. Pendant un chargement, l'ancienne reste (« attente ») ;
-  // l'écran de l'appli ne revient que si la page est « absent » ou muette. Une fois muette, on n'attend plus
-  // aux changements suivants, jusqu'à la prochaine page qui s'annonce.
+  // synchro : la page a reçu l'état depuis qu'elle est montrée ; avant, ses clics ne comptent pas.
   const ATTENTE_PAGE = 3000, MAX_PAGES = 6;
   const integre = { pages: new Map(), page: null, vise: null, attendu: null, prevu: 0, attente: 0, injoignable: false, prechargees: false };
   const veille = (p, oui) => { if (p.pret && p.f.contentWindow) p.f.contentWindow.postMessage({ cloudex: "veille", oui }, ORIGINE_SITE); };
@@ -2305,7 +2145,6 @@
       $("vueSite").append(f);
       p = { url, f, pret: false, absent: false, dernier: "", lignes: new WeakSet(), synchro: false, vu: 0 };
       integre.pages.set(url, p);
-      // Trop de pages : la plus anciennement vue s'en va (jamais celle montrée ou attendue).
       const vieille = integre.pages.size > MAX_PAGES && [...integre.pages.values()]
         .filter((x) => x !== p && x !== integre.page && x !== integre.vise).sort((x, y) => x.vu - y.vu)[0];
       if (vieille) { vieille.f.remove(); integre.pages.delete(vieille.url); }
@@ -2329,37 +2168,32 @@
     if (a && e.serveur && e.serveur.id !== a.id && performance.now() < a.fin) return;
     integre.attendu = null;
     aller(adressePage(e));
-    prevoirMiroir();   // page montrée d'avance : l'état de son serveur vient d'arriver
+    prevoirMiroir();
   }
   function aller(url) {
     const cible = url ? pagePour(url) : null;
-    if (cible === integre.vise) return;   // déjà là, ou déjà en route
+    if (cible === integre.vise) return;
     integre.vise = cible;
     clearTimeout(integre.attente);
     // La page montrée ne reçoit plus l'état ni ne clique tant que l'appli n'a pas affiché son serveur.
     if (integre.page) { integre.page.synchro = false; integre.page.dernier = ""; }
     if (cible && cible.pret) { montrer(cible); $("cadre").dataset.integre = ""; miroirPage(); return; }
     if (!cible || cible.absent || integre.injoignable) { montrer(cible); delete $("cadre").dataset.integre; return; }
-    // Pas encore prête : l'ancienne page reste en attendant ; sans ancienne page, la nouvelle se charge à sa place.
     if (!integre.page || !integre.page.pret || !("integre" in $("cadre").dataset)) montrer(cible);
     $("cadre").dataset.integre = "attente";
     integre.attente = setTimeout(() => {
       if (integre.vise !== cible || cible.pret) return;
-      // Page muette (site injoignable, erreur) : oubliée, elle se rechargera au prochain passage.
       integre.injoignable = true;
       montrer(null); integre.vise = null;
       cible.f.remove(); integre.pages.delete(cible.url);
       delete $("cadre").dataset.integre;
     }, ATTENTE_PAGE);
   }
-  // Clic dans la barre : la page du serveur choisi se montre tout de suite, sans attendre l'appli
-  // (elle reçoit l'état de son serveur dès que l'appli l'a affiché).
   function allerVers(s) {
     if (!ORIGINE_SITE) return;
     integre.attendu = { id: s.id, fin: performance.now() + 2000 };
     aller(pageDe(s.id));
   }
-  // Les pages des autres serveurs de la barre, une à une, une fois la page affichée prête.
   function precharger() {
     if (integre.prechargees) return;
     integre.prechargees = true;
@@ -2374,7 +2208,6 @@
   }
   const versPage = (m) => { const p = integre.page; if (p && p.pret && p.f.contentWindow) p.f.contentWindow.postMessage(m, ORIGINE_SITE); };
 
-  // Ce que montre l'écran de l'appli (invisible), lu dans son DOM : ainsi rien de sa logique ne change.
   const visible = (n) => n && !n.hidden && !n.closest("[hidden]") && getComputedStyle(n).display !== "none";
   const CLICS = ".code-copie, .boutons .bouton";   // la page reçoit le texte d'un bandeau sans ses boutons : le code y a le sien
   const ciblesPage = () => {
@@ -2389,8 +2222,7 @@
     const pal = estPal(e) && e.palworld && e.palworld.motDePasse ? { motDePasse: e.palworld.motDePasse } : null;
     return {
       cloudex: "etat", pseudo: e.pseudo || "",
-      adresses: (e.serveur && e.serveur.adresses) || null,   // le site ne les montre pas à tout le monde
-      // État brut de ce PC, pour le mot de la tuile « Serveur » (un envoi en jeu n'est pas un démarrage).
+      adresses: (e.serveur && e.serveur.adresses) || null,
       cle: e.mode !== "moi" ? "" : e.majPlugins ? "plugins" : e.reglages ? "reglages" : e.retour ? "retour" : e.etat || "",
       bloque: adresseBloquee(e),
       etat: $("etatTexte").textContent + ($("blocDuree").hidden ? "" : $("blocDuree").textContent),
@@ -2415,7 +2247,6 @@
     const m = etatPourPage(), j = JSON.stringify(m);
     if (j !== p.dernier) { p.dernier = j; versPage(m); }
     p.synchro = true;
-    // Lignes de la console pas encore envoyées (le journal en garde un nombre borné).
     const neuves = [...$("log").children].filter((d) => !p.lignes.has(d));
     if (neuves.length) {
       neuves.forEach((d) => p.lignes.add(d));
@@ -2425,8 +2256,7 @@
   const prevoirMiroir = () => { if (!integre.prevu) integre.prevu = requestAnimationFrame(miroirPage); };
   new MutationObserver(prevoirMiroir).observe($("app"), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden", "disabled", "class", "style", "placeholder"] });
   new MutationObserver(prevoirMiroir).observe($("cadre"), { attributes: true, attributeFilter: ["data-vue"] });
-  // Utilitaire : la page <site>/utilitaire?appli, chargée au premier clic sur le livre et gardée. Elle se
-  // montre quand elle s'annonce ({ cloudex: "utilitaire" }) ; muette 6 s, une phrase le dit.
+  // La page <site>/utilitaire?appli s'annonce par { cloudex: "utilitaire" }.
   const utilitaire = { f: null, attente: 0, jeu: "" };
   function ouvrirUtilitaire(oui) {
     const cadre = $("cadre"), vue = $("vueUtilitaire");
@@ -2444,8 +2274,6 @@
     if (onglet !== "serveur") choisirOnglet("serveur");
     cadre.dataset.utilitaire = "";
     clesCliquables();
-    // Celle du jeu du serveur affiché (Palworld ou Minecraft) : rechargée si on a changé de serveur entre-temps.
-    // Minecraft : le serveur et le pseudo vont avec, pour que l'enclume parte de l'inventaire du joueur.
     const jeu = estPal(etat) ? "palworld" : "minecraft";
     const qui = jeu === "minecraft" && etat.serveur && etat.pseudo ? "&id=" + encodeURIComponent(etat.serveur.id) + "&joueur=" + encodeURIComponent(etat.pseudo) : "";
     if (!utilitaire.f || !vue.classList.contains("prete") || utilitaire.jeu !== jeu + qui) {
@@ -2470,7 +2298,6 @@
   $("listeServeurs").addEventListener("click", (ev) => {
     const b = ev.target.closest(".srv");
     if (!b || (!("utilitaire" in $("cadre").dataset) && !("compte" in $("cadre").dataset))) return;
-    // La clé du serveur déjà affiché : retour à lui, sans le rechoisir.
     if (b.hasAttribute("aria-current")) ev.stopPropagation();
     ouvrirUtilitaire(false);
     ouvrirCompte(false);
@@ -2493,29 +2320,26 @@
     if (onglet !== "serveur") choisirOnglet("serveur");
     cadre.dataset.compte = "";
     clesCliquables();
-    // Relu à chaque ouverture : serveurs ajoutés, agents reliés depuis.
     envoyer({ action: "compte" });
     if ($("vueCompte").dataset.onglet === "stockage") lireStockage();
     lireSite();
   }
   $("btnCompte").addEventListener("click", () => ouvrirCompte(true));
-  // Demandé sur le site, qui ne sait pas le faire (Fenetre.cs, MontrerLocale) : relier un domaine se fait dans la création.
   function ouvrirEcran(nom) {
     if (nom === "domaine") { ouvrirCreation(); return; }
-    if (nom === "creationIci") { charger($("btnPret"), false); ouvrirCreation(); return; }   // premier serveur, site muet
-    if (nom === "connexion" || nom === "creation") {   // créer le sien, venu des serveurs d'un pote (Groupes.cs)
+    if (nom === "creationIci") { charger($("btnPret"), false); ouvrirCreation(); return; }
+    if (nom === "connexion" || nom === "creation") {
       if (nom === "creation" && (etat.nuage || {}).pret) montrerAdresse(); else montrerConnexion(false);
       return;
     }
     if (!$("creation").hidden) fermerCreation();
     ouvrirCompte(true);
     choisirOngletCompte("compte");
-    if (nom === "phrase") return;   // changée depuis un autre PC : l'erreur le dit, avec le champ
+    if (nom === "phrase") return;
     siteA.ouvert = true;
     afficherSite();
   }
 
-  // { rapport } : à montrer ; sinon la suite de la réponse : envoye, rate, ou fini.
   function recevoirRapport(m) {
     const r = m.rapport, oui = $("btnRapportOui"), non = $("btnRapportNon"), aide = $("aideRapport");
     aide.classList.toggle("err", !!m.rate);
@@ -2621,10 +2445,9 @@
   });
   for (const [cible, geste] of [[$("vueCompte"), "scroll"], [$("accueil"), "scroll"], [window, "resize"]])
     cible.addEventListener(geste, () => { if ($("menuSite").matches(":popover-open")) $("menuSite").hidePopover(); });
-  window.addEventListener("focus", () => { if (siteA.achat) { siteA.achat = false; envoyer({ action: "site", faire: "infos" }); } });   // acheté entre-temps ?
+  window.addEventListener("focus", () => { if (siteA.achat) { siteA.achat = false; envoyer({ action: "site", faire: "infos" }); } });
 
-  // Mon compte > Stockage. L'appli (Stockage.cs) répond en trois fois :
-  // { type: "stockage", cloudflare: { mondes, envois, lectures, appels } | { erreur } },
+  // Stockage.cs répond en trois fois : { type: "stockage", cloudflare: { mondes, envois, lectures, appels } | { erreur } },
   // { serveurs: { jours, serveurs: [{ id, nom, supprime, monde, retours, versions: { jours: octets } }] } } et { pc }.
   // R2 : 10 Go gratuits, puis 0,0185 $ par Go commencé et par mois (tarif du 1er janvier 2027).
   const GRATUIT = 10e9, PRIX_GO = 0.0185;
@@ -2644,7 +2467,6 @@
     choisirOngletCompte("stockage");
   }
   function lireStockage() { afficherStockage(); envoyer({ action: "stockage" }); }
-  // Ce que l'état dit en permanence : l'onglet, le point sur « Mon compte », le mot dans la création.
   function suivreStockage(octets) {
     const visible = octets != null, plein = visible && octets > GRATUIT * .8;
     $("compteOnglets").hidden = !visible;
@@ -2669,9 +2491,7 @@
     afficherStockage();
   }
   function afficherStockage() {
-    // Avant la réponse de Cloudflare, le total que l’appli suit déjà : l’alerte n’arrive pas après coup.
     const c = sto.cloudflare || { mondes: etat.stockage || null }, p = sto.serveurs, t = c.mondes, alerte = $("stoAlerte");
-    // En tête : ce qui ne va pas, et de quoi le régler.
     alerte.textContent = "";
     alerte.hidden = false;
     if (sto.cloudflare && t == null) {
@@ -2687,7 +2507,6 @@
     } else if (t > GRATUIT * .8) {
       alerte.append(elt("h2", "", t > GRATUIT ? "Ton stockage Cloudflare dépasse les 10 Go gratuits" : "Ton stockage Cloudflare approche des 10 Go gratuits"));
       const gros = p && p.serveurs.slice().sort((a, b) => versionsDe(b) - versionsDe(a))[0];
-      // Plus gardé, mais pas encore effacé (un hôte envoyait son monde, ménage à refaire) ou pas encore compté par Cloudflare.
       const attente = !p ? 0 : p.serveurs.reduce((n, s) => n + (s.attente || 0), 0);
       const phrase = (attente >= 1e8 ? go(attente) + " se libèrent encore, d’ici demain." : gros && versionsDe(gros) > gros.monde ? "Ce sont surtout les retours en arrière de " + gros.nom + " : gardes-en moins dans ses réglages." : "");
       if (phrase) alerte.append(elt("p", "", phrase));
@@ -2750,8 +2569,6 @@
     if (m.erreurPhrase) { $("aidePhrase").textContent = m.erreurPhrase; $("aidePhrase").className = "aide err"; return; }
     document.querySelectorAll("#compteAgents .bouton.charge").forEach((b) => { b.classList.remove("charge"); b.disabled = false; });
     if (m.erreur) {
-      // Le compte déjà affiché reste, l'erreur au-dessus ; sinon, la raison à la place, et de quoi
-      // taper une phrase déjà donnée sur un autre PC.
       if (compte) { $("compteErreur").textContent = m.erreur; $("compteErreur").hidden = false; return; }
       $("compteAttente").textContent = m.erreur;
       $("compteAttente").className = "compte-attente err";
@@ -2793,7 +2610,6 @@
     montrerFormPhrase(false);
     if (!compte) { $("compteContenu").hidden = true; $("compteAttente").hidden = $("btnPhraseAttente").hidden = false; }
   });
-  // Pas de compte affiché (erreur) : seulement le champ de la phrase.
   $("btnPhraseAttente").addEventListener("click", () => {
     $("compteAttente").hidden = $("btnPhraseAttente").hidden = true;
     $("compteContenu").hidden = false;
@@ -2821,7 +2637,6 @@
     if (m.cloudex === "pret") {
       p.pret = true; p.absent = false; p.dernier = ""; p.lignes = new WeakSet();
       integre.injoignable = false;
-      // Chargée d'avance : en veille jusqu'à ce qu'on la montre.
       if (p !== integre.vise) { veille(p, true); return; }
       clearTimeout(integre.attente);
       montrer(p);
@@ -2829,7 +2644,6 @@
       miroirPage();
       precharger();
     } else if (m.cloudex === "absent") {
-      // Serveur introuvable sur le site (pas encore public, ou privé) : l'écran de l'appli revient.
       p.pret = false; p.absent = true;
       if (p !== integre.vise) return;
       clearTimeout(integre.attente);
@@ -2857,8 +2671,7 @@
     $("adrJava").textContent = a.java || "—";
     $("adrBedrock").textContent = warden || !a.bedrock ? e.bedrockHote || a.bedrock || "—" : a.bedrock;
     $("portBedrock").textContent = e.bedrockPort || a.portBedrock || "—";
-    // Consoles : l'admin voit la rangée même fermée, les autres seulement quand il y a un compte. Le registre
-    // garde le pseudo même si l'extension a quitté le monde : seule sa présence compte.
+    // Le registre garde le pseudo même si l'extension a quitté le monde : seule sa présence compte.
     const c = e.consoles || {};
     const ouvert = !!c.installees;
     const compte = ouvert ? c.compte || a.console || "" : "";
@@ -2870,22 +2683,18 @@
     $("btnConsoles").disabled = e.mode !== "libre" || e.maj || e.majPlugins || e.relais || !!e.reserve || !e.peutChanger;
     $("btnConsoles").title = e.mode === "libre" ? "Ajoute MCXboxBroadcast au serveur pour tout le monde"
       : "Possible seulement quand personne n’héberge le serveur";
-    // Palworld : l'adresse notée par le Worker (nom et port), le nom du serveur, le mot de passe.
     const pw = e.palworld || {};
     $("adrPalworld").textContent = pw.adresse || a.palworld || "—";
     $("nomPalworld").textContent = e.serveur.nom || "—";
     $("mdpPalworld").textContent = pw.motDePasse || "—";
     $("secPalworld").classList.toggle("absent", !(e.mode === "autre" || (e.mode === "moi" && ["demarrage", "enligne"].includes(e.etat))));
-    // Rien à copier tant qu'il n'y a pas d'adresse.
     document.querySelectorAll("[data-copie]").forEach((b) => { b.disabled = $(b.dataset.copie).textContent === "—"; });
-    // Aucune adresse du tout (serveur sans adresse) : le bandeau le dit, la section ne montrerait que des tirets.
     const tourne = e.mode === "autre" || (e.mode === "moi" && ["demarrage", "enligne"].includes(e.etat));
     $("secAcces").classList.toggle("absent", !tourne || (!e.serveur.joignable && $("adrJava").textContent === "—" && $("adrBedrock").textContent === "—"));
     $("choixConsoles").hidden = $("accesConsole").hidden;
     if ($("accesConsole").hidden && $("copiables").dataset.choix === "consoles") choisirAdresse("java");
   }
 
-  // Java, Bedrock ou consoles : une adresse à la fois ; ce PC se souvient du dernier choix.
   function choixRetenu(cle, bloc, defaut) {
     const boutons = document.querySelectorAll("#" + cle + " button");
     const choisir = (k) => {
@@ -2900,20 +2709,19 @@
     return choisir;
   }
   const choisirAdresse = choixRetenu("choixAdresse", "copiables", "java");
-  choixRetenu("choixPal", "copiablesPal", "pc");   // PC (l'adresse) ou PS5 (le nom à chercher)
+  choixRetenu("choixPal", "copiablesPal", "pc");
 
-  // Couleur fixe tirée d'un nom (serveurs, joueurs sans tête) : assez sombre pour une lettre blanche.
+  // Assez sombres pour une lettre blanche.
   const COULEURS = ["#3f7a1a", "#237377", "#7a5bc0", "#a8322a", "#8c6810", "#2f5fa8"];
   const couleur = (t) => COULEURS[[...String(t)].reduce((s, c) => s + c.charCodeAt(0), 0) % COULEURS.length];
   const initiale = (t) => (String(t || "").replace(/^\./, "").charAt(0) || "?").toUpperCase();
 
   let joueursAffiches = null;
-  let palsJoueurs = null;   // Palworld : { serveur, pals: { pseudo en minuscules: espèce de son meilleur pal } }
+  let palsJoueurs = null;
   function afficherJoueurs(joueurs) {
     const cle = [etat.mode, etat.pseudo, palsJoueurs ? palsJoueurs.serveur + Object.keys(palsJoueurs.pals || {}).length : ""].concat(joueurs).join("|");
     if (cle === joueursAffiches) return;
     joueursAffiches = cle;
-    // Une ligne par joueur connecté (tête, pseudo, Bedrock) : un clic ouvre sa fiche.
     const noms = $("chips");
     noms.textContent = "";
     if (!joueurs.length) {
@@ -2934,7 +2742,6 @@
     }
   }
 
-  // « Mon compte » : le pseudo de ce PC, lu dans le launcher Minecraft ou Steam (Reglages.cs).
   let pseudoAffiche = null;
   function afficherPseudo(e) {
     if (pseudoAffiche === (e.pseudo || "")) return;
@@ -2946,7 +2753,6 @@
   function avatar(nom) {
     const av = elt("span", "av");
     const lettre = () => { av.textContent = initiale(nom); av.style.background = couleur(nom); };
-    // Palworld : son meilleur pal, comme sur la page du serveur ; une sphère tant qu'il n'est pas connu.
     if (estPal(etat)) {
       const sphere = () => { av.className = "av sphere"; av.innerHTML = '<svg aria-hidden="true"><use href="#i-sphere"/></svg>'; };
       const espece = palsJoueurs && palsJoueurs.serveur === etat.serveur.id ? (palsJoueurs.pals || {})[nom.toLowerCase()] : null;
@@ -2972,7 +2778,7 @@
 
   function majDuree() {
     const s = Math.max(0, Math.floor((Date.now() - debut) / 1000));
-    $("blocDuree").hidden = !debut || s < 60;   // « depuis 0 min » : rien à dire
+    $("blocDuree").hidden = !debut || s < 60;
     if (!debut) return;
     const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
     $("statDuree").textContent = h ? h + " h " + String(m).padStart(2, "0") : m + " min";
@@ -2987,7 +2793,6 @@
   }
   setInterval(() => { majDuree(); majCompte(); }, 1000);
 
-  // ---------- console ----------
   const LIGNE = /^\[(?:\d\d\w{3}\d{4} )?(\d\d:\d\d:\d\d)(?:\.\d+)?(?:\] \[[^\]]*\/| )(INFO|WARN|ERROR|FATAL)\](?: \[[^\]]*\])?: ?(.*)$/;
   const MAX_LIGNES = 800;
   function ajouterLignes(lignes) {
@@ -3017,10 +2822,7 @@
     if (enBas) log.scrollTop = log.scrollHeight;
   }
 
-  // ---------- clavier : une seule couche à la fois ----------
-  // Ce qui est sous une fenêtre devient inerte (ni Tab ni Entrée), et le focus revient d'où il était parti à
-  // la fermeture.
-  const retours = {};   // couche → ce qui avait le focus à son ouverture
+  const retours = {};
   function majCouches() {
     const fenetre = !$("modal").hidden || !$("creation").hidden || !$("fenAdresse").hidden || !$("fenBox").hidden || !$("ajout").hidden;
     $("rapport").inert = fenetre;
@@ -3043,21 +2845,20 @@
     if (retour && retour.isConnected && retour.getClientRects().length && !retour.closest("[inert]")) retour.focus();
   }
 
-  // ---------- fenêtres de choix ----------
   let modalEchap = null;
-  let modalGardee = false;   // « garde » : la fenêtre ne parle pas du serveur affiché, elle reste s'il change
+  let modalGardee = false;
   function ouvrirModal({ titre, texte, champ, boutons, echap, ligne, garde, bilan }) {
     modalGardee = !!garde;
-    modalAttente = false;   // une autre fenêtre remplace celle de la fermeture
-    modalArretAuto = false;  // ou celle de l'arrêt automatique
-    modalHotePartiOuverte = false;   // ou celle de l'hôte parti
+    modalAttente = false;
+    modalArretAuto = false;
+    modalHotePartiOuverte = false;
     $("modalTitre").textContent = titre;
     $("modalTexte").textContent = texte;
-    $("modalLigne").hidden = !ligne;   // aperçu de la ligne du serveur dans Minecraft (description)
+    $("modalLigne").hidden = !ligne;
     $("modalBilan").hidden = !bilan;
     $("modalBilan").replaceChildren(...(bilan || []));
     $("modalChamp").hidden = !champ;
-    $("modalChamp").oninput = null;   // posé par la fenêtre qui en a besoin (retour à une sauvegarde)
+    $("modalChamp").oninput = null;
     $("modalAide").hidden = !champ;
     $("modalAide").className = "aide";
     if (champ) {
@@ -3071,12 +2872,10 @@
     for (const b of boutons) zone.append(nouveauBouton(classeBouton(b.style), b.texte, () => { if (b.action() !== false) fermerModal(); }));
     modalEchap = echap === undefined ? true : echap;
     couche("modal", true);
-    // Aucun bouton (l'appli travaille) : le focus va sur la fenêtre elle-même.
     (champ ? $("modalChamp") : zone.lastElementChild || $("modal").firstElementChild).focus();
   }
   function fermerModal() { couche("modal", false); }
-  // Entrée dans le champ : chaque fenêtre valide et se ferme dans son onkeydown. Sans preventDefault,
-  // le keypress qui suit irait au bouton qui l'avait ouverte (focus rendu) et le recliquerait.
+  // Sans preventDefault, le keypress qui suit irait au bouton qui a repris le focus et le recliquerait.
   $("modalChamp").addEventListener("keydown", (ev) => { if (ev.key === "Enter") ev.preventDefault(); });
 
   function modalFermeture(m) {
@@ -3103,8 +2902,6 @@
     }
   }
 
-  // Héberger alors que l'hébergeur d'avant a été coupé sans envoyer son monde (aussi quand le cloud
-  // le dit au moment de réserver : confirmerCoupure).
   function modalCoupure() {
     const c = etat.coupure;
     if (!c) return;
@@ -3136,7 +2933,7 @@
     modalHotePartiOuverte = true;
   }
 
-  // Un lien cloudex:// propose un serveur avec son code : rien ne s'ajoute sans un oui.
+  // Un lien cloudex:// peut venir de n'importe qui : rien ne s'ajoute sans un oui.
   function modalLienServeur(m) {
     if (m.refus) { serveursAffiches = null; if (etat.serveur) afficherServeurs(etat); charger($("btnRetourAccueil"), false);
       ouvrirModal({ titre: m.titre || "Impossible d’ouvrir ce serveur", texte: m.refus, boutons: [{ texte: "D’accord", action: () => {} }] }); return; }
@@ -3148,7 +2945,6 @@
       ], garde: true });
   }
 
-  // Le cloud d'une installation est en retard sur l'appli, et la connexion à Cloudflare a expiré.
   function modalCloudEnRetard(m) {
     ouvrirModal({ titre: "Mettre ton cloud à jour ?", texte: m.refus || "Une nouvelle version est prête. Reconnecte-toi à Cloudflare pour l’installer.",
       boutons: [{ texte: "Plus tard", action: () => {} }, { texte: "Se reconnecter", style: "vert", action: () => envoyer({ action: "majCloud" }) }] });
@@ -3172,7 +2968,6 @@
     $("modalChamp").onkeydown = (ev) => { if (ev.key === "Enter" && valider() !== false) fermerModal(); };
   }
 
-  // ---------- création d'un serveur (admin) ----------
   const ID_VALIDE = /^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/;
   const RESERVES = ["appli", "registre", "www", "mail", "smtp", "ftp", "api", "admin", "minecraft", "bedrock", "send"];
   const ETAPES = [
@@ -3181,21 +2976,18 @@
     ["lancement", "Premier lancement (création du monde)"],
     ["enregistrement", "Enregistrement dans le cloud"]
   ];
-  let infosMondes = null;  // mondes de ce PC (dernière recherche)
-  let infosCrea = null;    // versions, adresses déjà prises (envoyées par l'appli)
-  let idModifie = false;   // adresse tapée à la main : elle ne suit plus le nom
-  let crea = null;         // création lancée : étape, texte, progression, fin ou erreur
+  let infosMondes = null;
+  let infosCrea = null;
+  let idModifie = false;
+  let crea = null;
   let suiviAffiche = null;
-  let formulaireNeuf = true;   // valeurs de départ à remettre : première ouverture, ou création réussie
+  let formulaireNeuf = true;
 
-  // « Survie Créa 2 » → « survie-crea-2 »
   const slug = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
     .replace(/[^a-z0-9]+/g, "-").replace(/^-+/, "").slice(0, 32).replace(/-+$/, "");
 
-  // m : monde de ce PC à importer (rien : serveur neuf).
   function ouvrirCreation(m) {
     if (crea && !crea.fin && !crea.erreur) { couche("creation", true); return; }
-    // Après un échec ou une annulation, le formulaire garde ce qui avait été choisi.
     if (formulaireNeuf || m || mondeImporte || (crea && crea.fin)) reinitialiserCrea();
     if (m) {
       mondeImporte = m;
@@ -3210,8 +3002,7 @@
     $("creaNom").focus();
   }
 
-  // Celles de Minecraft, sauf difficulté normale et pas de protection du point d'apparition. Pas d'opérateur
-  // d'office : le pseudo de l'appli n'est pas forcément le compte Java de l'admin.
+  // Pas d'opérateur d'office : le pseudo de l'appli n'est pas forcément le compte Java de l'admin.
   const DEFAUTS = {
     creaNom: "", creaId: "", creaJoignable: true, creaTypeMonde: "normal", creaGraine: "", creaStructures: true,
     creaMode: "survival", creaDifficulte: "normal", creaSommeil: "100", creaHardcore: false, creaPvp: true, creaInventaire: false,
@@ -3235,7 +3026,6 @@
     document.querySelector("#creaForm details").open = false;
   }
 
-  // Jeu du serveur créé : « minecraft » ou « palworld ».
   const jeuCrea = () => document.querySelector('input[name="creaJeu"]:checked').value;
   function majJeu() {
     const pal = jeuCrea() === "palworld";
@@ -3248,13 +3038,9 @@
     $("mondeImporte").hidden = $("noteImporte").hidden = !mondeImporte;
   }
 
-  // Monde de ce PC à importer (fenêtre du +), ou null : serveur neuf. Il apporte son jeu, son nom, sa
-  // version, son mode et ses règles ; le formulaire ne demande que le nom, l'adresse et la version.
   let mondeImporte = null;
   const octets = (n) => n >= 1073741824 ? (n / 1073741824).toFixed(1).replace(".", ",") + " Go" : n >= 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " Mo" : Math.max(1, Math.round(n / 1024)) + " Ko";
   const nomMonde = (m) => m.nom || (m.coop ? "Partie en coop" : "Monde Palworld");
-  // Pourquoi un monde ne s'importe pas (null : il s'importe). Une partie Palworld en coop est convertie
-  // (coop.js) : il lui faut le compte Steam de son hôte.
   const refusMonde = (m) => m.refus || (m.coop && !m.steam ? "Choisis-la dans son dossier d’origine, SaveGames\\<compte Steam>" : null);
   const detailMonde = (m) => (m.jeu === "palworld" ? (m.coop && m.nom ? "Partie en coop, " : "") + (m.joueurs ? m.joueurs + " joueur" + (m.joueurs > 1 ? "s" : "") : "aucun joueur") : "Minecraft " + m.version)
     + ", " + octets(m.taille) + ", " + quand(m.date).replace(/ à .*/, "");
@@ -3272,7 +3058,6 @@
     return 0;
   }
 
-  // Le bouton + : un lien ou la phrase de compte, les mondes de ce PC (admin) et un serveur neuf.
   let mondesAutres = [];
   function ouvrirAjout() {
     if (crea && !crea.fin && !crea.erreur) { couche("creation", true); return; }
@@ -3291,7 +3076,6 @@
     $("aideAjout").className = erreur ? "aide err" : "aide";
   }
   const aideMondes = (texte) => { $("aideMondes").textContent = texte ? majuscule(texte) + "." : ""; };
-  // Un monde choisi à la main que la recherche trouve aussi : sa version la plus fraîche (« deja »).
   function recevoirMondes(mondes) {
     infosMondes = mondes;
     mondesAutres = mondesAutres.filter((x) => !mondes.some((m) => m.chemin === x.chemin));
@@ -3299,7 +3083,6 @@
   }
   function afficherMondes() {
     const zone = $("listeMondes"), vus = new Set();
-    // Pas encore cherchés : trois lignes d'attente, à la taille des vraies.
     if (!infosMondes) {
       zone.innerHTML = '<li><span class="attente"></span></li>'.repeat(3);
       return;
@@ -3329,7 +3112,6 @@
     }
   }
 
-  // Hardcore impose la difficulté « difficile » ; la liste des joueurs autorisés ne sert qu'avec la liste blanche.
   let difficulteAvantHardcore = null;
   function majDependances() {
     const diff = $("creaDifficulte"), hardcore = $("creaHardcore").checked;
@@ -3357,8 +3139,6 @@
     };
   }
 
-  // Réglage hors des bornes, pseudo impossible ou liste blanche vide : le message à afficher
-  // (null : tout va bien).
   function erreurReglages() {
     const r = reglagesCrea();
     const nombres = [["joueursMax", 1, 200, "Joueurs max."], ["distanceVue", 3, 32, "Distance de vue (réglages avancés)"],
@@ -3368,7 +3148,6 @@
       if (!Number.isInteger(r[cle]) || r[cle] < min || r[cle] > max) return nom + " : un nombre entier de " + min + " à " + max + ".";
     const faux = r.operateurs.concat(r.autorises).filter((p) => !PSEUDO.test(p));
     if (faux.length) return "Pseudo impossible : " + faux.join(", ") + " (3 à 16 lettres, chiffres ou _, comme en jeu).";
-    // L'appli en garde 50 par liste : au-delà, en jeu avec /op ou /whitelist add.
     const differents = (l) => new Set(l.map((p) => p.toLowerCase())).size;
     if (differents(r.operateurs) > 50 || differents(r.autorises) > 50)
       return "50 pseudos au plus par liste. Ajoute les autres en jeu (/op, /whitelist add).";
@@ -3380,7 +3159,7 @@
   function montrerFormulaire(message) {
     crea = null;
     suiviAffiche = null;
-    $("champId").after($("suiteDomaine"));   // elle sert aussi sur l'accueil (montrerAdresse)
+    $("champId").after($("suiteDomaine"));
     $("creaTitre").textContent = mondeImporte ? "Importer un monde" : "Créer un serveur";
     $("creaForm").hidden = false;
     $("creaSuivi").hidden = true;
@@ -3392,7 +3171,7 @@
   }
 
   function fermerCreation() {
-    if (crea && !crea.fin && !crea.erreur) return;   // pendant la création : bouton Annuler
+    if (crea && !crea.fin && !crea.erreur) return;
     lacherDomaine(false);
     couche("creation", false);
   }
@@ -3420,7 +3199,6 @@
     return !!(c && v) && comparerVersions(v, c) > 0;
   }
 
-  // Erreur qui empêche de créer (null : tout va bien). L'aide sous les champs l'affiche, ou une mise en garde.
   function verifierCrea() {
     const pal = jeuCrea() === "palworld";
     const nom = $("creaNom").value.trim(), id = $("creaId").value.trim(), joignable = pal || $("creaJoignable").checked;
@@ -3431,13 +3209,12 @@
     if (!etat.peutChanger) erreur = "Ce PC est occupé. Arrête d’abord le serveur qu’il héberge, ou réessaie dans un instant.";
     else if (erreurInfos) erreur = "Impossible de préparer la création : " + erreurInfos;
     else if (!nom) erreur = tape ? "Donne un nom au serveur." : "";
-    else if (nom.length < 2 && !idModifie && document.activeElement === $("creaNom")) erreur = "";   // première lettre : l'adresse suit
+    else if (nom.length < 2 && !idModifie && document.activeElement === $("creaNom")) erreur = "";
     else if (id.length < 2 || !ID_VALIDE.test(id)) erreur = (joignable ? "Adresse" : "Identifiant") + " : 2 à 32 lettres minuscules, chiffres ou tirets (pas de tiret au début ni à la fin).";
     else if (RESERVES.includes(id)) erreur = "« " + id + " » est réservé. Choisis " + (joignable ? "une autre adresse." : "un autre identifiant.");
     else if (infosCrea && (infosCrea.ids || []).includes(id)) erreur = "Un serveur a déjà " + champ + " « " + id + " ».";
     else if (mondeImporte && !pal && infosCrea && !$("creaVersion").value) erreur = "Paper n’existe pas encore pour Minecraft " + mondeImporte.version + ". Réessaie plus tard.";
     else if (!pal) erreur = erreurReglages();
-    // Domaine pas encore choisi, ou en route : la suite se passe sous l'adresse, sans message en double.
     if (erreur === null && joignable && choixDomaine() && !domainePret()) manque = true, erreur = domaine.infos && !domaine.voulu && !domaine.form ? "Choisis un domaine au bout de l’adresse. Il y en a un gratuit." : "";
     if (!joignable && !pal)
       attention = "Sans adresse, on ne le rejoint que depuis le PC qui l’héberge.";
@@ -3459,7 +3236,6 @@
     if (verifierCrea() !== null || $("creaValider").disabled) return;
     let message;
     if (jeuCrea() === "palworld") {
-      // Toujours avec une adresse : le serveur dédié s'installe, le monde est copié (ou créé), puis enregistré.
       message = { action: "creer", jeu: "palworld", nom: $("creaNom").value.trim(), id: $("creaId").value.trim(), source: mondeImporte ? mondeImporte.chemin : null };
       crea = { jeu: "palworld", nom: message.nom, importe: !!mondeImporte, joignable: true, etape: "verif", texte: "", fait: 0, total: 0 };
     } else {
@@ -3475,13 +3251,8 @@
     envoyer(message);
   }
 
-  // ---------- domaine de l'adresse (installation guidée, Adresses.cs) ----------
-  // infos : { domaines: [{ nom, chez, zone, pret }], reconnecter, attenteDesec } ; prefere : le dernier
-  // choisi ; voulu : demande en route ({ message, chez, nom }) ; attend : « travail », « navigateur » ou
-  // « mail » ; form : compte deSEC à créer (« neuf ») ou déjà là (« compte »).
   const domaine = { infos: null, prefere: null, voulu: null, attend: null, erreur: null, form: null, captcha: null, achat: false, changer: false };
   const choixDomaine = () => !!(etat.nuage && etat.nuage.guidee);
-  // Le domaine que prendra le serveur, ou null : celui qu'on vient de choisir, sinon le premier prêt.
   function domainePret() {
     if (domaine.voulu || domaine.form || !domaine.infos) return null;
     const prets = domaine.infos.domaines.filter((d) => d.pret).map((d) => d.nom);
@@ -3494,13 +3265,11 @@
     return b;
   };
 
-  // Demande à l'appli ; elle répond par « attend », puis « pret » ou « erreur ».
   function demanderDomaine(chez, nom, message) {
     Object.assign(domaine, { voulu: { message, chez, nom }, attend: "travail", erreur: null });
     envoyer(Object.assign({ action: "domaine" }, message));
     afficherDomaine();
   }
-  // Abandonne ce qui est en route. oublier : le mail de deSEC n'est plus attendu non plus.
   function lacherDomaine(oublier) {
     if (domaine.voulu || domaine.attend) envoyer({ action: "domaine", faire: "arreter", oublier });
     if (oublier && domaine.infos) domaine.infos.attenteDesec = null;
@@ -3525,7 +3294,7 @@
       if (!domaine.voulu) domaine.erreur = null;
     } else if ("captcha" in m) domaine.captcha = m.captcha;
     else if ("attend" in m) {
-      if (!domaine.voulu && m.attend !== "mail") return;   // annulé entre-temps
+      if (!domaine.voulu && m.attend !== "mail") return;
       domaine.attend = m.attend;
       if (m.attend === "mail") {
         domaine.form = null;
@@ -3544,7 +3313,7 @@
       Object.assign(domaine, { voulu: null, attend: null, erreur: null, form: null, captcha: null, changer: false });
     } else if ("erreur" in m) {
       const mail = domaine.attend === "mail", captcha = domaine.form === "neuf" && !domaine.voulu;
-      if (!mail && !domaine.form && !domaine.voulu && domaine.infos) return;   // menu pas rafraîchi : l'ancien reste bon
+      if (!mail && !domaine.form && !domaine.voulu && domaine.infos) return;
       domaine.attend = null;
       domaine.erreur = majuscule(m.erreur).replace(/\.?$/, ".");
       if (mail) {
@@ -3553,7 +3322,7 @@
       }
       else if (domaine.form) {
         domaine.voulu = null;
-        if (captcha) domaine.captcha = false;                 // pas d'image : un lien pour la redemander
+        if (captcha) domaine.captcha = false;
         else if (domaine.form === "neuf") demanderCaptcha();   // l'image ne sert qu'une fois
       }
     }
@@ -3564,7 +3333,6 @@
     domaine.captcha = null;
     envoyer({ action: "domaine", faire: "captcha" });
   }
-  // Un mail attendu, lâché pour un autre domaine : on reprend l'attente au lieu de refaire la demande.
   function reprendreDesec() {
     const a = domaine.infos.attenteDesec;
     if (domaine.attend === "mail") return;
@@ -3596,7 +3364,6 @@
     if ($("accueil").dataset.ecran === "adresse") afficherChoixDomaines();
   }
 
-  // Sur l'accueil, une étape à la fois : les choix, puis ce qu'attend celui qui est pris, puis le bouton.
   function afficherChoixDomaines() {
     const zone = $("choixDomaines"), suite = $("suiteDomaine"), enRoute = !!(domaine.attend || domaine.form), nom = enRoute || domaine.changer ? null : domainePret();
     suite.hidden = !suite.children.length;
@@ -3612,14 +3379,13 @@
     else zone.innerHTML = domaine.erreur ? "" : '<span class="roue"></span>';
   }
 
-  // Sous l'adresse : le compte deSEC, ce qu'on attend, ou ce qui a raté.
   function afficherSuiteDomaine() {
     const zone = $("suiteDomaine");
     const cle = domaine.form ? "form " + domaine.form : domaine.attend ? "attend " + domaine.attend : domaine.erreur ? "erreur " + domaine.erreur : "";
     if (!domaine.form || zone.dataset.cle !== cle) {
       zone.replaceChildren(...(domaine.form ? [formDesec()] : domaine.attend ? [attenteDomaine()] : domaine.erreur ? [erreurDomaine()] : []));
       zone.dataset.cle = cle;
-      if (cle) requestAnimationFrame(() => zone.scrollIntoView({ block: "nearest" }));   // fenêtre basse
+      if (cle) requestAnimationFrame(() => zone.scrollIntoView({ block: "nearest" }));
     }
     if (domaine.form) majFormDesec();
   }
@@ -3691,7 +3457,6 @@
     go.insertAdjacentHTML("beforeend", icone("i-spin", "spin"));
     row.append(liens, nouveauBouton("bouton petit", "Annuler", () => lacherDomaine(false)), go);
     d.append(row);
-    // Entrée valide cette partie, pas la création du serveur.
     d.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.target.tagName === "INPUT") { ev.preventDefault(); envoyerDesec(); } });
     return d;
   }
@@ -3716,11 +3481,10 @@
     demanderDomaine("desec", nom + ".dedyn.io", neuf ? { faire: "inscrire", nom, mail, captcha: domaine.captcha.id, lettres: cle.trim() } : { faire: "compte", nom, mail, motDePasse: cle });
   }
 
-  // Le menu, au-dessus de tout (popover) : collé sous le champ, au-dessus s'il manque de place.
-  let hautMenuDomaine = 0;   // où était le champ à l'ouverture
+  let hautMenuDomaine = 0;
   $("menuDomaine").addEventListener("beforetoggle", (ev) => {
     if (ev.newState !== "open") return;
-    if (domaine.achat) { domaine.achat = false; envoyer({ action: "domaine", faire: "infos" }); }   // acheté entre-temps ?
+    if (domaine.achat) { domaine.achat = false; envoyer({ action: "domaine", faire: "infos" }); }
     remplirDomaines($("menuDomaine"));
     const menu = $("menuDomaine"), r = $("btnDomaine").parentElement.getBoundingClientRect(), dessous = innerHeight - r.bottom - 16, dessus = r.top - 16;
     const haut = dessous < 280 && dessus > dessous;
@@ -3729,8 +3493,8 @@
       top: haut ? "auto" : r.bottom + 4 + "px", bottom: haut ? innerHeight - r.top + 4 + "px" : "auto" });
   });
   function fermerMenuDomaine() { if ($("menuDomaine").matches(":popover-open")) $("menuDomaine").hidePopover(); }
-  // Seulement si le champ a bougé : l'événement d'un défilement fini juste avant le clic arrive parfois
-  // après l'ouverture, et refermait le menu aussitôt.
+  // Seulement si le champ a bougé : l'événement d'un défilement fini juste avant le clic peut arriver après
+  // l'ouverture et refermer le menu.
   document.querySelector("#creation .dialog").addEventListener("scroll", () => {
     if (Math.abs($("btnDomaine").parentElement.getBoundingClientRect().top - hautMenuDomaine) > 1) fermerMenuDomaine();
   });
@@ -3756,8 +3520,6 @@
       ...(desec.length ? desec : [ligne("l-desec", "Une adresse gratuite deSEC", "sans acheter de domaine", reprendreDesec)]), acheter);
   }
 
-  // Partie Palworld en coop à importer : coop.js (dans l'exe, prêté par l'appli sous app\\cache\\coop) la
-  // convertit hors de la page, et chaque morceau converti repart vers l'appli. Une seule à la fois.
   let travailCoop = null;
   async function convertirCoop({ jeton, steamId, fichiers }) {
     if (travailCoop) travailCoop.terminate();
@@ -3799,7 +3561,6 @@
         ["lancement", crea.importe ? "Copie du monde" : "Premier lancement (création du monde)"], ["enregistrement", "Enregistrement dans le cloud"]]
       : ETAPES.map((x) => (x[0] === "lancement" && crea.importe ? ["lancement", "Copie du monde"] : x));
     const i = etapes.findIndex(([cle]) => cle === crea.etape);
-    // La liste n'est refaite qu'au changement d'étape : la progression se met à jour en place.
     const cle = [crea.etape, crea.erreur, crea.fin].join("|");
     if (cle !== suiviAffiche) {
       suiviAffiche = cle;
@@ -3827,7 +3588,7 @@
         liste.append(li);
       });
 
-      liste.hidden = !!crea.fin;   // créé : la place est au lien
+      liste.hidden = !!crea.fin;
       $("creaFin").hidden = !crea.fin;
       if (crea.fin) {
         $("creaTitre").textContent = "Ton serveur est créé";
@@ -3866,7 +3627,7 @@
     $("creaTexte").textContent = crea.texte || "";
     const prog = $("creaProg");
     const indet = !crea.total;
-    prog.hidden = indet;   // l'icône qui tourne suffit quand on ne sait pas combien il reste
+    prog.hidden = indet;
     const chiffres = prog.querySelectorAll(".lib span")[1];
     chiffres.textContent = indet ? "" : mo(crea.fait) + " / " + mo(crea.total) + ", " + Math.floor(100 * crea.fait / crea.total) + " %";
     prog.querySelector(".barre i").style.width = indet ? "" : Math.min(100, 100 * crea.fait / crea.total) + "%";
@@ -3889,7 +3650,6 @@
   $("creaJoignable").addEventListener("change", verifierCrea);
   for (const r of document.querySelectorAll('input[name="creaJeu"]')) {
     r.addEventListener("change", () => { majJeu(); verifierCrea(); });
-    // Le bouton radio est invisible : sa case montre où est le clavier.
     const contour = () => r.parentElement.classList.toggle("focus", r.matches(":focus-visible"));
     r.addEventListener("focus", contour);
     r.addEventListener("blur", contour);
@@ -3899,7 +3659,6 @@
     $(id).addEventListener("change", () => { majDependances(); verifierCrea(); });
   for (const id of ["creaJoueursMax", "creaOps", "creaAutorises", "creaVue", "creaSimulation", "creaSpawn"])
     $(id).addEventListener("input", verifierCrea);
-  // Le lien à donner aux potes ; sans site (page vide), le code seul.
   const lienInvitation = (page, code) => (page && code ? page + "#invite/" + (/\.workers\.dev\//.test(page) || /@.*\./.test(code) ? sansInstallation(code) : code) : code);
   const invitationCrea = () => lienInvitation(crea.site, crea.code);
   $("creaCode").addEventListener("click", () => {
@@ -3908,8 +3667,7 @@
     toast(crea.site ? "Lien copié" : "Code copié");
   });
 
-  // ---------- adresse d'un serveur (admin) ----------
-  let adresseDemandee = false;   // l'appli s'en occupe
+  let adresseDemandee = false;
   const titreAdresse = () => "Donner une adresse à « " + etat.serveur.nom + " »";
 
   function ouvrirAdresse() {
@@ -3921,7 +3679,7 @@
     adresseDemandee = true;
     ouvrirModal({ titre: titreAdresse(), texte: "Réservation de l’adresse…", boutons: [], echap: false });
     envoyer({ action: "donnerAdresse" });
-    return false;   // la fenêtre reste ouverte : elle suit l'appli
+    return false;
   }
 
   function majAdresse(m) {
@@ -3931,8 +3689,6 @@
       texte: m.erreur ? "Adresse pas donnée : " + m.erreur + "." : "« " + etat.serveur.nom + " » a maintenant une adresse. Elle marchera dès son prochain démarrage." });
   }
 
-  // ---------- ouvrir aux consoles (admin) ----------
-  // Ajoute MCXboxBroadcast au monde du cloud, comme une mise à jour des plugins.
   $("btnConsoles").addEventListener("click", () => {
     ouvrirModal({ titre: "Ouvrir aux consoles", texte: "Les joueurs PS5, Xbox et Switch verront « " + etat.serveur.nom + " » dans l’onglet Amis de Minecraft, "
       + "après avoir ajouté en ami le compte Microsoft du serveur. Crée ce compte avant (un compte à part, pas le tien). "
@@ -3940,15 +3696,12 @@
       boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Ouvrir aux consoles", style: "vert", action: () => envoyer({ action: "ouvrirConsoles" }) }] });
   });
 
-  // ---------- supprimer un serveur (admin) ----------
-  // Pour tout le monde. Rien n'est effacé dans le cloud : serveurs.ps1 -Restaurer le remet, avec le même
-  // code.
-  let suppression = null;   // identifiant du serveur que ce PC est en train de supprimer
+  let suppression = null;
   const titreSuppression = () => "Supprimer « " + etat.serveur.nom + " »";
 
   function majBoutonSuppression(e) {
     const b = $("btnSupprimer");
-    // Survie Lagon (principal) : le vrai monde, le Worker refuse de le supprimer.
+    // principal : le vrai monde, le Worker refuse de le supprimer.
     $("rangSupprimer").hidden = !(e.admin && e.serveur.id !== "principal" && !e.codeRefuse && e.nuage && e.nuage.pret);
     b.disabled = e.mode !== "libre" || !!e.reserve || suppression !== null;
     b.title = e.mode !== "libre" ? "Personne ne doit l’héberger pour le supprimer."
@@ -3967,12 +3720,11 @@
     ouvrirModal({ titre: titreSuppression(), texte: "Suppression…", boutons: [], echap: false });
     envoyer({ action: "supprimerServeur" });
     majBoutonSuppression(etat);
-    return false;   // la fenêtre reste ouverte : elle suit l'appli
+    return false;
   }
 
   function majSuppression(m) {
     if (m.fini) {
-      // Retiré ici : serveurSupprime a déjà remplacé la fenêtre d'attente.
       if (m.retire || suppression === null) return;
       suppression = null;
       ouvrirModal({ titre: "Serveur supprimé", texte: "Il est supprimé pour tout le monde. Il quittera ta liste dès que l’appli pourra en changer.",
@@ -3985,22 +3737,17 @@
       boutons: [{ texte: "OK", style: "vert", action: () => {} }] });
   }
 
-  // Un serveur de la liste a été supprimé : par ce PC (admin), ou par l'admin ailleurs.
   function serveurSupprime(m) {
     const ici = suppression === m.id;   // celui que ce PC supprime (même si un sondage l'a vu partir avant la réponse)
     if (ici) suppression = null;
     const texte = ici ? "« " + m.nom + " » est supprimé pour tout le monde. Son monde reste gardé dans le cloud."
       : "« " + m.nom + " » a été supprimé par l’admin.";
-    if (!ici && !$("modal").hidden) { toast(texte); return; }   // une autre fenêtre est ouverte : on ne la remplace pas
+    if (!ici && !$("modal").hidden) { toast(texte); return; }
     ouvrirModal({ titre: "Serveur supprimé", texte, boutons: [{ texte: "OK", style: "vert", action: () => {} }], garde: true });
   }
   $("btnSupprimer").addEventListener("click", ouvrirSuppression);
 
-  // ---------- réglages du serveur ----------
-  // Rien ne part avant « Enregistrer » : « voulus » garde ce qui est changé ici, « reglages » ce que le
-  // serveur a vraiment. Tout s'applique en marche, sauf ce que Paper ne sait pas changer (les comptes), qui
-  // attend son prochain démarrage.
-  let reglages = null, reglagesCle = null, reglagesErreur = null, reglagesEnvoi = 0, reglagesPour = null, voulus = {};   // reglagesEnvoi : combien partent en ce moment, pour quel serveur
+  let reglages = null, reglagesCle = null, reglagesErreur = null, reglagesEnvoi = 0, reglagesPour = null, voulus = {};
   const IMAGES_MC = "minecraft/";
   const CHOIX_PARTIE = [
     ["difficulte", "Difficulté", [["peaceful", "Paisible"], ["easy", "Facile"], ["normal", "Normale"], ["hard", "Difficile"]]],
@@ -4011,7 +3758,6 @@
     ["distanceSimulation", "Distance de simulation", [4, 6, 8, 10].map((n) => [n, n + " chunks"]), (n) => n + " chunks"]];
   const BASCULES_PARTIE = [["pvp", "PvP"], ["garderInventaire", "Garder l’inventaire"], ["monstres", "Monstres"],
     ["phantoms", "Phantoms"], ["nether", "Portails du Nether"], ["blocsCommande", "Blocs de commande"]];
-  // Plugins connus : le début de leur nom de fichier, leur nom, ce qu'ils font. Logo : plugins/<clé>.png.
   const PLUGINS_CONNUS = [["geyser", "Geyser", "Joueurs Bedrock (téléphone, console)"], ["floodgate", "Floodgate", "Bedrock sans compte Java"],
     ["viaversion", "ViaVersion", "Autres versions de Java"], ["viabackwards", "ViaBackwards", "Versions plus anciennes"],
     ["chunky", "Chunky", "Prépare la carte d’avance"], ["skinsrestorer", "SkinsRestorer", "Skins sans compte Minecraft"],
@@ -4020,7 +3766,6 @@
   const ouiNon = (v) => document.createTextNode(v ? "Oui" : "Non");
   const imageMc = (nom) => Object.assign(elt("img", "rg-image"), { alt: "", src: IMAGES_MC + nom + ".png" });
   const sansCouleurs = (t) => String(t || "").replace(/§./g, "").replace(/\s+/g, " ").trim();
-  // Chaque réglage : son nom et son image dans la barre, sa valeur en clair, et (partie) sa ligne à l'écran.
   const SUIVIS = [
     { cle: "logo", nom: "Logo", image: () => "", dire: (v) => Object.assign(elt("img"), { alt: v ? "" : "Aucun", src: v || IMAGES_MC + "inconnu.png" }) },
     { cle: "description", nom: "Description", image: () => dessinIcone("i-crayon"), dire: (v) => document.createTextNode(sansCouleurs(v)), sansAvant: true },
@@ -4036,7 +3781,6 @@
     $("partieChoix").append(ligne);
     SUIVIS.push({ cle, nom, image: () => imageMc(cle), dire: (v) => document.createTextNode(dire(v)), ligne, champ, attend,
       montrer: (v) => {
-        // Une valeur réglée autrement (en jeu, à la création) garde sa place dans la liste.
         const liste = valeurs.some((x) => x[0] === v) || v === undefined ? valeurs : [...valeurs, [v, dire(v)]].sort((a, b) => a[0] - b[0]);
         if (champ.length !== liste.length || liste.some(([x], i) => champ.options[i].value !== String(x))) champ.replaceChildren(...liste.map(([x, t]) => new Option(t, x)));
         champ.value = v === undefined ? "" : v;
@@ -4053,15 +3797,12 @@
     SUIVIS.push({ cle, nom, image: () => imageMc(cle), dire: ouiNon, ligne, champ, attend, montrer: (v) => { champ.checked = !!v; } });
   }
 
-  // Ceux du serveur affiché, ou null s'ils ne sont pas (encore) lus.
   const reglagesLus = () => reglages && etat.serveur && reglages.serveur === etat.serveur.id && !reglages.vide && !reglages.erreur ? reglages : null;
   const actuelle = (cle) => { const r = reglagesLus(); return !r ? undefined : cle === "logo" ? r.logo || "" : r.valeurs[cle]; };
   const voulue = (cle) => cle in voulus ? voulus[cle] : actuelle(cle);
   const enMarche = (e) => e.mode === "moi" ? !e.reglages && !e.majPlugins && !e.retour
     : e.mode === "autre" && !!e.hebergeur && !["reglages", "plugins", "retour"].includes(e.hebergeur.etat);   // place prise sans lancer le serveur
   const changes = () => SUIVIS.filter((s) => s.cle in voulus);
-  // Attend le prochain démarrage du serveur qui tourne. Un oui/non déjà en attente qu'on remet revient à ce
-  // que le serveur a maintenant : lui n'attend rien.
   function relance(cle) {
     const r = reglagesLus();
     if (!r || !enMarche(etat) || (cle !== "verifComptes" && r.enDirect)) return false;
@@ -4080,8 +3821,6 @@
     majReglages(etat);
   }
 
-  // Ouverture d'un onglet de la feuille : les réglages sont lus dès « Gérer ». Chez un autre hôte, son
-  // appli est prévenue : elle écoute alors de plus près.
   function suivreReglages(o) {
     if (o !== "reglages") { voulus = {}; reglagesErreur = null; }
     if (o === "reglages" && etat.mode === "autre") envoyer({ action: "reglagesOuverts" });
@@ -4097,11 +3836,10 @@
     if ($("feuille").hidden) return;
     $("dossierTexte").textContent = e.mode === "moi" ? "Tu héberges en ce moment" : e.sauvegarde ? "Copie du " + e.sauvegarde : "Aucune copie sur ce PC";
     $("btnDossier").hidden = !e.sauvegarde && e.mode !== "moi";
-    if (reglagesEnvoi && reglagesPour !== e.serveur.id) { reglagesEnvoi = 0; voulus = {}; }   // un autre serveur s'affiche entre-temps
+    if (reglagesEnvoi && reglagesPour !== e.serveur.id) { reglagesEnvoi = 0; voulus = {}; }
     if (estPal(e)) { $("reglagesNote").hidden = true; return; }
     const n = e.nuage || {}, h = e.hebergeur;
     const enLigne = e.mode === "moi" ? e.etat === "enligne" && !e.majPlugins && !e.reglages : e.mode === "autre" && !!h && h.etat === "enligne";
-    // Relus quand le monde change, ou les réglages de l'hôte ; pas pendant que ce PC prépare ou arrête le serveur.
     const cle = JSON.stringify([e.serveur.id, e.mode, enLigne, n.majMonde, e.mode === "autre" && h ? h.reglages : null]);
     if (cle !== reglagesCle && !reglagesEnvoi && (e.mode !== "moi" || enLigne)) { reglagesCle = cle; envoyer({ action: "reglages" }); }
 
@@ -4138,8 +3876,6 @@
     barreReglages();
   }
 
-  // Tous les plugins du serveur, avec leur logo. Ceux en retard se mettent à jour au prochain démarrage, ou
-  // tout de suite quand personne n'héberge.
   let pluginsAffiches = null;
   function afficherPlugins(e, r) {
     const enRetard = e.plugins && e.nuage && e.nuage.pret && !e.codeRefuse ? e.plugins : [];
@@ -4167,7 +3903,6 @@
     }));
   }
 
-  // ---- la barre : ce qui a changé, à annuler ou à enregistrer
   let pucesAffichees = null;
   function barreReglages() {
     const liste = changes(), b = $("barreReglages");
@@ -4175,12 +3910,10 @@
     charger($("btnEnregistrer"), !!reglagesEnvoi);
     $("btnAnnulerReglages").disabled = !!reglagesEnvoi;
     if (!liste.length) return;
-    // Le serveur s'est arrêté ou démarre entre-temps : à enregistrer une fois le bon moment revenu.
     if (!reglagesEnvoi) $("btnEnregistrer").disabled = $("btnDescription").disabled;
     $("barreTitre").classList.toggle("rouge", !!reglagesErreur);
     $("barreTitre").textContent = reglagesErreur ? "Pas enregistré : " + reglagesErreur : liste.length > 1 ? liste.length + " changements pas enregistrés" : "1 changement pas enregistré";
-    const tri = [...liste].sort((x, y) => relance(y.cle) - relance(x.cle));   // ce qui attend un redémarrage d'abord
-    // Refaite seulement si elle change : un état reçu pendant un clic ne mange pas la croix.
+    const tri = [...liste].sort((x, y) => relance(y.cle) - relance(x.cle));
     const cle = JSON.stringify([!!reglagesEnvoi, tri.map((s) => [s.cle, actuelle(s.cle), voulus[s.cle], relance(s.cle)])]);
     if (cle === pucesAffichees) return;
     pucesAffichees = cle;
@@ -4200,7 +3933,6 @@
     }));
   }
 
-  // Quitter les réglages avec des changements : on reste, la barre rougit et tremble.
   let minuteurAlerte;
   function quitterReglages(o) {
     if (o === "reglages" || $("vueReglages").hidden || !changes().length) { choisirOnglet(o); return; }
@@ -4236,10 +3968,10 @@
   }
 
   function reglagesChanges(m) {
-    if (!reglagesEnvoi || (m.serveur && m.serveur !== reglagesPour)) return;   // réponse d'un serveur quitté
+    if (!reglagesEnvoi || (m.serveur && m.serveur !== reglagesPour)) return;
     const r = reglagesLus(), attend = m.redemarrage || [], n = reglagesEnvoi;
     reglagesEnvoi = 0;
-    reglagesErreur = m.erreur || null;   // dite dans la barre, où les changements restent
+    reglagesErreur = m.erreur || null;
     if (!m.erreur) {
       if (r) {
         for (const cle of Object.keys(voulus)) if (cle === "logo") r.logo = voulus.logo || null; else r.valeurs[cle] = voulus[cle];
@@ -4254,7 +3986,7 @@
   $("verifComptes").addEventListener("change", (ev) => vouloir("verifComptes", ev.target.checked));
   $("btnRetirerLogo").addEventListener("click", () => vouloir("logo", ""));
   $("btnLogo").addEventListener("click", () => $("fichierLogo").click());
-  // L'image choisie, recadrée au carré par le centre et mise en 64 × 64 (taille exigée par Minecraft).
+  // 64 × 64 : taille exigée par Minecraft.
   $("fichierLogo").addEventListener("change", async () => {
     const fichier = $("fichierLogo").files[0];
     $("fichierLogo").value = "";
@@ -4265,7 +3997,7 @@
       const toile = document.createElement("canvas");
       toile.width = toile.height = 64;
       const g = toile.getContext("2d");
-      g.imageSmoothingEnabled = cote > 64;   // petite image (pixel art) : agrandie sans flou
+      g.imageSmoothingEnabled = cote > 64;
       g.imageSmoothingQuality = "high";
       g.drawImage(source, (source.width - cote) / 2, (source.height - cote) / 2, cote, cote, 0, 0, 64, 64);
       vouloir("logo", toile.toDataURL("image/png"));
@@ -4274,7 +4006,6 @@
     }
   });
 
-  // La description se tape avec la ligne du jeu sous les yeux.
   $("btnDescription").addEventListener("click", () => {
     const nom = etat.serveur ? etat.serveur.nom : "", avant = String(voulue("description") || "").replace(/\s+/g, " ").trim();
     const valider = () => {
@@ -4290,12 +4021,11 @@
     apercu();
   });
 
-  // ---- la ligne du serveur, comme dans l'écran Multijoueur de Minecraft : positions relevées sur le client officiel (logo 32, texte à
-  // 35, description à 12 et 21, barres à 15 du bord).
+  // Positions relevées sur le client officiel de Minecraft.
   const COULEURS_MC = { 0: "#000000", 1: "#0000aa", 2: "#00aa00", 3: "#00aaaa", 4: "#aa0000", 5: "#aa00aa", 6: "#ffaa00", 7: "#aaaaaa",
     8: "#555555", 9: "#5555ff", a: "#55ff55", b: "#55ffff", c: "#ff5555", d: "#ff55ff", e: "#ffff55", f: "#ffffff" };
   const GRIS_MC = "#808080";
-  let policeMc = null;   // { glyphes, allume, eteint } ; chargée à la première ligne dessinée
+  let policeMc = null;
   async function chargerPolice() {
     const lire = (nom) => new Promise((ok, non) => { const i = new Image(); i.onload = () => ok(i); i.onerror = non; i.src = IMAGES_MC + nom + ".png"; });
     const glyphes = new Map([[" ", { avance: 4 }]]);
@@ -4307,7 +4037,6 @@
       const g = toile.getContext("2d", { willReadFrequently: true });
       g.drawImage(img, 0, 0);
       const px = g.getImageData(0, 0, img.width, img.height).data;
-      // Largeur d'une lettre : sa dernière colonne de pixels allumés, comme dans le jeu.
       lignes.forEach((ligne, y0) => ligne.forEach((car, x0) => {
         if (car === "\u0000" || glyphes.has(car)) return;
         let large = 0;
@@ -4318,7 +4047,6 @@
     return { glyphes, allume: await lire("ping"), eteint: await lire("injoignable") };
   }
 
-  // description null : serveur éteint, le jeu ne joint personne.
   function dessinerLigne(zone, description) {
     if (!policeMc) {
       policeMc = chargerPolice().then((p) => { policeMc = p; majReglages(etat); if (!$("modalLigne").hidden) $("modalChamp").dispatchEvent(new Event("input")); }, () => {});
@@ -4346,7 +4074,6 @@
       k.fillRect(0, 0, s.l, s.h);
       g.drawImage(c, x, y + 7 - s.haut);
     };
-    // Un texte est une suite de [lettre, couleur, gras] ; son ombre d'abord, un pixel plus bas à droite.
     const ombre = (c) => "#" + [1, 3, 5].map((i) => (parseInt(c.slice(i, i + 2), 16) >> 2).toString(16).padStart(2, "0")).join("");
     const avance = ([car, , gras]) => signe(car).avance + (gras ? 1 : 0), large = (suite) => suite.reduce((n, l) => n + avance(l), 0);
     const ecrire = (suite, x, y) => {
@@ -4369,7 +4096,6 @@
     ecrire(nom, 35, 1);
     const texte = allume ? String(description || "") : "Impossible de se connecter au serveur";
     toile.setAttribute("aria-label", etat.serveur.nom + ", " + sansCouleurs(texte));
-    // Deux lignes au plus, coupées entre deux mots.
     const lignes = [];
     let couleur = allume ? GRIS_MC : "#ff0000", gras = false;
     for (const paragraphe of texte.split("\n")) {
@@ -4407,7 +4133,6 @@
     if (texte != null) e.textContent = texte;
     return e;
   }
-  // Une phrase qui nomme un service extérieur, avec son logo officiel devant le nom (site : avecLogos, pilote.html).
   const SERVICES = { GeyserMC: "plugins/geyser.png", PaperMC: "plugins/paper.svg", Modrinth: "services/modrinth.svg", Fabric: "services/fabric.webp", NeoForge: "services/neoforge.webp",
     Steam: "services/steam.svg", GitHub: "services/github.svg", Mojang: "services/mojang.svg" };
   function avecLogos(texte) {
@@ -4418,7 +4143,6 @@
       return s;
     });
   }
-  // La marque d'une étape : coche, roue ou point.
   const marque = (fait, roue) => '<span class="marque">' + (fait ? '<svg width="14" height="14"><use href="#i-check"/></svg>'
     : roue ? '<svg class="spin" width="14" height="14"><use href="#i-spin"/></svg>' : "<i></i>") + "</span>";
   function dessinIcone(id) {
@@ -4431,7 +4155,6 @@
   }
   const sansPoint = (nom) => String(nom || "").replace(/^\./, "");
 
-  // « serveur » : la feuille Gérer fermée ; sinon l'onglet de la feuille.
   function choisirOnglet(o) {
     onglet = o;
     const dejaOuverte = !$("feuille").hidden;
@@ -4440,7 +4163,6 @@
       $(id).setAttribute("aria-selected", o === nom);
     $("vueSauv").hidden = o !== "sauvegardes";
     $("vueReglages").hidden = o !== "reglages";
-    // À l'ouverture, le focus entre dans la feuille : sur l'onglet montré.
     if (o !== "serveur" && !dejaOuverte) {
       const choisi = $("feuille").querySelector('.onglet[aria-selected="true"]');
       (choisi && choisi.getClientRects().length ? choisi : $("btnFermerFeuille")).focus();
@@ -4456,7 +4178,6 @@
   $("btnMajPlugins").addEventListener("click", () => { attendreEtat($("btnMajPlugins")); envoyer({ action: "majPlugins" }); });
   $("svActualiser").addEventListener("click", () => demanderSauvegardes());
 
-  // ---- onglet Sauvegardes : les versions du monde (cloud et ce PC), groupées par jour.
   let sauvegardes = null, majMondeSauv = 0, sauvAttente = false, sauvServeur = null;
   let sauvegardesAffichees = null;
 
@@ -4475,7 +4196,6 @@
     afficherSauvegardes();
   }
 
-  // Autre serveur affiché, ou nouvelle version du monde : la liste est à relire.
   function suivreSauvegardes(e) {
     if (e.serveur && sauvServeur !== e.serveur.id) { sauvegardes = null; sauvAttente = false; sauvServeur = e.serveur.id; charger($("svActualiser"), false); }
     if (onglet !== "sauvegardes") return;
@@ -4484,7 +4204,6 @@
     afficherSauvegardes();
   }
 
-  // Chez l'hôte, serveur allumé : il redémarre sur la sauvegarde.
   const peutRedemarrer = (e) => e.mode === "moi" && e.etat === "enligne" && !e.passage;
   const peutRevenir = (e) => peutRedemarrer(e) || e.mode === "libre" && !e.maj && !e.majPlugins && !e.reglages && !e.retour && !e.envoiRate && !!e.peutChanger;
 
@@ -4513,7 +4232,6 @@
     $("svVide").textContent = !m ? "Chargement…" : "Aucune sauvegarde pour l’instant. La première arrive quelques minutes après le démarrage du serveur.";
     $("svTaille").hidden = !m || !m.taillePc;
     if (m && m.taillePc) $("svTaille").textContent = "Sauvegardes gardées sur ce PC : " + Math.max(1, Math.round(m.taillePc / 1048576)) + " Mo";
-    // La liste n'est refaite que si elle change, comme les bandeaux (« Revenir ici » reste cliquable).
     const cle = JSON.stringify([liste.map((s) => [s.id, s.date, s.par, s.cloud, s.sorte, s.actuelle]), raison, new Date().toDateString()]);
     if (cle === sauvegardesAffichees) return;
     sauvegardesAffichees = cle;
@@ -4525,7 +4243,6 @@
       if (j !== jourCourant) {
         jourCourant = j;
         const t = elt("h3", "sv-jour", j);
-        // Sur le premier jour : pourquoi on ne peut pas revenir en arrière en ce moment.
         if (h && !zone.children.length) {
           const qui = elt("span", "sv-hote");
           qui.append(dessinIcone("i-cadenas"), avatar(h.pseudo), h.pseudo + " héberge");
@@ -4575,7 +4292,6 @@
     if (onglet === "sauvegardes") demanderSauvegardes();
   }
 
-  // ---------- réparer un monde dont des fichiers ont été effacés chez Cloudflare ----------
   const dateBilan = (ms) => new Date(ms).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + " à " + heure(ms);
   const NOMS_MONDES = { overworld: "", the_nether: " (Nether)", the_end: " (End)" };
   function quoiBilan(q) {
@@ -4621,7 +4337,6 @@
   }
   const majuscule = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
-  // ---------- actions ----------
   $("btnPrincipal").addEventListener("click", () => {
     if (etat.mode === "moi") envoyer({ action: "arreter" });
     else if (etat.mode === "autre") { if (passageOffert(etat)) envoyer({ action: "relais" }); }
@@ -4634,7 +4349,7 @@
       boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Passer la main", style: "vert", action: () => envoyer({ action: "passer" }) }] });
   });
   $("btnPseudo").addEventListener("click", () => envoyer({ action: "changerPseudo" }));
-  // 4 mots sans chiffre : la phrase de compte ; sinon, le code d'un serveur (comme Compte.EstPhrase).
+  // Même règle que Compte.EstPhrase.
   const estPhrase = (v) => !/\d/.test(v) && (v.match(/\p{L}+/gu) || []).length === 4;
   const AIDE_CODE = "Il faut un lien d’invitation ou ta phrase de 4 mots.";
   // Plusieurs mots sans chiffre, pas tous de 4 lettres comme les groupes d'un code : phrase mal recopiée.
@@ -4681,14 +4396,13 @@
     minuteurToast = setTimeout(() => $("toast").classList.remove("show"), ms || 1500);
   }
 
-  // L'icône d'une ligne qui se copie devient une coche, un instant.
   function marquerCopie(b) {
-    const trait = b.querySelector(".ico use");   // le port n'a pas d'icône : il passe seulement au vert
+    const trait = b.querySelector(".ico use");
     b.classList.add("copie"); if (trait) trait.setAttribute("href", "#i-check");
     clearTimeout(b.minuteur);
     b.minuteur = setTimeout(() => { b.classList.remove("copie"); if (trait) trait.setAttribute("href", "#i-copier"); }, 1500);
   }
-  document.addEventListener("click", (ev) => {   // le code d'un bandeau, refait à chaque état
+  document.addEventListener("click", (ev) => {
     const b = ev.target.closest(".code-copie");
     if (b) { envoyer({ action: "copier", texte: b.textContent }); marquerCopie(b); }
   });
@@ -4750,7 +4464,6 @@
       else if (m.type === "domaine") recevoirDomaine(m);
       else if (m.type === "mondesTrouves") recevoirMondes(m.mondes);
       else if (m.type === "mondeChoisi") {
-        // « Autre dossier… » : le monde choisi passe en tête de la liste.
         if (m.erreur) { aideMondes(m.erreur); return; }
         mondesAutres = [m.monde].concat(mondesAutres.filter((x) => x.chemin !== m.monde.chemin));
         aideMondes("");

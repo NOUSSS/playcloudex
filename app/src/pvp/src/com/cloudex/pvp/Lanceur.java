@@ -5,10 +5,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-// Point d'entrée de server.jar, devant celui de PandaSpigot. L'appli lance tous ses serveurs comme un Paper
-// récent, ce qu'un 1.8 ne supporte pas :
-//   - « --nogui » n'existait pas : le serveur affichait son aide et s'arrêtait ;
-//   - le plugin Cloudex.jar (API 26.x), posé avant chaque lancement, est retiré : Garde.java le remplace.
+// Point d'entrée de server.jar, devant PandaSpigot : l'appli lance ses serveurs comme un Paper récent. Un 1.8 s'arrête
+// sur « --nogui », et le Cloudex.jar (API 26.x) posé à chaque lancement est à retirer (Garde.java le remplace).
 public final class Lanceur {
     public static void main(String[] args) throws Exception {
         List<String> gardes = new ArrayList<>();

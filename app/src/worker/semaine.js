@@ -1,5 +1,4 @@
-// Ce que la page d'un serveur montre de la semaine et du mois : les relevés du jour (releverJours) mis bout à bout. Seules des sommes
-// et quelques faits en sortent, jamais une position ni un compteur brut.
+// Seuls des sommes et quelques faits sortent d'ici, jamais une position ni un compteur brut.
 
 const CM = ["walk", "sprint", "crouch", "swim", "walk_on_water", "walk_under_water", "climb", "fly", "aviate", "horse", "boat", "minecart", "pig", "strider", "happy_ghast", "nautilus"];
 export const somme = (k, prefixe) => { let t = 0; for (const x in k) if (x.startsWith(prefixe)) t += k[x]; return t; };
@@ -18,7 +17,6 @@ export function sansDepart(mois, direct, depuis, jourDe) {
   for (const x of [...mois.flatMap((m) => m.releves), ...(direct ? [direct] : [])]) for (const u in x.j || {}) if (!vus.has(u)) { vus.add(u); if (jourDe(x.d) >= depuis) r.push(u); }
   return r;
 }
-// Le dernier état d'un joueur dans un mois de relevés, ou null.
 export function etatFinal(m, u) {
   let r = null;
   for (const x of m.releves) if (x.j && u in x.j) r = x.j[u] && { ...r, ...x.j[u] };
@@ -50,7 +48,7 @@ export function gainsParJour(mois, direct, ne, jourDe, departs = {}, suite = fal
   return { jours, etats };
 }
 
-// Secondes en jeu par jour et par pseudo (Palworld ne compte pas le temps) : <id>/presences.
+// Palworld ne compte pas le temps de jeu : il vient de <id>/presences.
 function tempsPresents(presences, jourDe) {
   const r = {};
   for (const f of presences) for (const [qui, a, d] of f.joueurs || []) {
@@ -68,7 +66,6 @@ const RECORDS = {
   palworld: [["captures", COLONNES.palworld.captures, 15, "capturesParEspece/"]],
 };
 
-// Ce qui sort de l'ordinaire dans la semaine, le plus rare d'abord : { u, t, n, jour, quoi } ; la page le met en phrase.
 function faitsDeLaSemaine(jeu, jours, etats, semaine) {
   const faits = [], poser = (rang, f) => faits.push({ rang, ...f }), joueurs = new Set(semaine.flatMap((j) => Object.keys(jours[j] || {})));
   for (const u of joueurs) {
@@ -98,7 +95,6 @@ function faitsDeLaSemaine(jeu, jours, etats, semaine) {
     if (total["custom/traded_with_villager"] > 49) poser(6, { u, t: "echanges", n: total["custom/traded_with_villager"], jour: dernier["custom/traded_with_villager"] });
     if (total["custom/fish_caught"] > 29) poser(6, { u, t: "peche", n: total["custom/fish_caught"], jour: dernier["custom/fish_caught"] });
   }
-  // Une sorte et un joueur à la fois tant qu'il y en a d'autres : trois records du même ne se montrent pas ensemble.
   const choisis = [], vusU = {}, vusT = {};
   while (faits.length && choisis.length < 24) {
     faits.sort((a, b) => a.rang + 3 * ((vusU[a.u] || 0) + (vusT[a.t] || 0)) - (b.rang + 3 * ((vusU[b.u] || 0) + (vusT[b.t] || 0))) || b.n - a.n);

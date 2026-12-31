@@ -1,8 +1,5 @@
-// Essai des optimisations d'office : régions complétées à 4 Ko, démarrage rapide de Paper, réglages de
-// Performances, place sur le disque (Allegement, sous Windows seulement), sauvegardes par différence, mesure
-// de Palworld, pré-génération, appels au cloud d'une appli qui ne fait rien ; et un site de plugins en panne pendant
-// une création ou un lancement.
-// Usage : mcs -codepage:utf8 -r:System.IO.Compression.dll -r:System.IO.Compression.FileSystem.dll -r:System.Web.Extensions.dll -out:/tmp/build/essai-optimisation.exe essai-optimisation.cs
+// Usage : mcs -codepage:utf8 -r:System.IO.Compression.dll -r:System.IO.Compression.FileSystem.dll
+//     -r:System.Web.Extensions.dll -out:/tmp/build/essai-optimisation.exe essai-optimisation.cs
 //         mono /tmp/build/essai-optimisation.exe <Cloudex.exe>
 using System;
 using System.Collections;
@@ -80,7 +77,6 @@ static class EssaiOptimisation
         string serveurs = Path.Combine(tmp, "deux"), a = Path.Combine(serveurs, "a"), b = Path.Combine(serveurs, "b");
         foreach (var d in new[] { a, b }) Directory.CreateDirectory(Path.Combine(d, "libraries"));
 
-        // Une région : un tiers de vide, comme les vraies.
         var region = new byte[3 << 20];
         for (int i = 0; i < region.Length; i += 12288) { var plein = new byte[8192]; hasard.NextBytes(plein); Array.Copy(plein, 0, region, i, 8192); }
         string froide = Path.Combine(a, "r.0.0.mca"), chaude = Path.Combine(a, "r.0.1.mca");
@@ -146,7 +142,6 @@ static class EssaiOptimisation
             (string)Appel(nuage, "HacherPartage", Path.Combine(dossier, "r.0.0.mca")) == Sha(complete));
         Cas("empreinte d'un autre fichier = son sha256", (string)Appel(nuage, "HacherPartage", Path.Combine(dossier, "level.dat")) == Sha(region));
 
-        // L'index du dossier : même empreinte avant et après que Paper a complété la région lui-même.
         var arbreType = T("Arbre");
         Func<string, bool> tout = x => true;
         var arbre = Activator.CreateInstance(arbreType, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance, null,
@@ -242,7 +237,6 @@ static class EssaiOptimisation
         Appel(dr, "MonterEssai", srv, essai);
         Cas("Geyser sans réglage de signalisation : laissé de côté", !File.Exists(Path.Combine(essai, "plugins", "Geyser-Spigot.jar")) && File.Exists(Path.Combine(essai, "plugins", "floodgate-spigot.jar")));
         Directory.Delete(essai, true);
-        // Sans hébergement, seulement ce que ce PC a déjà lancé.
         string aot = Path.GetDirectoryName(essai);
         Func<bool> deja = () => (bool)Appel(dr, "DejaHeberges", srv, aot);
         bool jamais = deja();
@@ -266,7 +260,6 @@ static class EssaiOptimisation
         Directory.CreateDirectory(Path.Combine(srv, "plugins"));
         Zip(Path.Combine(srv, "server.jar"), new Dictionary<string, string> { { "META-INF/versions.list", "00\t26.2\t26.2/paper-26.2.jar\n" } });
         Cas("pré-génération : version de Paper lue dans server.jar", (string)Appel(pg, "VersionPaper", srv) == "26.2");
-        // Réponse de Hangar telle que l'appli la lit (DeserializeObject : tableaux en object[]).
         var hangar = new System.Web.Script.Serialization.JavaScriptSerializer().DeserializeObject(
             "{\"name\":\"1.5.120\",\"platformDependencies\":{\"PAPER\":[\"26.1\",\"26.2\",\"26.3\"]}}") as Dictionary<string, object>;
         var versions = Appel(T("Plugins"), "VersionsPaper", hangar) as List<string>;
@@ -311,7 +304,6 @@ static class EssaiOptimisation
         Cas("tâche de Chunky en cours : à reprendre", (string)Appel(pg, "Etat", srv) == "en-pause");
         File.WriteAllText(tache, "world=minecraft:overworld\ncancelled=false\nradius=600.0\n");
         Cas("tâche d'un autre rayon : la nôtre à lancer", (string)Appel(pg, "Etat", srv) == "a-lancer");
-        // Un joueur arrive au bord du petit carré : le grand, sans dévoiler ce que personne n'a vu.
         File.WriteAllText(tache, "world=minecraft:overworld\ncancelled=true\nradius=1500.0\n");
         Cas("tâche finie sans que l'appli l'ait vu : finie", (string)Appel(pg, "Etat", srv) == "finie");
         var plein = new byte[8192];
@@ -345,7 +337,6 @@ static class EssaiOptimisation
             && debut.Last() == "chunky start", string.Join(" | ", debut));
     }
 
-    // Le fil de la fenêtre, tenu par l'essai : la suite de chaque « await » attend Tourner.
     class Fil : SynchronizationContext
     {
         readonly System.Collections.Concurrent.BlockingCollection<Action> suites = new System.Collections.Concurrent.BlockingCollection<Action>();
@@ -357,8 +348,6 @@ static class EssaiOptimisation
         }
     }
 
-    // Chaque appel compte dans le quota gratuit de Cloudflare, partagé par tout le groupe. La vraie minuterie (TicNuage) d'une
-    // fenêtre jamais montrée, dont l'essai recule les heures notées au lieu d'attendre.
     static void Appels()
     {
         if (Environment.OSVersion.Platform == PlatformID.Win32NT) return;   // la fenêtre demande WebView2 à côté de l'essai
@@ -371,8 +360,8 @@ static class EssaiOptimisation
         Action<string, object> mettre = (nom, v) => type.GetField(nom, tout).SetValue(f, v);
         mettre("moi", Activator.CreateInstance(T("Moi")));
         mettre("options", Activator.CreateInstance(T("Options"), new object[] { new[] { "x" } }));
-        mettre("ordres", null);   // LesOrdres les range
-        mettre("accesEnCours", true);   // SignalerConnexion ne part pas : il cherche le pseudo sur ce PC
+        mettre("ordres", null);
+        mettre("accesEnCours", true);   // sinon SignalerConnexion cherche le pseudo sur ce PC
 
         var libre = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
         libre.Start();
@@ -447,7 +436,6 @@ static class EssaiOptimisation
                 compte["2 cachés"] >= 2 && compte["2 cachés"] == compte["2 à l'écran"] && compte["12 cachés"] >= 12 && compte["12 cachés"] * 4 <= compte["12 à l'écran"],
                 string.Join(", ", compte.Select(c => c.Key + " : " + c.Value)) + " appels en 20 min, voir AutresARelire (Cloudex.cs)");
 
-            // Liste lue moins souvent : un ordre du site ne se contente pas de ce qu'elle savait.
             Func<int> deuxOrdres = () =>
             {
                 int debut = appels;
@@ -472,10 +460,9 @@ static class EssaiOptimisation
         }
     }
 
-    // Les sites des plugins, joués ici : chaque adresse https:// de l'appli mène à ce PC.
     class Sites : IWebRequestCreate
     {
-        public string Builds;   // la liste des builds de Paper
+        public string Builds;
         public readonly HashSet<string> EnPanne = new HashSet<string>(), Muets = new HashSet<string>(), Vus = new HashSet<string>();
         readonly HttpListener ecoute = new HttpListener();
         readonly string racine;
@@ -577,16 +564,13 @@ static class EssaiOptimisation
         Cas("PaperMC en panne : l'erreur nomme le service", erreur == "panne temporaire chez PaperMC, réessaie plus tard", erreur);
     }
 
-    // Un nouveau build de Paper : jamais un lancement sans cache tant que l'appli peut encore le préparer, ni un correctif retenu plus d'un jour.
     static void NouveauPaper(string tmp, Sites sites)
     {
         Type dr = T("DemarrageRapide"), plugins = T("Plugins");
-        // Cet essai joue Java : il refuse un cache abîmé (voir Main).
         string java = Path.Combine(tmp, "java", "bin", "faux-java.exe"), version = Path.Combine("versions", "26.5", "paper-26.5.jar"), biblio = Path.Combine("libraries", "b-1.jar"), modele = Path.Combine(tmp, "modeles");
         Directory.CreateDirectory(Path.GetDirectoryName(java));
         File.Copy(Assembly.GetExecutingAssembly().Location, java, true);
         T("Chemins").GetField("Java").SetValue(null, java);
-        // Le jar d'un build ; « extrait » : ce que paperclip en tire.
         Action<string, string, bool> build = (d, nom, extrait) =>
         {
             byte[] paper = Encoding.UTF8.GetBytes("paper " + nom), lib = Encoding.UTF8.GetBytes("lib");
@@ -607,7 +591,7 @@ static class EssaiOptimisation
             File.Move(Path.Combine(tmp, "build" + nom, "server.jar"), Path.Combine(modele, nom));
             shas.Add(Sha(File.ReadAllBytes(Path.Combine(modele, nom))));
         }
-        // PaperMC : le build 1, et le 2 sorti il y a tant d'heures (négatif : retiré).
+        // Heures négatives : build retiré.
         Action<double> sorti = heures =>
         {
             sites.Builds = "[" + string.Join(",", shas.Take(heures < 0 ? 1 : 2).Select((h, i) => "{\"id\":" + (i + 1) + ",\"channel\":\"STABLE\",\"time\":\"" + DateTime.UtcNow.AddHours(i == 0 ? -500 : -heures).ToString("s")
@@ -620,7 +604,6 @@ static class EssaiOptimisation
         Func<object, string, string> champ = (l, n) => l == null ? null : (string)l.GetType().GetField(n).GetValue(l);
         Func<string, string, object> preparer = (d, a) => Appel(dr, "Preparer", d, a, java, "-Xmx4G");
         var date = new DateTime(2026, 1, 2, 3, 4, 6, DateTimeKind.Utc);
-        // Un serveur au build 1 avec son cache ; « prepare » : le build 2 l'attend, avec ce cache-là. Rend le build qu'il a une fois lancé.
         Func<string, string, Action<string, string>, string> lancer = (nom, prepare, avant) =>
         {
             string d = Path.Combine(tmp, nom), a = Path.Combine(tmp, nom + "-aot"), s = Path.Combine(a, "prochain", "serveur"), sa = Path.Combine(a, "prochain", "aot");
@@ -635,7 +618,7 @@ static class EssaiOptimisation
                 foreach (var f in new[] { version, biblio }) File.SetLastWriteTimeUtc(Path.Combine(s, f), date);
                 File.WriteAllText(champ(preparer(s, sa), "Cache"), prepare);
                 File.WriteAllLines(Path.Combine(sa, "essaye.txt"), new[] { champ(preparer(s, sa), "Cle"), shas[0] });
-                foreach (var f in Directory.GetFiles(a, "*.aot")) File.Delete(f);   // un seul cache sur le disque
+                foreach (var f in Directory.GetFiles(a, "*.aot")) File.Delete(f);
             }
             if (avant != null) avant(d, a);
             Appel(plugins, "MettreAJour", d, Activator.CreateInstance(typeof(List<>).MakeGenericType(plugins.GetNestedType("AFaire"))), a, "-Xmx4G");
@@ -676,7 +659,6 @@ static class EssaiOptimisation
         string srv = Path.Combine(tmp, "mc");
         Directory.CreateDirectory(Path.Combine(srv, "config"));
         Directory.CreateDirectory(Path.Combine(srv, "plugins"));
-        // Même chemin que l'appli (écrit pour Windows : sous Linux, un fichier dont le nom contient « \ »).
         string yml = Path.Combine(srv, @"config\paper-world-defaults.yml");
         File.WriteAllText(yml, "_version: 31\nhopper:\n  cooldown-when-full: true\n  disable-move-event: false\n  ignore-occluding-blocks: false\n");
         foreach (var n in new[] { "Geyser-Spigot.jar", "floodgate-spigot.jar", "ViaVersion.jar", "ViaBackwards.jar" })
@@ -695,7 +677,6 @@ static class EssaiOptimisation
         File.WriteAllText(global, "chunk-loading-basic:\n  player-max-chunk-load-rate: 60.0\n  player-max-chunk-send-rate: 40.0\n");
         Appel(perf, "Regler", srv);
         Cas("terrain : valeurs mises à la main gardées", File.ReadAllText(global).Contains("load-rate: 60.0") && File.ReadAllText(global).Contains("send-rate: 40.0"));
-        // Écriture du monde : bukkit.yml tel que Paper l'écrit (ticks-per sous la racine).
         string bukkit = Path.Combine(srv, "bukkit.yml");
         File.WriteAllText(bukkit, "settings:\n  allow-end: true\nticks-per:\n  animal-spawns: 400\n  autosave: 6000\naliases: now-in-commands.yml\n");
         Appel(perf, "Regler", srv);
@@ -704,7 +685,6 @@ static class EssaiOptimisation
         File.WriteAllText(bukkit, "ticks-per:\n  autosave: 1200\n");
         Appel(perf, "Regler", srv);
         Cas("valeur plus courte mise à la main : gardée", File.ReadAllText(bukkit).Contains("autosave: 1200"));
-        // Fermes : villageois et animaux toujours actifs (spigot.yml tel que Paper l'écrit, extrait).
         string spigot = Path.Combine(srv, "spigot.yml");
         File.WriteAllText(spigot, "world-settings:\n  default:\n    item-despawn-rate: 30000\n    entity-activation-range:\n      animals: 32\n      monsters: 32\n      villagers: 32\n      wake-up-inactive:\n        villagers-every: 600\n      tick-inactive-villagers: true\n    merge-radius:\n      item: 0.5\n");
         Appel(perf, "Regler", srv);
@@ -714,7 +694,7 @@ static class EssaiOptimisation
         File.SetLastWriteTimeUtc(spigot, DateTime.UtcNow.AddHours(-1));
         Appel(perf, "Regler", srv);
         Cas("fermes : déjà réglé, spigot.yml pas réécrit", DateTime.UtcNow - File.GetLastWriteTimeUtc(spigot) > TimeSpan.FromMinutes(30));
-        // Paper plus récent (26.4) : plus de spigot.yml, les mêmes options dans paper-world-defaults.yml.
+        // Paper 26.4 n'a plus de spigot.yml : ses options sont dans paper-world-defaults.yml.
         File.WriteAllText(yml, "_version: 33\nentities:\n  activation-range:\n    animals: 32\n    misc: 16\n    villagers: 32\n    wake-up-inactive:\n      animals-every: 1200\n  spawning:\n    item-despawn-rate: 6000\nhopper:\n  disable-move-event: false\n");
         Appel(perf, "Regler", srv);
         string w = File.ReadAllText(yml);
@@ -722,7 +702,6 @@ static class EssaiOptimisation
             && w.Contains("    misc: 16\n") && w.Contains("    item-despawn-rate: 30000\n"), w);
     }
 
-    // Une région : 60 tronçons mêlés dans le fichier, dont un compressé autrement et un dans son .mcc.
     static byte[] Region(byte[][] bruts, int melange, int dates)
     {
         var r = new MemoryStream(); var entete = new byte[8192]; r.Write(entete, 0, 8192);
@@ -775,7 +754,7 @@ static class EssaiOptimisation
         reduire();
         Cas("sauvegardes : celle du milieu disparue, la plus vieille se relit et n'en retient rien", fidele(versions[0]) && !File.Exists(Path.Combine(objets, Sha(versions[1]) + ".dif")));
 
-        sauver(versions[0]);   // on est revenu à la plus vieille : la plus récente dépend maintenant d'elle
+        sauver(versions[0]);
         reduire();
         Cas("sauvegardes : retour à une ancienne version, pas de boucle", fidele(versions[0]) && fidele(versions[2]));
 
@@ -812,7 +791,6 @@ static class EssaiOptimisation
             { "serverfps", (int)f }, { "serverframetime", (decimal)i }, { "currentplayernum", j }, { "basecampnum", b } };
         Cas("une mesure : pas encore de ligne", noter.Invoke(m, new object[] { d(60, 16.7, 2, 4) }) == null);
         noter.Invoke(m, new object[] { d(41, 24.4, 3, 4) });
-        // Fin de période avancée à la main : la ligne sort à la mesure suivante.
         t.GetField("finPeriode", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(m, DateTime.Now.AddSeconds(-1));
         var ligne = (string)noter.Invoke(m, new object[] { d(58, 17.2, 3, 4) });
         Cas("ligne des 5 minutes : moyenne, plus bas, pire image, joueurs, bases",

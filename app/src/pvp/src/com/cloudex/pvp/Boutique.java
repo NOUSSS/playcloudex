@@ -16,9 +16,7 @@ import org.bukkit.inventory.meta.PotionMeta;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
-// Ce qu'on achète en Bedwars : les articles et leurs prix, puis les améliorations de l'équipe.
 final class Boutique {
-    // Un cran d'outil ; l'objet est neuf à chaque appel.
     record Cran(Material m, int efficacite, Monnaie monnaie, int prix, String nom) {
         ItemStack objet() { ItemStack i = Mode.inc(new ItemStack(m)); i.addUnsafeEnchantment(Enchantment.DIG_SPEED, efficacite); return i; }
     }
@@ -26,10 +24,9 @@ final class Boutique {
     static final List<Cran> PIOCHES = List.of(new Cran(Material.WOOD_PICKAXE, 1, Monnaie.FER, 10, "Pioche en bois"), new Cran(Material.IRON_PICKAXE, 2, Monnaie.FER, 10, "Pioche en fer"), new Cran(Material.GOLD_PICKAXE, 3, Monnaie.OR, 3, "Pioche en or"), new Cran(Material.DIAMOND_PICKAXE, 3, Monnaie.OR, 6, "Pioche en diamant"));
     static final List<Cran> HACHES = List.of(new Cran(Material.WOOD_AXE, 1, Monnaie.FER, 10, "Hache en bois"), new Cran(Material.STONE_AXE, 1, Monnaie.FER, 10, "Hache en pierre"), new Cran(Material.IRON_AXE, 2, Monnaie.OR, 3, "Hache en fer"), new Cran(Material.DIAMOND_AXE, 3, Monnaie.OR, 6, "Hache en diamant"));
 
-    // Le joueur qui achète.
     record Client(Bedwars b, Combat.Combattant m, Player j) { Camp camp() { return b.camp(m); } Fourbi fourbi() { return b.fourbi(m); } }
 
-    // refus : pourquoi il ne peut pas l'avoir (null : il peut) ; donner : fait une fois payé.
+    // refus : null s'il peut l'avoir.
     static final class Article {
         final String nom, resume; final Monnaie monnaie; final int prix;
         final Function<Client, ItemStack> objet;
@@ -53,7 +50,6 @@ final class Boutique {
     static Function<Client, Article> epee(String nom, Monnaie m, int prix, Material t) {
         Article a = new Article(nom, null, m, prix, c -> Bedwars.epee(c.camp(), t));
         a.refus = c -> { for (ItemStack i : c.j.getInventory().getContents()) if (i != null && EPEES.indexOf(i.getType()) >= EPEES.indexOf(t)) return "Tu en as déjà une aussi bonne"; return null; };
-        // Elle prend la place de la moins bonne qu'on avait.
         a.donner = (c, i) -> {
             for (Material x : EPEES) { int s = c.j.getInventory().first(x); if (s >= 0) { c.j.getInventory().setItem(s, i); return; } }
             donner(c.j, i);
@@ -68,7 +64,6 @@ final class Boutique {
         return c -> a;
     }
 
-    // Le cran suivant de la pioche ou de la hache ; le dernier, une fois tout acheté.
     static Function<Client, Article> outil(List<Cran> crans, boolean pioche) {
         return c -> {
             int n = pioche ? c.fourbi().pioche : c.fourbi().hache;
@@ -139,8 +134,6 @@ final class Boutique {
         RAYONS.add(new Rayon("Divers", Material.TNT, List.of(pomme, boule, tnt, oeuf, perle, eau)));
     }
 
-    // ---------- la boutique ----------
-
     static void ouvrir(Bedwars b, Combat.Combattant m, Player j) {
         Menus.Menu f = new Menus.Menu("§8Boutique", 6);
         rayon(f, new Client(b, m, j), 0);
@@ -186,10 +179,8 @@ final class Boutique {
         return true;
     }
 
-    // Ce qui ne tient pas tombe aux pieds.
     static void donner(Player j, ItemStack i) { j.getInventory().addItem(i).values().forEach(r -> j.getWorld().dropItem(j.getLocation(), r)); }
 
-    // Une case libre ou un tas à finir.
     static boolean tient(Player j, ItemStack i) {
         if (j.getInventory().firstEmpty() >= 0) return true;
         int place = 0;
@@ -198,8 +189,6 @@ final class Boutique {
     }
 
     static boolean non(Player j, String pourquoi) { Texte.barre(j, "§c" + pourquoi); Texte.son(j, Sound.ENDERMAN_TELEPORT, .5f, .5f); return false; }
-
-    // ---------- améliorations de l'équipe ----------
 
     static final int[] PROTECTION = { 2, 4, 8, 16 }, HATE = { 2, 4 }, FORGE = { 2, 4, 6, 8 };
     static final String[] FORGES = { "Une fois et demie plus de fer et d'or", "Deux fois plus de fer et d'or", "Fait aussi des émeraudes", "Trois fois plus de fer et d'or" };
@@ -228,7 +217,6 @@ final class Boutique {
                 if (depenser(c, 1 << k.pieges.size(), "le piège " + p.nom)) { k.pieges.add(p); equipe(f, c); }
             });
         }
-        // Les pièges posés, dans l'ordre où ils serviront.
         for (int i = 0; i < 3; i++) f.inv.setItem(32 + i, i < n ? Texte.nomme(new ItemStack(k.pieges.get(i).icone, i + 1), "§fPiège " + (i + 1) + " : §b" + k.pieges.get(i).nom) : Texte.nomme(new ItemStack(Material.STAINED_GLASS_PANE, i + 1, (short) 8), "§7Piège " + (i + 1) + " : aucun"));
     }
 

@@ -1,10 +1,5 @@
-// Installation guidée : « Créer mes serveurs » relie le compte Cloudflare de la personne et y met tout en
-// place.
-// - CompteCloudflare : connexion par le navigateur (OAuth, code + PKCE, sans secret), retour écouté sur 127.0.0.1. Le
-//   jeton de renouvellement change à chaque usage : gardé chiffré dans app\cloudflare.json.
-// - Installation : R2, les Workers et le site, décrits par worker/installation.json. Chaque étape regarde ce qui est
-//   déjà là : relancer reprend, et un autre PC du même compte y ajoute seulement sa clé d'admin.
-// L'adresse du cloud n'est écrite dans app\connexion.txt qu'à la fin.
+// Le jeton de renouvellement change à chaque usage. Chaque étape regarde ce qui est déjà là : relancer reprend.
+// app\connexion.txt n'est écrit qu'à la fin.
 
 using System;
 using System.Collections.Generic;
@@ -20,7 +15,6 @@ using System.Threading;
 
 namespace Cloudex
 {
-    // Un refus de l'API de Cloudflare : ses codes d'erreur et son message, tels quels.
     class CloudflareException : Exception
     {
         public readonly int Statut;
@@ -30,24 +24,22 @@ namespace Cloudex
 
     static class CompteCloudflare
     {
-        // Client OAuth « Cloudex » déclaré chez Cloudflare (pas un secret : PKCE). Vide : « Créer mes
-        // serveurs » n'est pas proposé. Ces adresses ne changent que dans les essais.
+        // Pas un secret (PKCE). Vide : « Créer mes serveurs » n'est pas proposé.
         public static string Client = "a53cea7069cdc534cddab6759a954e6e";
         public static string Autorisation = "https://dash.cloudflare.com/oauth2/auth";
         public static string Jetons = "https://dash.cloudflare.com/oauth2/token";
         public static string Api = "https://api.cloudflare.com/client/v4";
-        // Ni le DNS (demandé avec le choix d'un domaine), ni la création de jetons, que Cloudflare décoche
-        // d'office. « admin » et pas « edit » pour les Workers : seul lui choisit le nom workers.dev d'un
-        // compte neuf.
+        // Sans la création de jetons : Cloudflare la décoche d'office. « admin » et pas « edit » pour les Workers : seul lui
+        // choisit le nom workers.dev d'un compte neuf.
         const string Droits = "workers-scripts.admin workers-r2.write zone.read account-settings.read account-analytics.read user-details.read offline_access";
-        // Sur 127.0.0.1, Cloudflare accepte n'importe quel port : celui-ci, ou un autre s'il est pris.
+        // Sur 127.0.0.1, Cloudflare accepte n'importe quel port.
         const int PortHabituel = 47600;
 
         static readonly object verrou = new object();
         static string acces, renouvellement;
         static DateTime finAcces;
 
-        public static string Compte, Mail;   // compte Cloudflare choisi et adresse mail de la personne
+        public static string Compte, Mail;
 
         static string Fichier { get { return Path.Combine(Chemins.AppGroupe, "cloudflare.json"); } }
 
@@ -58,7 +50,7 @@ namespace Cloudex
                 var d = Json.Lire(Fichier);
                 Compte = Json.Texte(d, "compte");
                 Mail = Json.Texte(d, "mail");
-                if (Json.Texte(d, "jeton") == null) { renouvellement = null; return; }   // expiré (Echanger)
+                if (Json.Texte(d, "jeton") == null) { renouvellement = null; return; }
                 renouvellement = Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(Json.Texte(d, "jeton")), null, DataProtectionScope.CurrentUser));
             }
             catch { renouvellement = null; }
@@ -89,15 +81,13 @@ namespace Cloudex
             return Convert.ToBase64String(o).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         }
 
-        // Ouvre la page de Cloudflare et attend la réponse. ouvrir : reçoit l'adresse de la page.
         public static void Connecter(Action<string> ouvrir, CancellationToken jeton)
         {
             var d = Autoriser(Droits, ouvrir, jeton);
             lock (verrou) Garder(d);
         }
 
-        // Le DNS, demandé à part quand la personne choisit un domaine : jeton de renouvellement confié au
-        // Worker (il tient le DNS même quand ce PC est éteint), jamais gardé ici.
+        // Le jeton de renouvellement du DNS est confié au Worker (il tient le DNS PC éteint), jamais gardé ici.
         public static string AutoriserDns(Action<string> ouvrir, CancellationToken jeton)
         {
             string r = Json.Texte(Autoriser("dns.write zone.read offline_access", ouvrir, jeton), "refresh_token");
@@ -105,7 +95,6 @@ namespace Cloudex
             return r;
         }
 
-        // Domaines du compte relié, prêts à servir : nom et identifiant de zone.
         public static List<Dictionary<string, object>> Domaines()
         {
             return Json.Dicos(Appeler("GET", "/zones?per_page=50&status=active" + (Compte == null ? "" : "&account.id=" + Compte)), "result");
@@ -128,8 +117,8 @@ namespace Cloudex
                     {
                         TcpClient client;
                         try { client = ecoute.AcceptTcpClient(); }
-                        catch { return; }   // écoute arrêtée : connexion finie ou annulée
-                        // Chacun son fil : un navigateur ouvre aussi des connexions d'avance, sans rien y dire.
+                        catch { return; }
+                        // Un fil par connexion : un navigateur en ouvre d'avance sans rien y dire.
                         ThreadPool.QueueUserWorkItem(_ =>
                         {
                             try
@@ -175,7 +164,6 @@ namespace Cloudex
             return ecoute;
         }
 
-        // Paramètres de « GET /retour?… », ou null pour toute autre demande (favicon…).
         static Dictionary<string, string> Requete(TcpClient client)
         {
             client.ReceiveTimeout = client.SendTimeout = 10000;
@@ -216,7 +204,6 @@ namespace Cloudex
             var d = Appel("POST", Jetons, corps, "application/x-www-form-urlencoded", null, out statut);
             if (Json.Texte(d, "access_token") == null)
             {
-                // Accès retiré par la personne (ou jeton trop vieux) : il faudra se reconnecter.
                 // Le compte choisi reste noté : c'est là que sont ses mondes et ses domaines.
                 if (champs["grant_type"] == "refresh_token" && Json.Texte(d, "error") == "invalid_grant")
                 {
@@ -277,7 +264,6 @@ namespace Cloudex
             }
         }
 
-        // Appel de l'API : la réponse entière (« result » dedans), ou une CloudflareException.
         public static Dictionary<string, object> Appeler(string methode, string chemin, object corps = null)
         {
             return Envoyer(methode, chemin, corps == null ? null : Encoding.UTF8.GetBytes(Json.Serialiseur.Serialize(corps)), "application/json");
@@ -295,7 +281,6 @@ namespace Cloudex
                 "Cloudflare répond : " + (message == "" ? "erreur " + statut : message));
         }
 
-        // Statistiques du compte (GraphQL) : « data » de la réponse, ou une CloudflareException.
         public static Dictionary<string, object> Interroger(string requete, Dictionary<string, object> variables)
         {
             byte[] corps = Encoding.UTF8.GetBytes(Json.Serialiseur.Serialize(new Dictionary<string, object> { { "query", requete }, { "variables", variables } }));
@@ -308,8 +293,7 @@ namespace Cloudex
         }
     }
 
-    // La clé d'admin de ce PC, chiffrée par Windows (copier le dossier ne rend pas admin) et rangée avec le
-    // nom du cloud qu'elle ouvre, pour ne jamais l'envoyer à un autre.
+    // Rangée avec le nom du cloud qu'elle ouvre, pour ne jamais l'envoyer à un autre.
     static class CleInstallee
     {
         public static string Lire(string installation)
@@ -339,12 +323,10 @@ namespace Cloudex
 
     class Installation
     {
-        // Ce que la page affiche. attend : « navigateur » (page de Cloudflare ouverte), « compte » (en
-        // choisir un parmi Comptes), « carte » (R2 pas activé), « mail » (adresse pas confirmée), ou null.
         public string Etape = "compte", Attend, Erreur;
         public List<Dictionary<string, object>> Comptes = new List<Dictionary<string, object>>();
         public string Site;
-        public string[] Codes = new string[0];   // codes des serveurs que cette installation avait déjà
+        public string[] Codes = new string[0];
         public bool Finie;
 
         readonly Action change;
@@ -353,12 +335,9 @@ namespace Cloudex
         readonly string machine;
         readonly AutoResetEvent choisi = new AutoResetEvent(false);
         string compte;
-        // Attentes, plus courtes dans les essais.
         public static int Pause = 5000;
         public static string FormeCloud = "https://{0}.{1}.workers.dev";
 
-        // change : l'état a bougé ; ouvrir : montre une page dans le navigateur ; machine : identifiant
-        // de ce PC (Moi.Machine), dont on tire le nom de sa clé d'admin.
         public Installation(string machine, Action change, Action<string> ouvrir, CancellationToken jeton)
         {
             this.machine = machine; this.change = change; this.ouvrir = ouvrir; this.jeton = jeton;
@@ -395,7 +374,6 @@ namespace Cloudex
             choisi.Set();
         }
 
-        // Pages que la personne peut avoir à (r)ouvrir pendant une attente.
         public void OuvrirPage()
         {
             if (Attend == "carte") ouvrir("https://dash.cloudflare.com/" + compte + "/r2/overview");
@@ -404,8 +382,6 @@ namespace Cloudex
         }
         string page;
 
-        // Tout, du compte au site. Lève une exception (message à montrer) si une étape rate ; la relance
-        // reprend sans refaire ce qui est fait.
         public void Lancer()
         {
             if (!CompteCloudflare.Relie)
@@ -438,15 +414,14 @@ namespace Cloudex
                 foreach (var s in Json.Textes(w, "secrets"))
                 {
                     if (s == "ADMIN") secrets[NomCleAdmin()] = admin;
-                    // Partagée par le cloud et le site, refaite tant qu'il en manque un. Un cloud en place garde la sienne, qui nomme
-                    // ses comptes (canal.js), et reçoit celle du site neuf à part.
+                    // Un cloud en place garde sa CLE_SITE : elle nomme ses comptes (canal.js).
                     else if (s == "CLE_SITE") { if (cleSite != null) secrets[Json.Texte(w, "etape") == "cloud" && presents.Contains(nom) ? "PREUVE_SITE" : s] = cleSite; }
-                    // POIVRE : tous les comptes Cloudex en dépendent, jamais refait une fois en ligne.
+                    // POIVRE : tous les comptes en dépendent, jamais refait une fois en ligne.
                     else if (!presents.Contains(nom)) secrets[s] = CompteCloudflare.Hasard(32);
                 }
                 string script = api + "/workers/scripts/" + nom;
                 if (!presents.Contains(nom)) Deployer(script, w, sous, secrets, true);
-                // Un cloud plus vieux ne connaît pas PREUVE_SITE. Sa marque reste l'ancienne : MettreAJour passe ensuite sur tous les Workers.
+                // Un cloud plus vieux ne connaît pas PREUVE_SITE. MettreAJour passe ensuite sur tous les Workers.
                 else if (secrets.ContainsKey("PREUVE_SITE") && CloudEnRetard(VersionDe(enPlace[nom]))) Deployer(script, w, sous, new Dictionary<string, string>(), false, VersionDe(enPlace[nom]));
                 if (presents.Contains(nom)) foreach (var s in secrets)
                     CompteCloudflare.Appeler("PUT", script + "/secrets", new Dictionary<string, object> { { "name", s.Key }, { "text", s.Value }, { "type", "secret_text" } });
@@ -482,8 +457,7 @@ namespace Cloudex
             CompteCloudflare.Enregistrer();
         }
 
-        // R2 demande un moyen de paiement, même gratuit : tant qu'il n'est pas activé, on attend que la
-        // personne le fasse sur la page de Cloudflare.
+        // R2 demande un moyen de paiement, même gratuit.
         void Stockage(string api, string seau)
         {
             while (true)
@@ -509,15 +483,13 @@ namespace Cloudex
                 CompteCloudflare.Appeler("POST", api + "/r2/buckets", new Dictionary<string, object> { { "name", seau } });
         }
 
-        // Le stockage effacé chez Cloudflare, remis vide sous le même nom (Reparation.cs).
         public static void RefaireSeau(string sous)
         {
             RetrouverCompte(sous);
             CreerSeau("/accounts/" + CompteCloudflare.Compte, Json.Texte(LirePlan(Ressource("installation.json")), "seau"));
         }
 
-        // Le nom du compte sur workers.dev : celui qu'il a déjà, sinon un nom tiré au hasard (il se voit
-        // dans les codes et l'adresse du site : jamais tiré du nom ou du mail de la personne).
+        // Il se voit dans les codes et l'adresse du site : jamais tiré du nom ou du mail de la personne.
         string SousDomaine(string api)
         {
             for (int essai = 0; ; essai++)
@@ -534,7 +506,7 @@ namespace Cloudex
                 catch (CloudflareException ex)
                 {
                     if (ex.Message.IndexOf("verify your email", StringComparison.OrdinalIgnoreCase) >= 0) { essai = 0; Dire("cloud", "mail"); Patienter(Pause); }
-                    else if (essai >= 4) throw;   // nom pris : un autre
+                    else if (essai >= 4) throw;
                 }
             }
         }
@@ -547,7 +519,6 @@ namespace Cloudex
             return new string(o.Select(b => lettres[b % lettres.Length]).ToArray());
         }
 
-        // Rend ses liaisons.
         static List<Dictionary<string, object>> Reconnaitre(string api, Dictionary<string, object> w)
         {
             string nom = Json.Texte(w, "nom"), marque = Json.Texte(w, "marque");
@@ -557,8 +528,7 @@ namespace Cloudex
             return liaisons;
         }
 
-        // Chaque PC a sa clé d'admin, rangée dans le Worker sous un nom à lui : en relier un autre ne
-        // coupe pas le premier.
+        // Une clé par PC : en relier un autre ne coupe pas le premier.
         string NomCleAdmin() { return "ADMIN_" + IdAdmin(machine); }
 
         public static string IdAdmin(string machine)
@@ -566,18 +536,15 @@ namespace Cloudex
             return Nuage.Sha("admin:" + machine).Substring(0, 12).ToUpperInvariant();
         }
 
-        // La clé d'un autre PC, retirée du Worker : il n'est plus admin.
         public static void RetirerAdmin(string sous, string id)
         {
             RetrouverCompte(sous);
             string script = "/accounts/" + CompteCloudflare.Compte + "/workers/scripts/" + Json.Texte(Json.Dicos(LirePlan(Ressource("installation.json")), "workers").First(w => Json.Textes(w, "secrets").Contains("ADMIN")), "nom");
             try { CompteCloudflare.Appeler("DELETE", script + "/secrets/ADMIN_" + id); }
-            catch (CloudflareException ex) { if (ex.Statut != 404) throw; }   // déjà retirée
+            catch (CloudflareException ex) { if (ex.Statut != 404) throw; }
         }
 
-        // ---------------------------------------------------------------- mise à jour des Workers
-
-        // Ce que porte la liaison VERSION de chaque Worker : « <version de l'exe>-<empreinte de ses modules> ».
+        // Liaison VERSION de chaque Worker : « <version de l'exe>-<empreinte de ses modules> ».
         static string empreinte;
         public static string Marque
         {
@@ -601,8 +568,7 @@ namespace Cloudex
             return Json.Serialiseur.DeserializeObject(Encoding.UTF8.GetString(octets)) as Dictionary<string, object>;
         }
 
-        // Les Workers en place (marque lue dans /etat) sont d'une version plus vieille que celle-ci, et pas
-        // pareils. Un autre PC de l'admin a pu en mettre de plus récents : jamais de retour en arrière.
+        // Un autre PC de l'admin a pu en mettre de plus récents : jamais de retour en arrière.
         public static bool CloudEnRetard(string marque)
         {
             var m = Regex.Match(marque ?? "", "^([0-9]{1,18})-([0-9a-f]{12})$");
@@ -614,7 +580,6 @@ namespace Cloudex
             return liaisons.Where(l => Json.Texte(l, "name") == "VERSION").Select(l => Json.Texte(l, "text")).FirstOrDefault();
         }
 
-        // Un des serveurs de l'installation, y compris ceux que ce PC n'affiche pas.
         public static bool QuelquunHeberge()
         {
             var r = Nuage.Appeler("GET", "/admin/serveurs", null, null, Admin.Cle, 15000, "");
@@ -627,15 +592,14 @@ namespace Cloudex
             return false;
         }
 
-        // Renvoie les Workers de cette version, sans toucher aux mondes, aux secrets ni aux réglages. sous :
-        // le nom workers.dev. Le cloud en dernier : sa marque dit que tout est passé. Ne crée ni secret, ni
-        // classe, ni Worker : le jour où installation.json en gagne un, l'ajouter ici.
+        // Le cloud en dernier : sa marque dit que tout est passé. Ne crée ni secret, ni classe, ni Worker : le jour où
+        // installation.json en gagne un, l'ajouter ici.
         public static void MettreAJour(string sous)
         {
             RetrouverCompte(sous);
             string api = "/accounts/" + CompteCloudflare.Compte;
             var workers = Json.Dicos(LirePlan(Ressource("installation.json")), "workers");
-            // La version vraiment en place : juste après une mise à jour, /etat peut encore donner celle d'avant.
+            // /etat peut encore donner la version d'avant juste après une mise à jour.
             string enPlace = VersionDe(workers.Select(w => Reconnaitre(api, w)).ToList()[0]);
             if (enPlace != null && !CloudEnRetard(enPlace)) return;
             foreach (var w in workers.Skip(1).Concat(workers.Take(1)))
@@ -646,7 +610,6 @@ namespace Cloudex
             }
         }
 
-        // Après une reconnexion : le compte de l'installation, parmi ceux ouverts à cette connexion.
         public static void RetrouverCompte(string sous)
         {
             string compte = new[] { CompteCloudflare.Compte }.Where(c => c != null)
@@ -660,7 +623,6 @@ namespace Cloudex
             if (compte != CompteCloudflare.Compte) { CompteCloudflare.Compte = compte; CompteCloudflare.Enregistrer(); }
         }
 
-        // Son adresse workers.dev et son ménage de nuit.
         static void Ouvrir(string script, Dictionary<string, object> w)
         {
             CompteCloudflare.Appeler("POST", script + "/subdomain", new Dictionary<string, object> { { "enabled", true }, { "previews_enabled", false } });
@@ -668,18 +630,17 @@ namespace Cloudex
             if (cron != null) CompteCloudflare.Appeler("PUT", script + "/schedules", new object[] { new Dictionary<string, object> { { "cron", cron } } });
         }
 
-        // Le nom workers.dev d'un compte, null s'il n'en a pas ou n'est pas ouvert à cette connexion.
         public static string NomDe(string compte)
         {
             try { return Json.Texte(Json.Dico(CompteCloudflare.Appeler("GET", "/accounts/" + compte + "/workers/subdomain"), "result"), "subdomain"); }
             catch (CloudflareException ex)
             {
-                if (ex.Statut == 401 || ex.Statut == 429 || ex.Statut >= 500) throw;   // panne : on n'en sait rien
+                if (ex.Statut == 401 || ex.Statut == 429 || ex.Statut >= 500) throw;
                 return null;
             }
         }
 
-        // neuf : pas encore là. Sinon les secrets en place sont gardés, et les classes existent déjà.
+        // Pas neuf : garder les secrets en place, et ne pas recréer les classes.
         static void Deployer(string script, Dictionary<string, object> w, string sous, Dictionary<string, string> secrets, bool neuf, string marque = null)
         {
             var liaisons = Json.Dicos(w, "liaisons");
@@ -745,8 +706,7 @@ namespace Cloudex
         // Sinon Windows garde « ce nom n'existe pas » un bon moment.
         public static void OublierNoms() { try { DnsFlushResolverCache(); } catch { } }
 
-        // Une adresse workers.dev toute neuve met jusqu'à quelques minutes à répondre. La réponse donne
-        // les serveurs que l'installation avait déjà : leurs codes.
+        // Une adresse workers.dev toute neuve met jusqu'à quelques minutes à répondre.
         string[] AttendreCloud(string url, string admin)
         {
             var fin = DateTime.UtcNow.AddMilliseconds(Pause * 72.0);

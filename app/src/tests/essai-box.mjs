@@ -7,7 +7,7 @@ import net from "node:net";
 
 const [portSsdp, portPmp, portHttp] = process.argv.slice(2).map(Number);
 let reglage = {};
-let redirections = {};   // "TCP 25602" → { client, interne, desc, duree, methode }
+let redirections = {};
 let journal = [];
 const remettre = (r) => { reglage = { upnp: true, pcp: true, pmp: true, ip: "82.66.1.2", ...r }; redirections = { ...(r.deja || {}) }; journal = []; };
 remettre({});
@@ -36,7 +36,6 @@ http.createServer((q, r) => {
     if (q.url === "/reglage") { remettre(JSON.parse(corps)); return r.end("ok"); }
     if (q.url === "/desc.xml" && reglage.profonde) return r.end(desc.replace("/ctl/IPConn", "<a>".repeat(60000) + "</a>".repeat(60000)));
     if (q.url === "/etat") { r.setHeader("content-type", "application/json"); return r.end(JSON.stringify({ redirections, journal })); }
-    // Le Worker (/direct/essai) : se connecte au port d'ici et vérifie le mot ; réponse en deux morceaux.
     if (q.url === "/direct/essai") {
       const d = JSON.parse(corps);
       // Des connexions qui ne disent rien, arrivées avant la sienne ; il attend 5 s, comme le vrai.
@@ -82,7 +81,7 @@ pmp.on("message", (m, de) => {
   const rep = (b) => pmp.send(b, de.port, de.address);
   const ip = reglage.ip.split(".").map(Number);
   if (m[0] === 2 && m.length >= 60) {
-    if (!reglage.pcp) { if (reglage.pmp) rep(Buffer.from([0, 0x81, 0, 1])); return; }   // NAT-PMP seul : « version non prise en charge »
+    if (!reglage.pcp) { if (reglage.pmp) rep(Buffer.from([0, 0x81, 0, 1])); return; }   // « version non prise en charge »
     const duree = m.readUInt32BE(4), proto = m[36] === 17 ? "UDP" : "TCP", interne = m.readUInt16BE(40);
     let externe = m.readUInt16BE(42);
     const nonce = m.subarray(24, 36).toString("hex");

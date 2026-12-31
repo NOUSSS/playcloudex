@@ -1,19 +1,6 @@
-// Réglages du serveur (description, logo, comptes, réglages de la partie), changés à tout moment :
-// - personne n'héberge : dans le monde du cloud ;
-// - ce PC héberge : tout de suite, par le plugin Cloudex (Reglages.java) ;
-// - un autre PC héberge : la demande passe par le Worker (/reglages) et l'appli de l'hôte l'applique.
-//
-// Où ils vivent (Paper) :
-// - server.properties : description, comptes, joueurs max, distances. Lu au démarrage. Quand la description ou les
-//   joueurs max changent en marche, Paper réécrit TOUT le fichier et perd ce qu'on y avait changé d'autre ;
-// - level.dat : difficulté et mode par défaut. Ceux de server.properties ne servent qu'à la création ;
-// - règles du jeu : game_rules.dat de chaque dimension depuis la 26.1, level.dat avant.
-//
-// D'où cloudex-reglages.json, qui voyage avec le monde : ce qui reste à mettre au prochain démarrage.
-// server.properties est corrigé avant de lancer Paper, le reste passe par le plugin (à défaut la console) dès
-// que le serveur est prêt.
-//
-// Palworld (ReglagesPalworld) : tout est dans PalWorldSettings.ini, lu au démarrage seulement.
+// Paper réécrit TOUT server.properties quand la description ou les joueurs max changent en marche, et perd le reste.
+// Difficulté et mode : level.dat (server.properties ne sert qu'à la création). Règles du jeu : game_rules.dat de chaque
+// dimension depuis la 26.1, level.dat avant.
 
 using System;
 using System.Collections.Generic;
@@ -27,19 +14,17 @@ using System.Threading.Tasks;
 
 namespace Cloudex
 {
-    // Un changement demandé par la page (ou par un autre PC), vérifié : rien de ce qui en vient n'entre tel
-    // quel dans server.properties ni dans une commande.
+    // Rien ne vient de la page tel quel dans server.properties ni dans une commande.
     class Changements
     {
-        public readonly Dictionary<string, object> Valeurs = new Dictionary<string, object>();   // sans le logo
+        public readonly Dictionary<string, object> Valeurs = new Dictionary<string, object>();
         public bool ChangeLogo;      // Logo null : retiré
         public byte[] Logo;
 
         Dictionary<string, string> noms = ReglagesJeu.Noms;
 
-        const int OctetsLogo = 48 * 1024;   // un PNG de 64 × 64 fait 17 Ko au plus sans rien d'autre dedans
+        const int OctetsLogo = 48 * 1024;
 
-        // null : rien d'utilisable, « erreur » dit pourquoi.
         public static Changements Lire(Dictionary<string, object> d, string nomServeur, out string erreur)
         {
             erreur = null;
@@ -67,7 +52,7 @@ namespace Cloudex
             {
                 string texte = Regex.Replace(Json.Texte(d, "description") ?? "", @"\s+", " ").Trim();
                 if (texte.Length > 100) texte = texte.Substring(0, 100);
-                c.Valeurs["description"] = texte.Length == 0 ? nomServeur : texte;   // comme à la création
+                c.Valeurs["description"] = texte.Length == 0 ? nomServeur : texte;
             }
             if (d.ContainsKey("logo"))
             {
@@ -87,7 +72,6 @@ namespace Cloudex
             return erreur == null ? c : null;
         }
 
-        // Même chose pour Palworld (ReglagesPalworld).
         public static Changements LirePalworld(Dictionary<string, object> d, out string erreur)
         {
             var c = new Changements { noms = ReglagesPalworld.Noms };
@@ -95,7 +79,6 @@ namespace Cloudex
             return erreur == null ? c : null;
         }
 
-        // Pour le journal : « Difficulté et logo changés ».
         public string Texte()
         {
             var l = Valeurs.Keys.Select(k => noms[k]).ToList();
@@ -109,7 +92,7 @@ namespace Cloudex
     static class ReglagesJeu
     {
         public const string FichierLogo = "server-icon.png", FichierAttente = "cloudex-reglages.json";
-        // Écrit par le plugin : { numero, refuses, valeurs }, les vrais réglages du serveur qui tourne.
+        // Écrit par le plugin : { numero, refuses, valeurs }.
         public const string FichierVif = "plugins/Cloudex/reglages.json";
 
         public static readonly string[] Oui = { "verifComptes", "pvp", "garderInventaire", "monstres", "phantoms", "nether", "blocsCommande" };
@@ -129,14 +112,14 @@ namespace Cloudex
             { "phantoms", "phantoms" }, { "nether", "portails du Nether" }, { "blocsCommande", "blocs de commande" }
         };
 
-        // Règles du jeu : nom depuis la 1.21.11, nom d'avant.
+        // Nom depuis la 1.21.11, nom d'avant.
         static readonly Dictionary<string, string[]> Regles = new Dictionary<string, string[]>
         {
             { "sommeil", new[] { "players_sleeping_percentage", "playersSleepingPercentage" } }, { "garderInventaire", new[] { "keep_inventory", "keepInventory" } },
             { "phantoms", new[] { "spawn_phantoms", "doInsomnia" } }, { "pvp", new[] { "pvp", "pvp" } }, { "monstres", new[] { "spawn_monsters", "spawnMonsters" } },
             { "nether", new[] { "allow_entering_nether_using_portals", "allowEnteringNetherUsingPortals" } }, { "blocsCommande", new[] { "command_blocks_work", "commandBlocksEnabled" } }
         };
-        // Lignes de server.properties. Les quatre dernières sont devenues des règles du jeu en 1.21.9.
+        // Les quatre dernières sont devenues des règles du jeu en 1.21.9.
         static readonly Dictionary<string, string> Lignes = new Dictionary<string, string>
         {
             { "description", "motd" }, { "verifComptes", "online-mode" }, { "joueursMax", "max-players" }, { "distanceVue", "view-distance" },
@@ -145,20 +128,16 @@ namespace Cloudex
         };
         static readonly string[] DevenuesRegles = { "pvp", "monstres", "nether", "blocsCommande" };
 
-        // Sans version lisible (monde pas encore créé), celle d'aujourd'hui.
         static bool Depuis(string version, string seuil) { return version == null || Paper.Comparer(version, seuil) >= 0; }
 
-        // Vit dans le monde (level.dat ou règles du jeu), pas dans server.properties.
         public static bool DansLeMonde(string cle, string version)
         {
             return cle == "difficulte" || cle == "mode" || (Regles.ContainsKey(cle) && (!DevenuesRegles.Contains(cle) || Depuis(version, "1.21.9")));
         }
 
-        // ---------- server.properties ----------
-
         public static readonly Encoding Iso = Encoding.GetEncoding("ISO-8859-1");
 
-        const string Blancs = "[ \\t\\f]*";   // sur la même ligne
+        const string Blancs = "[ \\t\\f]*";
 
         public static string Propriete(byte[] proprietes, string cle)
         {
@@ -166,8 +145,7 @@ namespace Cloudex
             return m.Success ? m.Groups[1].Value.Trim() : null;
         }
 
-        // Valeur de server.properties telle qu'écrite (\uXXXX, \:, \\…) remise en texte. Paper y écrit aussi
-        // de l'UTF-8 tel quel.
+        // Paper y écrit aussi de l'UTF-8 tel quel.
         public static string Desechapper(string valeur)
         {
             string texte = Regex.Replace(valeur, @"\\(u[0-9a-fA-F]{4}|.)", m =>
@@ -181,12 +159,11 @@ namespace Cloudex
             catch (ArgumentException) { return texte; }
         }
 
-        // server.properties avec « cle=valeur » à la place de la ligne existante (ou à la fin).
         public static byte[] AvecPropriete(byte[] proprietes, string cle, string valeur)
         {
             string texte = Iso.GetString(proprietes);
             var re = new Regex("(?m)^" + Blancs + Regex.Escape(cle) + Blancs + "=[^\\r\\n]*");
-            if (re.IsMatch(texte)) texte = re.Replace(texte, m => cle + "=" + valeur, 1);   // évaluateur : un « $ » de la valeur reste tel quel
+            if (re.IsMatch(texte)) texte = re.Replace(texte, m => cle + "=" + valeur, 1);   // évaluateur : « $ » reste tel quel
             else texte += (texte.Length == 0 || texte.EndsWith("\n") ? "" : "\n") + cle + "=" + valeur + "\n";
             return Iso.GetBytes(texte);
         }
@@ -207,16 +184,12 @@ namespace Cloudex
             return proprietes;
         }
 
-        // ---------- lire ----------
-
         public class Lus
         {
             public Dictionary<string, object> Valeurs = new Dictionary<string, object>(), Attente;
             public string Version;
         }
 
-        // Réglages d'un serveur éteint, tels qu'il les prendra au prochain démarrage. « lire » donne un
-        // fichier du serveur (chemin avec des « / »), ou null. Pas de server.properties : null.
         public static Lus Lire(Func<string, byte[]> lire)
         {
             var proprietes = lire("server.properties");
@@ -256,15 +229,12 @@ namespace Cloudex
             return lus;
         }
 
-        // Un fichier abîmé ne cache pas les autres réglages.
         static Dictionary<string, object> LireNbt(byte[] octets)
         {
             if (octets == null) return null;
             try { return Nbt.Lire(octets); }
             catch { return null; }
         }
-
-        // ---------- ce qui attend le prochain démarrage ----------
 
         public static Dictionary<string, object> LireAttente(byte[] octets)
         {
@@ -283,7 +253,6 @@ namespace Cloudex
             return attente.Count == 0 ? null : new UTF8Encoding(false).GetBytes(Json.Serialiseur.Serialize(attente));
         }
 
-        // Sans le plugin (Paper d'avant la 26.1) : les commandes du jeu. Une règle vaut par dimension.
         public static List<string> Commandes(Dictionary<string, object> valeurs, string version)
         {
             var c = new List<string>();
@@ -306,14 +275,13 @@ namespace Cloudex
         }
     }
 
-    // Ceux de la documentation officielle utiles entre potes, pris au démarrage seulement. Volontairement
-    // absents : bHardcore, bPalLost et bAutoResetGuildNoOnlinePlayers, qui effacent personnage, Pals ou base,
-    // et tout ce que Palworld.Regler fixe.
+    // Volontairement absents : bHardcore, bPalLost et bAutoResetGuildNoOnlinePlayers (ils effacent personnage, Pals ou
+    // base), et tout ce que Palworld.Regler fixe.
     static class ReglagesPalworld
     {
         public const string Fichier = "PalWorldSettings.ini";
 
-        // Clé : minimum, maximum, défaut (DefaultPalWorldSettings.ini du serveur 1.1).
+        // Minimum, maximum, défaut (DefaultPalWorldSettings.ini du serveur 1.1).
         static readonly Dictionary<string, double[]> Nombres = new Dictionary<string, double[]>
         {
             { "ExpRate", new double[] { 0.1, 20, 1 } },
@@ -369,7 +337,6 @@ namespace Cloudex
             { "bAllowGlobalPalboxImport", false },
             { "bIsRandomizerPalLevelRandom", false }
         };
-        // Le premier est le défaut.
         static readonly Dictionary<string, string[]> Choix = new Dictionary<string, string[]>
         {
             { "DeathPenalty", new[] { "Item", "None", "ItemAndEquipment", "All" } }, { "RandomizerType", new[] { "None", "Region", "All" } }
@@ -437,7 +404,6 @@ namespace Cloudex
             return v;
         }
 
-        // Les réglages demandés qui existent, dans « valeurs » ; false si l'un d'eux n'est pas permis.
         public static bool Verifier(Dictionary<string, object> d, Dictionary<string, object> valeurs)
         {
             foreach (var n in Nombres)
@@ -462,7 +428,6 @@ namespace Cloudex
             return true;
         }
 
-        // Tous les réglages d'un monde ; pas de fichier, ou réglage absent : la valeur du jeu.
         public static Dictionary<string, object> Lire(byte[] ini)
         {
             var v = Defauts();
@@ -479,7 +444,6 @@ namespace Cloudex
             return v;
         }
 
-        // Le fichier du monde avec ces réglages : seuls ceux-là changent, un monde qui n'en avait pas n'a que ceux-là.
         public static byte[] Avec(byte[] ini, Dictionary<string, object> valeurs)
         {
             string options = Palworld.Options(ini == null ? null : Encoding.UTF8.GetString(ini));
@@ -493,15 +457,13 @@ namespace Cloudex
             return Palworld.Ini(options);
         }
 
-        // Ceux de « voulus » que le serveur lancé avec « pris » n'a pas encore.
         public static Dictionary<string, object> Attente(Dictionary<string, object> pris, Dictionary<string, object> voulus)
         {
             return voulus.Where(v => !Equals(v.Value, pris[v.Key])).ToDictionary(v => v.Key, v => v.Value);
         }
     }
 
-    // Le pseudo Minecraft de ce PC, lu dans les comptes des lanceurs connus : celui du lanceur utilisé en
-    // dernier. Ces fichiers ont aussi les jetons de connexion : seul le nom en est lu.
+    // Ces fichiers ont aussi les jetons de connexion : ne lire que le nom.
     static class PseudoMinecraft
     {
         public static string Trouver()
@@ -528,7 +490,7 @@ namespace Cloudex
             try
             {
                 var d = Json.Lire(fichier);
-                // Comptes en objet { id: compte } ou en liste ; celui qui sert, sinon le seul qu'il y a.
+                // En objet { id: compte } ou en liste.
                 var comptes = Json.Dico(d, "accounts");
                 var tous = comptes != null ? comptes.Values.OfType<Dictionary<string, object>>().ToList() : Json.Dicos(d, "accounts");
                 string choisi = Json.Texte(d, "activeAccountLocalId") ?? Json.Texte(d, "selectedAccountUUID");
@@ -541,7 +503,6 @@ namespace Cloudex
         }
     }
 
-    // Le nom affiché du compte Steam de ce PC, pour qui n'a pas Minecraft.
     static class PseudoSteam
     {
         public static string Trouver()
@@ -554,7 +515,6 @@ namespace Cloudex
             catch { return null; }
         }
 
-        // Le compte utilisé en dernier, sinon le seul qu'il y a.
         public static string Lire(string vdf)
         {
             var noms = new List<string>();
@@ -569,7 +529,6 @@ namespace Cloudex
             return Propre(dernier ?? (noms.Count == 1 ? noms[0] : ""));
         }
 
-        // Aux règles d'un pseudo : « Léa du 31 » devient « Lea_du_31 » ; null s'il n'en reste pas assez.
         static string Propre(string nom)
         {
             string sans = new string(nom.Normalize(NormalizationForm.FormD).Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark).ToArray());
@@ -581,18 +540,17 @@ namespace Cloudex
 
     partial class FenetrePrincipale
     {
-        bool reglagesEnMarche;                               // un changement est en train d'être appliqué au serveur qui tourne ici
-        long numeroReglages;                                 // dernière demande faite au plugin
-        bool verifEnMarche = true;                           // vérification des comptes avec laquelle le serveur a été lancé ici
-        DateTime lancementServeur;                           // FichierVif d'avant : celui d'une autre partie
-        Dictionary<string, object> reglagesPalworld;         // ceux avec lesquels le serveur Palworld a été lancé ici
-        Dictionary<string, object> reglagesAuPret;           // à donner au serveur dès qu'il est prêt (LancerServeur)
-        Dictionary<string, object> reglagesFaits;            // réponse à la demande d'un autre PC, pour le prochain signal
-        long reglagesDemande;                                // dernière demande d'un autre PC prise en charge
-        // Logo envoyé chez un autre hôte : montré tout de suite, son monde n'arrive au cloud que quelques minutes après.
+        bool reglagesEnMarche;
+        long numeroReglages;
+        bool verifEnMarche = true;
+        DateTime lancementServeur;
+        Dictionary<string, object> reglagesPalworld;
+        Dictionary<string, object> reglagesAuPret;
+        Dictionary<string, object> reglagesFaits;
+        long reglagesDemande;
+        // Logo envoyé chez un autre hôte : son monde n'arrive au cloud que quelques minutes après.
         Tuple<string, byte[], DateTime> logoEnvoye;
 
-        // Fichier lu même pendant que le serveur l'a ouvert ; null s'il n'existe pas.
         static byte[] LirePartage(string chemin)
         {
             try { return Nuage.LireFichier(chemin); }
@@ -600,7 +558,7 @@ namespace Cloudex
             catch (DirectoryNotFoundException) { return null; }
         }
 
-        // Paper garde server.properties ouvert pendant qu'il tourne : on l'écrit sans exiger d'y être seul.
+        // Paper garde server.properties ouvert : ne pas exiger d'y être seul.
         static void EcrirePartage(string chemin, byte[] contenu)
         {
             using (var flux = new FileStream(chemin, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
@@ -613,7 +571,7 @@ namespace Cloudex
             else if (File.Exists(chemin)) File.Delete(chemin);
         }
 
-        const string ExtensionsGeyser = "plugins/Geyser-Spigot/extensions";   // celle des consoles (Consoles.cs)
+        const string ExtensionsGeyser = "plugins/Geyser-Spigot/extensions";
 
         static string CheminServeur(string dossier, string relatif)
         {
@@ -625,11 +583,6 @@ namespace Cloudex
             return rel => LirePartage(CheminServeur(dossier, rel));
         }
 
-        // ---------- lire ----------
-
-        // Réponse « reglages » : tous les réglages, le logo, les plugins, et « redemarrage » (ce que le
-        // serveur qui tourne ne prendra qu'au prochain démarrage).
-        // Le monde tel que le cloud l'a : ce PC peut en avoir un plus vieux, ou aucun.
         static Manifeste ManifesteDe(long generation, SynchroServeur sync, Manifeste connu)
         {
             var local = sync.Local;
@@ -653,7 +606,7 @@ namespace Cloudex
             {
                 byte[] logo = null;
                 List<string> plugins = null;
-                bool fige = false;   // serveur qui garde ses plugins (Plugins.Garder)
+                bool fige = false;
                 var lus = await Task.Run(() =>
                 {
                     Func<string, byte[]> lire = null;
@@ -668,7 +621,7 @@ namespace Cloudex
                     }
                     else
                     {
-                        if (generation <= 0) return null;   // pas encore de monde dans le cloud
+                        if (generation <= 0) return null;
                         var m = ManifesteDe(generation, sync, connu);
                         cache = Path.Combine(Chemins.Cache, "reglages", s.Id);
                         lire = FichesJoueurs.LecteurCloud(m, sync.Arbre, cache, utilises);
@@ -693,7 +646,6 @@ namespace Cloudex
                     {
                         var prises = Json.Dico(vif, "valeurs") ?? new Dictionary<string, object>();
                         foreach (var v in prises) valeurs[v.Key] = v.Value;
-                        // Un réglage en attente n'est montré comme tel que s'il n'est pas déjà celui du serveur.
                         foreach (var a in Json.Dico(vif, "attente") ?? new Dictionary<string, object>())
                         {
                             object v;
@@ -716,8 +668,6 @@ namespace Cloudex
             if (s == actuel) Poster(reponse);
         }
 
-        // Le serveur tourne ici : { valeurs } données par le plugin et vérification des comptes avec laquelle il
-        // a été lancé, { direct } si le plugin répond, { attente } pour le prochain démarrage. Envoyé aussi au Worker à chaque signal, pour l'appli des autres.
         Dictionary<string, object> ReglagesVifs()
         {
             if (etat != Etat.EnLigne || actuel == null) return null;
@@ -748,10 +698,7 @@ namespace Cloudex
             catch { return null; }
         }
 
-        // ---------- changer ----------
-
-        // message : les réglages à changer (clés de ReglagesJeu.Noms) et/ou « logo » (PNG en base64, "" pour
-        // le retirer). La page attend toujours une réponse « reglagesChanges » : erreur, ou « redemarrage ».
+        // La page attend toujours une réponse « reglagesChanges ».
         async void ChangerReglages(Dictionary<string, object> message)
         {
             string erreur, mode = Mode(), serveur_ = actuel == null ? null : actuel.Id;
@@ -790,8 +737,6 @@ namespace Cloudex
             return null;
         }
 
-        // Le serveur tourne ici : le plugin applique tout de suite ce qu'il peut, le reste attend le
-        // prochain démarrage. « redemarrage » reçoit ce qui attend.
         async Task<string> AppliquerEnMarche(Changements c, List<string> redemarrage)
         {
             if (etat != Etat.EnLigne || jeton == null || passage) return "attends que le serveur soit en ligne";
@@ -802,7 +747,7 @@ namespace Cloudex
                 string dossier = Ici.Dossier;
                 if (EstPalworld)
                 {
-                    // Le serveur ne lit ses réglages qu'en démarrant ; ceux du monde partent au cloud avec lui.
+                    // Lu par le serveur au démarrage seulement.
                     string ini = Path.Combine(dossier, ReglagesPalworld.Fichier);
                     EcrirePartage(ini, ReglagesPalworld.Avec(LirePartage(ini), c.Valeurs));
                     redemarrage.AddRange(reglagesPalworld == null ? c.Valeurs.Keys : ReglagesPalworld.Attente(reglagesPalworld, c.Valeurs).Keys);
@@ -823,8 +768,7 @@ namespace Cloudex
                 {
                     bool attend = v.Key == "verifComptes" ? (bool)v.Value != verifEnMarche : !pris(v.Key);
                     if (attend) redemarrage.Add(v.Key);
-                    // Distances : prises tout de suite, mais Paper peut encore réécrire server.properties avec les
-                    // anciennes (voir en tête). Remises au prochain démarrage.
+                    // Paper peut encore réécrire server.properties avec les anciennes distances : remises au prochain démarrage.
                     if (attend || v.Key == "distanceVue" || v.Key == "distanceSimulation") attente[v.Key] = v.Value;
                     else attente.Remove(v.Key);
                 }
@@ -840,13 +784,12 @@ namespace Cloudex
             }
             catch (Exception ex) { return ex.Message; }
             finally { reglagesEnMarche = false; }
-            prochainSignal = DateTime.Now;   // les autres voient tout de suite les nouveaux réglages
+            prochainSignal = DateTime.Now;
             EnvoyerEtat();
             return null;
         }
 
-        // Donne des réglages au plugin Cloudex. Renvoie ceux qu'il n'a pas pris, ou null s'il ne répond pas
-        // (Paper d'avant la 26.1, qui ne le charge pas).
+        // null : pas de réponse (Paper d'avant la 26.1, qui ne le charge pas).
         async Task<List<string>> DonnerAuPlugin(Dictionary<string, object> valeurs)
         {
             if (LireVif() == null || entreeServeur == null) return null;
@@ -863,8 +806,6 @@ namespace Cloudex
             return null;
         }
 
-        // Avant de lancer Paper : ce qui attendait ce démarrage. Ce qui vit dans le monde est donné une fois
-        // le serveur prêt (ReglagesAuPret).
         void ReglagesAuLancement()
         {
             reglagesAuPret = null;
@@ -878,7 +819,7 @@ namespace Cloudex
                 if (attente.Count > 0)
                 {
                     EcrirePartage(chemin, proprietes = ReglagesJeu.AvecReglages(proprietes, attente, PreGeneration.VersionPaper(dossier)));
-                    // Le plugin fait suivre les joueurs déjà venus (plugin/Reglages.java) ; sans lui, c'est au jeu de le faire à l'entrée.
+                    // Sans le plugin, c'est au jeu de faire suivre les joueurs déjà venus, à l'entrée.
                     string paper = PreGeneration.VersionPaper(dossier);
                     bool sansPlugin = (modsLances != null && modsLances.Modde) || (paper != null && Paper.Comparer(paper, "26.1") < 0);
                     if (sansPlugin && attente.ContainsKey("mode")) EcrirePartage(chemin, proprietes = ReglagesJeu.AvecPropriete(proprietes, "force-gamemode", "true"));
@@ -905,16 +846,13 @@ namespace Cloudex
                     if (serveur != lance || entreeServeur == null) return;
                     foreach (var commande in ReglagesJeu.Commandes(monde, version)) entreeServeur.WriteLine(commande);
                 }
-                if (serveur != lance) return;   // arrêté entre-temps : ils attendent le démarrage d'après
+                if (serveur != lance) return;   // arrêté entre-temps
                 File.Delete(Path.Combine(dossier, ReglagesJeu.FichierAttente));
             }
             catch (Exception ex) { Journal("[Appli] Réglages en attente pas appliqués : " + ex.Message); }
             finally { reglagesEnMarche = false; }
         }
 
-        // ---------- chez un autre hôte (Worker, /reglages) ----------
-
-        // Les réglages sont ouverts ici : l'appli de l'hôte écoute de plus près, un changement partira vite.
         async void PrevenirHote()
         {
             try { await Task.Run(() => Nuage.Appeler("POST", "/reglages", new Dictionary<string, object> { { "regarde", true } }, null, null, 15000)); }
@@ -939,9 +877,7 @@ namespace Cloudex
                 n = Json.Nombre(r.Donnees, "n");
             }
             catch (Exception ex) { return ex.Message; }
-            // L'hôte signale toutes les 2 s une fois prévenu, toutes les 20 s sinon. Sans réponse, la demande
-            // est retirée, pour ne pas s'appliquer plus tard par surprise ; déjà prise par l'hôte, sa réponse
-            // arrive.
+            // Sans réponse (l'hôte signale toutes les 20 s), la demande est retirée : elle s'appliquerait plus tard par surprise.
             Dictionary<string, object> fait = null;
             bool prise = false;
             for (var fin = DateTime.Now.AddSeconds(40); fait == null; )
@@ -963,7 +899,6 @@ namespace Cloudex
             if (erreur != null) return erreur;
             redemarrage.AddRange(Json.Textes(fait, "redemarrage"));
             if (c.ChangeLogo) logoEnvoye = Tuple.Create(s.Id, c.Logo, DateTime.Now);
-            // Ses nouveaux réglages arrivent avec son état (MajDistant) : relu avant de les montrer.
             try
             {
                 var r = await Task.Run(() => Nuage.Appeler("GET", "/etat", null, null, null, 15000, s.Code));
@@ -973,7 +908,6 @@ namespace Cloudex
             return null;
         }
 
-        // Réponse à un signal : la demande d'un autre PC, une seule fois.
         async void RecevoirReglages(Dictionary<string, object> reponse)
         {
             var d = Json.Dico(reponse, "demandeReglages");
@@ -993,13 +927,11 @@ namespace Cloudex
             if (erreur == null && Mode() == "moi") LireReglages();
         }
 
-        // ---------- personne n'héberge ----------
-
         async Task<string> ReglagesCloud(Changements c)
         {
             long generation = await Reserver("reglages");
             if (generation < 0) return "le serveur n'a pas pu être réservé";
-            prochainSignal = DateTime.Now;   // les autres PC voient tout de suite que ce n'est pas un démarrage
+            prochainSignal = DateTime.Now;   // sinon les autres PC croient à un démarrage
             var sync = synchro;
             bool palworld = EstPalworld;
             string j = jeton, pseudo = PseudoIci;
@@ -1020,7 +952,7 @@ namespace Cloudex
                     var n = new Dictionary<string, string>();
                     Action<string, byte[]> poser = (nom, contenu) =>
                     {
-                        n[nom] = contenu == null ? null : Path.Combine(dossier, nom);   // null : retiré
+                        n[nom] = contenu == null ? null : Path.Combine(dossier, nom);
                         if (contenu != null) File.WriteAllBytes(n[nom], contenu);
                     };
                     var lire = FichesJoueurs.LecteurCloud(base_, sync.Arbre, cache, new HashSet<string>());

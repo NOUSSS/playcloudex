@@ -17,14 +17,12 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.LeatherArmorMeta;
 
-// Textes, boutons du chat et objets.
 final class Texte {
     static final String PREFIXE = "§b§lPVP §8» §f";
     static final String TITRE = "§b§lCLOUDEX §f§lPVP";
 
     static void dire(Player j, String t) { j.sendMessage(PREFIXE + t); }
 
-    // Morceaux de chat : une String, ou un bouton fait par bouton().
     static void ligne(Player j, Object... morceaux) {
         TextComponent t = new TextComponent("");
         for (Object m : morceaux) {
@@ -57,8 +55,6 @@ final class Texte {
     static String dixieme(double x) { return String.format(Locale.FRANCE, "%.1f", x); }
 
     static String s(int n) { return n > 1 ? "s" : ""; }
-
-    // ---------- objets ----------
 
     static ItemStack objet(Material m, int n, int data) { return new ItemStack(m, n, (short) data); }
 

@@ -1,12 +1,5 @@
-// Sauvegardes du monde sur ce PC, sans doublons : chaque fichier est gardé une fois, rangé par son contenu
-// (objets\<sha256>.gz), et une sauvegarde n'est que la liste de ses fichiers (points\<sorte>-<date>.json).
-//
-// Quand l'appli ne fait rien (Allegement.cs), une région qui a une version plus récente n'est gardée que
-// comme sa différence avec elle (Regions.cs, objets\<sha256>.dif). La plus récente reste entière : une
-// sauvegarde qui se fait ou se relit n'attend jamais ce calcul.
-//
-// Les zips que l'appli faisait avant (auto-, conflit-, avant-synchro-) sont convertis puis effacés. Les
-// autres (original-cloudnord-…, ceux posés à la main) ne sont jamais touchés.
+// Les zips d'avant (auto-, conflit-, avant-synchro-) sont convertis puis effacés ; les autres (original-cloudnord-…,
+// posés à la main) ne sont jamais touchés.
 
 using System;
 using System.Collections.Generic;
@@ -19,11 +12,11 @@ namespace Cloudex
 {
     class PointSauvegarde
     {
-        public string Nom;          // « auto-2026-12-11_21-14-03 » : la sorte, puis l'heure
-        public string Sorte;        // conflit, avant-synchro : une partie que le cloud n'a pas eue. auto : fins de partie d'une appli d'avant
-        public long Date;           // ms depuis 1970
-        public long Generation;     // génération du cloud qui a le même monde, 0 si aucune connue
-        public string Par;          // pseudo de ce PC quand la sauvegarde a été faite
+        public string Nom;
+        public string Sorte;        // conflit, avant-synchro : partie que le cloud n'a pas eue
+        public long Date;
+        public long Generation;     // du cloud, 0 si inconnue
+        public string Par;
         public Dictionary<string, Fichier> Fichiers = new Dictionary<string, Fichier>(StringComparer.OrdinalIgnoreCase);
 
         public Dictionary<string, object> VersJson()
@@ -37,7 +30,7 @@ namespace Cloudex
 
         public static PointSauvegarde Depuis(string nom, Dictionary<string, object> d)
         {
-            var m = Manifeste.Depuis(d);   // même forme de « fichiers » que les manifestes du cloud
+            var m = Manifeste.Depuis(d);
             return new PointSauvegarde
             {
                 Nom = nom, Sorte = Json.Texte(d, "sorte"), Date = Json.Nombre(d, "date"),
@@ -53,8 +46,7 @@ namespace Cloudex
         public static readonly string[] Sortes = { Auto, "conflit", "avant-synchro" };
         const string FormatDate = "yyyy-MM-dd_HH-mm-ss";
 
-        // Un verrou par dossier : la sauvegarde de fin de partie et la conversion des anciens zips
-        // (au lancement de l'appli) ne s'y croisent jamais.
+        // La sauvegarde de fin de partie et la conversion des zips ne doivent pas se croiser.
         static readonly Dictionary<string, object> verrous = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
 
         static object Verrou(string dossier)
@@ -93,7 +85,7 @@ namespace Cloudex
             return (long)(local.ToUniversalTime() - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds;
         }
 
-        // Range un contenu s'il n'y est pas déjà : écrit à côté puis renommé, jamais à moitié.
+        // Écrit à côté puis renommé : jamais à moitié.
         static void Ranger(string dossier, string h, byte[] contenu)
         {
             if (Range(dossier, h)) return;
@@ -115,8 +107,6 @@ namespace Cloudex
             Json.Ecrire(Path.Combine(Points(dossier), p.Nom + ".json"), p.VersJson());
         }
 
-        // Chemins en « / », relatifs à « racine ». Seuls les contenus absents sont lus et rangés.
-        // « generation » : celle du cloud qui a le même monde, ou 0.
         public static PointSauvegarde Creer(string dossier, string sorte, string racine, Dictionary<string, Fichier> fichiers,
             long generation, string par, Action<string> journal)
         {
@@ -133,14 +123,14 @@ namespace Cloudex
                     try { contenu = Nuage.LireFichier(Path.Combine(racine, e.Key.Replace('/', '\\'))); }
                     catch (FileNotFoundException) { return; }
                     catch (DirectoryNotFoundException) { return; }
-                    // Régions complétées comme dans le cloud (Nuage.ACompleter) : pas de doublon pour quelques zéros.
+                    // Complétées comme dans le cloud : pas de doublon pour quelques zéros.
                     contenu = Nuage.Completer(e.Key, contenu);
                     string h = Nuage.Sha(contenu);
                     bool aRanger;
                     lock (p)
                     {
                         p.Fichiers[e.Key] = new Fichier { H = h, T = contenu.Length };
-                        aRanger = pris.Add(h);   // un même contenu sous deux chemins : rangé une fois
+                        aRanger = pris.Add(h);
                     }
                     if (aRanger) Ranger(dossier, h, contenu);
                 });
@@ -153,8 +143,7 @@ namespace Cloudex
             }
         }
 
-        // Un zip n'est effacé qu'une fois sa sauvegarde écrite et tous ses contenus rangés ; illisible, il
-        // reste tel quel.
+        // Un zip n'est effacé qu'une fois tout rangé ; illisible, il reste.
         public static void ConvertirZips(string dossier, Action<string> journal)
         {
             if (!Directory.Exists(dossier)) return;
@@ -201,7 +190,6 @@ namespace Cloudex
             }
         }
 
-        // Les sauvegardes de ce PC, la plus récente d'abord (celles qu'on ne sait pas lire sont ignorées).
         public static List<PointSauvegarde> Lister(string dossier)
         {
             var liste = new List<PointSauvegarde>();
@@ -221,7 +209,6 @@ namespace Cloudex
             return File.Exists(f) ? PointSauvegarde.Depuis(nom, Json.Lire(f)) : null;
         }
 
-        // Un petit fichier d'une sauvegarde de ce PC (null : elle ne l'a pas).
         public static byte[] LireUn(string dossier, PointSauvegarde p, string relatif)
         {
             Fichier f;
@@ -230,7 +217,6 @@ namespace Cloudex
             lock (Verrou(dossier)) return Contenu(dossier, f.H, out exact);
         }
 
-        // Le contenu de cette empreinte exactement, gardé entier ou par différence ; null s'il n'est pas là ou abîmé.
         public static byte[] LireExact(string dossier, string h)
         {
             if (!Range(dossier, h)) return null;
@@ -246,12 +232,10 @@ namespace Cloudex
             catch (UnauthorizedAccessException) { return null; }
         }
 
-        // Au-delà, refaire une région demande plus de calcul que la télécharger sur une bonne ligne.
+        // Au-delà, refaire une région coûte plus que la télécharger.
         const int DifferencesReprises = 2;
 
-        // Pose dans « destination » le contenu de cette empreinte, s'il est ici intact ; faux sinon, sans rien y laisser.
-        // Sans verrou : une sauvegarde en cours ne fait pas attendre un lancement, et ce qu'elle efface ou change
-        // entre-temps donne une erreur ou un autre sha256.
+        // Sans verrou : un lancement n'attend pas une sauvegarde en cours, qui peut alors donner une erreur ou un autre sha256.
         public static bool Poser(string dossier, string h, string destination, System.Threading.CancellationToken annulation)
         {
             if (!Range(dossier, h)) return false;
@@ -286,9 +270,7 @@ namespace Cloudex
             catch { return false; }
         }
 
-        // Garde un mois les 3 dernières parties mises de côté de chaque sorte. Les fins de partie d'une appli d'avant
-        // partent, si le cloud a eu ce monde. Puis efface les contenus que plus aucune sauvegarde ne cite. Si une
-        // sauvegarde ne se lit pas, aucun contenu n'est effacé : on ne sait pas lesquels elle cite.
+        // Une sauvegarde illisible : aucun contenu n'est effacé, on ne sait pas lesquels elle cite.
         static void Trier(string dossier)
         {
             if (!Directory.Exists(Points(dossier))) return;
@@ -308,25 +290,22 @@ namespace Cloudex
                 catch { return; }
             }
             if (!Directory.Exists(Objets(dossier))) return;
-            // Et ceux dont une différence citée a besoin.
+            // Une différence citée a besoin des siens.
             try { foreach (var c in cites.ToList()) cites.UnionWith(Chaine(dossier, c)); }
             catch { return; }
             foreach (var f in Directory.GetFiles(Objets(dossier)))
             {
                 string extension = Path.GetExtension(f).ToLowerInvariant(), h = Path.GetFileNameWithoutExtension(f);
-                // Une différence dont le contenu est aussi là en entier (rendu pour un envoi) ne sert plus.
+                // Une différence dont le contenu est aussi là en entier ne sert plus.
                 if (cites.Contains(h) && (extension == ".gz" || (extension == ".dif" && !File.Exists(CheminObjet(dossier, h))))) continue;
                 try { File.Delete(f); }
                 catch { }
             }
         }
 
-        // ---------------------------------------------------------------- régions par différence
+        const int TailleHash = 64;
 
-        const int TailleHash = 64;   // en hexadécimal
-
-        // Le contenu demandé, celui d'après lequel il est écrit, et ainsi de suite jusqu'à un contenu entier
-        // (ou absent : le dernier de la liste n'est alors pas rangé). Un contenu entier l'emporte.
+        // Du contenu demandé jusqu'à un contenu entier ; chaîne rompue : le dernier n'est pas sur le disque.
         static List<string> Chaine(string dossier, string h)
         {
             var liste = new List<string>();
@@ -342,7 +321,7 @@ namespace Cloudex
             }
         }
 
-        // Le contenu rangé, vérifié. « exact » à false : la même région, mais rangée autrement (Regions.Appliquer).
+        // exact à false : la même région, rangée autrement (Regions.Appliquer).
         static byte[] Contenu(string dossier, string h, out bool exact)
         {
             var chaine = Chaine(dossier, h);
@@ -369,8 +348,6 @@ namespace Cloudex
             return difference;
         }
 
-        // Pour l'envoi au cloud (Envoyer lit objets\<sha256>.gz) : range en entier les contenus demandés.
-        // Renvoie ceux qui ont changé d'empreinte : l'ancienne, puis le fichier qui la remplace.
         public static Dictionary<string, Fichier> RendreEntiers(string dossier, IEnumerable<string> hashes)
         {
             var changes = new Dictionary<string, Fichier>();
@@ -386,7 +363,7 @@ namespace Cloudex
             return changes;
         }
 
-        // À la main (--sortir-sauvegarde) : tous les fichiers d'une sauvegarde, tels quels, dans un dossier neuf.
+        // À la main (--sortir-sauvegarde), dans un dossier neuf.
         public static int Sortir(string dossier, string nom, string vers)
         {
             var p = Lire(dossier, nom);
@@ -403,13 +380,11 @@ namespace Cloudex
             return p.Fichiers.Count;
         }
 
-        // L'entière n'est effacée qu'une fois la différence relue du disque et vérifiée. Renvoie les octets
-        // gagnés ; annulé : s'arrête à la région en cours.
+        // L'entière n'est effacée qu'une fois la différence relue du disque et vérifiée.
         public static long Reduire(string dossier, System.Threading.CancellationToken annul)
         {
             long gagnes = 0;
             if (!Directory.Exists(Objets(dossier))) return 0;
-            // De la plus récente à la plus ancienne, les versions de chaque région.
             var versions = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
             var cites = new HashSet<string>();
             lock (Verrou(dossier))
@@ -427,7 +402,7 @@ namespace Cloudex
             }
             foreach (var liste in versions.Values)
             {
-                var lu = new KeyValuePair<string, byte[]>();   // la version d'avant sert à la suivante
+                var lu = new KeyValuePair<string, byte[]>();
                 for (int i = 1; i < liste.Count; i++)
                 {
                     if (annul.IsCancellationRequested) return gagnes;
@@ -439,7 +414,7 @@ namespace Cloudex
             return gagnes;
         }
 
-        // Rien à y gagner (région presque refaite) : pas recalculé avant le prochain lancement de l'appli.
+        // Régions presque refaites : pas recalculées avant le prochain lancement.
         static readonly HashSet<string> sansGain = new HashSet<string>();
 
         static long Reduire1(string dossier, string h, string recent, HashSet<string> cites, ref KeyValuePair<string, byte[]> lu)
@@ -450,8 +425,8 @@ namespace Cloudex
                 lock (sansGain) if (sansGain.Contains(h + recent)) return 0;
                 if (!Range(dossier, h) || !Range(dossier, recent)) return 0;
                 bool dejaDif = !File.Exists(entier);
-                // Déjà une différence : refaite seulement si celle dont elle dépend n'est plus dans aucune
-                // sauvegarde (sinon une vieille sauvegarde retiendrait toutes les versions depuis).
+                // Refaite seulement si sa base n'est plus dans aucune sauvegarde : sinon une vieille sauvegarde retiendrait toutes les
+                // versions depuis.
                 if (dejaDif && cites.Contains(Chaine(dossier, h)[1])) return 0;
                 long avant = new FileInfo(dejaDif ? dif : entier).Length;
                 if ((!dejaDif && avant < 4096) || Chaine(dossier, recent).Contains(h)) return 0;
@@ -468,14 +443,14 @@ namespace Cloudex
                     f.Flush(true);
                 }
                 if (Nuage.Sha(Regions.Appliquer(base_, Difference(partiel), true)) != h) { File.Delete(partiel); return 0; }
-                // D'un coup : l'ancienne différence est peut-être le seul exemplaire de ce contenu.
+                // D'un coup : l'ancienne différence est peut-être le seul exemplaire.
                 if (File.Exists(dif)) File.Replace(partiel, dif, null, true);
                 else File.Move(partiel, dif);
                 if (!dejaDif) File.Delete(entier);
                 return avant - new FileInfo(dif).Length;
             }
             catch (IOException) { return 0; }
-            catch (InvalidDataException) { return 0; }   // un contenu abîmé reste tel quel
+            catch (InvalidDataException) { return 0; }
             catch (UnauthorizedAccessException) { return 0; }
         }
     }

@@ -1,23 +1,12 @@
-// Lecture d'un monde Palworld (serveur dédié) pour la page publique d'un serveur. Rien n'est jamais réécrit.
-//
-// Formats :
-// - un .sav = en-tête de 12 octets (taille décompressée u32, taille compressée u32, « PlM » ou « PlZ », puis la sorte :
-//   0x31 une compression, 0x32 deux), précédé de 12 octets « CNK » sur certaines versions. PlM = Oodle Kraken, PlZ = zlib ;
-// - dedans, un fichier GVAS d'Unreal Engine 5, lu avec les règles de palworld-save-tools (cheahjs, MIT) ;
-// - RawData des personnages : des propriétés ; des guildes et des bases : des champs à la suite (rawdata/group.py,
-//   base_camp.py).
-//
-// ooz.wasm : décompresseur Kraken du paquet npm ooz-wasm 2.0.0 (SnosMe/ooz-wasm, GPL-3.0-or-later, d'après
-// ooz de Powzix), sha256 be3ceea0fc7b4a9ea24715781ea55de9645964a8f2347a1b06c0c859a2eb4bcd.
-// Un Worker ne compile pas de WebAssembly à la volée : le module est importé tel quel et instancié ici.
+// .sav : 12 octets (taille décompressée u32, compressée u32, « PlM » Oodle Kraken ou « PlZ » zlib, 0x31 une compression ou
+// 0x32 deux), après 12 octets « CNK » sur certaines versions ; dedans, du GVAS lu comme palworld-save-tools (cheahjs, MIT).
+// ooz.wasm : paquet npm ooz-wasm 2.0.0 (SnosMe/ooz-wasm, GPL-3.0-or-later, d'après ooz de Powzix), importé tel quel (un
+// Worker ne compile pas de WebAssembly), sha256 be3ceea0fc7b4a9ea24715781ea55de9645964a8f2347a1b06c0c859a2eb4bcd.
 
 import oozWasm from "./ooz.wasm";
 import { OBJETS, ATTAQUES, PASSIFS, EFFETS, ESPECES, TRAVAIL } from "./palworld-donnees.js";
 
-// ------------------------------------------------------------------ décompression
-
-// Un décompresseur par lecture de monde : sa mémoire (près de 64 Mo pour Level.sav) est rendue
-// avec lui, au lieu de rester dans le Worker entre deux requêtes.
+// Un par lecture de monde : sa mémoire (près de 64 Mo pour Level.sav) resterait sinon dans le Worker.
 async function decompresseurOoz() {
   let memoire = null;
   const instance = await WebAssembly.instantiate(oozWasm, {
@@ -40,23 +29,20 @@ async function decompresseurOoz() {
   return { memoire, malloc: x.e, free: x.f, kraken: x.g, dernier: 0 };
 }
 
-// Un .sav vient du PC d'un joueur : abîmé, ou fabriqué. Tailles et nombres d'éléments sont donc bornés avant
-// de réserver de la mémoire ou de boucler. TAILLE_MAX : le Worker a 128 Mo, un Level.sav ouvert en fait près
-// de 50. ELEMENTS_MAX : éléments de listes et propriétés, pour le monde entier (un vrai de 870 pals en compte
-// 325 000) ; au-delà, la lecture est abandonnée avec une erreur, pas rendue à moitié.
+// Un .sav vient du PC d'un joueur (abîmé ou fabriqué) : tailles et nombres d'éléments sont bornés avant d'allouer
+// ou de boucler. Le Worker a 128 Mo, un Level.sav ouvert en fait près de 50 ; un vrai monde de 870 pals compte
+// 325 000 éléments.
 const TAILLE_MAX = 96 * 1024 * 1024;
 const ELEMENTS_MAX = 2e6;
 // Fichier ouvert et .sav gardés ensemble ; fichiers des joueurs : un vrai fait 2 Mo au plus.
 const MEMOIRE_MAX = 104 * 1024 * 1024;
 const JOUEUR_MAX = 16 * 1024 * 1024, JOUEURS_OCTETS = 256 * 1024 * 1024, JOUEURS_FICHIERS = 300;
 
-// Le flux continue tant qu'il ne dépasse pas max octets.
 const auPlus = (max) => new TransformStream({ transform(m, suite) {
   if ((max -= m.length) < 0) throw new Error("taille décompressée inattendue");
   suite.enqueue(m);
 } });
-// Un flux de zlib ouvert, qui doit faire exactement cette taille : écrit à mesure dans son tableau, sans
-// copie de plus.
+// Écrit à mesure dans son tableau, sans copie de plus (mémoire).
 async function inflate(flux, taille) {
   const lecteur = flux.pipeThrough(new DecompressionStream("deflate")).pipeThrough(auPlus(taille)).getReader();
   const r = new Uint8Array(taille);
@@ -71,11 +57,10 @@ async function inflate(flux, taille) {
   return r;
 }
 
-// Le GVAS d'un .sav. PlM : une vue sur la mémoire du décompresseur, valable jusqu'à
-// la décompression suivante (pas de copie : Level.sav fait près de 50 Mo une fois ouvert).
+// PlM : une vue sur la mémoire du décompresseur, valable jusqu'à la décompression suivante.
 export async function ouvrirSav(octets, ooz, max = TAILLE_MAX) {
   let d = 0;
-  if (octets[8] === 0x43 && octets[9] === 0x4e && octets[10] === 0x4b) d = 12;   // « CNK »
+  if (octets[8] === 0x43 && octets[9] === 0x4e && octets[10] === 0x4b) d = 12;
   if (octets.length < d + 12) throw new Error("fichier trop court");
   const v = new DataView(octets.buffer, octets.byteOffset, octets.byteLength);
   const brut = v.getUint32(d, true), comp = v.getUint32(d + 4, true);
@@ -104,8 +89,6 @@ export async function ouvrirSav(octets, ooz, max = TAILLE_MAX) {
   return new Uint8Array(o.memoire.buffer, dst, brut);
 }
 
-// ------------------------------------------------------------------ GVAS
-
 // Indices de type (comme PALWORLD_TYPE_HINTS) : structure des clés et valeurs de map.
 const INDICES = {
   ".worldSaveData.CharacterSaveParameterMap.Key": "StructProperty",
@@ -115,7 +98,6 @@ const INDICES = {
   ".worldSaveData.BaseCampSaveData.Key": "Guid",
   ".worldSaveData.BaseCampSaveData.Value": "StructProperty",
   ".worldSaveData.BaseCampSaveData.Value.ModuleMap.Value": "StructProperty",
-  // Conteneurs d'objets (inventaires, coffres…) : clé { ID: Guid }.
   ".worldSaveData.ItemContainerSaveData.Key": "StructProperty",
   ".worldSaveData.ItemContainerSaveData.Value": "StructProperty",
 };
@@ -128,15 +110,13 @@ class Lecteur {
     this.o = octets;
     this.v = new DataView(octets.buffer, octets.byteOffset, octets.byteLength);
     this.p = 0;
-    this.fin = octets.length;       // fin de la propriété en cours : rien n'est lu au-delà
-    this.garder = garder || null;   // chemin → faut-il lire cette propriété (sinon sautée)
-    this.budget = budget || { reste: ELEMENTS_MAX };   // éléments et propriétés encore permis
+    this.fin = octets.length;
+    this.garder = garder || null;
+    this.budget = budget || { reste: ELEMENTS_MAX };
   }
-  // Avance de n octets et rend la position d'avant.
   avance(n) { const p = this.p; if (!(p + n <= this.fin)) throw new RangeError("fin des données"); this.p = p + n; return p; }
   u8() { return this.o[this.avance(1)]; }
-  // Nombre d'éléments annoncé par le fichier. Chacun prend au moins un octet : il ne peut pas
-  // dépasser ce qui reste à lire, ni faire passer le monde au-delà de ELEMENTS_MAX.
+  // Un élément prend au moins un octet : un nombre plus grand que ce qui reste à lire est faux.
   compte(n) {
     if (n > this.fin - this.p) throw new RangeError("liste plus longue que le fichier");
     if ((this.budget.reste -= n) < 0) throw new RangeError("trop d'éléments dans ce fichier");
@@ -150,7 +130,7 @@ class Lecteur {
   u64() { return Number(this.v.getBigUint64(this.avance(8), true)); }
   f32() { return this.v.getFloat32(this.avance(4), true); }
   f64() { return this.v.getFloat64(this.avance(8), true); }
-  // Guid : quatre u32 en hexadécimal majuscule, comme les noms de fichiers des joueurs.
+  // Écrit comme les noms de fichiers des joueurs.
   guid() { const p = this.avance(16); return hex8(this.v.getUint32(p, true)) + hex8(this.v.getUint32(p + 4, true)) + hex8(this.v.getUint32(p + 8, true)) + hex8(this.v.getUint32(p + 12, true)); }
   guidOpt() { if (this.u8()) this.p += 16; }
   fstring() {
@@ -198,8 +178,6 @@ class Lecteur {
     }
   }
 
-  // Une propriété dont l'en-tête (nom, type, taille) vient d'être lu. Les conteneurs qu'on ne
-  // garde pas, ou qu'on ne sait pas lire, sont sautés d'après leur taille.
   propriete(type, taille, chemin) {
     switch (type) {
       case "BoolProperty": { const b = this.u8() !== 0; this.guidOpt(); return b; }
@@ -247,7 +225,6 @@ class Lecteur {
     }
   }
 
-  // lire() ne sort pas des « taille » octets annoncés, et la lecture reprend juste après eux.
   dans(taille, lire) {
     const debut = this.avance(taille), apres = this.p, fin = this.fin;
     this.p = debut;
@@ -309,7 +286,6 @@ class Lecteur {
     return l;
   }
 
-  // Valeur sans en-tête (élément de tableau, clé ou valeur de map).
   valeur(t, chemin, structureParDefaut) {
     switch (t) {
       case "StructProperty": {
@@ -333,7 +309,6 @@ class Lecteur {
 // Les conteneurs illisibles sont sautés un à un, mais pas un monde qui dépasse la borne.
 const verifierBudget = (b) => { if (b.reste < 0) throw new Error("trop d'éléments dans ce fichier : lecture abandonnée"); };
 
-// Fichier GVAS complet : ses propriétés (garder : quelles propriétés-conteneurs lire).
 export function lireGvas(octets, garder, budget) {
   const l = new Lecteur(octets, garder, budget);
   l.entete();
@@ -341,8 +316,6 @@ export function lireGvas(octets, garder, budget) {
   verifierBudget(l.budget);
   return p;
 }
-
-// ------------------------------------------------------------------ données brutes (RawData)
 
 function personnage(raw, budget) {
   try { return new Lecteur(raw, null, budget).proprietes(".worldSaveData.CharacterSaveParameterMap.Value.RawData").SaveParameter || null; }
@@ -353,7 +326,7 @@ function personnage(raw, budget) {
 // seule partie dont la forme n'a pas changé entre les versions du jeu.
 function groupe(raw, type) {
   const g = { membres: [] };
-  if (!(raw instanceof Uint8Array)) { g.erreur = true; return g; }   // RawData absent ou illisible
+  if (!(raw instanceof Uint8Array)) { g.erreur = true; return g; }
   const r = new Lecteur(raw);
   try {
     g.id = r.guid();
@@ -390,16 +363,15 @@ function groupe(raw, type) {
         if (admin && admin !== GUID_NUL && !g.membres.includes(admin)) throw new Error("admin");
         Object.assign(g, { bases, niveauBase: niveau, nom, admin });
         return g;
-      } catch (e) { /* l'autre forme */ }
+      } catch (e) { }
     }
   } catch (e) { g.erreur = true; }
   return g;
 }
 
-// Bases (rawdata/base_camp.py) : nom, position, rayon, guilde.
 function base(raw) {
   const b = {};
-  if (!(raw instanceof Uint8Array)) { b.erreur = true; return b; }   // RawData absent ou illisible
+  if (!(raw instanceof Uint8Array)) { b.erreur = true; return b; }
   const r = new Lecteur(raw);
   try {
     b.id = r.guid();
@@ -414,7 +386,6 @@ function base(raw) {
   return b;
 }
 
-// Objet posé dans le monde (MapObjectSaveData.Model.RawData) : sa base et qui l'a construit.
 function objet(raw) {
   if (!(raw instanceof Uint8Array) || raw.length < 216) return null;
   const r = new Lecteur(raw);
@@ -423,8 +394,6 @@ function objet(raw) {
   r.p = 64 + 8 + 80 + 48;
   return { base: baseId, par: r.guid() };
 }
-
-// ------------------------------------------------------------------ positions et temps
 
 // Coordonnées du monde → celles de la carte du jeu. L'Arbre-Monde a sa propre carte, à une autre échelle
 // (paldb.cc, treemap) : sa position porte alors carte: "arbre".
@@ -438,17 +407,12 @@ export function versCarte(p) {
 const TICKS_1970 = 621355968000000000;
 const dateTicks = (t) => (Number.isFinite(t) && t > TICKS_1970 ? Math.round((t - TICKS_1970) / 10000) : null);
 
-// ------------------------------------------------------------------ le monde
-
-// Identifiant d'espèce sans le préfixe des alphas (BOSS_) ni celui des pals d'événement.
 export const especeDe = (id) => String(id || "?").replace(/^(boss|gym|raid|predator|summon)_/i, "");
 
 const nombre = (x) => (typeof x === "number" && Number.isFinite(x) ? x : 0);
 const niveauDe = (sp) => nombre(typeof sp.Level === "object" && sp.Level ? sp.Level.Value : sp.Level) || 1;
 const texte = (x, max) => (typeof x === "string" ? x.slice(0, max || 40) : null);
 const vraies = (paires) => (paires || []).filter(([, v]) => v === true || v > 0).map(([k]) => String(k));
-
-// ------------------------------------------------------------------ pals et inventaires, comme en jeu
 
 // Noms des tables de palworld-donnees.js en minuscules (le jeu écrit « BOSS_IceHorse_Dark »,
 // « boss_icehorse_dark »… selon les versions).
@@ -472,8 +436,7 @@ const TRAVAUX = { EmitFlame: 0, Watering: 1, Seeding: 2, GenerateElectricity: 3,
 
 const finEnum = (x) => String(x || "").split("::").pop();
 
-// Un pal comme sur son écran dans le jeu, calculé avec les formules de paldb.cc, vérifiées sur des pals du
-// monde.
+// Formules de paldb.cc, vérifiées sur des pals du monde.
 export function detailPal(sp) {
   const brutId = texte(sp.CharacterID, 60) || "?";
   const alpha = /^boss_/i.test(brutId);
@@ -491,8 +454,6 @@ export function detailPal(sp) {
     const id = finEnum(x), a = ATTAQUES[id];
     return { id: texte(id, 60), nom: a && a[0] ? a[0] : null, element: a ? a[1] : 0, puissance: a ? a[2] : 0 };
   });
-  // Statistiques : base de l'espèce (celle de l'alpha pour un alpha), +10 % éveillé, bonus de confiance,
-  // potentiel (0-100), étoiles (+5 % chacune), âmes (+3 % chacune), passifs.
   const connue = especeConnue(espece);
   let stats = null;
   const base = connue.stats && (alpha && Array.isArray(connue.stats[6]) ? connue.stats[6] : connue.stats);
@@ -545,12 +506,11 @@ function contenu(c) {
       if (!id || n <= 0 || place < 0 || place > 500) continue;
       const o = OBJETS[id];
       objets.push({ s: place, n, id: texte(id, 60), nom: o && o[0] ? o[0] : null, icone: o ? o[1] : null, rarete: o ? o[2] : 0 });
-    } catch (e) { /* emplacement illisible */ }
+    } catch (e) { }
   }
   return { places: Math.min(500, Math.max(0, nombre(c && c.SlotNum))), objets: objets.sort((a, b) => a.s - b.s) };
 }
 
-// Points de statut du joueur (noms japonais du jeu) → libellés de l'écran de statut.
 const STATUTS = [["最大HP", "PV max"], ["最大SP", "Endurance max"], ["攻撃力", "Attaque"], ["所持重量", "Poids max"], ["作業速度", "Vitesse de travail"],
   ["捕獲率", "Taux de capture"], ["移動速度アップ", "Vitesse de déplacement"], ["スタミナ消費軽減", "Économie d'endurance"], ["状態異常耐性", "Résistance aux altérations"],
   ["空腹率低減", "Faim ralentie"], ["食料腐敗低減", "Conservation des aliments"], ["滑空速度", "Vitesse de vol plané"], ["崖登り速度", "Vitesse d'escalade"],
@@ -561,17 +521,14 @@ function statuts(sp) {
   return STATUTS.filter(([jp]) => jp in a || jp in b).map(([jp, nom]) => [nom, a[jp] || 0, b[jp] || 0]);
 }
 
-// Tout ce que la page montre d'un monde Palworld. lire(chemin) rend les octets d'un fichier du
-// monde (« Level.sav », « Players/<UID>.sav »…) ou null.
 export async function lireMondePalworld(lire, fichiers) {
   const ooz = await decompresseurOoz();
   const resultat = { joueurs: [], guildes: [], bases: [], pals: {}, constructions: {} };
-  const budget = { reste: ELEMENTS_MAX };   // le même pour tous les fichiers du monde
+  const budget = { reste: ELEMENTS_MAX };
   const table = () => Object.create(null);  // ses clés viennent des fichiers
   let fichiersJoueurs = 0, octetsJoueurs = JOUEURS_OCTETS;
 
   // Joueurs d'abord (petits fichiers) : le décompresseur ne garde que le dernier fichier ouvert.
-  // conteneursDe : où sont ses objets et son équipe de pals (identifiants des conteneurs du monde).
   const parUid = table(), conteneursDe = table();
   for (const chemin of Object.keys(fichiers || {}).sort()) {
     const m = /^Players\/([0-9A-F]{32})\.sav$/i.exec(chemin);
@@ -626,7 +583,7 @@ export async function lireMondePalworld(lire, fichiers) {
     try {
       const sd = (lireGvas(await ouvrirSav(meta, ooz), null, budget).SaveData) || {};
       resultat.nomMonde = texte(sd.WorldName, 60);
-    } catch (e) { /* sans nom */ }
+    } catch (e) { }
   }
 
   const level = await lire("Level.sav");
@@ -643,7 +600,6 @@ export async function lireMondePalworld(lire, fichiers) {
   const gt = w.GameTimeSaveData || {};
   resultat.jour = Math.floor(nombre(gt.GameDateTimeTicks) / 1e7 / 86400);
 
-  // Personnages : joueurs et pals.
   const joueurs = table(), especes = table(), palsParJoueur = table(), meilleurs = [];
   let total = 0, rares = 0, sansProprio = 0;
   for (const [cle, valeur] of w.CharacterSaveParameterMap || []) {
@@ -667,7 +623,6 @@ export async function lireMondePalworld(lire, fichiers) {
     const proprio = sp.OwnerPlayerUId && sp.OwnerPlayerUId !== GUID_NUL ? sp.OwnerPlayerUId : null;
     if (proprio) palsParJoueur[proprio] = (palsParJoueur[proprio] || 0) + 1;
     else sansProprio++;
-    // sp gardé pour les pals d'un joueur : leur détail (fiche) n'est fait que pour ceux qu'elle montre.
     const place = sp.SlotId && sp.SlotId.ContainerId && typeof sp.SlotId.ContainerId.ID === "string"
       ? { conteneur: sp.SlotId.ContainerId.ID, index: nombre(sp.SlotId.SlotIndex) } : null;
     // Un pal mis au travail dans une base n'a plus de dresseur (il est à la guilde) : le dernier qui
@@ -677,12 +632,11 @@ export async function lireMondePalworld(lire, fichiers) {
       sp: proprio || anciens.length ? sp : null, place, anciens: proprio ? null : anciens });
   }
   verifierBudget(budget);
-  // Les meilleurs pals de chacun (niveau, puis rang de fusion) : le premier lui sert d'avatar.
   const tri = (a, b) => b.niveau - a.niveau || b.rang - a.rang || a.alpha - b.alpha;
   const equipes = table();
   for (const p of meilleurs) if (p.proprio) (equipes[p.proprio] || (equipes[p.proprio] = [])).push(p);
   for (const uid of Object.keys(equipes)) equipes[uid] = equipes[uid].sort(tri).slice(0, 8);
-  // Équipe du moment de chacun : les pals rangés dans son conteneur « Otomo » (5 places).
+  // « Otomo » : l'équipe du moment.
   const equipeDe = table();
   for (const [uid, c] of Object.entries(conteneursDe)) if (c.equipe) equipeDe[c.equipe] = uid;
   const equipesDuMoment = table();
@@ -690,12 +644,9 @@ export async function lireMondePalworld(lire, fichiers) {
     const uid = p.place && equipeDe[p.place.conteneur];
     if (uid && p.sp) (equipesDuMoment[uid] || (equipesDuMoment[uid] = [])).push(p);
   }
-  // Où est chaque pal d'un joueur : son équipe, sa Palbox, sinon une base (ou ailleurs).
   const boxDe = table();
   for (const [uid, c] of Object.entries(conteneursDe)) if (c.box) boxDe[c.box] = uid;
   const lieuDe = (p) => !p.place ? null : equipeDe[p.place.conteneur] ? "equipe" : boxDe[p.place.conteneur] ? "box" : "base";
-  // Détails pour la fiche : équipe du moment, puis les meilleurs pals ; tous ses pals pour le Paldex
-  // (route /public/pals, une espèce à la fois).
   const details = new Map();
   const detail = (p) => { if (!details.has(p)) details.set(p, { ...detailPal(p.sp), place: p.place ? p.place.index : null, lieu: lieuDe(p) }); return details.get(p); };
   const fiches = table();
@@ -708,7 +659,6 @@ export async function lireMondePalworld(lire, fichiers) {
   for (const uid of new Set([...Object.keys(equipes), ...Object.keys(equipesDuMoment), ...Object.keys(tousDe)])) {
     fiches[uid] = {
       equipe: (equipesDuMoment[uid] || []).sort((a, b) => a.place.index - b.place.index).slice(0, 5).map(detail),
-      // Ses meilleurs pals hors de l'équipe (déjà montrée au-dessus).
       meilleurs: (equipes[uid] || []).filter((p) => p.sp && !(equipesDuMoment[uid] || []).includes(p)).map(detail),
       tous: (tousDe[uid] || []).sort(tri).map(detail),
     };
@@ -718,10 +668,9 @@ export async function lireMondePalworld(lire, fichiers) {
     especes: Object.values(especes).sort((a, b) => b.n - a.n),
     meilleurs: meilleurs.slice().sort(tri).slice(0, 12),
   };
-  // Inventaires : objets, armes, armure et nourriture de chacun.
   const conteneurs = new Map();
   for (const [k, v] of w.ItemContainerSaveData || []) if (k && typeof k.ID === "string") conteneurs.set(k.ID, v);
-  const lus = new Map();   // un conteneur ne se lit qu'une fois
+  const lus = new Map();
   for (const [uid, c] of Object.entries(conteneursDe)) {
     const lire = (id) => { if (!lus.has(id)) lus.set(id, contenu(id ? conteneurs.get(id) : null)); return lus.get(id); };
     const importants = lire(c.importants).objets;
@@ -730,17 +679,14 @@ export async function lireMondePalworld(lire, fichiers) {
     (fiches[uid] || (fiches[uid] = { equipe: [], meilleurs: [] })).inventaire = {
       argent: inventaire.objets.filter((o) => o.id === "Money").reduce((t, o) => t + o.n, 0),
       sac: inventaire, armes: lire(c.armes), armure: lire(c.armure), nourriture: lire(c.nourriture),
-      // Emplacements débloqués : 4 armes et 2 accessoires au départ, plus les objets qui en ouvrent.
       placesArmes: Math.min(6, 4 + compte(/^UnlockEquipmentSlot_Weapon_/)),
       placesAccessoires: Math.min(4, 2 + compte(/^UnlockEquipmentSlot_Accessory_/)),
       importants: importants.length,
     };
   }
   w.ItemContainerSaveData = null;
-  // Aptitudes au travail de chaque espèce (filtres du Paldex de la page).
   resultat.travaux = TRAVAIL;
 
-  // Guildes et bases.
   const guildeDe = table();
   for (const [, v] of w.GroupSaveDataMap || []) {
     const type = v && v.GroupType;
@@ -758,7 +704,6 @@ export async function lireMondePalworld(lire, fichiers) {
     bases[b.id || id] = { id: b.id || id, nom: texte(b.nom, 40) || null, position: versCarte(b.position), guilde: b.guilde, objets: 0 };
   }
 
-  // Constructions : objets posés par un joueur, par sorte et par base.
   const sortes = table();
   let construits = 0;
   for (const mo of Array.isArray(w.MapObjectSaveData) ? w.MapObjectSaveData : []) {
@@ -775,7 +720,6 @@ export async function lireMondePalworld(lire, fichiers) {
   resultat.constructions = { total: construits, sortes: Object.entries(sortes).sort((a, b) => b[1] - a[1]).slice(0, 40).map(([id, n]) => ({ id, n })) };
   resultat.bases = Object.values(bases);
 
-  // Une fiche par joueur : Level.sav (nom, niveau) + son fichier (captures, records…).
   const uids = new Set([...Object.keys(joueurs), ...Object.keys(parUid)]);
   resultat.joueurs = [...uids].map((uid) => {
     const j = joueurs[uid] || { uid, nom: "?", niveau: 1, exp: 0 };

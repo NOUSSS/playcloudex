@@ -28,7 +28,6 @@ const verifie = (n, c, d) => { if (c) { ok++; console.log("OK   ", n); } else { 
 const viaSite = async (ip, chemin, corps, e = envSite) => { const r = await site.fetch(new Request("https://cloudex.exemple.fr" + chemin, { method: corps ? "POST" : "GET", headers: { "CF-Connecting-IP": ip, "content-type": "application/json", ...(corps ? { "Origin": "https://cloudex.exemple.fr" } : {}) }, body: corps ? JSON.stringify(corps) : undefined }), e, {}); return { statut: r.status, j: await r.json() }; };
 const repere = { nom: "Maison", type: "maison", dim: "overworld", x: 10, y: 64, z: -20 };
 
-// L'appli se signale (jeton) depuis une IPv6
 let r = await W.fetch(new Request("https://banc/acces/jeton", { method: "POST", headers: { "x-code": "CODEPAL99", "cf-connecting-ip": "2a01:e0a:1f2:3450:1111:2222:3333:4444", "content-type": "application/json" }, body: JSON.stringify({ pseudo: "Kenzo92" }) }), env, {});
 verifie("jeton donné", r.status === 200, await r.clone().json());
 r = await viaSite("2a01:e0a:1f2:3450:aaaa::5", "/api/reperes/droit?id=petit-bois");
@@ -44,7 +43,6 @@ const liste = JSON.parse(objets.get("petit-bois/reperes.json") || "{}");
 verifie("deux repères enregistrés", JSON.stringify(liste).includes("Maison") && JSON.stringify(liste).includes("Ferme"), liste);
 const hist = [...objets.keys()].filter(k => k.startsWith("petit-bois/reperes-historique/"));
 verifie("version d'avant gardée dans l'historique", hist.length === 1 && objets.get(hist[0]).includes("Maison") && !objets.get(hist[0]).includes("Ferme"), hist);
-// Sans le secret : rien
 r = await W.fetch(new Request("https://banc/site/reconnu?id=petit-bois", { headers: { "x-ip-visiteur": "2a01:e0a:1f2:3450::9" } }), env, {});
 verifie("cloudex-serveurs /site sans secret : 403", r.status === 403, r.status);
 r = await W.fetch(new Request("https://banc/site/reperes", { method: "POST", headers: { "x-site-cle": "faux", "x-ip-visiteur": "2a01:e0a:1f2:3450::9" }, body: JSON.stringify({ id: "petit-bois", action: "ajouter", repere }) }), env, {});
@@ -55,14 +53,12 @@ r = await viaSite("2a01:e0a:1f2:3450::9", "/api/reperes", { id: "petit-bois", ac
 verifie("site sans CLE_SITE : ajout sans code refusé", r.statut === 403, r);
 r = await viaSite("2a01:e0a:1f2:3450::9", "/api/reperes/droit?id=inexistant");
 verifie("serveur inconnu : pas reconnu", r.j.reconnu === false, r.j);
-// Un pseudo refusé n'entre pas, même depuis une IP où une appli s'est signalée
 const entree = async (pseudo, ip) => (await (await W.fetch(new Request("https://banc/direct/entree", { method: "POST", headers: { "x-code": "CODEPAL99", "content-type": "application/json" }, body: JSON.stringify({ pseudo, ip, nom: "petit-bois.exemple.fr" }) }), env, {})).json());
 r = await W.fetch(new Request("https://banc/acces/jeton", { method: "POST", headers: { "x-code": "CODEPAL99", "cf-connecting-ip": "5.5.5.5", "content-type": "application/json" }, body: "{}" }), env, {});
 await W.fetch(new Request("https://banc/acces/decider", { method: "POST", headers: { "x-code": "CODEPAL99", "content-type": "application/json" }, body: JSON.stringify({ pseudo: "Geneur", decision: "refuser", par: "Kenzo92" }) }), env, {});
 const e = await entree("Geneur", "5.5.5.5");
 verifie("refusé reste dehors malgré l'appli sur son IP", e.entre === false && e.raison === "refuse", e);
-// Une écriture de repères ne vient que de la page elle-même : corps en JSON et origine égale à
-// l'adresse servie.
+// Une écriture ne vient que de la page elle-même : JSON et même origine.
 const poster = async (entetes) => {
   const r = await site.fetch(new Request("https://cloudex.exemple.fr/api/reperes", { method: "POST", headers: { "CF-Connecting-IP": "2a01:e0a:1f2:3450::9", ...entetes },
     body: JSON.stringify({ id: "petit-bois", code: "CODEPAL99", action: "ajouter", repere: { ...repere, nom: "Origine" } }) }), envSite, {});
@@ -82,7 +78,6 @@ verifie("origine « null » : refusé", refuse(r), r);
 verifie("aucun refus n'a écrit de repère", !String(objets.get("petit-bois/reperes.json")).includes("Origine"), "");
 r = await poster({ "content-type": "application/json; charset=utf-8", "Origin": "https://cloudex.exemple.fr" });
 verifie("cloudex.exemple.fr, même origine : accepté", r.statut === 200 && r.j.ok === true, r);
-// « Mes serveurs » : les serveurs publics où la connexion est reconnue, rien d'autre.
 const signaler = (code, ip) => W.fetch(new Request("https://banc/acces/jeton", { method: "POST", headers: { "x-code": code, "cf-connecting-ip": ip, "content-type": "application/json" }, body: "{}" }), env, {});
 await signaler("CODEPALWO1", "2a01:e0a:1f2:3450:1111:2222:3333:4444");
 await signaler("CODECACHE1", "2a01:e0a:1f2:3450:1111:2222:3333:4444");
@@ -97,7 +92,6 @@ r = await viaSite("2a01:e0a:1f2:3450::77", "/api/mes-serveurs", null, { JEU: env
 verifie("mes serveurs : site sans CLE_SITE, liste vide", r.j.serveurs.length === 0, r.j);
 r = await W.fetch(new Request("https://banc/site/mes-serveurs", { headers: { "x-ip-visiteur": "2a01:e0a:1f2:3450::77" } }), env, {});
 verifie("cloudex-serveurs /site/mes-serveurs sans secret : 403", r.status === 403, r.status);
-// Inventaire en direct envoyé par le plugin (code du serveur), lu par le site.
 const U = "0a1b2c3d-1111-4222-8333-444455556666";
 const envoyer = (code, salon, corps) => W.fetch(new Request("https://banc/inventaire", { method: "POST", headers: { "x-code": code, "x-salon": salon, "content-type": "application/json" }, body: JSON.stringify(corps) }), env, {});
 const inv = { uuid: U, nom: "Kenzo92", envoi: 2000, inventaire: [{ slot: 0, id: "netherite_sword", n: 1, ench: [["sharpness", 5]], repare: 3 }, { slot: 99, id: "dirt", n: 1 }, { slot: 1, id: "<script>", n: 1 }], equipement: { head: { id: "diamond_helmet", n: 1 } }, ender: [{ slot: 0, id: "diamond", n: 64 }] };

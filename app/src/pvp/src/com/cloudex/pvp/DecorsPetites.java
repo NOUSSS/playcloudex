@@ -11,13 +11,10 @@ import static com.cloudex.pvp.DecorsPont.MER_H;
 import com.cloudex.pvp.Chantier.B;
 import org.bukkit.Material;
 
-// Les petites cartes. Les bâtiments sont au large, dans le sens des z et en diagonale (les géants tiennent
-// les x). À moins de vingt blocs du bord, rien ne dépasse la hauteur où l'on meurt : on pourrait s'y poser
-// après une chute.
+// À moins de vingt blocs du bord, rien ne dépasse la hauteur où l'on meurt : on pourrait s'y poser après une chute.
 final class DecorsPetites {
     static final B CLOTURE = de(Material.SPRUCE_FENCE), GRILLE = de(Material.IRON_FENCE), BRAISE = de(Material.REDSTONE_BLOCK), MOUSSUE = DecorsPont.MOUSSUE, CISELE = DecorsPont.CISELE;
 
-    // Un ponton de planches sur pilotis, à la hauteur h ; v0..v1 et u0..u1 dans le repère donné.
     static void ponton(Bati b, int u0, int v0, int u1, int v1, int h) {
         for (int u = u0; u <= u1; u++) for (int v = v0; v <= v1; v++) {
             boolean bord = u == u0 || u == u1 || v == v0 || v == v1;
@@ -28,7 +25,6 @@ final class DecorsPetites {
 
     static void lanterne(Bati b, int u, int h, int v) { b.boite(u, h, v, u, h + 2, v, CLOTURE).bloc(u, h + 3, v, LUEUR); }
 
-    // Une chaîne qui pend entre deux points : maillons de fer et de pierre, le creux au tiers bas.
     static void chaine(Chantier c, double x0, double y0, double z0, double x1, double y1, double z1, double creux) {
         int n = (int) (Math.hypot(Math.hypot(x1 - x0, z1 - z0), y1 - y0) * 1.6);
         for (int i = 0; i <= n; i++) {
@@ -36,8 +32,6 @@ final class DecorsPetites {
             c.bloc((int) Math.round(x0 + (x1 - x0) * t), (int) Math.round(y0 + (y1 - y0) * t * t - creux * 4 * t * (1 - t)), (int) Math.round(z0 + (z1 - z0) * t), i / 3 % 2 == 0 ? de(Material.IRON_BLOCK) : argile(7));
         }
     }
-
-    // ---------- Le Ponton : un village de pêcheurs sur pilotis, son phare ----------
 
     static void ponton(Chantier c) {
         DecorsPont.lagon(c, false);
@@ -48,12 +42,10 @@ final class DecorsPetites {
             Bati b = Bati.camp(c, s); int k = s < 0 ? 14 : 11, t = -10;
             ponton(b, -24, 24, 24, 29, t); ponton(b, -3, 14, 3, 23, t);
             for (int u = -20; u <= 20; u += 10) lanterne(b, u, t + 1, 24);
-            // Les cabanes, dos au large ; au milieu, d'un côté la halle aux poissons, de l'autre le phare.
             for (int q = -1; q <= 1; q += 2) {
                 ponton(b, q < 0 ? -25 : 9, 30, q < 0 ? -9 : 25, 39, t);
                 DecorsLits.chaumiere(b.a(q * 13, t + 1, 34), 3, 6, k, q > 0); DecorsLits.chaumiere(b.a(q * 21, t + 1, 34), 3, 4 + (q > 0 ? 2 : 0), k, q < 0);
                 b.boite(q * 16, t + 1, 28, q * 17, t + 1, 28, de(Material.LOG, 0)).bloc(q * 16, t + 2, 28, de(Material.HAY_BLOCK)).bloc(q * 7, t + 1, 27, de(Material.HAY_BLOCK));
-                // Les filets qui sèchent.
                 b.boite(q * 7, t + 1, 29, q * 7, t + 4, 29, CLOTURE).boite(q * 11, t + 1, 29, q * 11, t + 4, 29, CLOTURE).boite(q * 7, t + 4, 29, q * 11, t + 4, 29, CLOTURE).boite(q * 8, t + 2, 29, q * 10, t + 3, 29, de(Material.WEB));
                 barque(c, q * 14, SOL + MER_H + 1, s * 17);
             }
@@ -70,11 +62,9 @@ final class DecorsPetites {
         for (int q = -1; q <= 1; q += 2) { b.boite(q * 5, 0, 4, q * 5, 0, 12, SAPIN).boite(q * 5, 1, 5, q * 5, 1, 11, de(Material.SNOW_BLOCK)); for (int v = 5; v <= 11; v += 2) b.bloc(q * 5, 1, v, laine(v % 4 == 1 ? 3 : 6)); }
         for (int v = 4; v <= 12; v += 4) b.boite(0, 9, v, 0, 13, v, CLOTURE).bloc(0, 8, v, LUEUR);
         b.etendard(-4, 0, 7, 3, 1, laine(k), laine(0), OR).etendard(4, 0, 7, 3, 1, laine(k), laine(0), OR);
-        // L'enseigne : un grand poisson, sur le pignon.
         for (int u = -4; u <= 4; u++) { int g = u < -2 ? Math.abs(u + 2) : u > 3 ? 0 : (int) Math.round(2 * Math.sqrt(1 - Math.pow((u - 1) / 3.6, 2))); for (int h = -g; h <= g; h++) b.bloc(u, 11 + h, 0, u == 3 && h == 0 ? CHARBON : h < 0 ? laine(0) : laine(9)); }
     }
 
-    // Le phare : son rocher, une tour à bandes, la galerie et la lanterne.
     static void phare(Bati b, int k) {
         for (int h = 0; h <= 8; h++) { int y = h; double r = 9 - h * .5; b.c.disque(b.x, SOL + MER_H - 1 + h, b.z, r + 1, (x, z, d) -> d > r + b.c.bruit(x * .4, z * .4 + y * .3) * 2 - 1 ? null : y == 8 ? HERBE : b.c.bruit(x * .5, z * .5 + y) < .5 ? PIERRE : de(Material.STONE, 5)); }
         b.tour(0, 0, 5.4, -9, -6, (h, a) -> h == -6 ? CISELE : BRIQUE).disque(0, -6, 0, 0, 5.4, BRIQUE);
@@ -85,11 +75,8 @@ final class DecorsPetites {
         b.boite(0, 21, 0, 0, 24, 0, LUEUR).disque(0, 22, 0, 0, 1.5, LUEUR).disque(0, 23, 0, 0, 1.5, LUEUR).cone(0, 0, 3.6, 25, 1.3, laine(k), CISELE).boite(0, 30, 0, 0, 31, 0, OR);
     }
 
-    // ---------- Fosse Ardente : une forge dans un cratère, le ring tenu par quatre chaînes ----------
-
     static void fosse(Chantier c) {
         c.disque(0, SOL - 16, 0, 60, NETHER); c.disque(0, SOL - 15, 0, 60, LAVE); c.disque(0, SOL - 14, 0, 60, LAVE);
-        // La paroi du cratère, déchirée, veinée de magma ; elle laisse passer les géants.
         for (int x = -62; x <= 62; x++) for (int z = -62; z <= 62; z++) {
             double d = Math.hypot(x, z) + c.relief(x * .1, z * .1) * 10 - 5;
             if (d < 46 || d > 61 || Math.abs(z) < 19) continue;
@@ -107,7 +94,6 @@ final class DecorsPetites {
 
     static final B LAVE_DURE = de(Material.STAINED_GLASS, 1);
 
-    // Un pilier de la forge, d'où part une chaîne : pierre noire, anneaux de fer, un brasier au sommet.
     static void pilier(Bati b) {
         b.boite(-3, -16, -3, 3, -11, 3, OBSIDIENNE).corniche(-3, -3, 3, 3, -11, Material.NETHER_BRICK_STAIRS, false);
         b.boite(-2, -10, -2, 2, 10, 2, BRIQUE_NETHER);
@@ -117,11 +103,9 @@ final class DecorsPetites {
         for (int u = -3; u <= 3; u += 3) for (int v = -3; v <= 3; v += 3) if (u != 0 || v != 0) b.bloc(u, 13, v, de(Material.NETHER_FENCE)).bloc(u, 14, v, de(Material.NETHER_FENCE));
     }
 
-    // La forge : un fourneau dont la gueule verse sa lave, deux cheminées, une enclume géante au-dessus.
     static void forge(Bati b, int k) {
         b.boite(-10, -16, 0, 10, -8, 12, OBSIDIENNE).boite(-9, -7, 1, 9, 9, 12, BRIQUE_NETHER).corniche(-9, 1, 9, 12, 9, Material.NETHER_BRICK_STAIRS, true).boite(-10, 10, 0, 10, 10, 12, BRIQUE_NETHER);
         for (int q = -1; q <= 1; q += 2) for (int u = 6; u <= 9; u += 3) b.boite(q * u, -7, 0, q * u, 9, 0, OBSIDIENNE).bloc(q * u, 9, -1, de(Material.IRON_BLOCK)).bloc(q * u, 1, 0, de(Material.IRON_BLOCK));
-        // La gueule, en arc, et la coulée jusqu'au lac.
         for (int u = -4; u <= 4; u++) for (int h = -7; h <= 5; h++) {
             boolean dedans = Math.hypot(u, Math.max(0, h)) < 4.4, bord = !dedans && Math.hypot(u, Math.max(0, h)) < 5.6;
             if (dedans) { b.boite(u, h, 0, u, h, 2, AIR).bloc(u, h, 3, h < -3 ? LUEUR : verre(h < 0 ? 4 : 1)).bloc(u, h, 4, LUEUR); }
@@ -134,13 +118,10 @@ final class DecorsPetites {
             b.tour(q * 7, 8, 3.2, 11, 24, (h, a) -> h == 24 || h == 17 ? OBSIDIENNE : h % 6 == 1 && Math.abs(Math.sin(a * 2)) < .4 ? LUEUR : BRIQUE_NETHER).disque(q * 7, 22, 8, 0, 2, NETHER).disque(q * 7, 23, 8, 0, 1.4, de(Material.FIRE));
             b.disque(q * 7, 25, 8, 2.2, 3.8, de(Material.NETHER_BRICK));
         }
-        // L'enclume.
         B fer = de(Material.IRON_BLOCK), sombre = argile(7);
         b.boite(-3, 11, 5, 3, 11, 9, sombre).boite(-2, 12, 6, 2, 12, 8, sombre).boite(-1, 13, 6, 1, 14, 8, sombre).boite(-4, 15, 5, 4, 16, 9, fer).boite(-6, 16, 6, -5, 16, 8, fer).boite(-7, 16, 7, -7, 16, 7, fer).boite(5, 15, 6, 5, 16, 8, fer);
         b.boite(-1, 17, 6, 1, 17, 8, BRAISE).boite(0, 17, 6, 0, 17, 8, LUEUR);
     }
-
-    // ---------- La Mangrove : un village dans les arbres ----------
 
     static final B BOIS = de(Material.LOG, 3), FEUILLAGE = de(Material.LEAVES, 3 | 4), CHAUME = de(Material.HAY_BLOCK);
 
@@ -152,14 +133,12 @@ final class DecorsPetites {
             for (int[] p : ou) arbre(b.a(p[0], 0, p[1]), p[2]);
             for (int q = -1; q <= 1; q += 2) passerelle(c, q * 13, SOL + (q < 0 ? 2 : 5), s * 26, q * 4, SOL + 8, s * 32);
             for (int[] p : ou) cabane(b.a(p[0], p[2], p[1]), k, p[0] == 0);
-            // Des nénuphars, et des îlots de vase aux racines nues.
             for (int i = 0; i < 26; i++) { int u = c.hasard.nextInt(61) - 30, v = 10 + c.hasard.nextInt(36); if (b.vide(u, MER_H + 1, v) && !b.vide(u, MER_H, v)) b.bloc(u, MER_H + 1, v, de(Material.WATER_LILY)); }
         }
         for (int k = 0; k < 10; k++) { double a = k * Math.PI / 5 + .3; int x = (int) Math.round(Math.cos(a) * 53), z = (int) Math.round(Math.sin(a) * 53); if (Math.abs(z) < 20) continue; Bati b = Bati.camp(c, 1).a(x, 0, z); arbre(b, 3 + k % 3 * 3); }
         Statues.sumo(c, "mangrove");
     }
 
-    // Un grand arbre, ses racines en échasses dans l'eau ; « plancher » : la hauteur de la cabane.
     static void arbre(Bati b, int plancher) {
         int cime = plancher + 13;
         for (int h = -9; h <= cime; h++) b.disque(0, h, 0, 0, h < -5 ? 2.6 : 1.9, BOIS);
@@ -170,11 +149,9 @@ final class DecorsPetites {
             b.c.boule(b.wx(u, v), b.y + h + 1, b.wz(u, v), 5.2, 2.2, 5.2, FEUILLAGE, .3);
         }
         b.c.boule(b.x, b.y + cime + 3, b.z, 6, 2.8, 6, FEUILLAGE, .25);
-        // Des lianes et des lampions sous la ramure.
         for (int q = 0; q < 26; q++) { int u = b.c.hasard.nextInt(19) - 9, v = b.c.hasard.nextInt(19) - 9; for (int h = cime + 2; h > cime - 5; h--) if (b.vide(u, h, v) && !b.vide(u, h + 1, v)) { for (int i = 0; i < 2 + q % 4; i++) b.bloc(u, h - i, v, q % 6 == 0 ? CLOTURE : FEUILLAGE); if (q % 6 == 0) b.bloc(u, h - 2 - q % 4, v, LUEUR); break; } }
     }
 
-    // Une cabane ronde autour du tronc : plancher, garde-corps, murs de rondins, toit de chaume.
     static void cabane(Bati b, int k, boolean grande) {
         double r = grande ? 7.4 : 6.4, m = r - 2;
         b.disque(0, -1, 0, 0, r - 1.6, CHENE_NOIR).disque(0, 0, 0, 0, r, SAPIN).disque(0, 1, 0, r - .9, r, CLOTURE);
@@ -186,7 +163,6 @@ final class DecorsPetites {
         for (int q = -1; q <= 1; q += 2) b.bloc(q * (int) (r - .5), -1, 0, CLOTURE).bloc(q * (int) (r - .5), -2, 0, LUEUR);
     }
 
-    // Un pont de cordes, qui creuse un peu.
     static void passerelle(Chantier c, int x0, int y0, int z0, int x1, int y1, int z1) {
         int n = 2 * (int) Math.max(Math.abs(x1 - x0), Math.abs(z1 - z0));
         for (int i = 0; i <= n; i++) {
@@ -195,15 +171,12 @@ final class DecorsPetites {
         }
     }
 
-    // ---------- Les Aiguilles : un temple englouti, les bras de la bête autour ----------
-
     static final B PRISME = de(Material.PRISMARINE), BRIQUE_MER = de(Material.PRISMARINE, 1), SOMBRE_MER = de(Material.PRISMARINE, 2);
 
     static B usee(Bati b, int u, int h, int v) { double n = b.c.bruit(b.wx(u, v) * .35 + h * .2, b.wz(u, v) * .35 - h * .3) * .7 + b.c.alea(b.wx(u, v) * 31 + h, b.wz(u, v)) * .3; return n < .42 ? PRISME : n < .62 ? BRIQUE_MER : n < .72 ? SOMBRE_MER : MOUSSUE; }
 
     static void aiguilles(Chantier c) {
         DecorsPont.lagon(c, false);
-        // Des bouquets de pics, un grand et ses petits.
         for (int k = 0; k < 8; k++) {
             double a = k * Math.PI / 4 + .39; int x = (int) Math.round(Math.cos(a) * 45), z = (int) Math.round(Math.sin(a) * 45);
             for (int q = 0; q < 4; q++) { double e = q * 2.1 + k; pic(c, x + (int) (q == 0 ? 0 : Math.cos(e) * 5), z + (int) (q == 0 ? 0 : Math.sin(e) * 5), q == 0 ? 34 + k % 3 * 7 : 12 + (q * 7 + k * 5) % 13, q == 0 ? 4.6 : 3); }
@@ -220,7 +193,6 @@ final class DecorsPetites {
         for (int i = 0; i < 5; i++) for (int u = -16 + i; u <= 16 - i; u++) for (int v = i; v <= 24 - i; v++) for (int h = MER_H - 2 + (i == 0 ? 0 : i * 2 + 1); h <= MER_H + i * 2 + 1; h++) b.bloc(u, h, v, usee(b, u, h, v));
         int t = MER_H + 10;
         for (int i = 0; i < 9; i++) b.boite(-4, t - 8 + i - 1, i - 3, 4, t - 8 + i - 1, i - 2, BRIQUE_MER);
-        // La colonnade : des fûts entiers, d'autres brisés.
         for (int q = -1; q <= 1; q += 2) for (int i = 0; i < 4; i++) {
             int u = q * 10, v = 5 + i * 5, haut = b.c.alea(b.wx(u, v), b.wz(u, v)) < .3 && i > 0 ? 4 + i : 12;
             b.boite(u - 1, t, v - 1, u + 1, t, v + 1, SOMBRE_MER); b.disque(u, t, v, 0, 1.5, SOMBRE_MER);
@@ -229,10 +201,8 @@ final class DecorsPetites {
         }
         for (int u : new int[] { -5, 5 }) { for (int h = 1; h <= 12; h++) b.disque(u, t + h, 5, 0, 1, h % 4 == 0 ? BRIQUE_MER : QUARTZ); b.boite(u - 1, t, 4, u + 1, t, 6, SOMBRE_MER).boite(u - 1, t + 12, 4, u + 1, t + 12, 6, SOMBRE_MER); }
         for (int u = -12; u <= 12; u++) for (int v = 3; v <= 7; v++) for (int h = 13; h <= 14; h++) b.bloc(u, t + h, v, h == 14 && Math.abs(u) % 3 == 0 ? QUARTZ_TAILLE : usee(b, u, t + h, v));
-        // Le fronton, un coin tombé ; l'œil au milieu.
         for (int u = -12; u <= 12; u++) for (int h = 15; h <= 15 + (12 - Math.abs(u)) / 2; h++) { if (u > 7 && b.c.alea(u, h) < .7) continue; b.boite(u, t + h, 3, u, t + h, 7, h == 15 + (12 - Math.abs(u)) / 2 ? SOMBRE_MER : BRIQUE_MER); }
         for (int u = -3; u <= 3; u++) for (int h = -2; h <= 2; h++) { double d = Math.hypot(u * .75, h * 1.1); if (d < 2.4) b.bloc(u, t + 17 + h, 2, d < .9 ? OBSIDIENNE : d < 1.7 ? MER : OR); }
-        // La salle du fond : un mur, une porte de lumière, un dôme crevé.
         b.boite(-9, t, 17, 9, t + 11, 20, AIR);
         for (int u = -9; u <= 9; u++) for (int h = 1; h <= 12; h++) { boolean porte = Math.hypot(u, Math.max(0, h - 6)) < 4.4; b.bloc(u, t + h, 19, porte ? (u == 0 || h == 6 ? OR : verre(k)) : usee(b, u, t + h, 19)); if (porte) b.bloc(u, t + h, 20, MER); else b.bloc(u, t + h, 20, BRIQUE_MER); }
         b.tour(0, 13, 9.2, t + 13, t + 14, (h, a) -> SOMBRE_MER);
@@ -240,13 +210,10 @@ final class DecorsPetites {
         for (int q = -1; q <= 1; q += 2) b.boite(q * 6, t + 1, 1, q * 6, t + 3, 1, BRIQUE_MER).bloc(q * 6, t + 4, 1, MER);
     }
 
-    // ---------- Lac Gelé : un palais de glace d'un côté, un village sous la neige de l'autre ----------
-
     static final B GIVRE = de(Material.STAINED_GLASS, 3), NEIGE_BLOC = de(Material.SNOW_BLOCK), BLEU = de(Material.STAINED_CLAY, 3), TOIT_NEIGE = de(Material.SNOW_BLOCK);
 
     static void lacGele(Chantier c) {
         c.disque(0, SOL, 0, 27.4, NEIGE_BLOC);
-        // Le cirque : un lac pris, des berges de neige qui montent en montagnes vers le large.
         for (int x = -82; x <= 82; x++) for (int z = -82; z <= 82; z++) {
             double d = Math.hypot(x, z), r = c.relief(x * .07, z * .07);
             if (d > 81) continue;
@@ -269,7 +236,6 @@ final class DecorsPetites {
         Statues.spleef(c);
     }
 
-    // Un palais tout en flèches : la porte en ogive, deux ailes, cinq tours.
     static void palaisDeGlace(Bati b) {
         b.boite(-18, -5, 0, 18, 0, 22, GLACE).boite(-17, 1, 2, 17, 12, 16, QUARTZ);
         for (int u = -17; u <= 17; u++) for (int h = 1; h <= 12; h++) {
@@ -279,7 +245,6 @@ final class DecorsPetites {
         }
         for (int u = -17; u <= 17; u++) if (Math.floorMod(u + 1, 6) == 3) b.boite(u, 1, 1, u, 11, 1, GLACE).bloc(u, 13, 1, GIVRE).boite(u, 13, 2, u, 15, 2, GLACE).bloc(u, 16, 2, GIVRE);
         b.corniche(-17, 2, 17, 16, 13, Material.QUARTZ_STAIRS, true).boite(-17, 13, 2, 17, 13, 16, QUARTZ);
-        // Le corps du milieu : un pignon aigu, la grande porte.
         b.boite(-6, 1, -1, 6, 16, 8, QUARTZ);
         for (int u = -6; u <= 6; u++) {
             int faite = 17 + (6 - Math.abs(u)) * 2;
@@ -301,7 +266,6 @@ final class DecorsPetites {
         b.boite(u, haut + pointe, v, u, haut + pointe + 3, v, GIVRE);
     }
 
-    // Un chalet de rondins, le toit chargé de neige.
     static void chalet(Bati b, int demi, int camp) {
         b.boite(-demi, -4, 0, demi, 0, 8, PAVE).boite(-demi, 0, 0, demi, 5, 8, SAPIN);
         for (int u = -demi; u <= demi; u += 2 * demi) for (int v = 0; v <= 8; v += 8) b.boite(u, 0, v, u, 5, v, POUTRE);
@@ -322,8 +286,6 @@ final class DecorsPetites {
         b.boite(0, 32, 0, 0, 34, 0, OR);
     }
 
-    // ---------- Bois Mort : un manoir hanté, son cimetière et sa chapelle ----------
-
     static final B VIOLET = argile(10), GRIS = argile(7), CENDRES = de(Material.DIRT, 2);
 
     static void boisMort(Chantier c) {
@@ -341,7 +303,6 @@ final class DecorsPetites {
         Statues.baton(c);
     }
 
-    // Arbre mort : un tronc penché, des branches qui se divisent.
     static void arbreTordu(Chantier c, int x, int y, int z, int h, double sens) {
         B bois = de(Material.LOG_2, 13);
         for (int i = 0; i < h; i++) { int px = x + (int) Math.round(Math.sin(i * .35) * 1.4), pz = z + (int) Math.round(Math.cos(i * .3 + sens) * 1.2); c.bloc(px, y + i, pz, bois); if (i < 3) c.bloc(px + 1, y + i, pz, bois); }
@@ -351,24 +312,20 @@ final class DecorsPetites {
         }
     }
 
-    // Le manoir : un corps haut à lucarnes, deux tourelles de tailles inégales, une galerie. v = 0 : le milieu de l'île.
     static void manoir(Bati b) {
         b.boite(-9, 1, -3, 9, 2, 9, BRIQUE).boite(-9, 3, -3, 9, 14, 9, GRIS);
         for (int u = -9; u <= 9; u++) for (int v = -3; v <= 9; v++) if (Math.abs(u) == 9 || v == -3 || v == 9) for (int h = 3; h <= 14; h++) if (h == 3 || h == 8 || h == 14) b.bloc(u, h, v, CHENE_NOIR); else if ((Math.abs(u) == 9 && (v == -3 || v == 9)) || v == -3 && Math.abs(u) == 3) b.bloc(u, h, v, POUTRE);
         for (int e = 0; e < 2; e++) for (int u : new int[] { -6, 0, 6 }) if (e > 0 || u != 0) fenetre(b, u, 4 + e * 6, -3, (u + e) % 4 != 0);
         for (int q = -1; q <= 1; q += 2) for (int e = 0; e < 2; e++) for (int v = 1; v <= 6; v += 5) b.boite(q * 9, 5 + e * 5, v, q * 9, 6 + e * 5, v + 1, verre(1)).boite(q * 8, 5 + e * 5, v, q * 8, 6 + e * 5, v + 1, LUEUR);
-        // La porte, sous un porche.
         b.boite(-1, 3, -3, 1, 6, -3, CHENE_NOIR).boite(0, 3, -4, 0, 5, -4, AIR).boite(-4, 1, -7, 4, 2, -4, BRIQUE).marches(-1, -8, 1, -8, 1, Material.SMOOTH_STAIRS, FOND, false);
         for (int u = -4; u <= 4; u += 8) b.boite(u, 3, -7, u, 6, -7, POUTRE);
         b.boite(-5, 7, -8, 5, 7, -4, CHENE_NOIR).marches(-5, -8, 5, -8, 8, Material.DARK_OAK_STAIRS, FOND, false).bloc(0, 6, -6, LUEUR);
         for (int u = -4; u <= 4; u++) if (Math.abs(u) > 1) b.bloc(u, 3, -7, CLOTURE);
-        // Le toit raide, ses lucarnes.
         for (int k = 0; k <= 9; k++) { int w = 7 - k * 2 / 3; for (int v = 3 - w; v <= 3 + w; v++) if (Math.abs(v - 3) == w || k == 9 || Math.abs(v - 3) == w - 1) b.boite(-10, 15 + k, v, 10, 15 + k, v, k % 4 == 3 ? VIOLET : CHENE_NOIR); for (int q = -1; q <= 1; q += 2) b.boite(q * 9, 15 + k, 3 - w, q * 9, 15 + k, 3 + w, k > 2 && k < 6 ? GRIS : CHENE_NOIR); }
         for (int u = -10; u <= 10; u += 2) b.bloc(u, 25, 3, GRILLE);
         for (int u = -5; u <= 5; u += 10) { b.boite(u - 1, 15, -4, u + 1, 18, -1, GRIS).boite(u, 16, -4, u, 17, -4, verre(1)).boite(u, 16, -3, u, 17, -3, LUEUR).boite(u - 2, 18, -5, u + 2, 18, 0, CHENE_NOIR).boite(u - 1, 19, -5, u + 1, 19, 0, CHENE_NOIR).boite(u, 20, -5, u, 20, 0, VIOLET); }
         tourelle(b, -10, -3, 3.4, 20, 13); tourelle(b, 10, 8, 4, 26, 16);
         b.boite(6, 15, 5, 7, 27, 6, BRIQUE).boite(6, 28, 5, 7, 28, 6, de(Material.COBBLE_WALL));
-        // La grille du parc, l'allée et les citrouilles.
         for (int u = -15; u <= 15; u++) if (Math.abs(u) > 2) { int v = -15 + (int) (u * u * .03); if (!b.vide(u, 0, v)) { b.boite(u, 1, v, u, 2, v, GRILLE); if (u % 5 == 0) b.boite(u, 1, v, u, 3, v, BRIQUE).bloc(u, 4, v, Math.abs(u) == 5 ? LUEUR : de(Material.COBBLE_WALL)); } }
         b.boite(-1, 0, -19, 1, 0, -9, de(Material.GRAVEL));
         for (int[] p : new int[][] { { -6, -10 }, { 5, -11 }, { 8, -8 }, { -9, -9 } }) b.bloc(p[0], 1, p[1], de(p[0] % 2 == 0 ? Material.PUMPKIN : Material.JACK_O_LANTERN, 0));
@@ -385,7 +342,6 @@ final class DecorsPetites {
         b.cone(u, v, r + 1, haut + 1, pointe / (r + 1), CHENE_NOIR, VIOLET).boite(u, haut + pointe, v, u, haut + pointe + 3, v, GRILLE).bloc(u, haut + pointe + 4, v, OR);
     }
 
-    // Le cimetière : des tombes de guingois, la chapelle et son clocher crevé.
     static void cimetiere(Bati b) {
         for (int u = -14; u <= 14; u++) for (int v = -15; v <= -1; v++) {
             if (b.vide(u, 0, v) || Math.abs(u) < 2) { if (Math.abs(u) < 2 && !b.vide(u, 0, v)) b.bloc(u, 0, v, de(Material.GRAVEL)); continue; }
@@ -399,7 +355,6 @@ final class DecorsPetites {
         }
         for (int q = -1; q <= 1; q += 2) { b.boite(q * 3, 1, -16, q * 3, 5, -16, BRIQUE).bloc(q * 3, 6, -16, LUEUR); for (int u = 4; u <= 9; u++) if (!b.vide(q * u, 0, -16)) b.boite(q * u, 1, -16, q * u, 2, -16, GRILLE); }
         b.boite(-3, 5, -16, 3, 5, -16, GRILLE).boite(-2, 6, -16, 2, 6, -16, GRILLE);
-        // La chapelle : nef, rosace, toit à demi tombé.
         for (int u = -6; u <= 6; u++) for (int v = 2; v <= 15; v++) { b.bloc(u, 0, v, BRIQUE); if (Math.abs(u) == 6 || v == 2 || v == 15) for (int h = 1; h <= 9; h++) { if (Math.abs(u) == 6 && v % 4 == 0 && h > 2 && h < 8) b.bloc(u, h, v, verre(10)); else if (h < 7 || b.c.bruit(b.wx(u, v) * .4 + h, b.wz(u, v) * .4) > .25) b.bloc(u, h, v, DecorsPont.vieille(b, u, h, v)); } }
         for (int v = 4; v <= 13; v += 4) for (int q = -1; q <= 1; q += 2) b.boite(q * 7, 1, v + 2, q * 7, 6, v + 2, BRIQUE).marche(q * 7, 7, v + 2, Material.SMOOTH_STAIRS, q > 0 ? GAUCHE : DROITE, false).bloc(q * 5, 5, v, LUEUR);
         for (int k = 0; k <= 7; k++) for (int v = 1; v <= 16; v++) for (int q = -1; q <= 1; q += 2) if (q < 0 || b.c.bruit(k * .5, v * .35) > .42) b.boite(q * (7 - k), 9 + k, v, q * (7 - k), 10 + k, v, CHENE_NOIR);
@@ -413,35 +368,28 @@ final class DecorsPetites {
         arbreTordu(b.c, b.wx(-13, 4), b.y + 1, b.wz(-13, 4), 14, 3); arbreTordu(b.c, b.wx(12, 7), b.y + 1, b.wz(12, 7), 12, 0);
     }
 
-    // ---------- Falaise Rouge : un village troglodyte dans un canyon ----------
-
     static final B ROUGE = de(Material.RED_SANDSTONE), ROUGE_LISSE = de(Material.RED_SANDSTONE, 2), ROUGE_TAILLE = de(Material.RED_SANDSTONE, 1);
     static final int[] STRATES = { 14, 1, 14, 14, 12, 1, 4, 1, 14, 0, 14, 1, 1, 12, 14, 8 };
 
     static void falaise(Chantier c) {
-        // Le fond du canyon : une rivière qui serpente entre deux berges de sable rouge.
         for (int x = -84; x <= 84; x++) for (int z = -84; z <= 84; z++) {
             double d = Math.hypot(x, z);
             if (d > 83) continue;
             double lit = Math.abs(z - Math.sin(x * .07) * 9), mur = Math.abs(z) + c.relief(x * .06, z * .06) * 14 - 15;
             c.bloc(x, SOL - 22, z, ROUGE); c.bloc(x, SOL - 21, z, lit < 5 ? EAU : lit < 7 ? SABLE : de(Material.SAND, 1));
             if (mur < 30) { if (lit > 9 && mur < 27 && c.alea(x, z) < .004) c.boite(x, SOL - 20, z, x, SOL - 19 + (int) (c.alea(z, x) * 3), z, de(Material.CACTUS)); continue; }
-            // Trois gradins, chacun d'à-pic.
             int haut = mur < 36 ? -8 : mur < 46 ? 6 : 14 + (int) (c.relief(x * .08 + 9, z * .08) * 14);
             haut += (int) (c.bruit(x * .2, z * .2) * 3);
             for (int h = -20; h <= haut; h++) c.bloc(x, SOL + h, z, h == haut ? c.palette(x, z, .2, de(Material.SAND, 1), ROUGE, argile(1)) : argile(STRATES[Math.floorMod(h + (int) (c.bruit(x * .05, z * .05) * 5), 16)]));
         }
         for (int s = -1; s <= 1; s += 2) pueblo(Bati.camp(c, s).a(0, 0, 8), s < 0 ? 14 : 11);
-        // Deux arches de pierre, au bout du canyon.
         for (int q = -1; q <= 1; q += 2) for (int i = 0; i <= 80; i++) { double a = i * Math.PI / 80; int z = (int) Math.round(Math.cos(a) * 38), y = SOL - 14 + (int) Math.round(Math.sin(a) * 40); if (Math.abs(z) < 36) c.boule(q * 44, y, z + 0, 3.4, 3, 3.2, i % 9 < 4 ? argile(1) : argile(14), .1); }
         Statues.perles(c);
     }
 
-    // Des maisons de terre empilées sous la falaise, leurs échelles, leurs poutres, et la grande kiva au milieu.
     static void pueblo(Bati b, int k) {
         int[][] maisons = { { -22, 31, 6, 7, 5, -7 }, { -14, 33, 7, 8, 6, -7 }, { 8, 33, 7, 8, 6, -7 }, { 16, 31, 6, 7, 5, -7 }, { -20, 38, 7, 7, 5, -1 }, { -11, 39, 6, 6, 6, 0 }, { 6, 39, 6, 6, 6, 0 }, { 13, 38, 7, 7, 5, -1 }, { -16, 43, 5, 6, 5, 7 }, { 12, 43, 5, 6, 5, 7 } };
         for (int[] m : maisons) adobe(b, m[0], m[1], m[2], m[3], m[4], m[5], k);
-        // La tour ronde et son feu.
         b.tour(0, 38, 5.4, -20, 10, (h, a) -> { double t = a / Math.PI * 4, e = Math.abs(t - Math.round(t)); return h == 10 || h == -8 ? ROUGE_TAILLE : h % 6 == 2 && e < .16 ? verre(1) : b.c.bruit(a * 4, h * .4) < .5 ? ROUGE_LISSE : ROUGE; });
         for (int h = -9; h < 9; h += 6) b.disque(0, h, 38, 0, 3, LUEUR);
         b.disque(0, 10, 38, 0, 4.4, ROUGE_LISSE).disque(0, 11, 38, 4.6, 6.2, ROUGE_TAILLE).disque(0, 11, 38, 0, 1.5, NETHER).disque(0, 12, 38, 0, 1.4, de(Material.FIRE));

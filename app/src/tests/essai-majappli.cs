@@ -1,6 +1,5 @@
-// Essai des gardes de la publication et de la mise à jour de l'appli (MajAppli, Nuage.cs), puis une vraie
-// mise à jour dans une fausse installation.
-// Usage : mcs -codepage:utf8 -out:/tmp/build/essai-majappli.exe essai-majappli.cs && mono /tmp/build/essai-majappli.exe <Cloudex.exe>
+// Usage : mcs -codepage:utf8 -out:/tmp/build/essai-majappli.exe essai-majappli.cs
+//     && mono /tmp/build/essai-majappli.exe <Cloudex.exe>
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -11,7 +10,6 @@ using System.Text;
 
 class EssaiMajAppli : EssaiCommun
 {
-    // Ne doivent partir que les fichiers de l'interface locale, jamais un monde, une sauvegarde ou un réglage.
     static void Nettoyer(Type maj)
     {
         string racine = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
@@ -26,7 +24,6 @@ class EssaiMajAppli : EssaiCommun
             File.WriteAllText(Path.Combine(racine, f), f);
         }
         Func<string, bool> la = f => File.Exists(Path.Combine(racine, f));
-        // La version du cloud a exactement ces fichiers de l'appli : rien à télécharger.
         var arbre = maj.GetMethod("Arbre").Invoke(null, null);
         var ici = (IDictionary)arbre.GetType().GetMethod("Analyser").Invoke(arbre, new object[] { null, true });
         foreach (var f in partent) ici.Remove(f);
