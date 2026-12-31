@@ -44,7 +44,7 @@ jobs:
   publier:
     # Bancs en échec, ou sautés (autre dépôt, ou lancé à la main sur une autre branche) : rien n'est publié.
     needs: bancs
-    # Toujours une machine jetable de GitHub (AGENTS.md, « Commandes »).
+    # Toujours une machine jetable de GitHub (.claude/rules/mise-en-ligne.md).
     runs-on: windows-latest
     timeout-minutes: 30
     steps:

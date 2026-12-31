@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   bancs:
-    # Toujours une machine jetable de GitHub (AGENTS.md, « Commandes »).
+    # Toujours une machine jetable de GitHub (.claude/rules/mise-en-ligne.md).
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:

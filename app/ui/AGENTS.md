@@ -1,10 +1,10 @@
 # Interface locale de l'appli
 
-La fenêtre montre le site dès qu'il répond (`app/src/AGENTS.md`, « Fenêtre ») : cette interface sert au premier
+La fenêtre montre le site dès qu'il répond (`.claude/rules/appli.md`, « Fenêtre ») : cette interface sert au premier
 accueil, à quelques écrans et de secours. Un changement fait seulement ici ne se voit pas d'habitude ; elle
 convertit aussi les parties Palworld en coop (`ConversionCoop`), même cachée.
 
-Règles visuelles : `DESIGN.md` à la racine (« le tableau à clés »). Essai hors Windows :
+Règles visuelles, et avant de changer un écran : `DESIGN.md` à la racine. Essai hors Windows :
 `node app/src/navigateur/servir.mjs 8137` (`?vide` : accueil).
 
 - `app/ui/box/` : logos officiels des opérateurs et de Windows. Un chemin de menus de `BOX` ne
