@@ -1,6 +1,7 @@
 # Worker `cloudex-serveurs`
 
-Mise en ligne, et ordre entre les Workers : `.claude/rules/mise-en-ligne.md`.
+Mise en ligne, et ordre entre les Workers : `.claude/rules/mise-en-ligne.md`. L'ancien Worker doit aussi marcher avec
+l'état écrit par le neuf : on revient en arrière en pleine partie.
 
 - Liaisons et secrets à garder à chaque mise en ligne : `deployer.ps1` les liste et les vérifie.
   En retirer un coupe ce qui s'en sert (`CLE` : les installations d'avant les codes).

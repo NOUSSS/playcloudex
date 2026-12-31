@@ -11,7 +11,7 @@ paths:
 - C# 5 (csc du .NET Framework 4.8), ni NuGet ni projet : csc et les DLL de `app/bin`. mcs, sous Linux, accepte plus que
   csc (`verif-csharp5.py`).
 - Ne rien ajouter au lancement d'un serveur qui attende un téléchargement : un service muet empêche de jouer. La version
-  déjà là sert, la nouvelle attend la prochaine fois. Attendent encore : Palworld (sa version chez Steam), la version
+  déjà là sert, la nouvelle attend la prochaine fois. Attendent encore : Palworld (version demandée à Steam, puis installée), la version
   publiée (`PoserVersionPubliee`), la première vérification des plugins, et ce qui manque à ce PC (`PreparerMods` : sans
   un de ses mods, le monde perdrait ses blocs).
 - Essais : options dans l'en-tête de `Cloudex.cs` (`--apercu` : interface remplie d'exemples, sans rien lancer). Avant

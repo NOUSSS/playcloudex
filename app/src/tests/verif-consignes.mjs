@@ -44,7 +44,7 @@ const git = (...a) => { try { return execFileSync("git", ["-C", racine, ...a], {
 const depart = process.argv[3] || git("merge-base", "HEAD", "origin/main").trim();
 if (depart) {
   const tout = fichiers.map((f) => readFileSync(f, "utf8")).join("\n");
-  for (const f of git("ls-tree", "-r", "--name-only", depart).split("\n").filter((n) => /(^|\/)AGENTS\.md$/.test(n)))
+  for (const f of git("ls-tree", "-r", "--name-only", depart).split("\n").filter((n) => /(^|\/)AGENTS\.md$|^\.claude\/rules\/.*\.md$/.test(n)))
     for (const [titre] of git("show", depart + ":" + f).matchAll(/^#+ .*`.*$/gm)) for (const [, nom] of titre.matchAll(/`([^`]+)`/g))
       if (!tout.includes(nom) && git("grep", "-lF", nom, "--", ":!*.md")) { console.error(`${f} : « ${titre} » retiré alors que ${nom} existe toujours : remets ses règles, plus courtes`); fautes++; }
 } else console.log("Parties retirées non vérifiées : origin/main introuvable");

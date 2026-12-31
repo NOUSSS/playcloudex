@@ -18,7 +18,7 @@ lire d'abord soi-même.
 | le serveur PvP, `app/src/pvp/` | `app/src/pvp/AGENTS.md` |
 | le site, `site/` : accueil (`liste.html`), page d'un serveur (`serveur.html`), pilotage, landing | `site/AGENTS.md` |
 | l'interface locale, `app/ui/` : premier accueil et secours ; un écran se change d'abord dans `site/` | `app/ui/AGENTS.md` |
-| un écran ou un texte affiché, où que ce soit | `DESIGN.md` |
+| un écran, un texte affiché ou un ordre du PC (`Canal.cs`, `canal.js`), où que ce soit | `DESIGN.md` |
 | les bancs, `app/src/tests/` | `app/src/tests/AGENTS.md` |
 | compiler, publier, mettre un Worker ou le site en ligne, les workflows | `.claude/rules/mise-en-ligne.md` |
 
